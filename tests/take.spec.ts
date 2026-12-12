@@ -97,3 +97,30 @@ test("an undecodable generator output reports a media failure and cannot be play
     await generator.stop();
   }
 });
+
+test("an empty storyboard keeps standalone footage in the take monitor", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Empty platform");
+    await page.getByRole("button", { name: "Create project" }).click();
+    await openStandaloneTestRender(page);
+    await page.getByLabel("Shot prompt").fill("A train passes");
+    await page.getByRole("button", { name: "Render test take" }).click();
+    await expect(
+      page
+        .getByRole("region", { name: "Take monitor" })
+        .getByLabel("Take player"),
+    ).toBeVisible();
+    await expect(page.getByLabel("Selected shot preview")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Add first shot" }),
+    ).toBeVisible();
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});

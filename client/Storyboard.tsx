@@ -416,9 +416,8 @@ export function Storyboard({
   const pendingDraft = useRef<Board | null>(null);
   pendingDraft.current = dirty ? board : draft;
   const [preview, setPreview] = useState<"shot" | "reference">("shot");
-  const readyTake = takes.find(
-    (t) => t.shotId === shot?.id && t.status === "ready",
-  );
+  const readyTake =
+    shot && takes.find((t) => t.shotId === shot.id && t.status === "ready");
   const picture =
     preview === "reference" && assetId
       ? assetId
