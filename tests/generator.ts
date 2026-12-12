@@ -33,34 +33,33 @@ export async function startGenerator(
     release = resolve;
   });
   let current = media;
-  let blue = media;
   let short = media;
+  const bluePath = path.join(directory, "blue.mp4");
+  execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=blue:s=128x80:r=24:d=1",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=440:duration=1",
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "aac",
+      bluePath,
+    ],
+    { timeout: 60000 },
+  );
+  const blue = readFileSync(bluePath);
   if (mixed) {
-    const bluePath = path.join(directory, "blue.mp4");
-    execFileSync(
-      "ffmpeg",
-      [
-        "-v",
-        "error",
-        "-f",
-        "lavfi",
-        "-i",
-        "color=c=blue:s=128x80:r=24:d=1",
-        "-f",
-        "lavfi",
-        "-i",
-        "sine=frequency=440:duration=1",
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        bluePath,
-      ],
-      { timeout: 60000 },
-    );
-    blue = readFileSync(bluePath);
     const fragment = path.join(directory, "fragment.mp4");
     execFileSync(
       "ffmpeg",
@@ -127,7 +126,8 @@ export async function startGenerator(
         return;
       }
       submissions.push(graph);
-      if (graph["5"].inputs.text === "Cyclist stops") {
+      const prompt = graph["5"]?.inputs.text;
+      if (prompt === "Cyclist stops") {
         current = execFileSync(
           "ffmpeg",
           [
@@ -150,7 +150,7 @@ export async function startGenerator(
           { timeout: 60000 },
         );
         await held;
-      } else if (graph["5"].inputs.text === "Cyclist dismounts") {
+      } else if (prompt === "Cyclist dismounts") {
         const image = inputs.get(String(graph["15"].inputs.image));
         current = execFileSync(
           "ffmpeg",
@@ -176,7 +176,6 @@ export async function startGenerator(
           { input: image, timeout: 60000 },
         );
       } else if (mixed) {
-        const prompt = graph["5"].inputs.text;
         current =
           prompt === "Blue bell rings"
             ? blue
@@ -199,9 +198,15 @@ export async function startGenerator(
                   { filename: "thumbnail.png", type: "temp", subfolder: "" },
                 ],
               },
-              "14": {
+              [submissions.at(-1)?.["92"] ? "92" : "14"]: {
                 images: [
-                  { filename: "red.mp4", subfolder: "studio", type: "output" },
+                  {
+                    filename: submissions.at(-1)?.["92"]
+                      ? "room.mp4"
+                      : "red.mp4",
+                    subfolder: "studio",
+                    type: "output",
+                  },
                 ],
               },
             },
@@ -212,13 +217,17 @@ export async function startGenerator(
     }
     if (
       url.pathname === "/view" &&
-      url.searchParams.get("filename") === "red.mp4" &&
+      ["red.mp4", "room.mp4"].includes(
+        url.searchParams.get("filename") ?? "",
+      ) &&
       url.searchParams.get("subfolder") === "studio"
     ) {
       res.end(
-        broken || submissions.at(-1)?.["5"].inputs.text === "Damaged source"
+        broken || submissions.at(-1)?.["5"]?.inputs.text === "Damaged source"
           ? Buffer.from("invalid video")
-          : current,
+          : url.searchParams.get("filename") === "room.mp4"
+            ? blue
+            : current,
       );
       return;
     }

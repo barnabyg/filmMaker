@@ -1,0 +1,106 @@
+import { test, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { startStudio } from "./studio.ts";
+import { startGenerator } from "./generator.ts";
+
+test("reordering same-named character and setting images preserves prompt meaning and binds both originals", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Workshop");
+    await page.getByRole("button", { name: "Create project" }).click();
+    const workflow = page.getByLabel("Workflow", { exact: true });
+    await expect(workflow.locator('option[value="h3-ref2va@1"]')).toHaveCount(
+      1,
+    );
+    await workflow.selectOption("h3-ref2va@1");
+    const render = page.getByRole("button", { name: "Render shot" });
+    await expect(render).toBeDisabled();
+    const bytes = (color: string) =>
+      execFileSync(
+        "ffmpeg",
+        [
+          "-v",
+          "error",
+          "-f",
+          "lavfi",
+          "-i",
+          `color=${color}:size=32x32`,
+          "-frames:v",
+          "1",
+          "-c:v",
+          "png",
+          "-f",
+          "image2pipe",
+          "-",
+        ],
+        { timeout: 60000 },
+      );
+    const cyclist = bytes("red"),
+      interior = bytes("blue");
+    for (const [role, buffer] of [
+      ["Character", cyclist],
+      ["Setting", interior],
+    ] as const) {
+      await page
+        .getByLabel(`Import ${role.toLowerCase()} image`)
+        .setInputFiles({
+          name: "reference.png",
+          mimeType: "image/png",
+          buffer,
+        });
+      await expect(
+        page.getByRole("img", { name: `Selected ${role.toLowerCase()} image` }),
+      ).toBeVisible();
+    }
+    const prompt = page.getByRole("textbox", {
+      name: "Shot prompt",
+      exact: true,
+    });
+    await prompt.fill("Unknown <Picture 3>");
+    await expect(
+      page.getByText("Replace <Picture 3> with <Picture 1> or <Picture 2>."),
+    ).toBeVisible();
+    await expect(render).toBeDisabled();
+    await prompt.fill(
+      "The cyclist in <Picture 1> enters the room in <Picture 2>.",
+    );
+    await page.getByRole("button", { name: "Swap picture order" }).click();
+    await expect(prompt).toHaveValue(
+      "The cyclist in <Picture 2> enters the room in <Picture 1>.",
+    );
+    await render.click();
+    await expect(
+      page.getByRole("button", { name: "Take 1 · ready" }),
+    ).toBeVisible({ timeout: 20000 });
+    const graph = generator.submissions[0];
+    expect(graph["136"].inputs.prompt).toBe(await prompt.inputValue());
+    for (const [index, original] of [interior, cyclist].entries()) {
+      const [loader] = graph["136"].inputs[`ref_images.ref_image_${index}`] as [
+        string,
+        number,
+      ];
+      expect(generator.inputs.get(String(graph[loader].inputs.image))).toEqual(
+        original,
+      );
+    }
+    await expect(page.getByText(/video \+ audio/)).toBeVisible();
+    await page
+      .getByLabel("Generated length", { exact: true })
+      .selectOption("15");
+    await render.click();
+    await expect(
+      page.getByRole("button", { name: "Take 2 · ready" }),
+    ).toBeVisible({ timeout: 20000 });
+    expect(generator.submissions[1]["136"].inputs.length).toBe(362);
+    await page.reload();
+    await expect(page.getByText(/<Picture 1> · Setting/)).toBeVisible();
+    await expect(page.getByText(/<Picture 2> · Character/)).toBeVisible();
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});

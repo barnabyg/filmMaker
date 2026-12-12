@@ -1,3 +1,5 @@
+import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
+import { resolveReferences } from "./h3.ts";
 import {
   createServer,
   type IncomingMessage,
@@ -140,25 +142,54 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       return;
     }
     if (req.method === "POST") {
-      const { prompt, seed, profile, settings, openingImageId, loraStrength } =
-        await body(req);
+      const {
+        prompt,
+        seed,
+        profile,
+        settings,
+        openingImageId,
+        loraStrength,
+        references,
+      } = await body(req);
       if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 12000)
         throw new InputError("Enter a shot prompt (1–12000 characters)");
-      const workflow = [textProfile, openingProfile].find(
+      const workflow = [textProfile, openingProfile, h3Profile].find(
         (p) => p.id === profile,
       );
       if (!workflow) throw new InputError("Select an installed workflow");
       if (typeof seed !== "number" || !Number.isSafeInteger(seed) || seed < 0)
         throw new InputError("Seed must be a non-negative safe integer");
       const s = settings as Partial<RenderSettings> | null;
+      const supported =
+        workflow.id === h3Profile.id
+          ? h3Profile.cutLengths.map(h3SettingsForDuration)
+          : [workflow.settings];
+      const resolvedSettings = supported.find(
+        (option) =>
+          s &&
+          Object.entries(option).every(
+            ([key, value]) => s[key as keyof RenderSettings] === value,
+          ),
+      );
+      if (!resolvedSettings)
+        throw new InputError(
+          `Choose the workflow's qualified frame settings: ${supported.map((option) => option.frames).join(" or ")} frames at ${workflow.settings.fps} fps, ${workflow.settings.width} × ${workflow.settings.height}.`,
+        );
+      const assigned =
+        workflow.id === h3Profile.id
+          ? resolveReferences(references, projectImages(project.id), prompt)
+          : undefined;
+      if (workflow.id !== h3Profile.id && references != null)
+        throw new InputError(
+          "Choose the H3 workflow for character and setting references",
+        );
       if (
-        !s ||
-        typeof s !== "object" ||
-        !Object.entries(workflow.settings).every(
-          ([key, value]) => s[key as keyof RenderSettings] === value,
-        )
+        workflow.id === h3Profile.id &&
+        (openingImageId != null || loraStrength != null)
       )
-        throw new InputError("Choose the workflow's qualified frame settings");
+        throw new InputError(
+          "H3 accepts two picture references and no opening frame or LoRA",
+        );
       const openingImage =
         workflow.id === openingProfile.id
           ? projectImages(project.id).find((a) => a.id === openingImageId)
@@ -193,8 +224,8 @@ async function route(req: IncomingMessage, res: ServerResponse) {
           project,
           prompt,
           seed,
-          { ...workflow.settings },
-          { profile: workflow.id, openingImage, loras },
+          { ...resolvedSettings },
+          { profile: workflow.id, openingImage, loras, references: assigned },
         ),
         202,
       );

@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
-import { openingProfile, type ImageAsset } from "../shared/opening.ts";
-import { api } from "./api.ts";
+import { ImagePicker, useProjectImages } from "./ImagePicker.tsx";
+import { openingProfile } from "../shared/opening.ts";
 export function OpeningControls({
   projectId,
   selected,
@@ -16,81 +15,18 @@ export function OpeningControls({
   onStrength: (strength: number | null) => void;
   onError: (message: string) => void;
 }) {
-  const [images, setImages] = useState<ImageAsset[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const endpoint = `/api/projects/${projectId}/images`;
-  useEffect(() => {
-    let active = true;
-    void api<ImageAsset[]>(endpoint)
-      .then((items) => {
-        if (active) setImages(items);
-      })
-      .catch((error) => {
-        if (active) onError(String(error));
-      });
-    return () => {
-      active = false;
-    };
-  }, [endpoint, onError]);
+  const library = useProjectImages(projectId, onError);
   return (
     <>
-      <label>
-        Import opening image
-        <input
-          type="file"
-          accept="image/png,image/jpeg"
-          disabled={uploading}
-          onChange={async (e) => {
-            const file = e.currentTarget.files?.[0];
-            if (!file) return;
-            onSelect("");
-            setUploading(true);
-            onError("");
-            try {
-              const res = await fetch(
-                `${endpoint}?${new URLSearchParams({ name: file.name })}`,
-                {
-                  method: "POST",
-                  headers: { "Content-Type": "application/octet-stream" },
-                  body: file,
-                },
-              );
-              const asset = await res.json();
-              if (!res.ok) throw Error(asset.error);
-              setImages(await api<ImageAsset[]>(endpoint));
-              onSelect(asset.id);
-            } catch (error) {
-              onError(String(error));
-            } finally {
-              setUploading(false);
-            }
-          }}
-        />
-      </label>
-      <label>
-        Opening frame
-        <select
-          aria-label="Opening frame"
-          required
-          disabled={uploading}
-          value={selected}
-          onChange={(e) => onSelect(e.target.value)}
-        >
-          <option value="">Choose a project image</option>
-          {images.map((asset) => (
-            <option key={asset.id} value={asset.id}>
-              {asset.name} · {asset.sha256.slice(0, 8)}
-            </option>
-          ))}
-        </select>
-      </label>
-      {selected && (
-        <img
-          className="opening-preview"
-          src={`${endpoint}/${selected}`}
-          alt="Selected opening frame"
-        />
-      )}
+      <ImagePicker
+        {...library}
+        onError={onError}
+        selected={selected}
+        onSelect={onSelect}
+        importLabel="Import opening image"
+        selectionLabel="Opening frame"
+        previewLabel="Selected opening frame"
+      />
       <LoraControls strength={strength} onStrength={onStrength} />
     </>
   );
