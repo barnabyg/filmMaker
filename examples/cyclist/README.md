@@ -1,0 +1,41 @@
+# The signal box
+
+A twenty-second acceptance film with a silent exterior, a frame-linked dismount and an independently rendered interior with sound. The three supplied JPEGs are original generated reference images created for this example.
+
+## Start the studio
+
+Use Windows PowerShell 7 from the filmMaker repository root (on the qualification machine, `C:/docs/git/filmMaker`). Have Node.js with npm, FFmpeg and FFprobe on PATH, Chrome installed, and OpenAI's `OPENAI_API_KEY` in the environment for the planner. Start ComfyUI at `http://127.0.0.1:8188` with the model files listed for [Wan opening](../../README.md#workflows-and-opening-images) and [H3 Ref2VA](../../README.md#render-with-h3-character-and-setting-references). The starter installs the locked dependencies and uses a cached Node 24.24.0 if the installed Node is older. Initial setup requires npm registry access.
+
+```powershell
+pwsh -File ./scripts/start-studio.ps1
+```
+
+Open [the studio](http://127.0.0.1:4173) in Chrome. Keep the terminal and ComfyUI running when you close the browser. Projects and exported MP4s are stored under `projects` by default. The production worker uses the versioned graphs included with filmMaker.
+
+## Make the first cut
+
+1. Create **The signal box**. Import `approach.jpg`, `rider.jpg` and `signal-box.jpg` from this folder using **Import reference**. Give the first and third images the **Location** category and the rider the **Character** category.
+2. Enter the scenario below, set the runtime to **20** and choose **Plan shots**. Review the three proposed beats and choose **Apply proposal**. The planner receives the brief and reference catalog text. Image bytes stay in the project and pass to the local generator.
+3. Select each shot in the storyboard and check its inspector against the table below. Correct the workflow or duration as necessary. For shots 1 and 3 select **Choose or omit references** under **Reference overrides**. For shot 2, set **Transition** to **Continue from a frame**, **Source shot** to shot 1, **Source take** to **Take selected for this cut**, and **Source frame** to **Last frame of source cut**.
+4. Ensure the third render prompt explicitly names `<Picture 1>` as the cyclist and `<Picture 2>` as the workshop. Keep the first two shots silent and request the interior sounds in shot 3. Choose **Check storyboard**, expect **3 shots ready**, then **Save storyboard**.
+5. Set **Export width** to 640, **Export height** to 368 and **Export frame rate** to 24. Choose **Generate film**, confirm the job started, and close Chrome. Reopen the project after the worker finishes and play or download the MP4. Check both cut points and turn the player sound on for the interior.
+
+> Make exactly three shots. First: a five-second silent Wan opening-frame shot from approach.jpg. At dusk the cyclist in a mustard raincoat and white helmet brakes to a stop beside the green workshop door. Second: a five-second silent Wan continuation from the last frame of shot one. The rider dismounts, leaving the bicycle outside. Third: a ten-second MiniMax H3 interior using rider.jpg as Picture 1 (Character) and signal-box.jpg as Picture 2 (Setting). From inside the room we see the cyclist open the door, enter and turn toward the glowing lamp. Hear the hinge creak, rain and two footsteps. No music, captions or dialogue.
+
+| Position in cut | Profile     | Resolved input                                                       | Expected sound                          |
+| --------------- | ----------- | -------------------------------------------------------------------- | --------------------------------------- |
+| 0–5 s           | Wan opening | approach.jpg, default LightX2V high/low pair                         | Silence                                 |
+| 5–10 s          | Wan opening | Frame 79 (zero-based) of the chosen approach take, same LoRA pair    | Silence                                 |
+| 10–20 s         | H3 Ref2VA   | Character rider.jpg first, Setting signal-box.jpg second, zero LoRAs | Generated workshop ambience and effects |
+
+## Replace and restore
+
+Select **Retake shot 1**, **Fresh seed**, **Compare first** and **Render selected shots**. In **Review shot** select shot 1 and in **Review take** select take 2. Compare the action, then choose **Use this take**. **Affected continuations** should list only shot 2 and identify frame 79 of the first approach. Choose **Regenerate affected continuations**. The new cut should use two fresh Wan takes with the original H3 take.
+
+To restore the whole original cut, choose the first approach take and **Use this take**, then **Keep existing continuations**. After assembly finishes, select shot 2 under **Review shot**, choose its first take, and select **Use this take**. The new MP4 uses the three original takes. The five generator jobs remain the initial three plus the two replacements.
+
+## Repeat the automated hardware run
+
+With the same prerequisites, Node 24.24 or later on PATH and dependencies installed, `npm.cmd run qualify:mixed` runs the browser scenario against the configured planner and ComfyUI. Set `PLAYWRIGHT_CHANNEL` to `chrome` for installed Chrome, or install the Playwright Chromium browser. The test keeps its project, submitted takes, first/revised/restored movies, probe evidence and screenshot in `qualification-results`. To preserve successive runs, give each a separate `FILMMAKER_QUALIFICATION_DIR`. The normal test suite uses local planner and media fixtures and decodes the three scenes and soundtrack in a browser.
+
+See the [qualified Windows result](qualification.md) for timings, output checksums and observed limits.

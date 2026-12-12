@@ -2,6 +2,8 @@
 
 filmMaker saves projects and renders takes through a local ComfyUI instance. A take keeps the submitted prompt, seed, workflow version, resolved graph, and the retrieved MP4.
 
+For the complete 20-second mixed-model example, follow [The signal box](examples/cyclist/README.md). The example includes the three reference images, a Windows launcher, and the selective retake and restore procedure.
+
 ## Render your first shot
 
 Install Node.js 24.24 or later and make FFmpeg and FFprobe available on PATH. Start ComfyUI with the model files described below. From the repository root, run this command in PowerShell 7.
