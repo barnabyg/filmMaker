@@ -1,0 +1,77 @@
+import { test, expect } from "@playwright/test";
+import { startStudio } from "./studio.ts";
+import { startGenerator } from "./generator.ts";
+test("a reference-free take plays the same retrieved video after restarting the studio", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const library = info.outputPath("library");
+  let studio = await startStudio(library, generator.url);
+  try {
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Night exterior");
+    await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Shot prompt").fill("A red door in the rain");
+    await page
+      .getByLabel("Workflow")
+      .selectOption({ label: "Wan 2.2 · Text to video" });
+    await page.getByLabel("Seed", { exact: true }).fill("103");
+    await page.getByRole("button", { name: "Render shot" }).click();
+    const player = page.getByLabel("Take player");
+    await expect(player).toBeVisible();
+    await expect
+      .poll(() => player.evaluate((el: HTMLVideoElement) => el.videoWidth))
+      .toBe(160);
+    await player.evaluate(async (el: HTMLVideoElement) => {
+      el.muted = true;
+      await el.play();
+    });
+    await expect
+      .poll(() => player.evaluate((el: HTMLVideoElement) => el.currentTime))
+      .toBeGreaterThan(0);
+    expect(generator.submissions).toHaveLength(1);
+    expect(generator.submissions[0]["5"].inputs.text).toBe(
+      "A red door in the rain",
+    );
+    expect(generator.submissions[0]["10"].inputs.noise_seed).toBe(103);
+    const project = new URL(page.url()).search;
+    await studio.stop();
+    studio = await startStudio(library, generator.url);
+    await page.goto(studio.url + project);
+    await expect(
+      page.getByText("A red door in the rain", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("103", { exact: true })).toBeVisible();
+    await expect(page.getByText("wan-text@1", { exact: true })).toBeVisible();
+    const src = await player.getAttribute("src");
+    expect(src).toBeTruthy();
+    expect(await (await page.request.get(studio.url + src)).body()).toEqual(
+      generator.media,
+    );
+    expect(generator.submissions).toHaveLength(1);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
+test("an undecodable generator output reports a media failure and cannot be played", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"), true);
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Corrupt output");
+    await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Shot prompt").fill("A red signal");
+    await page.getByRole("button", { name: "Render shot" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Could not decode the generated MP4",
+    );
+    await expect(page.getByLabel("Take player")).toHaveCount(0);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});

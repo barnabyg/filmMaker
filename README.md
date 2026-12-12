@@ -1,0 +1,38 @@
+# filmMaker
+
+filmMaker saves projects and renders takes through a local ComfyUI instance. A take keeps the submitted prompt, seed, workflow version, resolved graph, and the retrieved MP4.
+
+## Render your first shot
+
+Install Node.js 24.24 or later and make FFmpeg and FFprobe available on PATH. Start ComfyUI with the model files described below. From the repository root, run this command in PowerShell 7.
+
+```powershell
+npm.cmd ci && npm.cmd start
+```
+
+Open [the local studio](http://127.0.0.1:4173), create a project named **Signal box**, and select **Wan 2.2 · Text to video**. Enter “A yellow bicycle stands beside a red brick signal box at dusk. A leaf drifts past the camera.” Set the seed to 3417 and click **Render shot**. The monitor shows the retrieved take after FFmpeg verifies the video. Return to Projects and reopen Signal box to play the same MP4. The service keeps working if you close the browser.
+
+The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the default port, `FILMMAKER_LIBRARY` to choose the project library (default `projects` in the project root), and `COMFYUI_URL` to change the default generator address of `http://127.0.0.1:8188`. The library contains the SQLite catalogue and project folders with original take media. Stop the service before copying an entire library for backup.
+
+## Qualified text-only workflow
+
+[wan-text@1](profiles/wan-text-v1.json) uses Wan 2.2 A14B T2V on ComfyUI 0.48.0 and an NVIDIA GeForce RTX 4090. Install these filenames in the corresponding ComfyUI model directories.
+
+| Directory        | File                                                  |
+| ---------------- | ----------------------------------------------------- |
+| diffusion_models | Wan2_2-T2V-A14B_HIGH_fp8_e4m3fn_scaled_KJ.safetensors |
+| diffusion_models | Wan2_2-T2V-A14B-LOW_fp8_e4m3fn_scaled_KJ.safetensors  |
+| text_encoders    | umt5_xxl_fp8_e4m3fn_scaled.safetensors                |
+| vae              | wan_2.1_vae.safetensors                               |
+
+The graph generates 17 frames at 480 × 320 and 16 fps, with eight Euler steps split evenly between the high- and low-noise models, CFG 3.5 and shift 8. It accepts a prompt and seed with zero reference images and zero LoRAs. The graph uses stock loader, conditioning, sampling, VAE decode, CreateVideo and SaveVideo nodes. The declared output is node 14. The service downloads its MP4 through ComfyUI's file endpoint and probes and decodes it before enabling playback.
+
+## Verification
+
+From the repository root, install dependencies and Playwright Chromium, then run the canonical checks. FFmpeg and FFprobe must be on PATH.
+
+```powershell
+npm.cmd ci && npx.cmd playwright install chromium && npm.cmd run verify
+```
+
+Verification checks formatting, Biome static and lint rules, strict TypeScript, browser workflows with an isolated SQLite library and a repeatable HTTP generator, dependency vulnerabilities and package integrity, secrets, and the production UI build. The browser tests generate real MP4 fixtures through FFmpeg. Set `PLAYWRIGHT_CHANNEL=chrome` in the environment to use an installed Google Chrome. To run a hardware qualification against the actual generator, run `npm.cmd run qualify:text`. It renders the Signal box prompt, plays the take in a browser, checks its dimensions and duration, and stores the recovered MP4 and SQLite catalogue under `qualification-results`.

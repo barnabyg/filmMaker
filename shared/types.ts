@@ -1,0 +1,32 @@
+export interface Project {
+  id: string;
+  name: string;
+}
+export interface RenderSettings {
+  width: number;
+  height: number;
+  frames: number;
+  fps: number;
+}
+export interface Media {
+  duration: number;
+  width: number;
+  height: number;
+  streams: string[];
+}
+export interface Take {
+  id: string;
+  projectId: string;
+  prompt: string;
+  seed: number;
+  profile: string;
+  settings: RenderSettings;
+  status: "queued" | "rendering" | "ready" | "failed";
+  error?: string;
+  media?: Media;
+}
+export const textProfile = {
+  id: "wan-text@1",
+  name: "Wan 2.2 · Text to video",
+  settings: { width: 480, height: 320, frames: 17, fps: 16 },
+} as const;

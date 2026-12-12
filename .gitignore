@@ -1,0 +1,6 @@
+node_modules/
+dist/
+test-results/
+qualification-results/
+playwright-report/
+projects/

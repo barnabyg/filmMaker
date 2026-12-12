@@ -1,0 +1,165 @@
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import { readFile } from "node:fs/promises";
+import { createProject, projects } from "./store.ts";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import { pipeline } from "node:stream/promises";
+import { findTake, takePath, enqueue, takes } from "./takes.ts";
+import { textProfile } from "../shared/types.ts";
+import type { RenderSettings } from "../shared/types.ts";
+class InputError extends Error {}
+async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 65536) throw new InputError("Request too large");
+    chunks.push(chunk);
+  }
+  try {
+    const data = JSON.parse(Buffer.concat(chunks).toString());
+    if (data && typeof data === "object" && !Array.isArray(data)) return data;
+  } catch {}
+  throw new InputError("Expected a JSON object");
+}
+function json(res: ServerResponse, data: unknown, status = 200) {
+  res.writeHead(status, {
+    "content-type": "application/json",
+    "cache-control": "no-store",
+  });
+  res.end(JSON.stringify(data));
+}
+async function route(req: IncomingMessage, res: ServerResponse) {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  if (
+    req.method === "POST" &&
+    (req.headers["content-type"] !== "application/json" ||
+      (req.headers.origin &&
+        req.headers.origin !== `http://${req.headers.host}`))
+  ) {
+    json(res, { error: "Local JSON request required" }, 403);
+    return;
+  }
+  if (url.pathname === "/api/projects") {
+    if (req.method === "GET") {
+      json(res, projects());
+      return;
+    }
+    if (req.method === "POST") {
+      const { name } = await body(req);
+      if (typeof name !== "string" || !name.trim() || name.length > 200)
+        throw new InputError("Enter a project name (1–200 characters)");
+      json(res, createProject(name.trim()), 201);
+      return;
+    }
+  }
+  const projectTakes = /^\/api\/projects\/([\w-]+)\/takes$/.exec(url.pathname);
+  if (projectTakes) {
+    const project = projects().find((p) => p.id === projectTakes[1]);
+    if (!project) {
+      json(res, { error: "Project not found" }, 404);
+      return;
+    }
+    if (req.method === "GET") {
+      json(res, takes(project.id));
+      return;
+    }
+    if (req.method === "POST") {
+      const { prompt, seed, profile, settings } = await body(req);
+      if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 12000)
+        throw new InputError("Enter a shot prompt (1–12000 characters)");
+      if (profile !== textProfile.id)
+        throw new InputError("Select an installed workflow");
+      if (typeof seed !== "number" || !Number.isSafeInteger(seed) || seed < 0)
+        throw new InputError("Seed must be a non-negative safe integer");
+      const s = settings as Partial<RenderSettings> | null;
+      if (
+        !s ||
+        typeof s !== "object" ||
+        !Object.entries(textProfile.settings).every(
+          ([key, value]) => s[key as keyof RenderSettings] === value,
+        )
+      )
+        throw new InputError("Choose the workflow's qualified frame settings");
+      json(
+        res,
+        enqueue(project, prompt, seed, { ...textProfile.settings }),
+        202,
+      );
+      return;
+    }
+  }
+  const takeMedia = /^\/api\/takes\/([\w-]+)\/media$/.exec(url.pathname);
+  if (takeMedia && req.method === "GET") {
+    const take = findTake(takeMedia[1]);
+    if (take?.status !== "ready") {
+      json(res, { error: "Take is not ready" }, 404);
+      return;
+    }
+    const file = takePath(take);
+    const { size } = await stat(file);
+    let start = 0,
+      end = size - 1;
+    const range = req.headers.range;
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (match && (match[1] || match[2])) {
+        start = match[1]
+          ? Number(match[1])
+          : Math.max(0, size - Number(match[2]));
+        end = match[1] && match[2] ? Math.min(end, Number(match[2])) : end;
+      } else start = size;
+      if (start >= size || end < start) {
+        res.writeHead(416, { "content-range": `bytes */${size}` });
+        res.end();
+        return;
+      }
+    }
+    res.writeHead(range ? 206 : 200, {
+      "content-type": "video/mp4",
+      "accept-ranges": "bytes",
+      "content-length": end - start + 1,
+      ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
+    });
+    await pipeline(createReadStream(file, { start, end }), res);
+    return;
+  }
+  const staticFiles: Record<string, [string, string]> = {
+    "/": ["client/index.html", "text/html"],
+    "/app.js": ["dist/app.js", "text/javascript"],
+    "/app.css": ["dist/app.css", "text/css"],
+  };
+  const file = Object.hasOwn(staticFiles, url.pathname)
+    ? staticFiles[url.pathname]
+    : undefined;
+  if (req.method === "GET" && file) {
+    res.writeHead(200, { "content-type": file[1] });
+    res.end(await readFile(file[0]));
+    return;
+  }
+  json(res, { error: "Not found" }, 404);
+}
+const server = createServer((req, res) => {
+  void route(req, res).catch((error: Error) => {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    json(
+      res,
+      { error: error.message },
+      error instanceof InputError ? 400 : 500,
+    );
+  });
+});
+server.listen(Number(process.env.FILMMAKER_PORT ?? 4173), "127.0.0.1", () => {
+  const address = server.address();
+  if (address && typeof address !== "string") {
+    console.log(`filmMaker running at http://127.0.0.1:${address.port}`);
+    process.send?.(address.port);
+  }
+});

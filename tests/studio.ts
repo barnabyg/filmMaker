@@ -1,0 +1,32 @@
+import { fork } from "node:child_process";
+import { once } from "node:events";
+export async function startStudio(library: string, backend?: string) {
+  const child = fork("server/main.ts", [], {
+    env: {
+      ...process.env,
+      FILMMAKER_LIBRARY: library,
+      FILMMAKER_PORT: "0",
+      COMFYUI_URL: backend ?? "http://127.0.0.1:1",
+    },
+    stdio: ["ignore", "ignore", "inherit", "ipc"],
+  });
+  const closed = once(child, "exit");
+  try {
+    const address = await Promise.race([
+      once(child, "message").then(([port]) => Number(port)),
+      closed.then(() => {
+        throw new Error("Studio exited before listening");
+      }),
+    ]);
+    return {
+      url: `http://127.0.0.1:${address}`,
+      stop: async () => {
+        child.kill();
+        await closed;
+      },
+    };
+  } catch (error) {
+    child.kill();
+    throw error;
+  }
+}

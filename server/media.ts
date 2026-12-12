@@ -1,0 +1,66 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import type { Media } from "../shared/types.ts";
+const run = promisify(execFile);
+async function exec(
+  program: string,
+  args: string[],
+  options: { timeout: number },
+) {
+  try {
+    return await run(program, args, options);
+  } catch (error) {
+    const details = error as NodeJS.ErrnoException & { stderr?: string };
+    if (details.code === "ENOENT")
+      throw Error(`Install FFmpeg and make ${program} available on PATH.`);
+    throw Error(
+      `Could not decode the generated MP4. ${details.stderr?.trim().slice(-600) ?? details.message}`,
+    );
+  }
+}
+export async function inspectMedia(file: string): Promise<Media> {
+  const { stdout } = await exec(
+    "ffprobe",
+    ["-v", "error", "-show_streams", "-show_format", "-of", "json", file],
+    { timeout: 120000 },
+  );
+  const probe = JSON.parse(stdout) as {
+    streams: { codec_type: string; width?: number; height?: number }[];
+    format: { duration: string; format_name: string };
+  };
+  const video = probe.streams.find((stream) => stream.codec_type === "video");
+  const duration = Number(probe.format.duration);
+  if (
+    !probe.format.format_name.split(",").includes("mp4") ||
+    !video?.width ||
+    !video.height ||
+    !Number.isFinite(duration) ||
+    duration <= 0
+  )
+    throw Error("Expected a playable MP4 video stream");
+  await exec(
+    "ffmpeg",
+    [
+      "-nostdin",
+      "-v",
+      "error",
+      "-xerror",
+      "-i",
+      file,
+      "-map",
+      "0:v:0",
+      "-map",
+      "0:a?",
+      "-f",
+      "null",
+      "-",
+    ],
+    { timeout: 600000 },
+  );
+  return {
+    duration,
+    width: video.width,
+    height: video.height,
+    streams: probe.streams.map((stream) => stream.codec_type),
+  };
+}
