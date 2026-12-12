@@ -304,7 +304,10 @@ export function Storyboard({
       setStatus(`Saved revision ${result.revision}`);
       setError("");
     } catch (e) {
-      setError(String(e));
+      if (e instanceof ApiError && e.target) {
+        setError("");
+        setCheckError({ target: e.target, message: e.message, board, output });
+      } else setError(String(e));
       setSaveError(String(e));
       if (e instanceof ApiError && e.status === 409) {
         await checkSavedRevision(dirty ? board : null);
@@ -438,6 +441,8 @@ export function Storyboard({
         : checked.target.scope === scope))
       ? { field: checked.target.field, message: checked.message }
       : issue;
+  const separateInspector =
+    !shot || (shot.locked && scope.startsWith("scene:"));
   const content = (
     <section className="production storyboard">
       {draft && (
@@ -623,9 +628,9 @@ export function Storyboard({
 
             {error && <p role="alert">{error}</p>}
           </div>
-          {!shot && (
+          {separateInspector && (
             <InputInspector
-              projectOnly
+              sharedOnly
               scope={scope}
               setScope={setScope}
               board={board}
@@ -677,15 +682,17 @@ export function Storyboard({
                 <details className="advanced-inputs">
                   <summary>Advanced shot inputs</summary>
                   <div className="shot-fields">
-                    <InputInspector
-                      scope={scope}
-                      setScope={setScope}
-                      board={board}
-                      edit={edit}
-                      shot={shot}
-                      update={updateShot}
-                      images={assets.images}
-                    />
+                    {!separateInspector && (
+                      <InputInspector
+                        scope={scope}
+                        setScope={setScope}
+                        board={board}
+                        edit={edit}
+                        shot={shot}
+                        update={updateShot}
+                        images={assets.images}
+                      />
+                    )}
                     {resolved?.profile === openingProfile.id && (
                       <OpeningTransition
                         key={shot.id}

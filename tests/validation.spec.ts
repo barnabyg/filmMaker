@@ -372,3 +372,48 @@ test("correction edits an unused scene without changing the shot's current scene
   await expect(strength).toHaveValue("0.75");
   expect(project.submissions).toHaveLength(0);
 });
+
+for (const state of ["locked", "empty"]) {
+  test(`an unused scene can be corrected when the storyboard is ${state}`, async ({
+    page,
+    project,
+  }) => {
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
+    await page.getByLabel("Scene name").fill("Bridge");
+    await page.getByLabel("Edit settings for").selectOption("scene");
+    await page.getByLabel("LoRA overrides").selectOption("custom");
+    await page.getByRole("button", { name: "Register installed LoRA" }).click();
+    await page.getByLabel("Strength", { exact: true }).fill("3");
+    await page.getByLabel("Scene name").fill("Station");
+    await page
+      .getByRole("button", {
+        name: state === "locked" ? "Lock shot" : "Remove shot",
+        exact: true,
+      })
+      .click();
+    const save = page.getByRole("button", {
+      name: "Save storyboard",
+      exact: true,
+    });
+    await save.click();
+    const correction = page.getByRole("alert").getByRole("link");
+    await expect(correction).toBeVisible();
+    await correction.press("Enter");
+    const strength = page.getByLabel("Strength", { exact: true });
+    await expect(strength).toBeFocused();
+    await strength.fill("0.75");
+    await save.click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 1",
+    );
+    if (state === "locked")
+      await expect(
+        page.getByRole("button", { name: "Unlock shot", exact: true }),
+      ).toBeVisible();
+    else
+      await expect(
+        page.getByRole("button", { name: "Add first shot", exact: true }),
+      ).toBeVisible();
+    expect(project.submissions).toHaveLength(0);
+  });
+}

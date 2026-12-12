@@ -23,7 +23,7 @@ export function InputInspector({
   edit,
   update,
   images,
-  projectOnly = false,
+  sharedOnly = false,
   scope,
   setScope,
 }: {
@@ -32,7 +32,7 @@ export function InputInspector({
   edit: (b: Storyboard) => void;
   update: (s: Partial<Shot>) => void;
   images: ImageAsset[];
-  projectOnly?: boolean;
+  sharedOnly?: boolean;
   scope: EditorScope;
   setScope: (value: EditorScope) => void;
 }) {
@@ -41,10 +41,10 @@ export function InputInspector({
   const effective = effectiveInputs(board, shot);
   const assignedScene = shot.scene || "";
   const scene = scope.startsWith("scene:") ? scope.slice(6) : assignedScene;
-  const active = projectOnly
-    ? "project"
-    : scope.startsWith("scene:")
-      ? "scene"
+  const active = scope.startsWith("scene:")
+    ? "scene"
+    : sharedOnly
+      ? "project"
       : scope === "scene" && !scene
         ? "shot"
         : scope;
@@ -90,7 +90,7 @@ export function InputInspector({
   );
   return (
     <div className="input-editor">
-      {!projectOnly && (
+      {!sharedOnly && (
         <>
           <label>
             Scene name
@@ -106,29 +106,35 @@ export function InputInspector({
               <option key={s}>{s}</option>
             ))}
           </datalist>
-          <label>
-            Edit settings for
-            <select
-              value={scope.startsWith("scene:") ? scope : active}
-              onChange={(e) => setScope(e.target.value as EditorScope)}
-            >
-              <option value="project">Project defaults</option>
-              <option value="scene" disabled={!assignedScene}>
-                Scene · {assignedScene || "assign a scene"}
-              </option>
-              <option value="shot">Selected shot</option>
-              {Object.keys(board.scenes ?? {})
-                .filter(
-                  (name) => name !== assignedScene || scope === `scene:${name}`,
-                )
-                .map((name) => (
-                  <option key={name} value={`scene:${name}`}>
-                    Scene · {name}
-                  </option>
-                ))}
-            </select>
-          </label>
         </>
+      )}
+      {(!sharedOnly || Object.keys(board.scenes ?? {}).length > 0) && (
+        <label>
+          Edit settings for
+          <select
+            value={scope.startsWith("scene:") ? scope : active}
+            onChange={(e) => setScope(e.target.value as EditorScope)}
+          >
+            <option value="project">Project defaults</option>
+            {!sharedOnly && (
+              <>
+                <option value="scene" disabled={!assignedScene}>
+                  Scene · {assignedScene || "assign a scene"}
+                </option>
+                <option value="shot">Selected shot</option>
+              </>
+            )}
+            {Object.keys(board.scenes ?? {})
+              .filter(
+                (name) => name !== assignedScene || scope === `scene:${name}`,
+              )
+              .map((name) => (
+                <option key={name} value={`scene:${name}`}>
+                  Scene · {name}
+                </option>
+              ))}
+          </select>
+        </label>
       )}
       <CheckField
         field="profile"
@@ -378,7 +384,7 @@ export function InputInspector({
           {error && <p role="alert">{error}</p>}
         </>
       )}
-      {!projectOnly && (
+      {!sharedOnly && (
         <div className="effective-inputs">
           <h3>Resolved shot inputs</h3>
           <p>{effective.profile}</p>
