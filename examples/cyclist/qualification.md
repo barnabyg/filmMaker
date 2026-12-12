@@ -10,7 +10,15 @@ On 12 December 2026, Chrome drove a text-planned, 20-second cyclist film in the 
 | Planner           | OpenAI gpt-4.1-mini, brief and catalog text                                   |
 | Film              | 640 × 368, 24 fps, 480 H.264 frames, 48 kHz stereo AAC, both streams 20.000 s |
 
-## Observed run
+## Automatic planning and unattended rerender
+
+At 21:21 UTC on the same machine, the production planner returned the exterior image, the continuation from shot 1's last displayed frame, and the independently ordered character and room references. The browser applied and saved this proposal without editing the prompts, profiles, reference assignments, durations or transition. The worker rendered the film with Chrome closed for 201 seconds.
+
+Chrome played the 20.000-second cut. FFprobe measured 480 H.264 frames and stereo AAC. Both exterior sections were silent and the interior peak was 0.484 on a full-scale range of 1. The H3 footage kept the yellow raincoat, white helmet, green door and lit lamp. The cyclist moved towards the exit in that take, reversing the requested entrance.
+
+A fresh approach and dependent dismount brought the total to five generator jobs. The independent H3 take retained SHA-256 `42a42592d46b5f52aa84925145786aa1df4b6923b6ac5220c367355780fb4a9a`. Restoring the original Wan takes used assembly alone. The original and restored exports both had SHA-256 `0cf9fca5a1b0fd09abf5c05c79154f3d690c46269e67629452d3e056ea6484f3`. The revised export had SHA-256 `5605fc92583eac1d3918c18af0fa44d19c4fe8dae64767da7580223693f0eb3b`. The run finished at 21:26 UTC. An overnight-duration endurance test remains open.
+
+## Initial run with an inspector correction
 
 The planner proposed three shots at 5, 5 and 10 seconds. It suggested Wan text with an opening-image input for the dismount. In the inspector the operator selected Wan opening, chose shot 1's last frame as its transition, bound the independent H3 references in portrait/setting order and added explicit picture labels and sound cues to the interior prompt. All three shots passed preflight.
 
