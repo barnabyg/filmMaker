@@ -20,7 +20,9 @@ import {
   saveStoryboard,
   StoryboardError,
 } from "./storyboard.ts";
-class InputError extends Error {}
+import { InputError, json } from "./http.ts";
+import { imagesRoute, serveImages, projectImages } from "./assets.ts";
+import { openingProfile } from "../shared/opening.ts";
 async function body(
   req: IncomingMessage,
   limit = 65536,
@@ -37,13 +39,6 @@ async function body(
     if (data && typeof data === "object" && !Array.isArray(data)) return data;
   } catch {}
   throw new InputError("Expected a JSON object");
-}
-function json(res: ServerResponse, data: unknown, status = 200) {
-  res.writeHead(status, {
-    "content-type": "application/json",
-    "cache-control": "no-store",
-  });
-  res.end(JSON.stringify(data));
 }
 async function serveMedia(
   req: IncomingMessage,
@@ -78,15 +73,24 @@ async function serveMedia(
 }
 async function route(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", "http://localhost");
+  const images = imagesRoute.exec(url.pathname);
+  const allowedType = images ? "application/octet-stream" : "application/json";
   if (
     req.method === "POST" &&
-    (req.headers["content-type"] !== "application/json" ||
+    (req.headers["content-type"] !== allowedType ||
       (req.headers.origin &&
         req.headers.origin !== `http://${req.headers.host}`))
   ) {
-    json(res, { error: "Local JSON request required" }, 403);
+    json(
+      res,
+      {
+        error: `A local request with content type ${allowedType} is required`,
+      },
+      403,
+    );
     return;
   }
+  if (images) return serveImages(images, url, req, res);
   if (url.pathname === "/api/projects") {
     if (req.method === "GET") {
       json(res, projects());
@@ -136,25 +140,62 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       return;
     }
     if (req.method === "POST") {
-      const { prompt, seed, profile, settings } = await body(req);
+      const { prompt, seed, profile, settings, openingImageId, loraStrength } =
+        await body(req);
       if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 12000)
         throw new InputError("Enter a shot prompt (1–12000 characters)");
-      if (profile !== textProfile.id)
-        throw new InputError("Select an installed workflow");
+      const workflow = [textProfile, openingProfile].find(
+        (p) => p.id === profile,
+      );
+      if (!workflow) throw new InputError("Select an installed workflow");
       if (typeof seed !== "number" || !Number.isSafeInteger(seed) || seed < 0)
         throw new InputError("Seed must be a non-negative safe integer");
       const s = settings as Partial<RenderSettings> | null;
       if (
         !s ||
         typeof s !== "object" ||
-        !Object.entries(textProfile.settings).every(
+        !Object.entries(workflow.settings).every(
           ([key, value]) => s[key as keyof RenderSettings] === value,
         )
       )
         throw new InputError("Choose the workflow's qualified frame settings");
+      const openingImage =
+        workflow.id === openingProfile.id
+          ? projectImages(project.id).find((a) => a.id === openingImageId)
+          : undefined;
+      if (workflow.id === openingProfile.id && !openingImage)
+        throw new InputError("Choose a project opening image");
+      if (
+        workflow.id === textProfile.id &&
+        (openingImageId != null || loraStrength != null)
+      )
+        throw new InputError(
+          "The text-only workflow requires zero images and LoRAs",
+        );
+      if (
+        loraStrength != null &&
+        (typeof loraStrength !== "number" ||
+          !Number.isFinite(loraStrength) ||
+          loraStrength < 0 ||
+          loraStrength > 2)
+      )
+        throw new InputError("Choose a LoRA strength between 0 and 2");
+      const loras =
+        typeof loraStrength === "number"
+          ? openingProfile.loras.map((lora) => ({
+              ...lora,
+              strength: loraStrength,
+            }))
+          : [];
       json(
         res,
-        enqueue(project, prompt, seed, { ...textProfile.settings }),
+        enqueue(
+          project,
+          prompt,
+          seed,
+          { ...workflow.settings },
+          { profile: workflow.id, openingImage, loras },
+        ),
         202,
       );
       return;

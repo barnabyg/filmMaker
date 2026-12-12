@@ -4,7 +4,14 @@ import { randomUUID } from "node:crypto";
 import type { Project, Take, RenderSettings } from "../shared/types.ts";
 import { textProfile } from "../shared/types.ts";
 import { db, library } from "./store.ts";
-import { buildGraph, collect, submit } from "./generator.ts";
+import { transferImage } from "./transfer.ts";
+import {
+  backend,
+  buildGraph,
+  collect,
+  submit,
+  type WorkflowGraph,
+} from "./generator.ts";
 import { inspectMedia } from "./media.ts";
 db.exec(
   "CREATE TABLE IF NOT EXISTS takes(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),record TEXT NOT NULL,graph TEXT NOT NULL,backend_id TEXT)",
@@ -26,7 +33,13 @@ export function enqueue(
   prompt: string,
   seed: number,
   settings: RenderSettings,
-  options: { defer?: boolean } = {},
+  {
+    defer,
+    profile = textProfile.id,
+    ...guidance
+  }: Partial<Pick<Take, "profile" | "openingImage" | "loras">> & {
+    defer?: boolean;
+  } = {},
 ): Take {
   const take: Take = {
     id: randomUUID(),
@@ -34,14 +47,15 @@ export function enqueue(
     prompt,
     seed,
     settings,
-    profile: textProfile.id,
+    profile,
+    ...guidance,
     status: "queued",
   };
   const graph = buildGraph(take);
   db.prepare(
     "INSERT INTO takes(id,project_id,record,graph) VALUES(?,?,?,?)",
   ).run(take.id, project.id, JSON.stringify(take), JSON.stringify(graph));
-  if (!options.defer) drain();
+  if (!defer) drain();
   return take;
 }
 function save(take: Take) {
@@ -66,7 +80,19 @@ async function work() {
       take.status = "rendering";
       save(take);
       await mkdir(path.dirname(file), { recursive: true });
-      const id = await submit(JSON.parse(String(row.graph)));
+      const graph: WorkflowGraph = JSON.parse(String(row.graph));
+      if (take.openingImage) {
+        graph["15"].inputs.image = await transferImage(
+          backend,
+          take.projectId,
+          take.openingImage,
+        );
+        db.prepare("UPDATE takes SET graph=? WHERE id=?").run(
+          JSON.stringify(graph),
+          take.id,
+        );
+      }
+      const id = await submit(graph);
       db.prepare("UPDATE takes SET backend_id=? WHERE id=?").run(id, take.id);
       await collect(id, temp);
       take.media = await inspectMedia(temp);

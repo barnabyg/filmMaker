@@ -1,3 +1,5 @@
+import type { ImageAsset, TakeLora } from "./opening.ts";
+export { openingProfile } from "./opening.ts";
 export interface Project {
   id: string;
   name: string;
@@ -22,6 +24,8 @@ export interface Take {
   prompt: string;
   seed: number;
   profile: string;
+  openingImage?: ImageAsset;
+  loras?: TakeLora[];
   settings: RenderSettings;
   status: "queued" | "rendering" | "ready" | "failed";
   error?: string;
