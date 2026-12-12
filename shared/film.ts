@@ -34,6 +34,7 @@ export interface ContinuationImpact {
   downstream: boolean;
 }
 export interface FilmState {
+  boardEdit?: { revision: number; affected: ContinuationImpact[] };
   affected?: ContinuationImpact[];
   latest?: Cut;
   progress?: Pick<Take, "status" | "error" | "lastBackendUpdate">[];

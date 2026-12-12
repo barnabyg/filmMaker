@@ -7,6 +7,8 @@ import {
 import type { Project, Take } from "../shared/types.ts";
 import { prepareShots } from "./film-shot.ts";
 
+import { editorialDraft } from "./editorial.ts";
+import { continuationImpacts } from "./continuations.ts";
 import { assemble } from "./assemble.ts";
 import { readStoryboard } from "./storyboard.ts";
 import { db } from "./store.ts";
@@ -69,10 +71,18 @@ export function films(projectId: string): FilmState {
     const { status, error, lastBackendUpdate } = take;
     return { status, error, lastBackendUpdate };
   });
+  const current = latest(projectId, true);
+  const draft = current && editorialDraft(current, readStoryboard(projectId));
+  const impacts =
+    current && draft && continuationImpacts(current, draft, new Set());
   return {
     latest: cut,
     progress,
-    current: latest(projectId, true),
+    current,
+    boardEdit:
+      draft && impacts?.length
+        ? { revision: draft.board.revision, affected: impacts }
+        : undefined,
     candidates,
   };
 }

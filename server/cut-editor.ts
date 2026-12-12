@@ -1,8 +1,8 @@
 import { checkFiles } from "./production.ts";
 import { checkGraph, inventory } from "./capabilities.ts";
 import { buildGraph } from "./generator.ts";
-import { effectiveInputs } from "../shared/production.ts";
-import { isDeepStrictEqual } from "node:util";
+import { editorialDraft } from "./editorial.ts";
+import { readStoryboard } from "./storyboard.ts";
 import { randomInt } from "node:crypto";
 import { continuationImpacts } from "./continuations.ts";
 import { cutTimeline } from "../shared/film.ts";
@@ -21,9 +21,18 @@ export async function editFilm(
       "The current cut changed. Review the latest cut before editing.",
     );
 
-  const { board, settings } = current;
+  const editorial =
+    data.action === "storyboard"
+      ? editorialDraft(current, readStoryboard(project.id))
+      : undefined;
+  if (
+    data.action === "storyboard" &&
+    (!editorial || editorial.board.revision !== data.revision)
+  )
+    throw new FilmError("The storyboard changed. Review the latest edit.");
+  const { board, settings } = editorial ?? current;
   let trims = current.trims;
-  const takeIds = [...current.takeIds];
+  const takeIds = [...(editorial ?? current).takeIds];
   const compareFirst = data.action === "retake" && data.selection === "compare";
   const marked = new Set<string>();
   if (data.action === "retake") {
@@ -64,8 +73,8 @@ export async function editFilm(
     )
       throw new FilmError("Trim whole frames and keep at least one frame.");
     trims = { ...trims, [board.shots[i].id]: { head, tail } };
-  } else throw new FilmError("Unknown cut edit.");
-  const draft = { ...current, takeIds, trims };
+  } else if (!editorial) throw new FilmError("Unknown cut edit.");
+  const draft = { ...current, board, takeIds, trims };
   const impacts = compareFirst
     ? []
     : continuationImpacts(current, draft, marked);
@@ -105,7 +114,10 @@ export async function editFilm(
     }
   }
   return startCut(project.id, () => {
-    if (films(project.id).current?.id !== current.id)
+    if (
+      films(project.id).current?.id !== current.id ||
+      (editorial && readStoryboard(project.id).revision !== board.revision)
+    )
       throw new FilmError("The current cut changed during preflight.");
     const visiting = new Set<number>();
     function render(i: number) {
@@ -164,44 +176,17 @@ export function assembleBoardEdit(projectId: string, board: Storyboard) {
   const { current, latest } = films(projectId);
   if (
     !current ||
-    latest?.status === "rendering" ||
     latest?.status === "assembling" ||
-    current.board.shots.length !== board.shots.length
+    latest?.status === "rendering"
   )
     return;
-  const old = new Map(
-    current.board.shots.map((shot, i) => [
-      shot.id,
-      { shot, id: current.takeIds[i] },
-    ]),
-  );
-  const takeIds: string[] = [];
-  for (const shot of board.shots) {
-    const previous = old.get(shot.id);
-    if (
-      !previous ||
-      !isDeepStrictEqual(
-        effectiveInputs(current.board, previous.shot),
-        effectiveInputs(board, shot),
-      ) ||
-      !isDeepStrictEqual({ ...previous.shot, duration: shot.duration }, shot)
-    )
-      return;
-    takeIds.push(previous.id);
-  }
-  if (
-    board.shots.every(
-      (s, i) =>
-        s.id === current.board.shots[i].id &&
-        s.duration === current.board.shots[i].duration,
-    )
-  )
-    return;
+  const draft = editorialDraft(current, board);
+  if (!draft || continuationImpacts(current, draft, new Set()).length) return;
   startCut(projectId, () => ({
     projectId,
     board,
     settings: current.settings,
-    takeIds,
+    takeIds: draft.takeIds,
     trims: current.trims,
     status: "assembling",
   }));

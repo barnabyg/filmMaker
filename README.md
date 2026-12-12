@@ -28,6 +28,8 @@ Try a 20-second scenario in which a cyclist rides toward a station for five seco
 
 Lock a shot and request another plan. The review identifies changes and keeps the locked shot. Discarding a proposal keeps the current edit. To check duration validation manually, select an unlocked Wan opening-frame shot and enter 9 seconds. The shot inspector identifies the five-second limit, and saving requires a valid duration.
 
+When saving a source duration changes the frame used by a continuation, the film export panel shows the old and proposed frames. Choose **Keep existing continuations** or **Regenerate affected continuations**. The decision remains available after reopening the project.
+
 ## Production workspace
 
 From the repository root, run `npm.cmd ci && npm.cmd start` and open [the studio](http://127.0.0.1:4173). In the left library, import a cyclist portrait, station interior and exterior. Give each a name, category and persistent details. The selected character’s card links to every shot using that image. Assign a scene in the inspector to record scene-specific changes.

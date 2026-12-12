@@ -15,12 +15,15 @@ export function continuationImpacts(
   const after = cutTimeline(draft);
   const affected = new Map<number, ContinuationImpact>();
   const children = new Map<number, ContinuationImpact[]>();
-  const indices = new Map(current.board.shots.map((s, i) => [s.id, i]));
+  const indices = new Map(draft.board.shots.map((s, i) => [s.id, i]));
   for (const [i, shot] of draft.board.shots.entries()) {
     const consumed = findTake(draft.takeIds[i])?.continuation;
     if (!consumed) continue;
     const src = indices.get(consumed.shotId);
-    if (src === undefined) continue;
+    const oldSrc = current.board.shots.findIndex(
+      (s) => s.id === consumed.shotId,
+    );
+    if (src === undefined || oldSrc < 0) continue;
     // Older takes stored the concrete frame alone. Use their cut's matching
     // storyboard transition to recover the original take and frame selectors.
     const legacy =
@@ -36,7 +39,8 @@ export function continuationImpacts(
     const source = findTake(sourceId);
     if (!source) continue;
     const replacing = !pinnedTake && marked.has(consumed.shotId);
-    const switched = !pinnedTake && draft.takeIds[src] !== current.takeIds[src];
+    const switched =
+      !pinnedTake && draft.takeIds[src] !== current.takeIds[oldSrc];
     const end = (span: (typeof before)[number]) => ({
       frame: span.frames - span.tail - 1,
       fps: draft.settings.fps,
@@ -44,7 +48,7 @@ export function continuationImpacts(
     const cutEnd = followsEnd ? end(after[src]) : undefined;
     const frame = cutEnd ? sourceFrame(source, cutEnd) : consumed.frame;
     const trimmed =
-      followsEnd && sourceFrame(source, end(before[src])) !== frame;
+      followsEnd && sourceFrame(source, end(before[oldSrc])) !== frame;
     const impact: ContinuationImpact = {
       shot: i + 1,
       title: shot.action || shot.prompt,

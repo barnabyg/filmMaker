@@ -316,3 +316,44 @@ test("trims follow the displayed source frame through a chain while exact frames
     await generator.stop();
   }
 });
+
+test("shortening a storyboard shot asks which continuations to regenerate", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(
+    info.outputPath("backend"),
+    false,
+    true,
+  );
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await cyclist(page, studio.url);
+    await page.getByRole("button", { name: /^1\. Cyclist stops/ }).click();
+    await page
+      .getByLabel("Cut duration (seconds)", { exact: true })
+      .fill(".25");
+    await page.getByRole("button", { name: "Save storyboard" }).click();
+    const effects = page.getByRole("region", {
+      name: "Affected continuations",
+    });
+    await expect(effects).toContainText("used frame 7");
+    await expect(effects).toContainText("supplies frame 3");
+    const film = page.getByLabel("Film player");
+    const original = await film.getAttribute("src");
+    await page.reload();
+    await effects
+      .getByRole("button", { name: "Regenerate affected continuations" })
+      .click();
+    await expect(film).not.toHaveAttribute("src", original ?? "", {
+      timeout: 60000,
+    });
+    await expect
+      .poll(() => film.evaluate((v: HTMLVideoElement) => v.duration))
+      .toBe(1.25);
+    expect(generator.submissions).toHaveLength(4);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});

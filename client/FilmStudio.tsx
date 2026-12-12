@@ -23,7 +23,7 @@ export function FilmStudio({
   const [film, setFilm] = useState<FilmState>({});
   const [settings, change] = useState<ExportSettings | null>(null);
   const [error, setError] = useState("");
-  const [review, setReview] = useState<{
+  const [editReview, setReview] = useState<{
     data: Record<string, unknown>;
     affected: NonNullable<FilmState["affected"]>;
   } | null>(null);
@@ -52,6 +52,18 @@ export function FilmStudio({
     };
   }, [endpoint]);
   const { current, latest } = film;
+  const review =
+    editReview ??
+    (film.boardEdit && current
+      ? {
+          data: {
+            action: "storyboard",
+            cutId: current.id,
+            revision: film.boardEdit.revision,
+          },
+          affected: film.boardEdit.affected,
+        }
+      : null);
   const output = settings ?? latest?.settings ?? defaultExport;
   const busy =
     pending ||
@@ -142,9 +154,11 @@ export function FilmStudio({
           >
             Regenerate affected continuations
           </button>
-          <button type="button" onClick={() => setReview(null)}>
-            Cancel edit
-          </button>
+          {editReview && (
+            <button type="button" onClick={() => setReview(null)}>
+              Cancel edit
+            </button>
+          )}
         </section>
       )}
       {latest?.status === "review" && (
