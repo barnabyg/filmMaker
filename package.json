@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run build && playwright test",
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run check:dependencies && npm run check:secrets && npm run build",
-    "qualify:text": "npm run build && playwright test --config qualification.config.ts",
+    "qualify:text": "npm run build && playwright test --config qualification.config.ts text-only.spec.ts",
+    "qualify:opening": "npm run build && playwright test --config qualification.config.ts opening.spec.ts",
     "check:dependencies": "npm audit && npm ls --all",
     "check:secrets": "secretlint \"**/*\""
   },

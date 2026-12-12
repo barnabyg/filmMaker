@@ -27,12 +27,61 @@ export async function startGenerator(directory: string, broken = false) {
   const submissions: Array<
     Record<string, { class_type: string; inputs: Record<string, unknown> }>
   > = [];
+  const inputs = new Map<string, Buffer>();
+  const uploads: string[] = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
+    if (req.method === "POST" && url.pathname === "/upload/image") {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const form = await new Response(Buffer.concat(chunks), {
+        headers: { "content-type": req.headers["content-type"] ?? "" },
+      }).formData();
+      const image = form.get("image");
+      if (!(image instanceof File)) {
+        res.writeHead(400);
+        res.end();
+        return;
+      }
+      const name = `accepted-${uploads.length + 1}.png`,
+        subfolder = "remote/inputs";
+      inputs.set(
+        `${subfolder}/${name}`,
+        Buffer.from(await image.arrayBuffer()),
+      );
+      uploads.push(name);
+      res.end(JSON.stringify({ name, subfolder, type: "input" }));
+      return;
+    }
+    if (url.pathname === "/view" && url.searchParams.get("type") === "input") {
+      const bytes = inputs.get(
+        url.searchParams.get("subfolder") +
+          "/" +
+          url.searchParams.get("filename"),
+      );
+      res.writeHead(bytes ? 200 : 404);
+      res.end(bytes);
+      return;
+    }
     if (req.method === "POST" && url.pathname === "/prompt") {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
-      submissions.push(JSON.parse(Buffer.concat(chunks).toString()).prompt);
+      const graph: (typeof submissions)[number] = JSON.parse(
+        Buffer.concat(chunks).toString(),
+      ).prompt;
+      // This backend can resolve only the input bytes received through HTTP.
+      if (
+        Object.values(graph).some(
+          (node) =>
+            node.class_type === "LoadImage" &&
+            !inputs.has(String(node.inputs.image)),
+        )
+      ) {
+        res.writeHead(400);
+        res.end("Missing uploaded image");
+        return;
+      }
+      submissions.push(graph);
       res.end(JSON.stringify({ prompt_id: "example" }));
       return;
     }
@@ -76,6 +125,8 @@ export async function startGenerator(directory: string, broken = false) {
   return {
     url: `http://127.0.0.1:${address.port}`,
     submissions,
+    inputs,
+    uploads,
     media,
     stop: () =>
       new Promise<void>((resolve, reject) =>

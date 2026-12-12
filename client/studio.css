@@ -69,3 +69,12 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+.opening-preview {
+  display: block;
+  max-height: 180px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.lora-files {
+  overflow-wrap: anywhere;
+}

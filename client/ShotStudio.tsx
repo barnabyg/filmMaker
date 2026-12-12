@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
 import { textProfile, type Project, type Take } from "../shared/types.ts";
+import { openingProfile } from "../shared/opening.ts";
+import { OpeningControls } from "./OpeningControls.tsx";
 import { api } from "./api.ts";
 export function ShotStudio({ project }: { project: Project }) {
   const [prompt, setPrompt] = useState(""),
     [seed, setSeed] = useState(() =>
       String(crypto.getRandomValues(new Uint32Array(1))[0]),
     ),
+    [workflowId, setWorkflowId] = useState<string>(textProfile.id),
+    [openingId, setOpeningId] = useState(""),
+    [strength, setStrength] = useState<number | null>(1),
     [takes, setTakes] = useState<Take[]>([]),
     [selected, setSelected] = useState(""),
     [error, setError] = useState(""),
@@ -31,7 +36,8 @@ export function ShotStudio({ project }: { project: Project }) {
     };
   }, [endpoint]);
   const take = takes.find((t) => t.id === selected) ?? takes[0],
-    settings = textProfile.settings;
+    opening = workflowId === openingProfile.id,
+    settings = opening ? openingProfile.settings : textProfile.settings;
   return (
     <>
       <h1>{project.name}</h1>
@@ -75,6 +81,27 @@ export function ShotStudio({ project }: { project: Project }) {
               <dl>
                 <dt>Workflow version</dt>
                 <dd>{take.profile}</dd>
+                {take.openingImage && (
+                  <>
+                    <dt>Opening image</dt>
+                    <dd>{take.openingImage.name}</dd>
+                    <dt>Image version (SHA-256)</dt>
+                    <dd className="lora-files">{take.openingImage.sha256}</dd>
+                    <dt>Applied LoRAs</dt>
+                    <dd className="lora-files">
+                      {take.loras
+                        ?.map(
+                          (lora) =>
+                            lora.file +
+                            " · " +
+                            lora.stage +
+                            " · " +
+                            lora.strength,
+                        )
+                        .join(" / ") || "None"}
+                    </dd>
+                  </>
+                )}
                 <dt>Seed</dt>
                 <dd>{take.seed}</dd>
                 <dt>Settings</dt>
@@ -98,7 +125,10 @@ export function ShotStudio({ project }: { project: Project }) {
                 const take = await api<Take>(endpoint, {
                   prompt,
                   seed: Number(seed),
-                  profile: textProfile.id,
+                  profile: workflowId,
+                  ...(opening
+                    ? { openingImageId: openingId, loraStrength: strength }
+                    : {}),
                   settings,
                 });
                 setSelected(take.id);
@@ -115,12 +145,27 @@ export function ShotStudio({ project }: { project: Project }) {
           >
             <label>
               Workflow
-              <select defaultValue={textProfile.id}>
+              <select
+                aria-label="Workflow"
+                value={workflowId}
+                onChange={(e) => setWorkflowId(e.target.value)}
+              >
                 <option value={textProfile.id}>{textProfile.name}</option>
+                <option value={openingProfile.id}>{openingProfile.name}</option>
               </select>
             </label>
+            {opening && (
+              <OpeningControls
+                projectId={project.id}
+                selected={openingId}
+                onSelect={setOpeningId}
+                strength={strength}
+                onStrength={setStrength}
+                onError={setError}
+              />
+            )}
             <label>
-              Shot prompt
+              {opening ? "Motion prompt" : "Shot prompt"}
               <textarea
                 rows={6}
                 required
@@ -145,7 +190,10 @@ export function ShotStudio({ project }: { project: Project }) {
               {settings.width} × {settings.height} · {settings.frames} frames at{" "}
               {settings.fps} fps
             </div>
-            <button type="submit" disabled={submitting}>
+            <button
+              type="submit"
+              disabled={submitting || (opening && !openingId)}
+            >
               Render shot
             </button>
           </form>

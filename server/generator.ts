@@ -1,13 +1,50 @@
+import openingGraph from "../profiles/wan-opening-v1.json" with {
+  type: "json",
+};
+import { openingProfile } from "../shared/opening.ts";
 import graph from "../profiles/wan-text-v1.json" with { type: "json" };
 import { setTimeout as sleep } from "node:timers/promises";
 import { createWriteStream } from "node:fs";
 
 import { pipeline } from "node:stream/promises";
 import type { Take } from "../shared/types.ts";
-const backend = process.env.COMFYUI_URL ?? "http://127.0.0.1:8188";
+export const backend = process.env.COMFYUI_URL ?? "http://127.0.0.1:8188";
 const collectTimeoutMs = 10 * 60 * 1000;
-export function buildGraph(take: Take) {
-  const nodes = structuredClone(graph);
+export type WorkflowGraph = Record<
+  string,
+  { class_type: string; inputs: Record<string, unknown> }
+>;
+export function buildGraph(take: Take): WorkflowGraph {
+  const opening = take.profile === openingProfile.id;
+  const nodes: WorkflowGraph = structuredClone(opening ? openingGraph : graph);
+  if (opening) {
+    if (!take.openingImage) throw Error("Missing opening image");
+    nodes["15"].inputs.image = take.openingImage.sha256;
+    if (take.loras?.length) {
+      for (const lora of take.loras) {
+        const node = nodes[lora.stage === "high" ? "16" : "17"];
+        node.inputs.lora_name = lora.file;
+        node.inputs.strength_model = lora.strength;
+      }
+    } else {
+      nodes["8"].inputs.model = ["1", 0];
+      nodes["9"].inputs.model = ["2", 0];
+      delete nodes["16"];
+      delete nodes["17"];
+      Object.assign(nodes["10"].inputs, {
+        steps: 20,
+        end_at_step: 10,
+        cfg: 3.5,
+      });
+      Object.assign(nodes["11"].inputs, {
+        steps: 20,
+        start_at_step: 10,
+        end_at_step: 20,
+        cfg: 3.5,
+      });
+    }
+    nodes["11"].inputs.noise_seed = take.seed;
+  }
   nodes["5"].inputs.text = take.prompt;
   nodes["10"].inputs.noise_seed = take.seed;
   Object.assign(nodes["7"].inputs, {
