@@ -14,7 +14,56 @@ import {
 } from "../shared/storyboard.ts";
 import { parseShot, StoryboardError } from "./storyboard.ts";
 
-const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object with one "shots" array. Each shot must have these string fields: ${Object.keys(shotFields).join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. Use workflow defaults and the available reference catalog. For a cut set continuation:null. For a frame-linked shot set continuation:{"sourceShot":1,"frame":"cut-end"}, replacing 1 with the one-based position of the earlier source in your shots array. Use "cut-end" for its final displayed frame, or a zero-based integer for an explicitly requested frame. Include locked shots in the array. A continuation MUST use wan-opening@1 with inputs.references:[]; the source frame supplies its image even if the project has no imported images. The continuity string describes intent only. For an independent shot use wan-text@1 with zero references, wan-opening@1 with exactly one "Opening image", or h3-ref2va@1 with two distinct images ("Character", "Setting"). For each reference use {"role":"Character","imageId":"exact catalog id"} in inputs.references. For H3 refer to the assigned images as <Picture 1> and <Picture 2> in assignment order, describe details to preserve, action, and requested audio. Start with Wan text if there are no imported images. Use the configured scene defaults when appropriate. Do not send or request pictures. Describe cut vs continuation and reference intent explicitly. In prompt describe the visible action, framing, subjects, lighting, and any sound the model should generate. Write each supplied line of dialogue verbatim in a shot's dialogue field. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields.`;
+const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object with one "shots" array. Each shot must have these string fields: ${Object.keys(shotFields).join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. Use workflow defaults and the available reference catalog. For a cut set continuation:null. For a frame-linked shot set continuation:{"sourceShot":1,"frame":"cut-end"}, replacing 1 with the one-based position of the earlier source in your shots array. Use "cut-end" for its final displayed frame, or a zero-based integer for an explicitly requested frame. Include locked shots in the array. A continuation MUST use wan-opening@1 with inputs.references:[]; the source frame supplies its image even if the project has no imported images. The continuity string describes intent only. For an independent shot use wan-text@1 with zero references, wan-opening@1 with exactly one "Opening image", or h3-ref2va@1 with two distinct images ("Character", "Setting"). For each reference use {"role":"Character","imageId":"exact catalog id"} in inputs.references. For H3 refer to the assigned images as <Picture 1> and <Picture 2> in assignment order, describe details to preserve, action, and requested audio. Start with Wan text if there are no imported images. Use the configured scene defaults when appropriate. Do not send or request pictures. Describe cut vs continuation and reference intent explicitly. In prompt describe the visible action, framing, subjects, lighting, and any sound the model should generate. Write each supplied line of dialogue verbatim in a shot's dialogue field. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields, null id for new shots, and null scene if no scene is assigned. Use a reference's short catalog id such as ref1. For an opening image the binding fields look like {"profile":"wan-opening@1","continuation":null,"inputs":{"references":[{"role":"Opening image","imageId":"ref1"}]}}. For a frame-linked shot use {"profile":"wan-opening@1","continuation":{"sourceShot":1,"frame":"cut-end"},"inputs":{"references":[]}}. For H3 use {"profile":"h3-ref2va@1","continuation":null,"inputs":{"references":[{"role":"Character","imageId":"ref2"},{"role":"Setting","imageId":"ref3"}]}}. Use {"profile":"wan-text@1","continuation":null,"inputs":{"references":[]}} for a text-only cut. Choose the actual reference IDs from the current catalog. Set inputs to null to inherit defaults. If a repair problem is supplied, correct the previous proposal and return the complete sequence.`;
+const stringField = { type: "string" };
+function objectSchema(properties: Record<string, unknown>) {
+  return {
+    type: "object",
+    properties,
+    required: Object.keys(properties),
+    additionalProperties: false,
+  };
+}
+function nullable(schema: unknown) {
+  return { anyOf: [schema, { type: "null" }] };
+}
+function plannerSchema(referenceIds: string[]) {
+  const refs = {
+    type: "array",
+    items: objectSchema({
+      role: { type: "string", enum: ["Opening image", "Character", "Setting"] },
+      imageId: referenceIds.length
+        ? { type: "string", enum: referenceIds }
+        : stringField,
+    }),
+  };
+  const shot = objectSchema({
+    ...Object.fromEntries(
+      Object.keys(shotFields).map((key) => [key, stringField]),
+    ),
+    id: nullable(stringField),
+    scene: nullable(stringField),
+    duration: { type: "number" },
+    profile: { type: "string", enum: planningProfiles.map((p) => p.id) },
+    inputs: nullable(objectSchema({ references: refs })),
+    continuation: nullable(
+      objectSchema({
+        sourceShot: { type: "integer" },
+        frame: {
+          anyOf: [{ type: "string", enum: ["cut-end"] }, { type: "integer" }],
+        },
+      }),
+    ),
+  });
+  return {
+    type: "json_schema",
+    json_schema: {
+      name: "storyboard",
+      strict: true,
+      schema: objectSchema({ shots: { type: "array", items: shot } }),
+    },
+  };
+}
 export async function propose(
   project: Project,
   board: Storyboard,
@@ -37,13 +86,17 @@ export async function propose(
   const profiles = planningProfiles.filter(
     (p) => p.id !== h3Profile.id || images.length >= 2,
   );
+  const catalog = new Map(
+    images.map((image, index) => [`ref${index + 1}`, image]),
+  );
   const context = {
     brief: board.brief,
     profiles,
     defaults: board.defaults,
     scenes: board.scenes,
-    references: images.map((i) => ({
-      id: i.id,
+    references: Array.from(catalog, ([id, i]) => ({
+      id,
+      assetId: i.id,
       ...(board.library?.[i.id] ?? { name: i.name }),
     })),
     effectiveInputs: board.shots.map((s) => ({
@@ -66,7 +119,9 @@ export async function propose(
         },
         body: JSON.stringify({
           model: process.env.FILMMAKER_PLANNER_MODEL || "gpt-4.1-mini",
-          response_format: { type: "json_object" },
+          response_format: openAI
+            ? plannerSchema([...catalog.keys()])
+            : { type: "json_object" },
           messages: [
             { role: "system", content: instructions },
             {
@@ -98,7 +153,7 @@ export async function propose(
           "Planner returned an unreadable shot proposal",
         );
       }
-      return { shots: materialize(project, board, images, proposed) };
+      return { shots: materialize(project, board, images, catalog, proposed) };
     } catch (error) {
       const problem = (error as Error).message;
       if (repair) throw new StoryboardError(problem);
@@ -111,6 +166,7 @@ function materialize(
   project: Project,
   board: Storyboard,
   images: ImageAsset[],
+  catalog: Map<string, ImageAsset>,
   proposed: unknown,
 ): Shot[] {
   if (!Array.isArray(proposed) || proposed.length < 1 || proposed.length > 200)
@@ -141,9 +197,20 @@ function materialize(
             ? link
             : { shotId: source, frame };
       }
+      const bindings = value.inputs?.references;
+      const inputsOverride = value.inputs
+        ? { ...previous?.inputs, ...value.inputs }
+        : previous?.inputs;
+      if (Array.isArray(bindings))
+        inputsOverride.references = bindings.map((r) => ({
+          ...r,
+          imageId: catalog.get(r?.imageId)?.id ?? r?.imageId,
+        }));
       const shot = parseShot({
         ...previous,
         ...value,
+        inputs: inputsOverride,
+        scene: value.scene ?? previous?.scene,
         id,
         locked: false,
         continuation: link,

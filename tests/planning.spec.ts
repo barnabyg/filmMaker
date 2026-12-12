@@ -39,7 +39,8 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       req.url !== "/v1/chat/completions" ||
       !context.brief.scenario.includes("cyclist") ||
       context.profiles.length !== 3 ||
-      context.references.length !== 2
+      context.references.length !== 2 ||
+      context.references[0].id !== "ref1"
     ) {
       res.writeHead(400).end();
       return;
