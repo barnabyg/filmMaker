@@ -10,7 +10,7 @@ import { enqueueShot } from "./film-shot.ts";
 import { assemble } from "./assemble.ts";
 import { readStoryboard } from "./storyboard.ts";
 import { db } from "./store.ts";
-import { drain, findTake } from "./takes.ts";
+import { drain, findTake, saveTake, takes as projectTakes } from "./takes.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 export class FilmError extends Error {}
 type Row = Record<string, unknown>;
@@ -178,6 +178,55 @@ export function pauseFilm(projectId: string, cutId: unknown, paused: boolean) {
   if (!paused) drain();
   return films(projectId);
 }
+export function recheckSubmission(projectId: string, takeId: unknown) {
+  const take = typeof takeId === "string" && findTake(takeId);
+  if (
+    !take ||
+    take.projectId !== projectId ||
+    take.status !== "review" ||
+    !take.submission?.sentAt
+  )
+    throw new FilmError("Select a submission that needs review.");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    take.status = "queued";
+    delete take.error;
+    saveTake(take);
+    // Continuations always reference an earlier take. Restore descendants in
+    // creation order so multi-shot chains wait on their original sources.
+    const recovering = new Set([take.id]);
+    for (const dependent of projectTakes(projectId).reverse()) {
+      if (
+        dependent.status !== "blocked" ||
+        !dependent.continuation ||
+        !recovering.has(dependent.continuation.takeId)
+      )
+        continue;
+      dependent.status = "waiting";
+      delete dependent.error;
+      saveTake(dependent);
+      recovering.add(dependent.id);
+    }
+    const cut = latest(projectId);
+    if (
+      cut?.status === "failed" &&
+      cut.takeIds.some((id) => recovering.has(id))
+    ) {
+      cut.status = "rendering";
+      delete cut.error;
+      delete cut.finishedAt;
+      save(cut);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  drain();
+  void drainFilms();
+  return take;
+}
+
 async function complete(cut: Cut) {
   try {
     const selected = cut.takeIds.map(findTake);
@@ -190,7 +239,7 @@ async function complete(cut: Cut) {
       return;
     const takes: Take[] = [];
     for (const [index, take] of selected.entries()) {
-      if (!take || take.status === "failed" || take.status === "blocked")
+      if (!take || ["failed", "blocked", "review"].includes(take.status))
         throw Error(`Shot ${index + 1}: ${take?.error ?? "Take is missing"}`);
       if (take.status !== "ready") return;
       takes.push(take);

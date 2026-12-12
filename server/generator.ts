@@ -1,3 +1,9 @@
+import {
+  retryTransfer,
+  httpFailure,
+  TemporaryFailure,
+  NeedsReview,
+} from "./retry.ts";
 import { h3Graph } from "./h3.ts";
 import { h3Profile } from "../shared/h3.ts";
 import openingGraph from "../profiles/wan-opening-v1.json" with {
@@ -71,12 +77,53 @@ async function request(
     ...init,
   });
   onResponse();
-  if (!res.ok)
-    throw Error(
-      `ComfyUI ${route.split("?")[0]} (${res.status}): ${(await res.text()).slice(0, 1200)}`,
-    );
+  if (!res.ok) {
+    const message = `ComfyUI ${route.split("?")[0]} (${res.status}): ${(await res.text()).slice(0, 1200)}`;
+    if (route === "/prompt" && res.status === 400)
+      throw new RejectedSubmission(message);
+    if (route.startsWith("/view?") && res.status === 404)
+      throw new NeedsReview(message);
+    throw httpFailure(res.status, message);
+  }
   return res;
 }
+type QueueEntry = [number, string, WorkflowGraph];
+async function queued(onResponse: () => void): Promise<QueueEntry[]> {
+  const queue = (await (await request("/queue", onResponse)).json()) as {
+    queue_running: QueueEntry[];
+    queue_pending: QueueEntry[];
+  };
+  return [...queue.queue_running, ...queue.queue_pending];
+}
+export async function findSubmission(
+  prefix: string,
+  outputNode: string,
+  onResponse: () => void,
+) {
+  const entries = await queued(onResponse);
+  const matches = (entry: QueueEntry) =>
+    entry[2]?.[outputNode]?.inputs?.filename_prefix === prefix;
+  const history = (await (
+    await request("/history", onResponse)
+  ).json()) as Record<string, { prompt?: QueueEntry }>;
+  const ids = new Set([
+    ...entries.filter(matches).map((entry) => entry[1]),
+    ...Object.entries(history)
+      .filter(([, job]) => job.prompt && matches(job.prompt))
+      .map(([id]) => id),
+  ]);
+  if (!ids.size)
+    throw new TemporaryFailure(
+      `No matching job for ${prefix} in the ComfyUI queue or history`,
+    );
+  if (ids.size !== 1)
+    throw new NeedsReview(
+      `Found ${ids.size} matching ComfyUI jobs for ${prefix}`,
+    );
+  return [...ids][0];
+}
+
+export class RejectedSubmission extends Error {}
 export async function submit(
   graph: ReturnType<typeof buildGraph>,
   onResponse: () => void,
@@ -103,19 +150,28 @@ interface History {
   };
   outputs?: Record<string, Record<string, Output[]>>;
 }
-export async function collect(
+export async function locateOutput(
   id: string,
-  file: string,
   outputNode: string,
   onResponse: () => void,
 ) {
   const deadline = Date.now() + 6 * 60 * 60 * 1000;
   while (Date.now() < deadline) {
-    const response = await request(
-      `/history/${encodeURIComponent(id)}`,
-      onResponse,
-    );
-    const history: Record<string, History> = await response.json();
+    const history: Record<string, History> = await retryTransfer(async () => {
+      const response = await request(
+        `/history/${encodeURIComponent(id)}`,
+        onResponse,
+      );
+      const history = (await response.json()) as Record<string, History>;
+      if (
+        !history[id] &&
+        !(await queued(onResponse)).some((entry) => entry[1] === id)
+      )
+        throw new TemporaryFailure(
+          `Job ${id} is missing from the ComfyUI queue and history`,
+        );
+      return history;
+    });
     const job = history[id];
     if (!job) {
       await sleep(1000);
@@ -137,6 +193,16 @@ export async function collect(
       );
     if (!video)
       throw Error(`ComfyUI output node ${outputNode} returned no saved MP4`);
+    return { filename: video.filename, subfolder: video.subfolder ?? "" };
+  }
+  throw new NeedsReview("ComfyUI did not finish the render within six hours");
+}
+export async function downloadOutput(
+  video: { filename: string; subfolder: string },
+  file: string,
+  onResponse: () => void,
+) {
+  await retryTransfer(async () => {
     const query = new URLSearchParams({
       filename: video.filename,
       subfolder: video.subfolder ?? "",
@@ -149,8 +215,6 @@ export async function collect(
       collectTimeoutMs,
     );
     if (!media.body) throw Error("ComfyUI returned empty media");
-    await pipeline(media.body, createWriteStream(file, { flags: "wx" }));
-    return;
-  }
-  throw Error("ComfyUI did not finish the render within six hours");
+    await pipeline(media.body, createWriteStream(file, { flags: "w" }));
+  });
 }

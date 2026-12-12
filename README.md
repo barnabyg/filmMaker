@@ -71,6 +71,14 @@ On 12 December 2026, Chrome drove the complete import, render and playback path 
 
 The graph generates 17 frames at 480 × 320 and 16 fps, with eight Euler steps split evenly between the high- and low-noise models, CFG 3.5 and shift 8. It accepts a prompt and seed with zero reference images and zero LoRAs. The graph uses stock loader, conditioning, sampling, VAE decode, CreateVideo and SaveVideo nodes. The declared output is node 14. The service downloads its MP4 through ComfyUI's file endpoint and probes and decodes it before enabling playback.
 
+## Recover an interrupted render or export
+
+From the repository root in PowerShell 7, with Node.js, FFmpeg, FFprobe and your configured ComfyUI generator available, run `npm.cmd ci && npm.cmd start`. Generate a two-shot film, stop the studio after ComfyUI accepts the first shot, then run the same command and reopen the project. The worker collects the accepted shot and continues the saved cut. Check the ComfyUI queue and history for one submission per shot.
+
+The studio records the target generator and submission intent before sending the graph, the returned prompt ID, and the output location reported by that job. If the response is lost, it looks up the take's unique output prefix in the queue and history. Image transfers, history reads and media downloads retry temporary outages up to three times. A submission whose identity or output is still uncertain appears as **Needs review**. Check the job ID or output prefix shown in the take monitor, restore the original generator if necessary, then select **Recheck generator**. Rechecking reconciles the existing submission. Dependent shots wait for recovery while independent shots can finish.
+
+To check assembly recovery, trim a shot in a completed film, select **Apply trims**, and stop the studio while the replacement assembles. Reopen the project with the same startup command. The old cut remains playable. The studio finishes the trimmed export from its saved takes and publishes it after FFmpeg verifies the film.
+
 ## Verification
 
 From the repository root, install dependencies and Playwright Chromium, then run the canonical checks. FFmpeg and FFprobe must be on PATH.

@@ -84,17 +84,19 @@ export function ShotStudio({ project }: { project: Project }) {
           ) : (
             <div className="screen">
               <span>
-                {take?.status === "failed"
-                  ? "Render failed"
-                  : take?.status === "rendering"
-                    ? "Rendering take…"
-                    : take?.status === "waiting"
-                      ? "Waiting for source take"
-                      : take?.status === "blocked"
-                        ? "Continuation blocked"
-                        : take?.status === "queued"
-                          ? "Take queued"
-                          : "Render a shot to preview it here"}
+                {take?.status === "review"
+                  ? "Submission needs review"
+                  : take?.status === "failed"
+                    ? "Render failed"
+                    : take?.status === "rendering"
+                      ? "Rendering take…"
+                      : take?.status === "waiting"
+                        ? "Waiting for source take"
+                        : take?.status === "blocked"
+                          ? "Continuation blocked"
+                          : take?.status === "queued"
+                            ? "Take queued"
+                            : "Render a shot to preview it here"}
               </span>
             </div>
           )}
@@ -153,6 +155,33 @@ export function ShotStudio({ project }: { project: Project }) {
                   {take.settings.frames} frames · {take.settings.fps} fps
                 </dd>
               </dl>
+              {take.status === "review" && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={async () => {
+                    setSubmitting(true);
+                    setError("");
+                    try {
+                      const updated = await api<Take>(endpoint, {
+                        action: "recheck",
+                        takeId: take.id,
+                      });
+                      setTakes((previous) =>
+                        previous.map((t) =>
+                          t.id === updated.id ? updated : t,
+                        ),
+                      );
+                    } catch (error) {
+                      setError(String(error));
+                    } finally {
+                      setSubmitting(false);
+                    }
+                  }}
+                >
+                  Recheck generator
+                </button>
+              )}
               {take.error && <p role="alert">{take.error}</p>}
             </>
           )}

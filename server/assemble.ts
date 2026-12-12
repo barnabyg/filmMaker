@@ -1,5 +1,13 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { cutTimeline, type Cut } from "../shared/film.ts";
@@ -22,14 +30,48 @@ export async function assemble(cut: Cut, takes: Take[]) {
   const target = filmPath(cut);
   const directory = path.dirname(target);
   await mkdir(directory, { recursive: true });
+  const timeline = cutTimeline(cut);
+  const endFrame = timeline.at(-1)?.endFrame ?? 0;
+  async function verify(result: string) {
+    const media = await inspectMedia(result);
+    if (
+      media.width !== width ||
+      media.height !== height ||
+      media.frames !== endFrame ||
+      media.fps !== fps ||
+      !media.streams.includes("audio") ||
+      Math.abs(media.duration - endFrame / fps) > 1 / fps
+    )
+      throw Error("The encoded film does not match the frozen cut.");
+
+    return media;
+  }
+  const abandoned = (await readdir(directory, { withFileTypes: true })).filter(
+    (entry) =>
+      entry.isDirectory() &&
+      new RegExp(`^build-${cut.id}-[a-zA-Z0-9]{6}$`).test(entry.name),
+  );
+  async function cleanAbandoned() {
+    for (const entry of abandoned)
+      await rm(path.join(directory, entry.name), {
+        recursive: true,
+        force: true,
+        maxRetries: 8,
+        retryDelay: 250,
+      });
+  }
+  // The final rename follows verification. A crash between rename and the
+  // database update can therefore reuse the already published cut.
+  if (existsSync(target)) {
+    const media = await verify(target);
+    await cleanAbandoned();
+    return media;
+  }
   const workspace = await mkdtemp(path.join(directory, `build-${cut.id}-`));
   try {
     const manifest: string[] = [];
-    const timeline = cutTimeline(cut);
-    let endFrame = 0;
     for (const [index, take] of takes.entries()) {
-      const { startFrame, head } = timeline[index];
-      endFrame = timeline[index].endFrame;
+      const { startFrame, head, endFrame } = timeline[index];
       const frameCount = endFrame - startFrame;
       const duration = frameCount / fps;
       if (frameCount < 1)
@@ -113,17 +155,9 @@ export async function assemble(cut: Cut, takes: Take[]) {
       workspace,
     );
     const result = path.join(workspace, "film.mp4");
-    const media = await inspectMedia(result);
-    if (
-      media.width !== width ||
-      media.height !== height ||
-      media.frames !== endFrame ||
-      media.fps !== fps ||
-      !media.streams.includes("audio") ||
-      Math.abs(media.duration - endFrame / fps) > 1 / fps
-    )
-      throw Error("The encoded film does not match the frozen cut.");
+    const media = await verify(result);
     await rename(result, target);
+    await cleanAbandoned();
     return media;
   } finally {
     await rm(workspace, { recursive: true, force: true });

@@ -72,11 +72,29 @@ export async function startGenerator(
   const submissions: Array<
     Record<string, { class_type: string; inputs: Record<string, unknown> }>
   > = [];
+  const faults = {
+    holdResponse: false,
+    dropResponse: false,
+    revealHistory: false,
+    unavailableQueue: false,
+    unavailableUploads: 0,
+    lostMediaResponses: 0,
+    forgetHistory: false,
+    holdMedia: false,
+  };
+  let mediaRequests = 0;
+  const entries = () =>
+    submissions.map((graph, i) => [i, String(i + 1), graph, {}, []]);
   const inputs = new Map<string, Buffer>();
   const uploads: string[] = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (req.method === "POST" && url.pathname === "/upload/image") {
+      if (faults.unavailableUploads > 0) {
+        faults.unavailableUploads--;
+        res.writeHead(503).end();
+        return;
+      }
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const form = await new Response(Buffer.concat(chunks), {
@@ -185,13 +203,43 @@ export async function startGenerator(
               : media;
         if (submissions.length === 1) await held;
       }
-      res.end(JSON.stringify({ prompt_id: "example" }));
+      if (faults.dropResponse) {
+        res.destroy();
+        return;
+      }
+      if (faults.holdResponse) await held;
+      res.end(JSON.stringify({ prompt_id: String(submissions.length) }));
       return;
     }
-    if (url.pathname === "/history/example") {
+    if (url.pathname === "/queue") {
       res.end(
         JSON.stringify({
-          example: {
+          queue_running: faults.unavailableQueue ? [] : entries(),
+          queue_pending: [],
+        }),
+      );
+      return;
+    }
+    if (url.pathname === "/history") {
+      res.end(
+        JSON.stringify(
+          faults.revealHistory
+            ? Object.fromEntries(
+                entries().map((entry) => [entry[1], { prompt: entry }]),
+              )
+            : {},
+        ),
+      );
+      return;
+    }
+    if (/^\/history\/\d+$/.test(url.pathname)) {
+      if (faults.forgetHistory) {
+        res.end("{}");
+        return;
+      }
+      res.end(
+        JSON.stringify({
+          [url.pathname.split("/").at(-1) as string]: {
             status: { status_str: "success", completed: true },
             outputs: {
               "1": {
@@ -223,6 +271,15 @@ export async function startGenerator(
       ) &&
       url.searchParams.get("subfolder") === "studio"
     ) {
+      mediaRequests++;
+      if (faults.lostMediaResponses > 0) {
+        faults.lostMediaResponses--;
+        res.writeHead(200, { "content-length": media.length });
+        res.write(media.subarray(0, 40));
+        res.socket?.destroySoon();
+        return;
+      }
+      if (faults.holdMedia) await held;
       res.end(
         broken || submissions.at(-1)?.["5"]?.inputs.text === "Damaged source"
           ? Buffer.from("invalid video")
@@ -243,6 +300,10 @@ export async function startGenerator(
   return {
     url: `http://127.0.0.1:${address.port}`,
     submissions,
+    faults,
+    get mediaRequests() {
+      return mediaRequests;
+    },
     outputOverrides,
     release,
     inputs,

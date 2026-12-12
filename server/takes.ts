@@ -1,3 +1,5 @@
+import { retryTransfer, NeedsReview, temporary } from "./retry.ts";
+import { existsSync } from "node:fs";
 import { h3Profile } from "../shared/h3.ts";
 import { h3Loaders } from "./h3.ts";
 import { mkdir, rename, rm } from "node:fs/promises";
@@ -11,8 +13,11 @@ import { transferImage } from "./transfer.ts";
 import {
   backend,
   buildGraph,
-  collect,
+  locateOutput,
+  downloadOutput,
   submit,
+  findSubmission,
+  RejectedSubmission,
   type WorkflowGraph,
 } from "./generator.ts";
 import { extractFrame, inspectMedia } from "./media.ts";
@@ -72,11 +77,10 @@ export function enqueue(
   if (!defer) drain();
   return take;
 }
-function save(take: Take) {
-  db.prepare("UPDATE takes SET record=? WHERE id=?").run(
-    JSON.stringify(take),
-    take.id,
-  );
+export function saveTake(take: Take) {
+  db.prepare(
+    "UPDATE takes SET record=?,backend_id=COALESCE(?,backend_id) WHERE id=?",
+  ).run(JSON.stringify(take), take.submission?.promptId ?? null, take.id);
 }
 let running = false;
 async function work() {
@@ -98,17 +102,17 @@ async function work() {
       } else {
         take.status = "queued";
       }
-      save(take);
+      saveTake(take);
     }
     const row = db
       .prepare(
-        `SELECT record, graph FROM takes
-         WHERE json_extract(record,'$.status')='queued'
+        `SELECT record, graph, backend_id FROM takes
+         WHERE json_extract(record,'$.status')='rendering' OR (json_extract(record,'$.status')='queued'
            AND id NOT IN (
              SELECT choice.value FROM cuts, json_each(cuts.record,'$.takeIds') choice
              WHERE cuts.status='rendering' AND json_extract(cuts.record,'$.pauseRequested')=1
-           )
-         ORDER BY rowid LIMIT 1`,
+           ))
+         ORDER BY json_extract(record,'$.status')='rendering' DESC, rowid LIMIT 1`,
       )
       .get();
     if (!row) return;
@@ -117,76 +121,119 @@ async function work() {
     const temp = `${file}.part`;
     const onBackendResponse = () => {
       take.lastBackendUpdate = Date.now();
-      save(take);
+      saveTake(take);
     };
+    take.submission ??= {
+      backend,
+      // Older libraries recorded only the prompt ID. An interrupted legacy take
+      // may have crossed the submission boundary even when that ID is missing.
+      ...(take.status === "rendering" ? { sentAt: Date.now() } : {}),
+      ...(row.backend_id ? { promptId: String(row.backend_id) } : {}),
+    };
+    const submission = take.submission;
+    const outputNode = take.profile === h3Profile.id ? "92" : "14";
     take.status = "rendering";
-    save(take);
+    saveTake(take);
     try {
-      if (take.continuation && !take.openingImage) {
-        const { takeId, frame } = take.continuation;
-        const source = findTake(takeId);
-        try {
-          if (source?.status !== "ready" || source.projectId !== take.projectId)
-            throw Error("Source take unavailable");
-          const bytes = await extractFrame(takePath(source), frame);
-          take.openingImage = await importImage(
+      if (!submission.sentAt) submission.backend = backend;
+      if (submission.backend !== backend)
+        throw new NeedsReview(
+          `Restore COMFYUI_URL to ${submission.backend} and check this take again.`,
+        );
+      await mkdir(path.dirname(file), { recursive: true });
+      if (!submission.sentAt) {
+        if (take.continuation && !take.openingImage) {
+          const { takeId, frame } = take.continuation;
+          const source = findTake(takeId);
+          try {
+            if (
+              source?.status !== "ready" ||
+              source.projectId !== take.projectId
+            )
+              throw Error("Source take unavailable");
+            const bytes = await extractFrame(takePath(source), frame);
+            take.openingImage = await importImage(
+              take.projectId,
+              `Frame ${frame} of take ${takeId}.png`,
+              bytes,
+            );
+          } catch (e) {
+            take.status = "blocked";
+            take.error = `Cannot use frame ${frame} of source take ${takeId}: ${(e as Error).message}`;
+            saveTake(take);
+            continue;
+          }
+        }
+        const graph: WorkflowGraph = JSON.parse(String(row.graph));
+        if (take.openingImage) {
+          graph["15"].inputs.image = await transferImage(
+            backend,
             take.projectId,
-            `Frame ${frame} of take ${takeId}.png`,
-            bytes,
+            take.openingImage,
+            onBackendResponse,
           );
-        } catch (e) {
-          take.status = "blocked";
-          take.error = `Cannot use frame ${frame} of source take ${takeId}: ${(e as Error).message}`;
-          save(take);
-          continue;
+        }
+        for (const [index, ref] of (take.references ?? []).entries()) {
+          graph[h3Loaders[index]].inputs.image = await transferImage(
+            backend,
+            take.projectId,
+            ref.image,
+            onBackendResponse,
+          );
+        }
+        if (take.openingImage || take.references?.length) {
+          db.prepare("UPDATE takes SET graph=? WHERE id=?").run(
+            JSON.stringify(graph),
+            take.id,
+          );
+        }
+        submission.sentAt = Date.now();
+        saveTake(take);
+        try {
+          submission.promptId = await submit(graph, onBackendResponse);
+        } catch (error) {
+          if (error instanceof RejectedSubmission) throw error;
         }
       }
-      await mkdir(path.dirname(file), { recursive: true });
-      const graph: WorkflowGraph = JSON.parse(String(row.graph));
-      if (take.openingImage) {
-        graph["15"].inputs.image = await transferImage(
-          backend,
-          take.projectId,
-          take.openingImage,
+      const published = existsSync(file);
+      if (!published) {
+        submission.promptId ??= await retryTransfer(() =>
+          findSubmission(`filmMaker/${take.id}`, outputNode, onBackendResponse),
+        );
+        saveTake(take);
+        submission.output ??= await locateOutput(
+          submission.promptId,
+          outputNode,
           onBackendResponse,
         );
+        saveTake(take);
+        await downloadOutput(submission.output, temp, onBackendResponse);
       }
-      for (const [index, ref] of (take.references ?? []).entries()) {
-        graph[h3Loaders[index]].inputs.image = await transferImage(
-          backend,
-          take.projectId,
-          ref.image,
-          onBackendResponse,
-        );
-      }
-      if (take.openingImage || take.references?.length) {
-        db.prepare("UPDATE takes SET graph=? WHERE id=?").run(
-          JSON.stringify(graph),
-          take.id,
-        );
-      }
-      const id = await submit(graph, onBackendResponse);
-      db.prepare("UPDATE takes SET backend_id=? WHERE id=?").run(id, take.id);
-      await collect(
-        id,
-        temp,
-        take.profile === h3Profile.id ? "92" : "14",
-        onBackendResponse,
-      );
-      take.media = await inspectMedia(temp);
+      take.media = await inspectMedia(published ? file : temp);
       if (
         take.profile === h3Profile.id &&
         !take.media.streams.includes("audio")
       )
         throw Error("H3 returned a video without its generated audio stream");
-      await rename(temp, file);
+      if (!published) await rename(temp, file);
       take.status = "ready";
     } catch (error) {
-      take.status = "failed";
-      take.error = error instanceof Error ? error.message : String(error);
+      const uncertain =
+        error instanceof NeedsReview ||
+        (submission.sentAt &&
+          !(error instanceof RejectedSubmission) &&
+          (!submission.promptId || temporary(error)));
+      take.status = uncertain ? "review" : "failed";
+      const detail = error instanceof Error ? error.message : String(error);
+      const identity = submission.promptId
+        ? `job ${submission.promptId}`
+        : `output prefix filmMaker/${take.id}`;
+      take.error = uncertain
+        ? `${detail}. Check ComfyUI for ${identity}, then select Recheck generator in the take monitor.`
+        : detail;
       await rm(temp, { force: true });
     }
-    save(take);
+    saveTake(take);
   }
 }
 export function drain() {
@@ -197,7 +244,4 @@ export function drain() {
     });
   }
 }
-db.exec(
-  "UPDATE takes SET record=json_set(record,'$.status','failed','$.error','Studio restarted during rendering. Check ComfyUI history before submitting another take.') WHERE json_extract(record,'$.status')='rendering'",
-);
 drain();

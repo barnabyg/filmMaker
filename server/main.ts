@@ -13,7 +13,14 @@ import { pipeline } from "node:stream/promises";
 import { findTake, takePath, enqueue, takes } from "./takes.ts";
 import { editFilm, assembleBoardEdit } from "./cut-editor.ts";
 import { filmPath } from "./assemble.ts";
-import { films, generateFilm, findCut, FilmError, pauseFilm } from "./films.ts";
+import {
+  films,
+  generateFilm,
+  findCut,
+  FilmError,
+  pauseFilm,
+  recheckSubmission,
+} from "./films.ts";
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
 import { propose } from "./planner.ts";
@@ -142,6 +149,11 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       return;
     }
     if (req.method === "POST") {
+      const data = await body(req);
+      if (data.action === "recheck") {
+        json(res, recheckSubmission(project.id, data.takeId), 202);
+        return;
+      }
       const {
         prompt,
         seed,
@@ -150,7 +162,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
         openingImageId,
         loraStrength,
         references,
-      } = await body(req);
+      } = data;
       if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 12000)
         throw new InputError("Enter a shot prompt (1–12000 characters)");
       const workflow = [textProfile, openingProfile, h3Profile].find(

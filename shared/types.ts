@@ -31,9 +31,22 @@ export interface Take {
   openingImage?: ImageAsset;
   loras?: TakeLora[];
   settings: RenderSettings;
-  status: "waiting" | "blocked" | "queued" | "rendering" | "ready" | "failed";
+  status:
+    | "waiting"
+    | "blocked"
+    | "queued"
+    | "rendering"
+    | "ready"
+    | "failed"
+    | "review";
   error?: string;
   lastBackendUpdate?: number;
+  submission?: {
+    backend: string;
+    sentAt?: number;
+    promptId?: string;
+    output?: { filename: string; subfolder: string };
+  };
   media?: Media;
 }
 export const textProfile = {

@@ -47,6 +47,7 @@ export function editFilm(project: Project, data: Record<string, unknown>) {
           status: _status,
           media: _media,
           error: _error,
+          submission: _submission,
           lastBackendUpdate: _lastBackendUpdate,
           seed: _originalSeed,
           prompt,

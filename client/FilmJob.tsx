@@ -2,6 +2,7 @@ import type { Cut, FilmState } from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
 
 const labels: Record<Take["status"], string> = {
+  review: "Needs review",
   waiting: "Waiting for source",
   queued: "Queued",
   rendering: "Rendering",

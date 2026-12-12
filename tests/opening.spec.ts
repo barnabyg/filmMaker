@@ -45,6 +45,7 @@ test("an imported opening frame survives moving its source, reuses its upload, a
       .getByLabel("Motion prompt")
       .fill("Rain falls across the platform");
     await page.getByLabel("LoRA strength").fill("0.8");
+    generator.faults.unavailableUploads = 1;
     for (let i = 1; i <= 3; i++) {
       if (i === 2)
         await page.getByLabel("LoRA", { exact: true }).selectOption("none");
