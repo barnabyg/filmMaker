@@ -41,7 +41,29 @@ function latest(projectId: string, ready = false) {
   );
 }
 export function films(projectId: string): FilmState {
-  return { latest: latest(projectId), current: latest(projectId, true) };
+  const candidates: NonNullable<FilmState["candidates"]> = Object.create(null);
+  const rows = db
+    .prepare(`
+    SELECT DISTINCT json_extract(c.record, '$.board.shots[' || choice.key || '].id') AS shot,
+      t.id, json_extract(t.record, '$.seed') AS seed, t.rowid AS sequence
+    FROM cuts c JOIN json_each(c.record, '$.takeIds') choice
+    JOIN takes t ON t.id=choice.value
+    WHERE c.project_id=? AND json_extract(t.record,'$.status')='ready'
+    ORDER BY sequence`)
+    .all(projectId);
+  for (const row of rows) {
+    const shot = String(row.shot);
+    candidates[shot] ??= [];
+    candidates[shot].push({
+      id: String(row.id),
+      seed: Number(row.seed),
+    });
+  }
+  return {
+    latest: latest(projectId),
+    current: latest(projectId, true),
+    candidates,
+  };
 }
 function exportSettings(value: unknown): ExportSettings {
   const s = value as Partial<ExportSettings> | null;
@@ -71,8 +93,6 @@ export function generateFilm(
       "Save the current storyboard before generating a film.",
     );
   const previous = latest(project.id);
-  if (previous && ["rendering", "assembling"].includes(previous.status))
-    throw new FilmError("A film is already running for this project.");
   const settings = exportSettings(
     requested ?? previous?.settings ?? defaultExport,
   );
@@ -89,8 +109,7 @@ export function generateFilm(
         `Shot ${i + 1}: duration is less than one export frame.`,
       );
   }
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  return startCut(project.id, () => {
     const takeIds = board.shots.map(
       (shot) =>
         enqueue(
@@ -101,15 +120,27 @@ export function generateFilm(
           { defer: true },
         ).id,
     );
-    const record: Omit<Cut, "id"> = {
+    return {
       projectId: project.id,
       board,
       takeIds,
       settings,
       status: "rendering",
     };
+  });
+}
+export function startCut(
+  projectId: string,
+  build: () => Omit<Cut, "id">,
+): FilmState {
+  const pending = latest(projectId);
+  if (pending && ["rendering", "assembling"].includes(pending.status))
+    throw new FilmError("A film is already running for this project.");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const record = build();
     db.prepare("INSERT INTO cuts(project_id,status,record) VALUES(?,?,?)").run(
-      project.id,
+      projectId,
       record.status,
       JSON.stringify(record),
     );
@@ -120,7 +151,7 @@ export function generateFilm(
   }
   drain();
   drainFilms();
-  return films(project.id);
+  return films(projectId);
 }
 function save(cut: Cut) {
   db.prepare("UPDATE cuts SET status=?,record=? WHERE id=?").run(
@@ -138,6 +169,11 @@ async function complete(cut: Cut) {
         throw Error(`Shot ${index + 1}: ${take?.error ?? "Take is missing"}`);
       if (take.status !== "ready") return;
       takes.push(take);
+    }
+    if (cut.compareFirst) {
+      cut.status = "review";
+      save(cut);
+      return;
     }
     cut.status = "assembling";
     save(cut);

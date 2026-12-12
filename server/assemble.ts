@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { Cut } from "../shared/film.ts";
+import { cutTimeline, type Cut } from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
 import { inspectMedia } from "./media.ts";
 import { library } from "./store.ts";
@@ -25,15 +25,16 @@ export async function assemble(cut: Cut, takes: Take[]) {
   const workspace = await mkdtemp(path.join(directory, `build-${cut.id}-`));
   try {
     const manifest: string[] = [];
-    let timeline = 0,
-      endFrame = 0;
+    const timeline = cutTimeline(cut);
+    let endFrame = 0;
     for (const [index, take] of takes.entries()) {
-      const startFrame = endFrame;
-      timeline += cut.board.shots[index].duration;
-      endFrame = Math.round(timeline * fps);
+      const { startFrame, head } = timeline[index];
+      endFrame = timeline[index].endFrame;
       const frameCount = endFrame - startFrame;
       const duration = frameCount / fps;
-      if (!take.media || take.media.duration + 1 / fps < duration)
+      if (frameCount < 1)
+        throw Error(`Shot ${index + 1} must keep at least one export frame.`);
+      if (!take.media || take.media.duration + 1 / fps < head / fps + duration)
         throw Error(`Shot ${index + 1} is shorter than its cut duration.`);
       const input = ["-i", takePath(take)];
       const sound = take.media.streams.includes("audio");
@@ -45,10 +46,10 @@ export async function assemble(cut: Cut, takes: Take[]) {
         `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
         "setsar=1",
         "tpad=stop_mode=clone:stop_duration=1",
-        `trim=end_frame=${frameCount}`,
+        `trim=start_frame=${head}:end_frame=${head + frameCount}`,
         "setpts=PTS-STARTPTS",
       ].join(",");
-      const audio = `aresample=48000,apad,atrim=end_sample=${Math.round((endFrame * 48000) / fps) - Math.round((startFrame * 48000) / fps)},asetpts=PTS-STARTPTS`;
+      const audio = `aresample=48000,apad,atrim=start_sample=${Math.round((head * 48000) / fps)}:end_sample=${Math.round((head * 48000) / fps) + Math.round((endFrame * 48000) / fps) - Math.round((startFrame * 48000) / fps)},asetpts=PTS-STARTPTS`;
       // PCM intermediates avoid inserting AAC encoder delay at each join.
       await ffmpeg(
         [

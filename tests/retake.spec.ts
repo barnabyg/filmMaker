@@ -1,0 +1,250 @@
+import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { writeFile, readFile } from "node:fs/promises";
+import { startGenerator } from "./generator.ts";
+import { startStudio } from "./studio.ts";
+
+async function firstCut(page: Page, url: string) {
+  await page.goto(url);
+  await page.getByLabel("Project name").fill("Take comparisons");
+  await page.getByRole("button", { name: "Create project" }).click();
+  for (const prompt of ["Silent red light", "Blue bell rings"]) {
+    await page.getByRole("button", { name: "Add shot", exact: true }).click();
+    await page.getByLabel("Render prompt", { exact: true }).fill(prompt);
+  }
+  await page.getByRole("button", { name: "Save storyboard" }).click();
+  await page.getByRole("button", { name: "Generate film" }).click();
+  await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
+}
+
+test("a same-seed retake stays available for comparison without replacing the film", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(
+    info.outputPath("backend"),
+    false,
+    true,
+  );
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await firstCut(page, studio.url);
+    const player = page.getByLabel("Film player");
+    const original = await player.getAttribute("src");
+    if (!original) throw Error("Missing first cut");
+    await page.getByLabel("Retake shot 2", { exact: true }).check();
+    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await expect(page.getByText("Retakes ready to compare")).toBeVisible({
+      timeout: 60000,
+    });
+    expect(generator.submissions).toHaveLength(3);
+    expect(generator.submissions[2]["5"].inputs.text).toBe("Blue bell rings");
+    expect(generator.submissions[2]["10"].inputs.noise_seed).toEqual(
+      generator.submissions[1]["10"].inputs.noise_seed,
+    );
+    await expect(player).toHaveAttribute("src", original);
+    await page.reload();
+    await expect(page.getByText("Retakes ready to compare")).toBeVisible();
+    await page
+      .getByLabel("Review shot")
+      .selectOption({ label: "2. Blue bell rings" });
+    const candidate = page.getByLabel("Review take");
+    await expect(candidate.locator("option")).toHaveCount(2);
+    const preview = page.getByLabel("Take comparison player");
+    await expect(preview).toBeVisible();
+    await preview.evaluate((el: HTMLVideoElement) => {
+      el.currentTime = 0.375;
+    });
+    await candidate.selectOption({ index: 1 });
+    await expect
+      .poll(() => preview.evaluate((el: HTMLVideoElement) => el.currentTime))
+      .toBeCloseTo(0.375, 2);
+    await page.getByRole("button", { name: "Loop join" }).click();
+    const redSource = await preview.getAttribute("src");
+    await expect(preview).not.toHaveAttribute("src", redSource ?? "");
+    await expect(preview).toHaveAttribute("src", redSource ?? "");
+    await page.getByRole("button", { name: "Stop looping" }).click();
+    await page.getByRole("button", { name: "Use this take" }).click();
+    await expect(player).not.toHaveAttribute("src", original, {
+      timeout: 60000,
+    });
+    expect(generator.submissions).toHaveLength(3);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
+test("an automatically accepted batch can be trimmed, reordered and restored with no further renders", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(
+    info.outputPath("backend"),
+    false,
+    true,
+  );
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    const marker = info.outputPath("marker.mp4");
+    execFileSync(
+      "ffmpeg",
+      [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=blue:s=160x96:r=16:d=1,drawbox=color=lime:t=fill:enable='eq(n,0)'",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        marker,
+      ],
+      { timeout: 60000 },
+    );
+    generator.outputOverrides.set(2, await readFile(marker));
+    await firstCut(page, studio.url);
+    const film = page.getByLabel("Film player");
+    async function frameColors() {
+      const src = await film.getAttribute("src");
+      if (!src) throw Error("Missing film URL");
+      const bytes = await (
+        await page.request.get(new URL(src, page.url()).href)
+      ).body();
+      const file = info.outputPath("export.mp4");
+      await writeFile(file, bytes);
+      const frames = execFileSync(
+        "ffmpeg",
+        [
+          "-v",
+          "error",
+          "-i",
+          file,
+          "-vf",
+          "crop=8:8,scale=1:1",
+          "-pix_fmt",
+          "rgb24",
+          "-f",
+          "rawvideo",
+          "pipe:1",
+        ],
+        { timeout: 60000 },
+      );
+      const colors = [];
+      for (let i = 0; i < frames.length; i += 3)
+        colors.push(
+          frames[i] > 200
+            ? "R"
+            : frames[i + 2] > 200
+              ? "B"
+              : frames[i + 1] > 200
+                ? "G"
+                : "?",
+        );
+      return colors.join("");
+    }
+    expect(await frameColors()).toBe(`${"R".repeat(16)}G${"B".repeat(15)}`);
+    let previous = await film.getAttribute("src");
+    async function nextCut() {
+      await expect(film).not.toHaveAttribute("src", previous ?? "", {
+        timeout: 60000,
+      });
+      previous = await film.getAttribute("src");
+    }
+    await film.evaluate((el: HTMLVideoElement) => {
+      el.currentTime = 1.25;
+    });
+    await page.getByRole("button", { name: "Select shot at playhead" }).click();
+    await expect(
+      page.getByLabel("Retake shot 2", { exact: true }),
+    ).toBeChecked();
+    await expect
+      .poll(() =>
+        page
+          .getByLabel("Take comparison player")
+          .evaluate((el: HTMLVideoElement) => el.currentTime),
+      )
+      .toBeCloseTo(0.25, 2);
+    await page.getByLabel("Retake shot 1", { exact: true }).check();
+    await page.getByLabel("Retake seed").selectOption("fresh");
+    await page.getByLabel("After batch succeeds").selectOption("automatic");
+    generator.outputOverrides.set(4, generator.media);
+    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await nextCut();
+    expect(await frameColors()).toBe("R".repeat(32));
+    expect(generator.submissions).toHaveLength(4);
+    for (const n of [0, 1])
+      expect(generator.submissions[n + 2]["10"].inputs.noise_seed).not.toBe(
+        generator.submissions[n]["10"].inputs.noise_seed,
+      );
+    await page
+      .getByLabel("Review shot")
+      .selectOption({ label: "2. Blue bell rings" });
+    await page.getByLabel("Review take").selectOption({ index: 0 });
+    await page.getByRole("button", { name: "Use this take" }).click();
+    await nextCut();
+    expect(await frameColors()).toBe(`${"R".repeat(16)}G${"B".repeat(15)}`);
+    await page
+      .getByLabel("Review shot")
+      .selectOption({ label: "2. Blue bell rings" });
+    await page.getByLabel("Trim start (frames)").fill("1");
+    await page.getByRole("button", { name: "Apply trims" }).click();
+    await nextCut();
+    expect(await frameColors()).toBe("R".repeat(16) + "B".repeat(15));
+    await page.getByRole("button", { name: "Move up", exact: true }).click();
+    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await nextCut();
+    expect(await frameColors()).toBe("B".repeat(15) + "R".repeat(16));
+    expect(generator.submissions).toHaveLength(4);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
+test("a failed automatic batch retains the playable cut and its successful candidate", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(
+    info.outputPath("backend"),
+    false,
+    true,
+  );
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await firstCut(page, studio.url);
+    const original = await page.getByLabel("Film player").getAttribute("src");
+    if (!original) throw Error("Missing initial cut");
+    const media = new URL(original, page.url()).href;
+    const bytes = await (await page.request.get(media)).body();
+    generator.outputOverrides.set(4, Buffer.from("failed transfer"));
+    for (const n of [1, 2])
+      await page.getByLabel(`Retake shot ${n}`, { exact: true }).check();
+    await page.getByLabel("After batch succeeds").selectOption("automatic");
+    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await expect(page.getByText(/Film failed · Shot 2/)).toBeVisible({
+      timeout: 60000,
+    });
+    await expect(page.getByLabel("Film player")).toHaveAttribute(
+      "src",
+      original,
+    );
+    expect(await (await page.request.get(media)).body()).toEqual(bytes);
+    await expect(page.getByLabel("Review take").locator("option")).toHaveCount(
+      2,
+    );
+    await page
+      .getByLabel("Review shot")
+      .selectOption({ label: "2. Blue bell rings" });
+    await expect(page.getByLabel("Review take").locator("option")).toHaveCount(
+      1,
+    );
+    expect(generator.submissions).toHaveLength(4);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});

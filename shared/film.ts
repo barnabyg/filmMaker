@@ -16,11 +16,32 @@ export interface Cut {
   board: Storyboard;
   takeIds: string[];
   settings: ExportSettings;
-  status: "rendering" | "assembling" | "ready" | "failed";
+  trims?: Record<string, { head: number; tail: number }>;
+  compareFirst?: boolean;
+  status: "rendering" | "assembling" | "review" | "ready" | "failed";
   error?: string;
   media?: Media;
 }
 export interface FilmState {
   latest?: Cut;
   current?: Cut;
+  candidates?: Record<string, { id: string; seed: number }[]>;
+}
+
+export function cutTimeline(cut: Pick<Cut, "board" | "trims" | "settings">) {
+  const fps = cut.settings.fps;
+  let plannedTime = 0,
+    endFrame = 0;
+  return cut.board.shots.map((shot) => {
+    const plannedStart = Math.round(plannedTime * fps);
+    plannedTime += shot.duration;
+    const frames = Math.round(plannedTime * fps) - plannedStart;
+    const { head, tail } =
+      cut.trims && Object.hasOwn(cut.trims, shot.id)
+        ? cut.trims[shot.id]
+        : { head: 0, tail: 0 };
+    const startFrame = endFrame;
+    endFrame += frames - head - tail;
+    return { startFrame, endFrame, head, tail, frames };
+  });
 }
