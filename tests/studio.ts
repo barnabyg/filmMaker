@@ -1,9 +1,14 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
-export async function startStudio(library: string, backend?: string) {
+export async function startStudio(
+  library: string,
+  backend?: string,
+  env: NodeJS.ProcessEnv = {},
+) {
   const child = fork("server/main.ts", [], {
     env: {
       ...process.env,
+      ...env,
       FILMMAKER_LIBRARY: library,
       FILMMAKER_PORT: "0",
       COMFYUI_URL: backend ?? "http://127.0.0.1:1",

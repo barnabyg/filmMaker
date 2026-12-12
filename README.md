@@ -14,6 +14,16 @@ Open [the local studio](http://127.0.0.1:4173), create a project named **Signal 
 
 The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the default port, `FILMMAKER_LIBRARY` to choose the project library (default `projects` in the project root), and `COMFYUI_URL` to change the default generator address of `http://127.0.0.1:8188`. The library contains the SQLite catalogue and project folders with original take media. Stop the service before copying an entire library for backup.
 
+## Plan and edit a storyboard
+
+From the repository root in PowerShell 7, run `npm.cmd ci && npm.cmd start`. Open [the local studio](http://127.0.0.1:4173), create a project and scroll to **Storyboard**. Choose **Add shot**, enter a render prompt and cut duration, then **Save storyboard**. Reopen the project to continue editing the saved revision.
+
+For scenario planning, set a server-side `OPENAI_API_KEY` before starting the studio. **Plan shots** sends the current film brief and storyboard text to the configured planner. The default is OpenAI Chat Completions at `https://api.openai.com/v1` using `gpt-4.1-mini`. For another OpenAI-compatible planner, configure `FILMMAKER_PLANNER_BASE_URL` (including its API prefix), `FILMMAKER_PLANNER_MODEL`, and, when required, `FILMMAKER_PLANNER_API_KEY`. Only the OpenAI origin uses the `OPENAI_API_KEY` fallback. Viewing, manually editing and saving a storyboard work offline.
+
+Try a 20-second scenario in which a cyclist rides toward a station for five seconds, continues from the last frame to brake at its door for five seconds, then enters the waiting room for ten seconds. Specify two Wan opening-frame shots and an H3 shot using the cyclist portrait and interior as references. Enter a visual style and dialogue. Select **Plan shots**, inspect the proposed workflow, action, duration and continuity for each beat, then choose **Apply proposal** and **Save storyboard**. Dialogue warnings identify unassigned lines and estimate speech time at 150 words/min. The planning ranges cover Wan text, Wan opening-frame and H3 Ref2VA. The installed generator workflows determine which shots can render.
+
+Lock a shot and request another plan. The review identifies changes and keeps the locked shot. Discarding a proposal keeps the current edit. To check duration validation manually, select an unlocked Wan opening-frame shot and enter 9 seconds. The shot inspector identifies the five-second limit, and saving requires a valid duration.
+
 ## Qualified text-only workflow
 
 [wan-text@1](profiles/wan-text-v1.json) uses Wan 2.2 A14B T2V on ComfyUI 0.48.0 and an NVIDIA GeForce RTX 4090. Install these filenames in the corresponding ComfyUI model directories.

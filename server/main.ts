@@ -11,13 +11,23 @@ import { pipeline } from "node:stream/promises";
 import { findTake, takePath, enqueue, takes } from "./takes.ts";
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
+import { propose } from "./planner.ts";
+import {
+  parseBoard,
+  readStoryboard,
+  saveStoryboard,
+  StoryboardError,
+} from "./storyboard.ts";
 class InputError extends Error {}
-async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function body(
+  req: IncomingMessage,
+  limit = 65536,
+): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 65536) throw new InputError("Request too large");
+    if (size > limit) throw new InputError("Request too large");
     chunks.push(chunk);
   }
   try {
@@ -56,6 +66,30 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       json(res, createProject(name.trim()), 201);
       return;
     }
+  }
+  const boardRoute = /^\/api\/projects\/([\w-]+)\/storyboard(\/plan)?$/.exec(
+    url.pathname,
+  );
+  if (boardRoute && (req.method === "GET" || req.method === "POST")) {
+    const id = boardRoute[1];
+    if (!projects().some((p) => p.id === id)) {
+      json(res, { error: "Project not found" }, 404);
+      return;
+    }
+    if (boardRoute[2]) {
+      if (req.method !== "POST") {
+        json(res, { error: "Use POST to request a proposal" }, 405);
+        return;
+      }
+      json(res, await propose(parseBoard(await body(req, 4 * 1024 * 1024))));
+    } else
+      json(
+        res,
+        req.method === "GET"
+          ? readStoryboard(id)
+          : saveStoryboard(id, await body(req, 4 * 1024 * 1024)),
+      );
+    return;
   }
   const projectTakes = /^\/api\/projects\/([\w-]+)\/takes$/.exec(url.pathname);
   if (projectTakes) {
@@ -152,7 +186,9 @@ const server = createServer((req, res) => {
     json(
       res,
       { error: error.message },
-      error instanceof InputError ? 400 : 500,
+      error instanceof InputError || error instanceof StoryboardError
+        ? 400
+        : 500,
     );
   });
 });

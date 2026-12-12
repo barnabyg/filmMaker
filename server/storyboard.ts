@@ -1,0 +1,110 @@
+import { db } from "./store.ts";
+import {
+  blankStoryboard,
+  shotFields,
+  shotIssue,
+  type Brief,
+  type Shot,
+  type Storyboard,
+} from "../shared/storyboard.ts";
+db.exec(
+  "CREATE TABLE IF NOT EXISTS storyboards(project_id TEXT PRIMARY KEY REFERENCES projects(id), revision INTEGER NOT NULL, content TEXT NOT NULL)",
+);
+export class StoryboardError extends Error {}
+export function readStoryboard(projectId: string): Storyboard {
+  const row = db
+    .prepare("SELECT content FROM storyboards WHERE project_id=?")
+    .get(projectId);
+  return row ? JSON.parse(String(row.content)) : blankStoryboard();
+}
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new StoryboardError("Expected a storyboard object");
+  return value as Record<string, unknown>;
+}
+function textField(value: unknown, name: string) {
+  if (typeof value !== "string" || value.length > 12000)
+    throw new StoryboardError(
+      `Invalid ${name} text (maximum 12000 characters)`,
+    );
+  return value;
+}
+export function parseBrief(value: unknown): Brief {
+  const b = record(value);
+  if (
+    typeof b.runtime !== "number" ||
+    !Number.isFinite(b.runtime) ||
+    b.runtime <= 0 ||
+    b.runtime > 3600
+  )
+    throw new StoryboardError(
+      "Target runtime must be greater than zero and at most 3600 seconds",
+    );
+  return {
+    scenario: textField(b.scenario, "scenario"),
+    runtime: b.runtime,
+    style: textField(b.style, "style"),
+    dialogue: textField(b.dialogue, "dialogue"),
+  };
+}
+export function parseShot(value: unknown): Shot {
+  const s = record(value);
+  if (
+    typeof s.id !== "string" ||
+    !/^[a-zA-Z0-9_-]{1,80}$/.test(s.id) ||
+    typeof s.profile !== "string" ||
+    s.profile.length > 80 ||
+    typeof s.duration !== "number" ||
+    !Number.isFinite(s.duration) ||
+    typeof s.locked !== "boolean"
+  )
+    throw new StoryboardError(
+      "Invalid shot identity, workflow, duration or lock",
+    );
+  const fields = Object.fromEntries(
+    Object.keys(shotFields).map((key) => [key, textField(s[key], key)]),
+  ) as Pick<Shot, keyof typeof shotFields>;
+  return {
+    ...fields,
+    id: s.id,
+    profile: s.profile,
+    duration: s.duration,
+    locked: s.locked,
+  };
+}
+export function parseBoard(data: Record<string, unknown>): Storyboard {
+  if (
+    !Number.isSafeInteger(data.revision) ||
+    !Array.isArray(data.shots) ||
+    data.shots.length > 200
+  )
+    throw new StoryboardError("Expected a revision and up to 200 shots");
+  const shots = data.shots.map(parseShot);
+  if (new Set(shots.map((s) => s.id)).size !== shots.length)
+    throw new StoryboardError("Shot identities must be unique");
+  return {
+    revision: Number(data.revision),
+    brief: parseBrief(data.brief),
+    shots,
+  };
+}
+export function saveStoryboard(
+  projectId: string,
+  data: Record<string, unknown>,
+): Storyboard {
+  const board = parseBoard(data);
+  const current = readStoryboard(projectId);
+  if (current.revision !== board.revision)
+    throw new StoryboardError(
+      "The storyboard changed. Reload to view the latest saved revision.",
+    );
+  for (const [index, shot] of board.shots.entries()) {
+    const issue = shotIssue(shot);
+    if (issue) throw new StoryboardError(`Shot ${index + 1}: ${issue}`);
+  }
+  board.revision++;
+  db.prepare(
+    "INSERT INTO storyboards(project_id,revision,content) VALUES(?,?,?) ON CONFLICT(project_id) DO UPDATE SET revision=excluded.revision,content=excluded.content",
+  ).run(projectId, board.revision, JSON.stringify(board));
+  return board;
+}

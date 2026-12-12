@@ -1,0 +1,82 @@
+import { textProfile } from "./types.ts";
+export const shotFields = {
+  prompt: "Render prompt",
+  framing: "Framing",
+  action: "Action",
+  subjects: "Subjects",
+  startState: "Opening state",
+  endState: "Closing state",
+  sound: "Sound",
+  continuity: "Continuity intent",
+  dialogue: "Shot dialogue",
+} as const;
+export type Shot = Record<keyof typeof shotFields, string> & {
+  id: string;
+  profile: string;
+  duration: number;
+  locked: boolean;
+};
+export interface Brief {
+  scenario: string;
+  runtime: number;
+  style: string;
+  dialogue: string;
+}
+export interface Storyboard {
+  revision: number;
+  brief: Brief;
+  shots: Shot[];
+}
+export function blankStoryboard(): Storyboard {
+  return {
+    revision: 0,
+    brief: { scenario: "", runtime: 20, style: "", dialogue: "" },
+    shots: [],
+  };
+}
+export function blankShot(): Shot {
+  return {
+    id: crypto.randomUUID(),
+    profile: textProfile.id,
+    duration: 1,
+    locked: false,
+    prompt: "",
+    framing: "",
+    action: "",
+    subjects: "",
+    startState: "",
+    endState: "",
+    sound: "",
+    continuity: "",
+    dialogue: "",
+  };
+}
+export const planningProfiles = [
+  {
+    id: textProfile.id,
+    name: textProfile.name,
+    min: 1 / textProfile.settings.fps,
+    max: textProfile.settings.frames / textProfile.settings.fps,
+    fps: textProfile.settings.fps,
+  },
+  {
+    id: "wan-opening@1",
+    name: "Wan 2.2 · Opening frame",
+    min: 1 / 16,
+    max: 5,
+    fps: 16,
+  },
+  { id: "h3-ref2va@1", name: "MiniMax H3 · Ref2VA", min: 4, max: 15, fps: 0 },
+];
+export function shotIssue(shot: Shot): string {
+  const profile = planningProfiles.find((p) => p.id === shot.profile);
+  if (!profile) return "Unknown planning workflow";
+  if (
+    !(shot.duration >= profile.min && shot.duration <= profile.max) ||
+    (profile.fps && !Number.isInteger(shot.duration * profile.fps))
+  ) {
+    return `Duration must be ${profile.min}–${profile.max} s for ${profile.name}${profile.fps ? ` on a ${profile.fps} fps frame boundary` : ""}`;
+  }
+  if (!shot.prompt.trim()) return "Enter a render prompt";
+  return "";
+}

@@ -1,0 +1,126 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { test, expect } from "@playwright/test";
+import { startStudio } from "./studio.ts";
+const line =
+  "I have crossed the river and the lights are finally coming on inside the station";
+const actions = [
+  "Pedal past the gate",
+  "Brake beside the station",
+  "Step into the waiting room",
+];
+const shots = actions.map((action, i) => ({
+  action,
+  profile: i === 2 ? "h3-ref2va@1" : "wan-opening@1",
+  duration: i === 2 ? 10 : 5,
+  prompt: action,
+  subjects: "Cyclist in yellow",
+  framing: i === 2 ? "Wide interior" : "Tracking shot",
+  sound: "Brakes squeak",
+  startState: "Outside",
+  endState: "Inside",
+  continuity: [
+    "Cut",
+    "Continue from shot 1 ending frame",
+    "Use rider portrait and station interior references",
+  ][i],
+  dialogue: i === 0 ? line : "",
+}));
+test("review the cyclist proposal, keep a locked shot and catch an invalid replan before saving", async ({
+  page,
+}, info) => {
+  let calls = 0;
+  const planner = createServer(async (req, res) => {
+    let request = "";
+    for await (const chunk of req) request += chunk;
+    const payload = JSON.parse(request);
+    const context = JSON.parse(payload.messages.at(-1).content);
+    if (
+      req.url !== "/v1/chat/completions" ||
+      !context.brief.scenario.includes("cyclist")
+    ) {
+      res.writeHead(400).end();
+      return;
+    }
+    calls++;
+    const proposal =
+      calls === 1
+        ? shots
+        : shots.map((s, i) => ({
+            ...s,
+            id: context.shots[i].id,
+            action:
+              i === 0
+                ? "Replace locked action"
+                : i === 1
+                  ? "Coast to the door"
+                  : s.action,
+            duration: i === 1 ? 9 : s.duration,
+          }));
+    res.writeHead(200, { "content-type": "application/json" }).end(
+      JSON.stringify({
+        choices: [
+          { message: { content: JSON.stringify({ shots: proposal }) } },
+        ],
+      }),
+    );
+  });
+  planner.listen(0, "127.0.0.1");
+  await once(planner, "listening");
+  const addr = planner.address();
+  if (!addr || typeof addr === "string") throw new Error("No planner address");
+  const studio = await startStudio(info.outputPath("library"), undefined, {
+    FILMMAKER_PLANNER_BASE_URL: `http://127.0.0.1:${addr.port}/v1`,
+  });
+  try {
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Cyclist");
+    await page.getByRole("button", { name: "Create project" }).click();
+    await expect(page.getByLabel("Scenario")).toBeVisible();
+    await page
+      .getByLabel("Scenario")
+      .fill(
+        "A cyclist brakes outside a station, then enters the waiting room.",
+      );
+    await page.getByLabel("Target runtime").fill("20");
+    await page.getByLabel("Visual style").fill("Night photography");
+    await page.getByLabel("Supplied dialogue").fill(line);
+    await page.getByRole("button", { name: "Plan shots" }).click();
+    const review = page.getByRole("region", { name: "Proposed changes" });
+    await expect(review).toContainText("Pedal past the gate");
+    await expect(review).toContainText("Continue from shot 1 ending frame");
+    await expect(review).toContainText(
+      "Use rider portrait and station interior references",
+    );
+    await expect(review).toContainText("Shot 1 dialogue");
+    await page.getByRole("button", { name: "Apply proposal" }).click();
+    await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
+    await expect(page.getByLabel("Shot dialogue")).toHaveValue(line);
+    await page.getByRole("button", { name: "Lock shot", exact: true }).click();
+    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await expect(
+      page.getByRole("status", { name: "Storyboard status" }),
+    ).toHaveText(/Saved revision 1/);
+    await page.getByRole("button", { name: "Plan shots" }).click();
+    await expect(review).toContainText("Pedal past the gate");
+    await expect(review).not.toContainText("Replace locked action");
+    await expect(review).toContainText("Coast to the door");
+    await expect(review).toContainText("Shot 2: Duration");
+    await page.getByRole("button", { name: "Discard proposal" }).click();
+    planner.close();
+    await once(planner, "close");
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: /1\. Pedal past the gate.*locked/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /2\. Brake beside the station/ }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Supplied dialogue")).toHaveValue(line);
+    await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
+    expect(calls).toBe(2);
+  } finally {
+    planner.close();
+    await studio.stop();
+  }
+});
