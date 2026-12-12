@@ -10,12 +10,14 @@ import { api } from "./api.ts";
 export function FilmStudio({
   projectId,
   check,
+  onOutput,
   marked,
   mark,
   revision,
   dirty,
 }: {
   projectId: string;
+  onOutput: (settings: ExportSettings) => void;
   marked: string[];
   mark: (id: string, checked: boolean) => void;
   check?: (settings: ExportSettings) => Promise<void>;
@@ -69,6 +71,11 @@ export function FilmStudio({
         }
       : null);
   const output = settings ?? latest?.settings ?? defaultExport;
+  const { width, height, fps } = output;
+  useEffect(
+    () => onOutput({ width, height, fps }),
+    [onOutput, width, height, fps],
+  );
   const busy =
     pending ||
     latest?.status === "rendering" ||

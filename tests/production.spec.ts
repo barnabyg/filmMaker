@@ -74,6 +74,10 @@ test("preflight checks the final shot before GPU submission and freezes register
     const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
     await duration.fill("0.0625");
     await page.getByLabel("Export frame rate").fill("1");
+    await expect(
+      page.getByRole("status", { name: "Workflow check" }),
+    ).toContainText("Duration is less than one export frame");
+
     await page.getByRole("button", { name: "Check storyboard" }).click();
     await expect(page.getByRole("alert")).toContainText(
       "Shot 2: Duration is less than one export frame",

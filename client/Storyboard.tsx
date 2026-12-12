@@ -1,5 +1,5 @@
 import { FilmStudio } from "./FilmStudio.tsx";
-import type { ExportSettings } from "../shared/film.ts";
+import { defaultExport, type ExportSettings } from "../shared/film.ts";
 import { useEffect, useState } from "react";
 import {
   blankShot,
@@ -136,16 +136,18 @@ export function Storyboard({
       setBusy(false);
     }
   }
+  const [output, onOutput] = useState(defaultExport);
   const [workflowCheck, setWorkflowCheck] = useState("");
   useEffect(() => {
     setWorkflowCheck("");
-    if (!shot || !dirty || !shot.prompt.trim()) return;
+    if (!shot?.prompt.trim()) return;
     let current = true;
     const timer = setTimeout(async () => {
       try {
         await api(`/api/projects/${projectId}/storyboard/preflight`, {
           ...board,
           shotId: shot.id,
+          settings: output,
         });
         if (current) setWorkflowCheck("Workflow ready");
       } catch (e) {
@@ -156,7 +158,7 @@ export function Storyboard({
       current = false;
       clearTimeout(timer);
     };
-  }, [board, shot, dirty, projectId]);
+  }, [board, shot, projectId, output]);
   const resolved = shot && effectiveInputs(board, shot);
   const issue = shot && shotIssue({ ...shot, profile: resolved.profile });
   const [preview, setPreview] = useState<"shot" | "reference">("shot");
@@ -249,6 +251,7 @@ export function Storyboard({
           )}
 
           <FilmStudio
+            onOutput={onOutput}
             marked={marked}
             mark={mark}
             projectId={projectId}
