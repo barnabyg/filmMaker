@@ -1,4 +1,5 @@
-import { expect, test as base } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
+import type { Storyboard } from "../shared/storyboard.ts";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
 
@@ -249,5 +250,59 @@ test("a LightX2V stage correction focuses the matching noise stage", async ({
   await page.getByRole("link", { name: /Shot 1/ }).press("Enter");
   await expect(stage).toBeFocused();
   await expect(stage).toHaveAccessibleDescription(/high noise stage/i);
+  expect(project.submissions).toHaveLength(0);
+});
+
+async function reopenWithLegacyData(
+  page: Page,
+  change: (board: Storyboard) => void,
+) {
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await page.route(
+    "**/storyboard",
+    async (route) => {
+      const response = await route.fetch();
+      const board: Storyboard = await response.json();
+      change(board);
+      await route.fulfill({ response, json: board });
+    },
+    { times: 1 },
+  );
+  await page.reload();
+}
+
+test("overlong trigger words from an earlier editor can be corrected inline", async ({
+  page,
+  project,
+}) => {
+  await reopenWithLegacyData(page, (board) => {
+    board.shots[0].inputs = {
+      loras: [
+        {
+          file: "night-rider.safetensors",
+          profile: "wan-text@1",
+          stage: "high",
+          strength: 1,
+          triggers: "x".repeat(2001),
+        },
+      ],
+    };
+  });
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page.getByRole("link", { name: /Shot 1/ }).press("Enter");
+  const triggers = page.getByLabel("Trigger words", { exact: true });
+  await expect(triggers).toBeFocused();
+  await expect(triggers).toHaveAttribute("maxlength", "2000");
+  await expect(triggers).toHaveAccessibleDescription(/2000/);
+  await triggers.fill("NIGHTRIDER");
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "1 shots ready",
+  );
   expect(project.submissions).toHaveLength(0);
 });

@@ -4,6 +4,7 @@ import {
   categories,
   effectiveInputs,
   inputRoles,
+  maxTriggerLength,
   type Binding,
   type ProductionSettings,
   type ReferenceCard,
@@ -30,9 +31,19 @@ function object(value: unknown): Record<string, unknown> {
     throw new InputError("Invalid production settings");
   return value as Record<string, unknown>;
 }
-function string(value: unknown, max = 255) {
+function string(
+  value: unknown,
+  max = 255,
+  label?: string,
+  target?: CheckTarget,
+) {
   if (typeof value !== "string" || value.length > max)
-    throw new InputError("Invalid reference or workflow text");
+    throw new InputError(
+      label
+        ? `${label} must be at most ${max} characters`
+        : "Invalid reference or workflow text",
+      target,
+    );
   return value;
 }
 export function dictionary<T>(
@@ -91,7 +102,9 @@ function lora(value: unknown, index: number): TakeLora {
     stage: l.stage,
     strength: l.strength,
     profile: string(l.profile),
-    triggers: string(l.triggers ?? "", 2000),
+    triggers: string(l.triggers ?? "", maxTriggerLength, "Trigger words", {
+      field: `lora-${index}-triggers`,
+    }),
   };
 }
 export function parseSettings(

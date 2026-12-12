@@ -9,6 +9,7 @@ import {
 import {
   effectiveInputs,
   inputRoles,
+  maxTriggerLength,
   type ProductionSettings,
   type Binding,
 } from "../shared/production.ts";
@@ -284,9 +285,9 @@ export function InputInspector({
                   }
                 />
               </CheckField>
-              <label>
-                Trigger words
+              <CheckField field={`lora-${i}-triggers`} label="Trigger words">
                 <input
+                  maxLength={maxTriggerLength}
                   value={l.triggers || ""}
                   onChange={(e) =>
                     change({
@@ -296,7 +297,7 @@ export function InputInspector({
                     })
                   }
                 />
-              </label>
+              </CheckField>
               <button
                 type="button"
                 onClick={() =>
