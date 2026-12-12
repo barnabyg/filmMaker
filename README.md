@@ -4,15 +4,18 @@ filmMaker saves projects and renders takes through a local ComfyUI instance. A t
 
 For the complete 20-second mixed-model example, follow [The signal box](examples/cyclist/README.md). The example includes the three reference images, a Windows launcher, and the selective retake and restore procedure.
 
-## Render your first shot
+## Render a standalone test take
 
 Install Node.js 24.24 or later and make FFmpeg and FFprobe available on PATH. Start the [dedicated ComfyUI installation](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio) on port 8189 with the model files described below. From the repository root, run this command in PowerShell 7.
 
 ```powershell
-npm.cmd ci && npm.cmd start
+$env:COMFYUI_URL = 'http://127.0.0.1:8189'
+pwsh -File ./scripts/start-studio.ps1
 ```
 
-Open [the local studio](http://127.0.0.1:4173), create a project named **Signal box**, and select **Wan 2.2 · Text to video**. Enter “A yellow bicycle stands beside a red brick signal box at dusk. A leaf drifts past the camera.” Set the seed to 3417 and click **Render shot**. The monitor shows the retrieved take after FFmpeg verifies the video. Return to Projects and reopen Signal box to play the same MP4. The service keeps working if you close the browser.
+Open [the local studio](http://127.0.0.1:4173), create a project named **Signal box**, open **Standalone test render**, and select **Wan 2.2 · Text to video**. Enter “A yellow bicycle stands beside a red brick signal box at dusk. A leaf drifts past the camera.” Set the seed to 3417 and click **Render test take**. The monitor shows the retrieved take after FFmpeg verifies the video. Reopen **Standalone test render** on a later visit to play the saved MP4. The service keeps working if you close the browser.
+
+To try this on a completed film, open one storyboard shot and mark another for a retake. Render a distinct prompt in **Standalone test render** and play it in **Take monitor**. Close the disclosure and check the active shot, batch marks, saved revision and film playback against the original cut.
 
 The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the default port, `FILMMAKER_LIBRARY` to choose the project library (default `projects` in the project root), and `COMFYUI_URL` to change the default generator address of `http://127.0.0.1:8189`. The library contains the SQLite catalogue and project folders with original take media. Stop the service before copying an entire library for backup.
 
@@ -68,11 +71,11 @@ $env:COMFYUI_URL = 'http://127.0.0.1:8189'
 pwsh -File ./scripts/start-studio.ps1
 ```
 
-Create a project and select **Wan 2.2 · Opening image** in the take workbench. Leave **Opening frame** set to **Generate from motion prompt**. Enter “A yellow bicycle leans against a red brick station at dusk. Leaves blow across the platform.” Set the seed to 3417 and select **Render shot**. ComfyUI uses the Wan text weights to generate a single 640 × 368 still from that prompt and seed, then animates it with the Wan opening workflow. The finished take plays in the monitor. Its PNG appears in the reference library and the opening-frame picker for reuse.
+Create a project and open **Standalone test render**, then select **Wan 2.2 · Opening image**. Leave **Opening frame** set to **Generate from motion prompt**. Enter “A yellow bicycle leans against a red brick station at dusk. Leaves blow across the platform.” Set the seed to 3417 and select **Render test take**. ComfyUI uses the Wan text weights to generate a single 640 × 368 still from that prompt and seed, then animates it with the Wan opening workflow. The finished take plays in the monitor. Its PNG appears in the reference library and the opening-frame picker for reuse.
 
 In a storyboard, an independent Wan opening shot generates its still when it has no assigned or inherited reference. To override a project or scene reference, choose custom references on the shot and clear the opening image input. Frame-linked shots use their selected source frame.
 
-To supply your own opening, create a project, select **Wan 2.2 · Opening image**, and import a PNG or JPEG (up to 32 MiB). The image appears in the inspector. Enter a motion prompt, set the seed, and render. Choose **Lightx2v · high + low noise** with strength 1 to use the qualified settings. Select **None** to render without LoRAs using the base model's 20-step path. The monitor records the image name, SHA-256, applied files and strengths. Move the source file, reopen the project, select the saved opening frame and render again. The project owns the original bytes. The generator receives multipart uploads over HTTP, and the worker verifies the cached input by content before reuse.
+To supply your own opening, open **Standalone test render** in a project, select **Wan 2.2 · Opening image**, and import a PNG or JPEG (up to 32 MiB). The image appears in the inspector. Enter a motion prompt, set the seed, and render. Choose **Lightx2v · high + low noise** with strength 1 to use the qualified settings. Select **None** to render without LoRAs using the base model's 20-step path. The monitor records the image name, SHA-256, applied files and strengths. Move the source file, reopen the project, select the saved opening frame and render again. The project owns the original bytes. The generator receives multipart uploads over HTTP, and the worker verifies the cached input by content before reuse.
 
 The [Wan opening graph](profiles/wan-opening-v1.json) was qualified through Chrome with ComfyUI 0.48.0 on an RTX 4090. Install these files alongside the text encoder and VAE listed below.
 
@@ -87,7 +90,7 @@ The qualified five-second shot uses 81 generated frames at 640 × 368 and 16 fps
 
 ## Render with H3 character and setting references
 
-Start ComfyUI with the four model files below. From the filmMaker repository root in PowerShell 7, run `npm.cmd ci && npm.cmd start`. Open [the local studio](http://127.0.0.1:4173), create a project and select **MiniMax H3 · Ref2VA**. Import the cyclist portrait as **Character** and the green-door workshop interior as **Setting**. Both files can be named `reference.png`. The inspector shows each picture, its numbered label and its content hash.
+Start ComfyUI with the four model files below. From the filmMaker repository root in PowerShell 7, run `npm.cmd ci && npm.cmd start`. Open [the local studio](http://127.0.0.1:4173), open **Standalone test render** in a project and select **MiniMax H3 · Ref2VA**. Import the cyclist portrait as **Character** and the green-door workshop interior as **Setting**. Both files can be named `reference.png`. The inspector shows each picture, its numbered label and its content hash.
 
 Enter “The cyclist in <Picture 1> opens the door and steps into the workshop in <Picture 2>. A hinge creaks and rain falls outside.” Choose **Swap picture order**. The room becomes picture 1 and the cyclist picture 2, including in the prompt. Render the shot and play the take with sound. The monitor shows the saved prompt, ordered roles and hashes after reopening the project.
 
@@ -119,7 +122,7 @@ The qualified text graph generates 17 frames for cuts up to 1.0625 s, or 81 fram
 
 From the repository root in PowerShell 7, with Node.js, FFmpeg, FFprobe and your configured ComfyUI generator available, run `npm.cmd ci && npm.cmd start`. Generate a two-shot film, stop the studio after ComfyUI accepts the first shot, then run the same command and reopen the project. The worker collects the accepted shot and continues the saved cut. Check the ComfyUI queue and history for one submission per shot.
 
-The studio records the target generator and submission intent before sending the graph, the returned prompt ID, and the output location reported by that job. If the response is lost, it looks up the take's unique output prefix in the queue and history. Image transfers, history reads and media downloads retry temporary outages up to three times. A submission whose identity or output is still uncertain appears as **Needs review**. Check the job ID or output prefix shown in the take monitor, restore the original generator if necessary, then select **Recheck generator**. Rechecking reconciles the existing submission. Dependent shots wait for recovery while independent shots can finish.
+The studio records the target generator and submission intent before sending the graph, the returned prompt ID, and the output location reported by that job. If the response is lost, it looks up the take's unique output prefix in the queue and history. Image transfers, history reads and media downloads retry temporary outages up to three times. A submission whose identity or output is still uncertain appears as **Needs review**. Open **Standalone test render** and check the job ID or output prefix in the take monitor. Restore the original generator if necessary, then select **Recheck generator**. Rechecking reconciles the existing submission. Dependent shots wait for recovery while independent shots can finish.
 
 To check assembly recovery, trim a shot in a completed film, select **Apply trims**, and stop the studio while the replacement assembles. Reopen the project with the same startup command. The old cut remains playable. The studio finishes the trimmed export from its saved takes and publishes it after FFmpeg verifies the film.
 
@@ -159,7 +162,7 @@ From the repository root in PowerShell 7, start the studio with the qualified Wa
 npm.cmd ci && npm.cmd start
 ```
 
-In the storyboard, add a five-second Wan opening-frame shot, import an exterior image, and describe the cyclist braking at the station door. Add a second five-second Wan opening-frame shot and describe the dismount. In **Transition**, choose **Continue from a frame**, select the first shot, and keep **Last frame of source cut**. Save and generate the film. With the 16 fps source, the take monitor identifies frame 79 of the first take as the second shot's opening image. The ten-second export plays both actions in order.
+In the storyboard, add a five-second Wan opening-frame shot, import an exterior image, and describe the cyclist braking at the station door. Add a second five-second Wan opening-frame shot and describe the dismount. In **Transition**, choose **Continue from a frame**, select the first shot, and keep **Last frame of source cut**. Save and generate the film. Open **Standalone test render** and select the second take. With the 16 fps source, the monitor identifies frame 79 of the first take as the second shot's opening image. The ten-second export plays both actions in order.
 
 **Exact source frame** accepts a zero-based frame number. **Source take** lets you pin a previously completed take of the earlier shot. Its default follows the take selected for the new cut. Each dependent take stores the exact source take ID, frame index and extracted PNG. The worker uploads those pixels to ComfyUI after the source succeeds. A failed source blocks its continuations while independent work can proceed.
 

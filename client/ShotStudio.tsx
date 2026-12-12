@@ -86,7 +86,7 @@ export function ShotStudio({
                           ? "Continuation blocked"
                           : take?.status === "queued"
                             ? "Take queued"
-                            : "Render a shot to preview it here"}
+                            : "Render a test take to preview it here"}
               </span>
             </div>
           )}
@@ -177,7 +177,7 @@ export function ShotStudio({
           )}
         </section>
         <section className="inspector">
-          <h2>Shot inspector</h2>
+          <h2>Test take settings</h2>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -300,7 +300,7 @@ export function ShotStudio({
                 submitting || Boolean(issue) || (opening && uploadingOpening)
               }
             >
-              Render shot
+              Render test take
             </button>
           </form>
           {error && <p role="alert">{error}</p>}

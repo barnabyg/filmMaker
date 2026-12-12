@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
-import { startStudio } from "./studio.ts";
+import { openStandaloneTestRender, startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
 function centerPixels(file: string) {
@@ -64,6 +64,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     await duration.fill("0.5");
     await page.getByRole("button", { name: "Save storyboard" }).click();
     await page.getByRole("button", { name: "Generate film" }).click();
+    await openStandaloneTestRender(page);
     await expect(page.getByText(/Waiting for source take/)).toBeVisible();
     expect(generator.submissions).toHaveLength(1);
     expect(generator.submissions[0]["107"].inputs.length).toBe(1);
@@ -166,6 +167,7 @@ test("a failed source holds its continuation and independent shots can finish", 
     }
     await page.getByRole("button", { name: "Save storyboard" }).click();
     await page.getByRole("button", { name: "Generate film" }).click();
+    await openStandaloneTestRender(page);
     await expect(
       page.getByRole("button", { name: "Take 3 · ready" }),
     ).toBeVisible({ timeout: 60000 });

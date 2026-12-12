@@ -35,10 +35,13 @@ function App() {
               takes={takeState.takes}
               assets={assets}
             />
-            <section className="take-workbench">
-              <h2>Take workbench</h2>
+            <details className="take-workbench">
+              <summary>Standalone test render</summary>
+              <p>
+                Try a prompt and save the result as a separate project take.
+              </p>
               <ShotStudio project={project} assets={assets} {...takeState} />
-            </section>
+            </details>
           </>
         ) : (
           <>

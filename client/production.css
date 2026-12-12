@@ -29,7 +29,7 @@ main:has(.production) {
   scrollbar-color: #4b585c transparent;
 }
 .production-pane h2,
-.take-workbench > h2 {
+.take-workbench > summary {
   font-size: 1.12rem;
   letter-spacing: -0.025em;
 }
@@ -246,6 +246,10 @@ main:has(.production) {
   color: #deebea;
 }
 
+.take-workbench > summary {
+  cursor: pointer;
+  font-weight: 650;
+}
 .take-workbench {
   margin: 2rem 0;
   border-top: 1px solid #46565b;

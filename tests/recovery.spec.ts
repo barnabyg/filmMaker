@@ -3,7 +3,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
-import { startStudio } from "./studio.ts";
+import { openStandaloneTestRender, startStudio } from "./studio.ts";
 
 async function makeFilm(page: Page, url: string) {
   await page.goto(url);
@@ -75,6 +75,7 @@ test("restart during collection retrieves the recorded output after history expi
     await page.goto(studio.url + project);
     const player = page.getByLabel("Film player");
     await expect(player).toBeVisible({ timeout: 15000 });
+    await openStandaloneTestRender(page);
     const takePlayer = page.getByLabel("Take player");
     const src = await takePlayer.getAttribute("src");
     expect(await (await page.request.get(studio.url + src)).body()).toEqual(
@@ -98,6 +99,7 @@ test("an unconfirmed submission can be checked again against history without dup
   const studio = await startStudio(info.outputPath("library"), generator.url);
   try {
     await makeFilm(page, studio.url);
+    await openStandaloneTestRender(page);
     const recheck = page.getByRole("button", { name: "Recheck generator" });
     await expect(recheck).toBeVisible({ timeout: 20000 });
     await expect(page.getByRole("region", { name: "Film job" })).toContainText(
@@ -106,6 +108,7 @@ test("an unconfirmed submission can be checked again against history without dup
     expect(generator.submissions).toHaveLength(1);
     generator.faults.revealHistory = true;
     await page.reload();
+    await openStandaloneTestRender(page);
     await recheck.click();
     const player = page.getByLabel("Film player");
     await expect(player).toBeVisible({ timeout: 30000 });

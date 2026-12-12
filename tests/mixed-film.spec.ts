@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { startGenerator } from "./generator.ts";
 import { audioPeaks, planCyclist, playFilm } from "./cyclist.ts";
-import { startStudio } from "./studio.ts";
+import { openStandaloneTestRender, startStudio } from "./studio.ts";
 
 function footage(color: string, seconds: number, audio: boolean) {
   return execFileSync(
@@ -172,6 +172,7 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
       expect(peaks[0]).toBeLessThan(0.001);
       expect(peaks[1]).toBeLessThan(0.001);
       expect(peaks[2]).toBeGreaterThan(0.05);
+      await openStandaloneTestRender(page);
       await page
         .getByRole("button", { name: "Take 2 · ready", exact: true })
         .click();

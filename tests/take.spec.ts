@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { startStudio } from "./studio.ts";
+import { openStandaloneTestRender, startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 test("a reference-free take plays the same retrieved video after restarting the studio", async ({
   page,
@@ -11,6 +11,7 @@ test("a reference-free take plays the same retrieved video after restarting the 
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Night exterior");
     await page.getByRole("button", { name: "Create project" }).click();
+    await openStandaloneTestRender(page);
     await page.getByLabel("Shot prompt").fill("A red door in the rain");
     await page
       .getByLabel("Workflow", { exact: true })
@@ -25,7 +26,7 @@ test("a reference-free take plays the same retrieved video after restarting the 
     await expect(
       page.getByRole("status", { name: "Workflow check" }),
     ).toContainText("ComfyUI node unavailable: UNETLoader");
-    await page.getByRole("button", { name: "Render shot" }).click();
+    await page.getByRole("button", { name: "Render test take" }).click();
     await expect(page.getByRole("alert")).toContainText(
       "ComfyUI node unavailable: UNETLoader",
     );
@@ -34,7 +35,7 @@ test("a reference-free take plays the same retrieved video after restarting the 
       0,
     );
     generator.faults.missingNode = "";
-    await page.getByRole("button", { name: "Render shot" }).click();
+    await page.getByRole("button", { name: "Render test take" }).click();
     const player = page.getByLabel("Take player");
     await expect(player).toBeVisible();
     await expect
@@ -56,6 +57,7 @@ test("a reference-free take plays the same retrieved video after restarting the 
     await studio.stop();
     studio = await startStudio(library, generator.url);
     await page.goto(studio.url + project);
+    await openStandaloneTestRender(page);
     await expect(
       page.getByText("A red door in the rain", { exact: true }),
     ).toBeVisible();
@@ -82,8 +84,9 @@ test("an undecodable generator output reports a media failure and cannot be play
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Corrupt output");
     await page.getByRole("button", { name: "Create project" }).click();
+    await openStandaloneTestRender(page);
     await page.getByLabel("Shot prompt").fill("A red signal");
-    await page.getByRole("button", { name: "Render shot" }).click();
+    await page.getByRole("button", { name: "Render test take" }).click();
     await expect(page.getByRole("alert")).toContainText(
       "Could not decode the generated MP4",
     );

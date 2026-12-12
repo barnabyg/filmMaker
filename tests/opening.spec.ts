@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { writeFile, rename } from "node:fs/promises";
-import { startStudio } from "./studio.ts";
+import { openStandaloneTestRender, startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
 test("a blank opening frame generates a reusable project image from the prompt and seed", async ({
@@ -13,13 +13,14 @@ test("a blank opening frame generates a reusable project image from the prompt a
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Generated opening");
     await page.getByRole("button", { name: "Create project" }).click();
+    await openStandaloneTestRender(page);
     const workflow = page.getByLabel("Workflow", { exact: true });
     await workflow.selectOption("wan-opening@1");
     const prompt = "A yellow bicycle outside a station. Leaves blow past.";
     await page.getByLabel("Motion prompt").fill(prompt);
     await page.getByLabel("Seed", { exact: true }).fill("314");
     generator.faults.missingNode = "SaveImage";
-    const render = page.getByRole("button", { name: "Render shot" });
+    const render = page.getByRole("button", { name: "Render test take" });
     await render.click();
     await expect(page.getByRole("alert")).toContainText(
       "ComfyUI node unavailable: SaveImage",
@@ -45,6 +46,7 @@ test("a blank opening frame generates a reusable project image from the prompt a
     generator.release();
     studio = await startStudio(library, generator.url);
     await page.goto(studio.url + project);
+    await openStandaloneTestRender(page);
     await expect(page.getByLabel("Take player")).toBeVisible({
       timeout: 30000,
     });
@@ -83,6 +85,7 @@ test("an imported opening frame survives moving its source, reuses its upload, a
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Rainy platform");
     await page.getByRole("button", { name: "Create project" }).click();
+    await openStandaloneTestRender(page);
     const workflow = page.getByLabel("Workflow", { exact: true });
     await workflow.selectOption("wan-opening@1");
     await page.getByLabel("Import opening image").setInputFiles(source);
@@ -96,6 +99,7 @@ test("an imported opening frame survives moving its source, reuses its upload, a
     await studio.stop();
     studio = await startStudio(library, generator.url);
     await page.goto(studio.url + project);
+    await openStandaloneTestRender(page);
     await workflow.selectOption("wan-opening@1");
     await page
       .getByLabel("Opening frame", { exact: true })
@@ -114,7 +118,7 @@ test("an imported opening frame survives moving its source, reuses its upload, a
       if (i === 2)
         await page.getByLabel("LoRA", { exact: true }).selectOption("none");
       if (i === 3) generator.inputs.clear();
-      await page.getByRole("button", { name: "Render shot" }).click();
+      await page.getByRole("button", { name: "Render test take" }).click();
       await expect(
         page.getByRole("button", { name: `Take ${i} · ready` }),
       ).toBeVisible({ timeout: 15000 });
