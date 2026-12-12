@@ -1,6 +1,7 @@
 import { FilmStudio } from "./FilmStudio.tsx";
 import { defaultExport, type ExportSettings } from "../shared/film.ts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   blankShot,
   blankStoryboard,
@@ -83,6 +84,22 @@ export function Storyboard({
         s.id === shot.id ? { ...s, ...changes } : s,
       ),
     });
+  }
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const briefRef = useRef<HTMLDetailsElement>(null);
+  const scenarioRef = useRef<HTMLTextAreaElement>(null);
+  function openBrief() {
+    if (briefRef.current) briefRef.current.open = true;
+    scenarioRef.current?.focus();
+  }
+  function addShot() {
+    const added = blankShot();
+    flushSync(() => {
+      edit({ ...board, shots: [...board.shots, added] });
+      select(added.id);
+      setPreview("shot");
+    });
+    promptRef.current?.focus();
   }
   function move(offset: number) {
     const shots = [...board.shots];
@@ -225,11 +242,23 @@ export function Storyboard({
                 />
                 <figcaption>{pictureName}</figcaption>
               </figure>
-            ) : (
-              <span>{shot?.prompt || "Select a reference or add a shot"}</span>
+            ) : shot ? (
+              <span>{shot.prompt || "Untitled shot"}</span>
+            ) : null}
+            {!shot && (
+              <div className="preview-start">
+                <button type="button" onClick={addShot}>
+                  Add first shot
+                </button>
+                <button type="button" onClick={openBrief}>
+                  Plan from a brief
+                </button>
+              </div>
             )}
           </div>
           <FilmBrief
+            briefRef={briefRef}
+            scenarioRef={scenarioRef}
             brief={board.brief}
             change={(brief) => edit({ ...board, brief })}
             plan={plan}
@@ -283,6 +312,7 @@ export function Storyboard({
                 <label>
                   Render prompt
                   <textarea
+                    ref={promptRef}
                     aria-label="Render prompt"
                     rows={4}
                     maxLength={12000}
@@ -453,14 +483,7 @@ export function Storyboard({
               </button>
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              const s = blankShot();
-              select(s.id);
-              edit({ ...board, shots: [...board.shots, s] });
-            }}
-          >
+          <button type="button" onClick={addShot}>
             Add shot
           </button>
 
