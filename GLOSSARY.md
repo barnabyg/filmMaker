@@ -1,0 +1,10 @@
+# filmMaker glossary
+
+- **Scenario** — the filmmaker's description of the sequence, including any supplied dialogue.
+- **Storyboard** — an ordered, editable plan of shots. A saved revision can be rendered after the planner disconnects.
+- **Shot** — one planned action or camera view, with a duration in the cut and instructions for generating its footage.
+- **Take** — one render of a shot, with its media and the settings and reference inputs used to produce it. A shot can have several takes.
+- **Cut** — an ordered selection of takes and trims with a common export size and frame rate. A finished cut has a playable MP4.
+- **Reference** — a project asset supplied to a shot in a specific role, such as an opening frame, a character, or a setting.
+- **Continuation** — a shot that consumes media from a particular earlier take. Replacing that take can affect the continuation.
+- **Workflow profile** — a versioned filmMaker graph and its supported inputs, outputs, and render settings for a generator installation.
