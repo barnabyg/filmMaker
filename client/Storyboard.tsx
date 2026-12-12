@@ -21,6 +21,10 @@ import { api } from "./api.ts";
 import "./storyboard.css";
 import "./production.css";
 import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
+function shotTitle(shot: Shot) {
+  return shot.action.trim() || shot.prompt.trim() || "Untitled shot";
+}
+
 export function Storyboard({
   projectId,
   takes,
@@ -385,7 +389,9 @@ export function Storyboard({
           )}
           {shot && (
             <div>
-              <h3>Shot {index + 1}</h3>
+              <h3 className="active-shot-title">
+                Shot {index + 1} · {shotTitle(shot)}
+              </h3>
               <fieldset className="shot-fields" disabled={shot.locked}>
                 <label>
                   Render prompt
@@ -514,7 +520,7 @@ export function Storyboard({
               <li key={s.id}>
                 <input
                   type="checkbox"
-                  aria-label={`Select storyboard shot ${i + 1}`}
+                  aria-label={`Include shot ${i + 1} in batch`}
                   checked={marked.includes(s.id)}
                   onChange={(e) => mark(s.id, e.target.checked)}
                 />
@@ -534,7 +540,7 @@ export function Storyboard({
                   )}
                   <span className="rail-copy">
                     <span className="rail-title">
-                      {i + 1}. {s.action || s.prompt || "Untitled shot"}
+                      {i + 1}. {shotTitle(s)}
                     </span>
                     <span className="rail-duration">
                       {s.duration} s{s.locked ? " · locked" : ""}

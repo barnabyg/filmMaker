@@ -102,7 +102,7 @@ test("a cyclist source replacement can keep or rebuild the dismount while the in
     }
     await page.getByLabel("Retake shot 1", { exact: true }).check();
     generator.outputOverrides.set(4, generator.media);
-    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await page.getByRole("button", { name: "Render 1 marked shot" }).click();
     await expect(page.getByText("Retakes ready to compare")).toBeVisible({
       timeout: 60000,
     });
@@ -266,7 +266,7 @@ test("trims follow the displayed source frame through a chain while exact frames
     ).toMatchObject({ takeId: revised.takeIds[1], frame: 7 });
     await page.getByLabel("Retake shot 1", { exact: true }).check();
     await page.getByLabel("After batch succeeds").selectOption("automatic");
-    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await page.getByRole("button", { name: "Render 1 marked shot" }).click();
     await expect(effects).toContainText("Check the brakes");
     await expect(effects).not.toContainText("Check original bicycle");
     await expect(effects).not.toContainText("Cyclist enters the station");

@@ -85,7 +85,8 @@ export function CutEditor({
               submit({ action: "retake", shotIds: marked, seed, selection })
             }
           >
-            Render selected shots
+            Render {marked.length} marked{" "}
+            {marked.length === 1 ? "shot" : "shots"}
           </button>
         </fieldset>
       </div>

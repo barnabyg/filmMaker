@@ -41,6 +41,11 @@ main:has(.production) {
   font-weight: 600;
   font-size: 0.95rem;
 }
+.active-shot-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .reference-library,
 .preview-pane,
 .production-inspector {
