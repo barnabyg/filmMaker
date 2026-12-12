@@ -27,7 +27,10 @@ export function editorialDraft(
         effectiveInputs(current.board, previous.shot),
         effectiveInputs(board, shot),
       ) ||
-      !isDeepStrictEqual({ ...previous.shot, duration: shot.duration }, shot)
+      !isDeepStrictEqual(
+        { ...previous.shot, duration: shot.duration, locked: shot.locked },
+        shot,
+      )
     )
       return;
     takeIds.push(previous.id);

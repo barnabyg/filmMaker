@@ -28,7 +28,7 @@ Try a 20-second scenario in which a cyclist rides toward a station for five seco
 
 Select storyboard checkboxes to lock or unlock several shots together. Clicking a shot opens its inspector independently. For a completed cut, **Render selected shots** uses the selected shots present in that cut. Lock a shot and request another plan. The review identifies changes and keeps the locked shot. Discarding a proposal keeps the current edit. To check duration validation manually, select an unlocked Wan opening-frame shot and enter 9 seconds. The shot inspector identifies the five-second limit, and saving requires a valid duration.
 
-Saving a reorder during a render queues the editorial revision for assembly from the same takes after the active film finishes, including after restart. Earlier exports remain available. When saving a source duration changes the frame used by a continuation, the film export panel shows the old and proposed frames. Choose **Keep existing continuations** or **Regenerate affected continuations**. The decision remains available after reopening the project.
+Saving a reorder during a render queues the editorial revision for assembly from the same takes after the active film finishes, including after restart. If a replacement fails, an independent reorder uses the previous playable takes. A submission marked **Needs review** can still be rechecked from its take. Earlier exports remain available. When saving a source duration changes the frame used by a continuation, the film export panel shows the old and proposed frames. Choose **Keep existing continuations** or **Regenerate affected continuations**. The decision remains available after reopening the project.
 
 ## Production workspace
 

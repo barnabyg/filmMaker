@@ -248,3 +248,62 @@ test("a failed automatic batch retains the playable cut and its successful candi
     await generator.stop();
   }
 });
+
+test("a saved lock and reorder survives an ambiguous replacement and rechecking its original submission", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(
+    info.outputPath("backend"),
+    false,
+    true,
+  );
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await firstCut(page, studio.url);
+    const id = new URL(page.url()).searchParams.get("project");
+    const endpoint = `${studio.url}/api/projects/${id}`;
+    const state = async () =>
+      (await (await page.request.get(`${endpoint}/films`)).json()).current;
+    const initial = await state();
+    generator.faults.dropResponse = true;
+    generator.faults.unavailableQueue = true;
+    await page.getByLabel("Select storyboard shot 1", { exact: true }).check();
+    await page.getByLabel("After batch succeeds").selectOption("automatic");
+    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await expect.poll(() => generator.submissions.length).toBe(3);
+    await page.getByRole("button", { name: /^2\. Blue bell rings/ }).click();
+    await page.getByRole("button", { name: "Move up" }).click();
+    await page.getByRole("button", { name: "Lock shot", exact: true }).click();
+    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await expect(page.getByText(/Cut \d+ · storyboard revision 2/)).toBeVisible(
+      { timeout: 30000 },
+    );
+    const edited = await state();
+    expect(edited.takeIds).toEqual([...initial.takeIds].reverse());
+    await page
+      .getByRole("button", { name: "Take 3 · review", exact: true })
+      .click();
+    generator.faults.dropResponse = false;
+    generator.faults.revealHistory = true;
+    await page.getByRole("button", { name: "Recheck generator" }).click();
+    await expect
+      .poll(
+        async () => {
+          const cut = await state();
+          return (
+            cut.board.revision === 2 &&
+            cut.takeIds[1] !== initial.takeIds[0] &&
+            cut.takeIds[0] === initial.takeIds[1]
+          );
+        },
+        { timeout: 30000 },
+      )
+      .toBeTruthy();
+    await expect(page.getByLabel("Film player")).toBeVisible();
+    expect(generator.submissions).toHaveLength(3);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});

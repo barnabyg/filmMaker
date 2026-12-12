@@ -148,12 +148,7 @@ export function startCut(
     throw new FilmError("A film is already running for this project.");
   db.exec("BEGIN IMMEDIATE");
   try {
-    const record = { ...build(), startedAt: Date.now() };
-    db.prepare("INSERT INTO cuts(project_id,status,record) VALUES(?,?,?)").run(
-      projectId,
-      record.status,
-      JSON.stringify(record),
-    );
+    insertCut(build());
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -162,6 +157,14 @@ export function startCut(
   drain();
   drainFilms();
   return films(projectId);
+}
+function insertCut(cut: Omit<Cut, "id">) {
+  const record = { ...cut, id: undefined, startedAt: Date.now() };
+  db.prepare("INSERT INTO cuts(project_id,status,record) VALUES(?,?,?)").run(
+    cut.projectId,
+    cut.status,
+    JSON.stringify(record),
+  );
 }
 function save(cut: Cut) {
   db.prepare("UPDATE cuts SET status=?,record=? WHERE id=?").run(
@@ -208,15 +211,24 @@ export function recheckSubmission(projectId: string, takeId: unknown) {
       saveTake(dependent);
       recovering.add(dependent.id);
     }
-    const cut = latest(projectId);
-    if (
-      cut?.status === "failed" &&
-      cut.takeIds.some((id) => recovering.has(id))
-    ) {
+    const newest = latest(projectId);
+    const cut = read(
+      db
+        .prepare(
+          "SELECT c.id,c.record FROM cuts c WHERE project_id=? AND status='failed' AND EXISTS (SELECT 1 FROM json_each(c.record,'$.takeIds') WHERE value=?) ORDER BY c.id DESC LIMIT 1",
+        )
+        .get(projectId, take.id),
+    );
+    if (cut) {
+      if (newest?.status === "assembling" || newest?.status === "rendering")
+        throw new FilmError(
+          "Wait for the active film to finish, then recheck this submission.",
+        );
       cut.status = "rendering";
       delete cut.error;
       delete cut.finishedAt;
-      save(cut);
+      if (newest?.id === cut.id) save(cut);
+      else insertCut(cut);
     }
     db.exec("COMMIT");
   } catch (error) {
@@ -286,7 +298,7 @@ async function complete(cut: Cut) {
   }
   cut.finishedAt = Date.now();
   save(cut);
-  if (cut.status === "ready") assembleBoardEdit(cut.projectId);
+  assembleBoardEdit(cut.projectId);
 }
 let working = false;
 async function drainFilms() {
