@@ -31,7 +31,7 @@ export function FilmStudio({
   revision: number;
   dirty: boolean;
   generationBlocker: string;
-  onGenerationFailure: (message: string) => void;
+  onGenerationFailure: (error: unknown) => Promise<void>;
   saveMessage: string;
   save: () => Promise<void>;
 }) {
@@ -104,7 +104,8 @@ export function FilmStudio({
       : "");
   async function submit(
     data: Record<string, unknown>,
-    onFailure: (message: string) => void = setError,
+    onFailure: (error: unknown) => void | Promise<void> = (error) =>
+      setError(String(error)),
   ) {
     setPending(true);
     setError("");
@@ -117,7 +118,7 @@ export function FilmStudio({
         setFilm(result);
       }
     } catch (e) {
-      onFailure(String(e));
+      await onFailure(e);
     } finally {
       setPending(false);
     }

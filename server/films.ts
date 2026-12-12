@@ -13,7 +13,7 @@ import { prepareShots } from "./film-shot.ts";
 import { editorialDraft } from "./editorial.ts";
 import { continuationImpacts } from "./continuations.ts";
 import { assemble } from "./assemble.ts";
-import { readStoryboard } from "./storyboard.ts";
+import { readStoryboard, StoryboardConflict } from "./storyboard.ts";
 import { db, projects } from "./store.ts";
 import {
   drain,
@@ -103,7 +103,11 @@ export async function generateFilm(
   requested: unknown,
 ): Promise<FilmState> {
   const board = readStoryboard(project.id);
-  if (!board.shots.length || board.revision !== revision)
+  if (board.revision !== revision)
+    throw new StoryboardConflict(
+      "The saved storyboard changed. Review the latest revision before generating.",
+    );
+  if (!board.shots.length)
     throw new FilmError(
       "Save the current storyboard before generating a film.",
     );
@@ -113,10 +117,11 @@ export async function generateFilm(
   );
   const prepared = await prepareShots(project, board, settings);
   return startCut(project.id, () => {
-    if (
-      board.revision !== readStoryboard(project.id).revision ||
-      latest(project.id)?.id !== previous?.id
-    )
+    if (board.revision !== readStoryboard(project.id).revision)
+      throw new StoryboardConflict(
+        "The saved storyboard changed during preflight.",
+      );
+    if (latest(project.id)?.id !== previous?.id)
       throw new FilmError(
         "The storyboard or latest cut changed during preflight. Try again.",
       );

@@ -194,3 +194,42 @@ test("an unchecked second shot blocks the export save action on reopening", asyn
   ).toBeEnabled();
   expect(project.submissions).toHaveLength(0);
 });
+
+test("a stale generation opens the newly saved revision before the next render", async ({
+  page,
+  browser,
+  project,
+}) => {
+  const save = page.getByRole("button", {
+    name: "Save storyboard",
+    exact: true,
+  });
+  await save.click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  const generate = page.getByRole("button", { name: "Generate film" });
+  await expect(generate).toBeEnabled();
+  const other = await browser.newPage();
+  try {
+    await other.goto(page.url());
+    await other.getByLabel("Render prompt").fill("Clouds part");
+    await other
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    await expect(other.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    await generate.click();
+    await expect(page.getByLabel("Render prompt")).toHaveValue("Clouds part");
+    await expect(page.getByLabel("Storyboard status")).toContainText(
+      /revision 2/i,
+    );
+    expect(project.submissions).toHaveLength(0);
+    await generate.click();
+    await expect.poll(() => project.submissions.length).toBe(1);
+    expect(project.submissions[0]["5"].inputs.text).toBe("Clouds part");
+  } finally {
+    await other.close();
+  }
+});

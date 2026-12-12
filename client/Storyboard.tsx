@@ -253,7 +253,9 @@ export function Storyboard({
       setDraft(localDraft);
       setDirty(false);
       setProposal(null);
-      setStatus(`Saved revision ${latest.revision}`);
+      setStatus(
+        `Saved revision ${latest.revision} · Review the updated storyboard.`,
+      );
       setError("");
     } catch (e) {
       setSaveError(String(e));
@@ -407,6 +409,8 @@ export function Storyboard({
     return workflowCheck ? "" : "Checking storyboard workflows…";
   }
   const generationEpoch = checkEpoch.current;
+  const pendingDraft = useRef<Board | null>(null);
+  pendingDraft.current = dirty ? board : draft;
   const [preview, setPreview] = useState<"shot" | "reference">("shot");
   const readyTake = takes.find(
     (t) => t.shotId === shot?.id && t.status === "ready",
@@ -823,9 +827,16 @@ export function Storyboard({
             revision={board.revision}
             dirty={dirty}
             generationBlocker={generationBlocker()}
-            onGenerationFailure={(message) => {
-              if (checkEpoch.current === generationEpoch)
-                updateCheckFailure(message);
+            onGenerationFailure={async (error) => {
+              if (error instanceof ApiError && error.status === 409) {
+                setBusy("Opening the latest saved revision…");
+                try {
+                  await checkSavedRevision(pendingDraft.current);
+                } finally {
+                  setBusy("");
+                }
+              } else if (checkEpoch.current === generationEpoch)
+                updateCheckFailure(String(error));
             }}
             saveMessage={
               saveError ||
