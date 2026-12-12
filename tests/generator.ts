@@ -68,6 +68,7 @@ export async function startGenerator(
     );
     short = readFileSync(fragment);
   }
+  const outputOverrides = new Map<number, Buffer>();
   const submissions: Array<
     Record<string, { class_type: string; inputs: Record<string, unknown> }>
   > = [];
@@ -225,9 +226,10 @@ export async function startGenerator(
       res.end(
         broken || submissions.at(-1)?.["5"]?.inputs.text === "Damaged source"
           ? Buffer.from("invalid video")
-          : url.searchParams.get("filename") === "room.mp4"
-            ? blue
-            : current,
+          : (outputOverrides.get(submissions.length) ??
+              (url.searchParams.get("filename") === "room.mp4"
+                ? blue
+                : current)),
       );
       return;
     }
@@ -241,6 +243,7 @@ export async function startGenerator(
   return {
     url: `http://127.0.0.1:${address.port}`,
     submissions,
+    outputOverrides,
     release,
     inputs,
     uploads,

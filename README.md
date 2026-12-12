@@ -106,3 +106,17 @@ In the storyboard, add a five-second Wan opening-frame shot, import an exterior 
 **Exact source frame** accepts a zero-based frame number. **Source take** lets you pin a previously completed take of the earlier shot. Its default follows the take selected for the new cut. Each dependent take stores the exact source take ID, frame index and extracted PNG. The worker uploads those pixels to ComfyUI after the source succeeds. A failed source blocks its continuations while independent work can proceed.
 
 For the two-shot hardware qualification, set `FILMMAKER_OPENING_IMAGE` to the cyclist exterior PNG or JPEG and run `npm.cmd run qualify:continuation`. The browser drives both renders and plays the ten-second export under `qualification-results`.
+
+## Compare takes and revise a cut
+
+From the repository root, start the studio in PowerShell 7 with the same FFmpeg and ComfyUI setup used for the first film.
+
+```powershell
+npm.cmd ci && npm.cmd start
+```
+
+Open a project with a completed two-shot film. Pause in the second shot and choose **Select shot at playhead**. **Render selected shots** repeats the marked shots using their submitted inputs and settings. Choose **Same seed** to reproduce the request, or **Fresh seed** for another variation. **Compare first** leaves the current cut available until you choose a take. **Use all new takes** assembles the replacement only after the whole batch succeeds.
+
+Choose a shot and switch **Review take** at a paused position to compare the same moment. **Loop join** plays the last half-second of the preceding shot and the first half-second of the selected candidate. For the first shot it loops the outgoing join. Choose **Use this take**, then select the earlier take and use it again. Each choice produces a new MP4 from the saved footage.
+
+In the second shot, set **Trim start (frames)** to 1 and choose **Apply trims**. A 32-frame cut now contains 31 frames. Use the storyboard's **Move up** and **Save storyboard** to change its order. Both changes assemble automatically. The previous MP4 remains playable until the new version is ready.

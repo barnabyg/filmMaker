@@ -11,6 +11,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { findTake, takePath, enqueue, takes } from "./takes.ts";
+import { editFilm, assembleBoardEdit } from "./cut-editor.ts";
 import { filmPath } from "./assemble.ts";
 import { films, generateFilm, findCut, FilmError } from "./films.ts";
 import { textProfile } from "../shared/types.ts";
@@ -121,13 +122,12 @@ async function route(req: IncomingMessage, res: ServerResponse) {
         return;
       }
       json(res, await propose(parseBoard(await body(req, 4 * 1024 * 1024))));
-    } else
-      json(
-        res,
-        req.method === "GET"
-          ? readStoryboard(id)
-          : saveStoryboard(id, await body(req, 4 * 1024 * 1024)),
-      );
+    } else if (req.method === "GET") json(res, readStoryboard(id));
+    else {
+      const board = saveStoryboard(id, await body(req, 4 * 1024 * 1024));
+      assembleBoardEdit(id, board);
+      json(res, board);
+    }
     return;
   }
   const projectTakes = /^\/api\/projects\/([\w-]+)\/takes$/.exec(url.pathname);
@@ -244,8 +244,14 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       return;
     }
     if (req.method === "POST") {
-      const { revision, settings } = await body(req);
-      json(res, generateFilm(project, revision, settings), 202);
+      const data = await body(req);
+      json(
+        res,
+        data.action
+          ? editFilm(project, data)
+          : generateFilm(project, data.revision, data.settings),
+        202,
+      );
       return;
     }
   }

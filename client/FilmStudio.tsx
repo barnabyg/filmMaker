@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   defaultExport,
   type FilmState,
   type ExportSettings,
 } from "../shared/film.ts";
 import type { Project } from "../shared/types.ts";
+import { CutEditor } from "./CutEditor.tsx";
 import { api } from "./api.ts";
 export function FilmStudio({
   project,
@@ -15,6 +16,7 @@ export function FilmStudio({
   revision: number;
   dirty: boolean;
 }) {
+  const player = useRef<HTMLVideoElement>(null);
   const endpoint = `/api/projects/${project.id}/films`;
   const [film, setFilm] = useState<FilmState>({});
   const [settings, change] = useState<ExportSettings | null>(null);
@@ -49,12 +51,24 @@ export function FilmStudio({
     pending ||
     latest?.status === "rendering" ||
     latest?.status === "assembling";
+  async function submit(data: Record<string, unknown>) {
+    setPending(true);
+    setError("");
+    try {
+      setFilm(await api<FilmState>(endpoint, data));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setPending(false);
+    }
+  }
   return (
     <section aria-label="Film export">
       <h2>Film export</h2>
       {current && (
         <>
           <video
+            ref={player}
             key={current.id}
             aria-label="Film player"
             src={`/api/films/${current.id}/media`}
@@ -76,20 +90,23 @@ export function FilmStudio({
           </a>
         </>
       )}
+      {current && (
+        <CutEditor
+          key={current.id}
+          cut={current}
+          playhead={() => player.current?.currentTime ?? 0}
+          candidates={film.candidates}
+          busy={busy}
+          submit={(data) => submit({ ...data, cutId: current.id })}
+        />
+      )}
+      {latest?.status === "review" && (
+        <p role="status">Retakes ready to compare</p>
+      )}
       <form
         onSubmit={async (event) => {
           event.preventDefault();
-          setPending(true);
-          setError("");
-          try {
-            setFilm(
-              await api<FilmState>(endpoint, { revision, settings: output }),
-            );
-          } catch (e) {
-            setError(String(e));
-          } finally {
-            setPending(false);
-          }
+          await submit({ revision, settings: output });
         }}
       >
         <fieldset disabled={busy}>
