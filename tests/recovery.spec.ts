@@ -28,6 +28,17 @@ test("restart after the generator accepts a shot recovers the queued render and 
   try {
     const project = await makeFilm(page, studio.url);
     await expect.poll(() => generator.submissions.length).toBe(1);
+    const contender = await startStudio(library, generator.url).catch(
+      () => undefined,
+    );
+    try {
+      expect(
+        contender,
+        "A second studio must refuse to open an in-use library",
+      ).toBeUndefined();
+    } finally {
+      await contender?.stop();
+    }
     await studio.stop();
     generator.release();
     studio = await startStudio(library, generator.url);

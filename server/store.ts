@@ -7,6 +7,17 @@ export const library = path.resolve(
   process.env.FILMMAKER_LIBRARY ?? "projects",
 );
 mkdirSync(library, { recursive: true });
+// SQLite releases this exclusive lock on process exit, including a crash.
+const ownership = new DatabaseSync(path.join(library, "studio-lock.sqlite"));
+try {
+  ownership.exec("BEGIN EXCLUSIVE");
+} catch (error) {
+  if ((error as { errcode?: number }).errcode !== 5) throw error;
+  throw new Error(
+    "Another filmMaker studio is using this library. Close it or choose a different FILMMAKER_LIBRARY.",
+  );
+}
+process.once("exit", () => ownership.close());
 export const db = new DatabaseSync(path.join(library, "library.sqlite"));
 db.exec(
   "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT NOT NULL)",
