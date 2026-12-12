@@ -1,6 +1,4 @@
-import { checkFiles } from "./production.ts";
-import { checkGraph, inventory } from "./capabilities.ts";
-import { buildGraph } from "./generator.ts";
+import { checkTake, inventory } from "./capabilities.ts";
 import { editorialDraft } from "./editorial.ts";
 import { readStoryboard } from "./storyboard.ts";
 import { randomInt } from "node:crypto";
@@ -8,7 +6,7 @@ import { continuationImpacts } from "./continuations.ts";
 import { cutTimeline } from "../shared/film.ts";
 import type { Project } from "../shared/types.ts";
 import { FilmError, films, startCut } from "./films.ts";
-import { enqueue, findTake } from "./takes.ts";
+import { newTake, storeTake, findTake } from "./takes.ts";
 
 export async function editFilm(
   project: Project,
@@ -105,8 +103,7 @@ export async function editFilm(
         ? { ...take, openingImage: undefined, continuation: update.proposed }
         : take;
       try {
-        await checkFiles(prepared, verified);
-        checkGraph(buildGraph(prepared), catalog);
+        await checkTake(prepared, catalog, verified);
       } catch (e) {
         throw new FilmError(`Shot ${i + 1}: ${(e as Error).message}`);
       }
@@ -143,15 +140,16 @@ export async function editFilm(
         if (!continuation.binding?.pinnedTake)
           continuation.takeId = takeIds[update.source - 1];
       }
-      takeIds[i] = enqueue(project, take.prompt, seed, take.settings, {
+      const replacement = newTake(project, take.prompt, seed, take.settings, {
         profile: take.profile,
         shotId: shot.id,
         loras: take.loras,
         references: take.references,
         openingImage: update ? undefined : take.openingImage,
         continuation,
-        defer: true,
-      }).id;
+      });
+      storeTake(replacement);
+      takeIds[i] = replacement.id;
       jobs.delete(i);
       visiting.delete(i);
     }

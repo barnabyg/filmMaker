@@ -74,6 +74,7 @@ export async function startGenerator(
     Record<string, { class_type: string; inputs: Record<string, unknown> }>
   > = [];
   const faults = {
+    missingNode: "",
     holdResponse: false,
     dropResponse: false,
     revealHistory: false,
@@ -159,6 +160,7 @@ export async function startGenerator(
       specs.LoraLoaderModelOnly.input.required.lora_name[0].push(
         "night-rider.safetensors",
       );
+      delete specs[faults.missingNode];
       res.end(JSON.stringify(specs));
       return;
     }

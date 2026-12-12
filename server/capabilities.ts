@@ -1,4 +1,6 @@
-import { backend, type WorkflowGraph } from "./generator.ts";
+import { checkFiles } from "./production.ts";
+import type { Take } from "../shared/types.ts";
+import { backend, buildGraph, type WorkflowGraph } from "./generator.ts";
 import { InputError } from "./http.ts";
 interface NodeSpec {
   input?: {
@@ -53,4 +55,13 @@ export function checkGraph(graph: WorkflowGraph, info: Inventory) {
         `ComfyUI file unavailable for ${class_type}: ${inputs[field]}`,
       );
   }
+}
+
+export async function checkTake(
+  take: Take,
+  catalog: Inventory,
+  verified?: Set<string>,
+) {
+  await checkFiles(take, verified);
+  checkGraph(buildGraph(take), catalog);
 }

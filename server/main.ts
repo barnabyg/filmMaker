@@ -1,6 +1,6 @@
 import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
 import { prepareShots } from "./film-shot.ts";
-import { inventory, installedFiles } from "./capabilities.ts";
+import { inventory, installedFiles, checkTake } from "./capabilities.ts";
 import { resolveReferences } from "./h3.ts";
 import {
   createServer,
@@ -12,7 +12,14 @@ import { createProject, projects } from "./store.ts";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
-import { findTake, takePath, enqueue, takes } from "./takes.ts";
+import {
+  findTake,
+  takePath,
+  newTake,
+  storeTake,
+  drain,
+  takes,
+} from "./takes.ts";
 import { editFilm } from "./cut-editor.ts";
 import { filmPath } from "./assemble.ts";
 import {
@@ -140,6 +147,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
         { id, name: "" },
         board,
         exportSettings(data.settings ?? films(id).latest?.settings),
+        typeof data.shotId === "string" ? data.shotId : undefined,
       );
       return json(res, { shots: takes.length });
     }
@@ -258,17 +266,16 @@ async function route(req: IncomingMessage, res: ServerResponse) {
               strength: loraStrength,
             }))
           : [];
-      json(
-        res,
-        enqueue(
-          project,
-          prompt,
-          seed,
-          { ...resolvedSettings },
-          { profile: workflow.id, openingImage, loras, references: assigned },
-        ),
-        202,
-      );
+      const take = newTake(project, prompt, seed, resolvedSettings, {
+        profile: workflow.id,
+        openingImage,
+        loras,
+        references: assigned,
+      });
+      await checkTake(take, await inventory());
+      storeTake(take);
+      drain();
+      json(res, take, 202);
       return;
     }
   }

@@ -119,6 +119,27 @@ export function Storyboard({
       setBusy(false);
     }
   }
+  const [workflowCheck, setWorkflowCheck] = useState("");
+  useEffect(() => {
+    setWorkflowCheck("");
+    if (!shot || !dirty || !shot.prompt.trim()) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      try {
+        await api(`/api/projects/${projectId}/storyboard/preflight`, {
+          ...board,
+          shotId: shot.id,
+        });
+        if (current) setWorkflowCheck("Workflow ready");
+      } catch (e) {
+        if (current) setWorkflowCheck(String(e));
+      }
+    }, 400);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [board, shot, dirty, projectId]);
   const resolved = shot && effectiveInputs(board, shot);
   const issue = shot && shotIssue({ ...shot, profile: resolved.profile });
   const [preview, setPreview] = useState<"shot" | "reference">("shot");
@@ -289,6 +310,11 @@ export function Storyboard({
                     </label>
                   ))}
               </fieldset>
+              {workflowCheck && (
+                <p role="status" aria-label="Workflow check">
+                  {workflowCheck}
+                </p>
+              )}
               {issue && (
                 <p role="alert">
                   Shot {index + 1}: {issue}

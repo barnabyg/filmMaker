@@ -16,6 +16,24 @@ test("a reference-free take plays the same retrieved video after restarting the 
       .getByLabel("Workflow", { exact: true })
       .selectOption({ label: "Wan 2.2 · Text to video" });
     await page.getByLabel("Seed", { exact: true }).fill("103");
+    generator.faults.missingNode = "UNETLoader";
+    await page.getByRole("button", { name: "Add shot", exact: true }).click();
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("A red door in the rain");
+    await page.getByLabel("Planned workflow").selectOption("wan-text@1");
+    await expect(
+      page.getByRole("status", { name: "Workflow check" }),
+    ).toContainText("ComfyUI node unavailable: UNETLoader");
+    await page.getByRole("button", { name: "Render shot" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "ComfyUI node unavailable: UNETLoader",
+    );
+    expect(generator.submissions).toHaveLength(0);
+    await expect(page.getByRole("button", { name: /Take \d+ ·/ })).toHaveCount(
+      0,
+    );
+    generator.faults.missingNode = "";
     await page.getByRole("button", { name: "Render shot" }).click();
     const player = page.getByLabel("Take player");
     await expect(player).toBeVisible();

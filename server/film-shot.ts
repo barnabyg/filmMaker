@@ -7,9 +7,8 @@ import type { ExportFrame } from "../shared/types.ts";
 import { cutTimeline, defaultExport } from "../shared/film.ts";
 import { projectImages } from "./assets.ts";
 import { findTake } from "./takes.ts";
-import { shotTake, checkFiles } from "./production.ts";
-import { inventory, checkGraph } from "./capabilities.ts";
-import { buildGraph } from "./generator.ts";
+import { shotTake } from "./production.ts";
+import { inventory, checkTake } from "./capabilities.ts";
 import { InputError } from "./http.ts";
 import { randomInt } from "node:crypto";
 type Source = { shot: Shot; take: Take; end: ExportFrame };
@@ -47,8 +46,21 @@ export async function prepareShots(
   project: Project,
   board: Storyboard,
   settings = defaultExport,
+  focus?: string,
 ) {
   if (!board.shots.length) throw new InputError("Add a shot to the storyboard");
+  const required = new Set<string>();
+  if (focus) {
+    let source = board.shots.find((s) => s.id === focus);
+    if (!source) throw new InputError("Choose a shot in the storyboard");
+    while (source && !required.has(source.id)) {
+      required.add(source.id);
+      const sourceId: string | undefined = source.continuation?.shotId;
+      source = sourceId
+        ? board.shots.find((s) => s.id === sourceId)
+        : undefined;
+    }
+  }
   const catalog = await inventory(),
     images = projectImages(project.id),
     sources = new Map<string, Source>(),
@@ -56,6 +68,7 @@ export async function prepareShots(
   const prepared: Take[] = [];
   const timeline = cutTimeline({ board, settings });
   for (const [i, shot] of board.shots.entries()) {
+    if (focus && !required.has(shot.id)) continue;
     try {
       if (timeline[i].frames < 1)
         throw Error("Duration is less than one export frame.");
@@ -70,8 +83,7 @@ export async function prepareShots(
         );
         take.status = "waiting";
       }
-      await checkFiles(take, verified);
-      checkGraph(buildGraph(take), catalog);
+      await checkTake(take, catalog, verified);
       sources.set(shot.id, {
         shot,
         take,

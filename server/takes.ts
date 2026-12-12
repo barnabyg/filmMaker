@@ -37,13 +37,12 @@ export function findTake(id: string): Take | undefined {
 }
 export const takePath = (take: Take) =>
   path.join(library, take.projectId, "takes", `${take.id}.mp4`);
-export function enqueue(
+export function newTake(
   project: Project,
   prompt: string,
   seed: number,
   settings: RenderSettings,
   {
-    defer,
     profile = textProfile.id,
     ...guidance
   }: Partial<
@@ -56,9 +55,7 @@ export function enqueue(
       | "continuation"
       | "references"
     >
-  > & {
-    defer?: boolean;
-  } = {},
+  > = {},
 ): Take {
   const take: Take = {
     id: randomUUID(),
@@ -71,8 +68,6 @@ export function enqueue(
     status:
       guidance.continuation && !guidance.openingImage ? "waiting" : "queued",
   };
-  storeTake(take);
-  if (!defer) drain();
   return take;
 }
 export function storeTake(take: Take) {
