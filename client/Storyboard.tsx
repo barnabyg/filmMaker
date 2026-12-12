@@ -89,6 +89,7 @@ export function Storyboard({
   const [saved, setSaved] = useState<Board>();
   const savedSnapshot = useMemo(() => JSON.stringify(saved), [saved]);
   const replacesRevision = dirty && saved && board.revision !== saved.revision;
+  const draftSlot = useRef<string>(undefined);
   const storedDraft = useRef<StoredDraft | null>(null);
   const [draft, setDraft] = useState<Board | null>(null);
   const [recoveryError, setRecoveryError] = useState(false);
@@ -102,12 +103,16 @@ export function Storyboard({
     }
   }
   useEffect(() => {
+    const controller = new AbortController();
     api<Board>(endpoint)
-      .then((saved) => {
+      .then(async (saved) => {
+        if (controller.signal.aborted) return;
         setBoard(saved);
         setSaved(saved);
         try {
-          const recovered = readDraft(draftKey, saved);
+          const recovered = await readDraft(draftKey, saved, controller.signal);
+          if (controller.signal.aborted) return;
+          draftSlot.current = recovered.key;
           storedDraft.current = recovered?.stored ?? null;
           setDraft(recovered?.board ?? null);
         } catch {
@@ -117,6 +122,7 @@ export function Storyboard({
       })
       .catch((e) => setError(String(e)))
       .finally(() => setBusy(""));
+    return () => controller.abort();
   }, [endpoint, draftKey]);
   const index = Math.max(
     0,
@@ -139,11 +145,8 @@ export function Storyboard({
     const changed = serialized !== savedSnapshot;
     try {
       if (changed) {
-        storedDraft.current = writeDraft(
-          draftKey,
-          storedDraft.current,
-          serialized,
-        );
+        if (!draftSlot.current) throw new Error("Draft storage unavailable");
+        storedDraft.current = writeDraft(draftSlot.current, serialized);
         setRecoveryError(false);
       } else clearMatchingDraft();
     } catch {

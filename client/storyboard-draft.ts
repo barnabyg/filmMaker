@@ -16,44 +16,72 @@ function boardContent(board: Storyboard) {
   });
 }
 
-export function readDraft(projectKey: string, saved: Storyboard) {
+// Hold the slot while this editor is open. Closing the tab releases its lock,
+// leaving the persisted draft available to the next editor that reopens it.
+function claimSlot(key: string, signal: AbortSignal) {
+  return new Promise<(() => void) | undefined>((claim, reject) => {
+    void navigator.locks
+      .request(key, { ifAvailable: true }, (lock) => {
+        if (!lock || signal.aborted) {
+          claim(undefined);
+          return;
+        }
+        return new Promise<void>((resolve) => {
+          function release() {
+            signal.removeEventListener("abort", release);
+            resolve();
+          }
+          signal.addEventListener("abort", release, { once: true });
+          claim(release);
+        });
+      })
+      .catch(reject);
+  });
+}
+
+export async function readDraft(
+  projectKey: string,
+  saved: Storyboard,
+  signal: AbortSignal,
+) {
   const preferred = sessionStorage.getItem(projectKey);
   const prefix = `${projectKey}:`;
   const keys = [
-    preferred?.startsWith(prefix) ? preferred : projectKey,
+    ...(preferred?.startsWith(prefix) ? [preferred] : []),
     projectKey, // Drafts created before concurrent editors had separate slots.
     ...Object.keys(localStorage).filter((key) => key.startsWith(prefix)),
+    `${prefix}${crypto.randomUUID()}`,
   ];
   let savedContent: string | undefined;
   for (const key of new Set(keys)) {
+    if (key === projectKey && !localStorage.getItem(key)) continue;
+    const release = await claimSlot(key, signal);
+    if (!release) continue;
     const content = localStorage.getItem(key);
-    if (content === null) continue;
-    const board: Storyboard = JSON.parse(content);
-    if (
-      !Number.isSafeInteger(board.revision) ||
-      !board.brief ||
-      !Array.isArray(board.shots)
-    )
-      throw new Error("Invalid storyboard draft");
-    const stored = { key, content };
-    savedContent ??= boardContent(saved);
-    if (boardContent(board) !== savedContent) return { stored, board };
-    clearDraft(stored);
+    if (content !== null) {
+      const board: Storyboard = JSON.parse(content);
+      if (
+        !Number.isSafeInteger(board.revision) ||
+        !board.brief ||
+        !Array.isArray(board.shots)
+      )
+        throw new Error("Invalid storyboard draft");
+      savedContent ??= boardContent(saved);
+      if (boardContent(board) !== savedContent) {
+        sessionStorage.setItem(projectKey, key);
+        return { key, stored: { key, content }, board };
+      }
+      clearDraft({ key, content });
+      release();
+      continue;
+    }
+    sessionStorage.setItem(projectKey, key);
+    return { key, stored: null, board: null };
   }
-  return null;
+  throw new Error("No available storyboard draft slot");
 }
 
-export function writeDraft(
-  projectKey: string,
-  previous: StoredDraft | null,
-  content: string,
-): StoredDraft {
-  const key =
-    previous && localStorage.getItem(previous.key) === previous.content
-      ? previous.key
-      : `${projectKey}:${crypto.randomUUID()}`;
-  if (sessionStorage.getItem(projectKey) !== key)
-    sessionStorage.setItem(projectKey, key);
+export function writeDraft(key: string, content: string): StoredDraft {
   localStorage.setItem(key, content);
   return { key, content };
 }

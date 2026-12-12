@@ -356,3 +356,29 @@ test("reopening a save whose acknowledgement was lost recognizes the saved shot"
   ).toHaveCount(0);
   await expect(prompt).toBeEditable();
 });
+
+test("a tab opened after editing preserves both tabs' drafts on reload", async ({
+  page,
+  context,
+}) => {
+  await createProject(page, "Night crossing");
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  await savePrompt(page, "Empty bridge", 1);
+  const prompt = page.getByLabel("Render prompt", { exact: true });
+  await prompt.fill("Fog on bridge");
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await expect(other.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  const restore = other.getByRole("button", { name: "Restore draft" });
+  if (await restore.isVisible()) await restore.click();
+  const otherPrompt = other.getByLabel("Render prompt", { exact: true });
+  await otherPrompt.fill("Station lights");
+  await page.reload();
+  await page.getByRole("button", { name: "Restore draft" }).click();
+  await expect(prompt).toHaveValue("Fog on bridge");
+  await other.reload();
+  await restore.click();
+  await expect(otherPrompt).toHaveValue("Station lights");
+});
