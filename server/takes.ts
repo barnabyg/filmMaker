@@ -35,9 +35,15 @@ export function enqueue(
   prompt: string,
   seed: number,
   settings: RenderSettings,
-  options: Pick<Take, "profile" | "openingImage" | "loras" | "references"> = {
-    profile: textProfile.id,
-  },
+  {
+    defer,
+    profile = textProfile.id,
+    ...guidance
+  }: Partial<
+    Pick<Take, "profile" | "openingImage" | "loras" | "references">
+  > & {
+    defer?: boolean;
+  } = {},
 ): Take {
   const take: Take = {
     id: randomUUID(),
@@ -45,14 +51,15 @@ export function enqueue(
     prompt,
     seed,
     settings,
-    ...options,
+    profile,
+    ...guidance,
     status: "queued",
   };
   const graph = buildGraph(take);
   db.prepare(
     "INSERT INTO takes(id,project_id,record,graph) VALUES(?,?,?,?)",
   ).run(take.id, project.id, JSON.stringify(take), JSON.stringify(graph));
-  drain();
+  if (!defer) drain();
   return take;
 }
 function save(take: Take) {
@@ -117,7 +124,7 @@ async function work() {
     save(take);
   }
 }
-function drain() {
+export function drain() {
   if (!running) {
     running = true;
     void work().finally(() => {

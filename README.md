@@ -80,3 +80,15 @@ npm.cmd ci && npx.cmd playwright install chromium && npm.cmd run verify
 ```
 
 Verification checks formatting, Biome static and lint rules, strict TypeScript, browser workflows with an isolated SQLite library and a repeatable HTTP generator, dependency vulnerabilities and package integrity, secrets, and the production UI build. The browser tests generate real MP4 fixtures through FFmpeg. Set `PLAYWRIGHT_CHANNEL=chrome` in the environment to use an installed Google Chrome. To run a hardware qualification against the actual generator, run `npm.cmd run qualify:text`. It renders the Signal box prompt, plays the take in a browser, checks its dimensions and duration, and stores the recovered MP4 and SQLite catalogue under `qualification-results`.
+
+## Generate a film
+
+From the repository root in PowerShell 7, with FFmpeg, FFprobe and the configured ComfyUI server available, run:
+
+```powershell
+npm.cmd ci && npm.cmd start
+```
+
+Open [filmMaker](http://127.0.0.1:4173), create a project and add two storyboard shots using Wan text to video. Enter a distinct render prompt for each shot and set each cut duration to 1 second. Select **Save storyboard**, set the export dimensions and frame rate, then select **Generate film**. Close the browser while the service runs. When you reopen the project, play or download the two-second MP4. The film follows the saved shot order and uses the export settings submitted with that revision.
+
+Each submission freezes the storyboard revision and the ordered take selections. The service renders one GPU job at a time, fits each picture inside the export frame, preserves available audio and inserts silence for silent takes. The project keeps its previous playable film during a replacement render and after any failure. Versioned exports are stored under `<library>/<project ID>/exports/`.

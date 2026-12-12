@@ -11,6 +11,8 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { findTake, takePath, enqueue, takes } from "./takes.ts";
+import { filmPath } from "./assemble.ts";
+import { films, generateFilm, findCut, FilmError } from "./films.ts";
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
 import { propose } from "./planner.ts";
@@ -39,6 +41,37 @@ async function body(
     if (data && typeof data === "object" && !Array.isArray(data)) return data;
   } catch {}
   throw new InputError("Expected a JSON object");
+}
+async function serveMedia(
+  req: IncomingMessage,
+  res: ServerResponse,
+  file: string,
+) {
+  const { size } = await stat(file);
+  let start = 0,
+    end = size - 1;
+  const range = req.headers.range;
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (match && (match[1] || match[2])) {
+      start = match[1]
+        ? Number(match[1])
+        : Math.max(0, size - Number(match[2]));
+      end = match[1] && match[2] ? Math.min(end, Number(match[2])) : end;
+    } else start = size;
+    if (start >= size || end < start) {
+      res.writeHead(416, { "content-range": `bytes */${size}` });
+      res.end();
+      return;
+    }
+  }
+  res.writeHead(range ? 206 : 200, {
+    "content-type": "video/mp4",
+    "accept-ranges": "bytes",
+    "content-length": end - start + 1,
+    ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
+  });
+  await pipeline(createReadStream(file, { start, end }), res);
 }
 async function route(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -199,6 +232,33 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       return;
     }
   }
+  const projectFilms = /^\/api\/projects\/([\w-]+)\/films$/.exec(url.pathname);
+  if (projectFilms) {
+    const project = projects().find((p) => p.id === projectFilms[1]);
+    if (!project) {
+      json(res, { error: "Project not found" }, 404);
+      return;
+    }
+    if (req.method === "GET") {
+      json(res, films(project.id));
+      return;
+    }
+    if (req.method === "POST") {
+      const { revision, settings } = await body(req);
+      json(res, generateFilm(project, revision, settings), 202);
+      return;
+    }
+  }
+  const exportMedia = /^\/api\/films\/(\d+)\/media$/.exec(url.pathname);
+  if (exportMedia && req.method === "GET") {
+    const cut = findCut(Number(exportMedia[1]));
+    if (cut?.status !== "ready") {
+      json(res, { error: "Film is not ready" }, 404);
+      return;
+    }
+    await serveMedia(req, res, filmPath(cut));
+    return;
+  }
   const takeMedia = /^\/api\/takes\/([\w-]+)\/media$/.exec(url.pathname);
   if (takeMedia && req.method === "GET") {
     const take = findTake(takeMedia[1]);
@@ -206,32 +266,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       json(res, { error: "Take is not ready" }, 404);
       return;
     }
-    const file = takePath(take);
-    const { size } = await stat(file);
-    let start = 0,
-      end = size - 1;
-    const range = req.headers.range;
-    if (range) {
-      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-      if (match && (match[1] || match[2])) {
-        start = match[1]
-          ? Number(match[1])
-          : Math.max(0, size - Number(match[2]));
-        end = match[1] && match[2] ? Math.min(end, Number(match[2])) : end;
-      } else start = size;
-      if (start >= size || end < start) {
-        res.writeHead(416, { "content-range": `bytes */${size}` });
-        res.end();
-        return;
-      }
-    }
-    res.writeHead(range ? 206 : 200, {
-      "content-type": "video/mp4",
-      "accept-ranges": "bytes",
-      "content-length": end - start + 1,
-      ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
-    });
-    await pipeline(createReadStream(file, { start, end }), res);
+    await serveMedia(req, res, takePath(take));
     return;
   }
   const staticFiles: Record<string, [string, string]> = {
@@ -258,7 +293,9 @@ const server = createServer((req, res) => {
     json(
       res,
       { error: error.message },
-      error instanceof InputError || error instanceof StoryboardError
+      error instanceof InputError ||
+        error instanceof StoryboardError ||
+        error instanceof FilmError
         ? 400
         : 500,
     );
