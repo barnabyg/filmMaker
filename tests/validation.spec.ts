@@ -332,3 +332,43 @@ test("a reference card correction opens the card with the overlong details", asy
   );
   expect(project.submissions).toHaveLength(0);
 });
+
+test("correction edits an unused scene without changing the shot's current scene", async ({
+  page,
+  project,
+}) => {
+  const advanced = page.getByText("Advanced shot inputs", { exact: true });
+  await advanced.click();
+  const name = page.getByLabel("Scene name");
+  await name.fill("Bridge");
+  await page.getByLabel("Edit settings for").selectOption("scene");
+  await page.getByLabel("LoRA overrides").selectOption("custom");
+  await page.getByRole("button", { name: "Register installed LoRA" }).click();
+  await page.getByLabel("Installed LoRA file").fill("night-rider.safetensors");
+  await page.getByLabel("Strength", { exact: true }).fill("3");
+  await name.fill("Station");
+  await advanced.click();
+  const check = page.getByRole("button", { name: "Check storyboard" });
+  await check.click();
+  await page.getByRole("alert").getByRole("link").press("Enter");
+  const strength = page.getByLabel("Strength", { exact: true });
+  await expect(strength).toBeFocused();
+  await expect(name).toHaveValue("Station");
+  await expect(page.getByLabel("Edit settings for")).toContainText("Bridge");
+  await strength.fill("0.75");
+  await check.click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "1 shots ready",
+  );
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
+  await page.reload();
+  await advanced.click();
+  await expect(name).toHaveValue("Station");
+  await page.getByLabel("Edit settings for").selectOption("scene");
+  await expect(strength).toHaveCount(0);
+  await name.fill("Bridge");
+  await expect(strength).toHaveValue("0.75");
+  expect(project.submissions).toHaveLength(0);
+});

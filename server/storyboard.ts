@@ -142,14 +142,15 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
     revision: Number(data.revision),
     brief: parseBrief(data.brief),
     defaults: parseSettings(data.defaults, { scope: "project" }),
-    scenes: dictionary(
-      data.scenes,
-      (x, scene) =>
+    scenes: dictionary(data.scenes, (x, scene) => {
+      const shotId = shots.find((s) => s.scene === scene)?.id;
+      return (
         parseSettings(x, {
           scope: "scene",
-          shotId: shots.find((s) => s.scene === scene)?.id,
-        }) ?? {},
-    ),
+          ...(shotId ? { shotId } : { scene }),
+        }) ?? {}
+      );
+    }),
     library: dictionary(data.library, parseCard),
     shots,
   };

@@ -16,6 +16,7 @@ import {
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { textProfile } from "../shared/types.ts";
 import { api } from "./api.ts";
+export type EditorScope = InputScope | `scene:${string}`;
 export function InputInspector({
   board,
   shot,
@@ -32,18 +33,21 @@ export function InputInspector({
   update: (s: Partial<Shot>) => void;
   images: ImageAsset[];
   projectOnly?: boolean;
-  scope: InputScope;
-  setScope: (value: InputScope) => void;
+  scope: EditorScope;
+  setScope: (value: EditorScope) => void;
 }) {
   const [files, setFiles] = useState<string[]>([]);
   const [error, setError] = useState("");
   const effective = effectiveInputs(board, shot);
-  const scene = shot.scene || "";
+  const assignedScene = shot.scene || "";
+  const scene = scope.startsWith("scene:") ? scope.slice(6) : assignedScene;
   const active = projectOnly
     ? "project"
-    : scope === "scene" && !scene
-      ? "shot"
-      : scope;
+    : scope.startsWith("scene:")
+      ? "scene"
+      : scope === "scene" && !scene
+        ? "shot"
+        : scope;
   const settings =
     active === "project"
       ? (board.defaults ?? {})
@@ -92,7 +96,7 @@ export function InputInspector({
             Scene name
             <input
               maxLength={100}
-              value={scene}
+              value={assignedScene}
               list="scene-list"
               onChange={(e) => update({ scene: e.target.value })}
             />
@@ -105,14 +109,23 @@ export function InputInspector({
           <label>
             Edit settings for
             <select
-              value={active}
-              onChange={(e) => setScope(e.target.value as InputScope)}
+              value={scope.startsWith("scene:") ? scope : active}
+              onChange={(e) => setScope(e.target.value as EditorScope)}
             >
               <option value="project">Project defaults</option>
-              <option value="scene" disabled={!scene}>
-                Scene · {scene || "assign a scene"}
+              <option value="scene" disabled={!assignedScene}>
+                Scene · {assignedScene || "assign a scene"}
               </option>
               <option value="shot">Selected shot</option>
+              {Object.keys(board.scenes ?? {})
+                .filter(
+                  (name) => name !== assignedScene || scope === `scene:${name}`,
+                )
+                .map((name) => (
+                  <option key={name} value={`scene:${name}`}>
+                    Scene · {name}
+                  </option>
+                ))}
             </select>
           </label>
         </>

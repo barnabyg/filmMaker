@@ -91,6 +91,7 @@ export type CheckTarget = {
   shotId?: string;
   scope?: InputScope;
   assetId?: string;
+  scene?: string;
 };
 export function shotValidation(shot: Shot, exportFrames?: number) {
   if (exportFrames !== undefined && exportFrames < 1)

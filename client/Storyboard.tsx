@@ -17,7 +17,6 @@ import {
   planningProfiles,
   shotValidation,
   type CheckTarget,
-  type InputScope,
   type Shot,
   type Storyboard as Board,
 } from "../shared/storyboard.ts";
@@ -25,7 +24,7 @@ import type { Take } from "../shared/types.ts";
 import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile } from "../shared/opening.ts";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
-import { InputInspector } from "./InputInspector.tsx";
+import { InputInspector, type EditorScope } from "./InputInspector.tsx";
 import { effectiveInputs } from "../shared/production.ts";
 import type { useProjectImages } from "./ImagePicker.tsx";
 import { api, ApiError } from "./api.ts";
@@ -73,7 +72,7 @@ export function Storyboard({
   }
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const [scope, setScope] = useState<InputScope>("shot");
+  const [scope, setScope] = useState<EditorScope>("shot");
   const [checkError, setCheckError] = useState<{
     target: CheckTarget;
     message: string;
@@ -376,7 +375,8 @@ export function Storyboard({
         select(target.shotId);
         setPreview("shot");
       }
-      if (target.scope) setScope(target.scope);
+      if (target.scene) setScope(`scene:${target.scene}`);
+      else if (target.scope) setScope(target.scope);
       if (target.assetId) {
         setAsset(target.assetId);
         setPreview("reference");
@@ -433,7 +433,10 @@ export function Storyboard({
   const fieldIssue =
     checked &&
     (!checked.target.shotId || checked.target.shotId === shot?.id) &&
-    (!checked.target.scope || checked.target.scope === scope)
+    (!checked.target.scope ||
+      (checked.target.scene
+        ? `scene:${checked.target.scene}` === scope
+        : checked.target.scope === scope))
       ? { field: checked.target.field, message: checked.message }
       : issue;
   const content = (
