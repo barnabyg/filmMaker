@@ -1,7 +1,7 @@
 import { backend } from "../server/generator.ts";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { startStudio } from "../tests/studio.ts";
+import { openStandaloneTestRender, startStudio } from "../tests/studio.ts";
 
 test("two adjacent Wan shots show the cyclist stopping and dismounting at the station", async ({
   page,
@@ -48,6 +48,7 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
     });
     if (await page.getByRole("alert").count())
       throw Error(await page.getByRole("alert").first().innerText());
+    await openStandaloneTestRender(page);
     await expect(page.getByText(/Source frame 79 of take/)).toBeVisible();
     const duration = await player.evaluate(async (el: HTMLVideoElement) => {
       el.muted = true;

@@ -1,6 +1,6 @@
 import { backend } from "../server/generator.ts";
 import { test, expect } from "@playwright/test";
-import { startStudio } from "../tests/studio.ts";
+import { openStandaloneTestRender, startStudio } from "../tests/studio.ts";
 test("the installed GPU renders a text-only take that plays in the browser", async ({
   page,
 }, info) => {
@@ -10,13 +10,14 @@ test("the installed GPU renders a text-only take that plays in the browser", asy
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Text-only qualification");
     await page.getByRole("button", { name: "Create project" }).click();
+    await openStandaloneTestRender(page);
     await page
       .getByLabel("Shot prompt")
       .fill(
         "A yellow bicycle stands beside a red brick signal box at dusk. A leaf drifts past the camera.",
       );
     await page.getByLabel("Seed", { exact: true }).fill("3417");
-    await page.getByRole("button", { name: "Render shot" }).click();
+    await page.getByRole("button", { name: "Render test take" }).click();
     const player = page.getByLabel("Take player");
     await expect(player.or(page.getByRole("alert"))).toBeVisible({
       timeout: 2 * 60 * 60 * 1000,

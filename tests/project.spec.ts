@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { startStudio } from "./studio.ts";
+import { openStandaloneTestRender, startStudio } from "./studio.ts";
 test("a filmmaker can create a project and return to it", async ({
   page,
 }, info) => {
@@ -13,6 +13,7 @@ test("a filmmaker can create a project and return to it", async ({
     ).toBeVisible();
     await page.goto(studio.url);
     await page.getByRole("link", { name: "Signal box" }).click();
+    await openStandaloneTestRender(page);
     await expect(page.getByLabel("Shot prompt")).toBeVisible();
   } finally {
     await studio.stop();
