@@ -1,3 +1,4 @@
+import { backend } from "../server/generator.ts";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { startStudio } from "../tests/studio.ts";
@@ -13,10 +14,7 @@ test("H3 returns the cyclist and workshop take with generated sound", async ({
     throw Error(
       "Set FILMMAKER_CHARACTER_IMAGE and FILMMAKER_SETTING_IMAGE to the cyclist and workshop PNGs.",
     );
-  const studio = await startStudio(
-    info.outputPath("library"),
-    process.env.COMFYUI_URL ?? "http://127.0.0.1:8188",
-  );
+  const studio = await startStudio(info.outputPath("library"), backend);
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Green door qualification");

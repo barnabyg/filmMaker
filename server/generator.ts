@@ -16,7 +16,7 @@ import { createWriteStream } from "node:fs";
 
 import { pipeline } from "node:stream/promises";
 import type { Take } from "../shared/types.ts";
-export const backend = process.env.COMFYUI_URL ?? "http://127.0.0.1:8188";
+export const backend = process.env.COMFYUI_URL || "http://127.0.0.1:8189";
 const collectTimeoutMs = 10 * 60 * 1000;
 export type WorkflowGraph = Record<
   string,

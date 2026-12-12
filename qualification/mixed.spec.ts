@@ -1,3 +1,4 @@
+import { backend } from "../server/generator.ts";
 import { test, expect, chromium, type Browser } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -21,7 +22,6 @@ test("unattended mixed cyclist film, selective retake and assembly-only restore"
   await mkdir(out, { recursive: true });
   const write = (name: string, value: unknown) =>
     writeFile(path.join(out, name), JSON.stringify(value, null, 2));
-  const backend = process.env.COMFYUI_URL || "http://127.0.0.1:8188";
   const studio = await startStudio(path.join(out, "library"), backend);
   const launch = () =>
     chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });

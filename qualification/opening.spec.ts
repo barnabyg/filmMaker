@@ -1,3 +1,4 @@
+import { backend } from "../server/generator.ts";
 import { test, expect } from "@playwright/test";
 import { startStudio } from "../tests/studio.ts";
 import { basename } from "node:path";
@@ -8,10 +9,7 @@ test("Wan renders a playable five-second take from an imported opening frame", a
   const image = process.env.FILMMAKER_OPENING_IMAGE;
   if (!image)
     throw Error("Set FILMMAKER_OPENING_IMAGE to the opening PNG or JPEG.");
-  const studio = await startStudio(
-    info.outputPath("library"),
-    process.env.COMFYUI_URL ?? "http://127.0.0.1:8188",
-  );
+  const studio = await startStudio(info.outputPath("library"), backend);
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Cyclist opening qualification");

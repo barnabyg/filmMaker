@@ -4,7 +4,7 @@ A twenty-second acceptance film with a silent exterior, a frame-linked dismount 
 
 ## Start the studio
 
-Use Windows PowerShell 7 from the filmMaker repository root (on the qualification machine, `C:/docs/git/filmMaker`). Have Node.js with npm, FFmpeg and FFprobe on PATH, Chrome installed, and OpenAI's `OPENAI_API_KEY` in the environment for the planner. Start ComfyUI at `http://127.0.0.1:8188` with the model files listed for [Wan opening](../../README.md#workflows-and-opening-images) and [H3 Ref2VA](../../README.md#render-with-h3-character-and-setting-references). The starter installs the locked dependencies and uses a cached Node 24.24.0 if the installed Node is older. Initial setup requires npm registry access.
+Use Windows PowerShell 7 from the filmMaker repository root (on the qualification machine, `C:/docs/git/filmMaker`). Have Node.js with npm, FFmpeg and FFprobe on PATH, Chrome installed, and OpenAI's `OPENAI_API_KEY` in the environment for the planner. Start the [dedicated ComfyUI installation](../../docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio) at `http://127.0.0.1:8189` with the model files listed for [Wan opening](../../README.md#workflows-and-opening-images) and [H3 Ref2VA](../../README.md#render-with-h3-character-and-setting-references). The starter installs the locked dependencies and uses a cached Node 24.24.0 if the installed Node is older. Initial setup requires npm registry access.
 
 ```powershell
 pwsh -File ./scripts/start-studio.ps1

@@ -1,13 +1,11 @@
+import { backend } from "../server/generator.ts";
 import { test, expect } from "@playwright/test";
 import { startStudio } from "../tests/studio.ts";
 test("the installed GPU renders a text-only take that plays in the browser", async ({
   page,
 }, info) => {
   test.setTimeout(3 * 60 * 60 * 1000);
-  const studio = await startStudio(
-    info.outputPath("library"),
-    process.env.COMFYUI_URL ?? "http://127.0.0.1:8188",
-  );
+  const studio = await startStudio(info.outputPath("library"), backend);
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Text-only qualification");

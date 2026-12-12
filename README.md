@@ -6,7 +6,7 @@ For the complete 20-second mixed-model example, follow [The signal box](examples
 
 ## Render your first shot
 
-Install Node.js 24.24 or later and make FFmpeg and FFprobe available on PATH. Start ComfyUI with the model files described below. From the repository root, run this command in PowerShell 7.
+Install Node.js 24.24 or later and make FFmpeg and FFprobe available on PATH. Start the [dedicated ComfyUI installation](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio) on port 8189 with the model files described below. From the repository root, run this command in PowerShell 7.
 
 ```powershell
 npm.cmd ci && npm.cmd start
@@ -14,7 +14,7 @@ npm.cmd ci && npm.cmd start
 
 Open [the local studio](http://127.0.0.1:4173), create a project named **Signal box**, and select **Wan 2.2 · Text to video**. Enter “A yellow bicycle stands beside a red brick signal box at dusk. A leaf drifts past the camera.” Set the seed to 3417 and click **Render shot**. The monitor shows the retrieved take after FFmpeg verifies the video. Return to Projects and reopen Signal box to play the same MP4. The service keeps working if you close the browser.
 
-The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the default port, `FILMMAKER_LIBRARY` to choose the project library (default `projects` in the project root), and `COMFYUI_URL` to change the default generator address of `http://127.0.0.1:8188`. The library contains the SQLite catalogue and project folders with original take media. Stop the service before copying an entire library for backup.
+The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the default port, `FILMMAKER_LIBRARY` to choose the project library (default `projects` in the project root), and `COMFYUI_URL` to change the default generator address of `http://127.0.0.1:8189`. The library contains the SQLite catalogue and project folders with original take media. Stop the service before copying an entire library for backup.
 
 ## Plan and edit a storyboard
 
