@@ -1,6 +1,6 @@
 import { FilmStudio } from "./FilmStudio.tsx";
 import { defaultExport, type ExportSettings } from "../shared/film.ts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   blankShot,
   blankStoryboard,
@@ -55,15 +55,48 @@ export function Storyboard({
   const [busy, setBusy] = useState(true);
   const [proposal, setProposal] = useState<Shot[] | null>(null);
   const [dirty, setDirty] = useState(false);
+  const draftKey = `filmMaker.storyboard.draft:${projectId}`;
+  const [savedSnapshot, setSavedSnapshot] = useState<string>();
+  const storedDraft = useRef<string | null>(null);
+  const [draft, setDraft] = useState<Board | null>(null);
+  const [recoveryError, setRecoveryError] = useState(false);
+  function clearMatchingDraft() {
+    if (storedDraft.current === null) return;
+    try {
+      if (localStorage.getItem(draftKey) === storedDraft.current)
+        localStorage.removeItem(draftKey);
+      storedDraft.current = null;
+    } catch {
+      setRecoveryError(true);
+    }
+  }
   useEffect(() => {
     api<Board>(endpoint)
       .then((saved) => {
         setBoard(saved);
+        const snapshot = JSON.stringify(saved);
+        setSavedSnapshot(snapshot);
+        try {
+          const stored = localStorage.getItem(draftKey);
+          storedDraft.current = stored;
+          if (stored && stored !== snapshot) {
+            const recovered: Board = JSON.parse(stored);
+            if (
+              !Number.isSafeInteger(recovered.revision) ||
+              !recovered.brief ||
+              !Array.isArray(recovered.shots)
+            )
+              throw new Error("Invalid storyboard draft");
+            setDraft(recovered);
+          }
+        } catch {
+          setRecoveryError(true);
+        }
         setStatus(`Saved revision ${saved.revision}`);
       })
       .catch((e) => setError(String(e)))
       .finally(() => setBusy(false));
-  }, [endpoint]);
+  }, [endpoint, draftKey]);
   const index = Math.max(
     0,
     board.shots.findIndex((s) => s.id === selection),
@@ -71,9 +104,20 @@ export function Storyboard({
   const shot = board.shots[index];
   function edit(next: Board) {
     setBoard(next);
-    setDirty(true);
+    const serialized = JSON.stringify(next);
+    const changed = serialized !== savedSnapshot;
+    try {
+      if (changed) {
+        localStorage.setItem(draftKey, serialized);
+        storedDraft.current = serialized;
+        setRecoveryError(false);
+      } else clearMatchingDraft();
+    } catch {
+      setRecoveryError(true);
+    }
+    setDirty(changed);
     setProposal(null);
-    setStatus("Unsaved changes");
+    setStatus(changed ? "Unsaved changes" : `Saved revision ${next.revision}`);
     setError("");
   }
   function updateShot(changes: Partial<Shot>) {
@@ -127,6 +171,8 @@ export function Storyboard({
     setBusy(true);
     try {
       const saved = await api<Board>(endpoint, board);
+      clearMatchingDraft();
+      setSavedSnapshot(JSON.stringify(saved));
       setDirty(false);
       setBoard(saved);
       setStatus(`Saved revision ${saved.revision}`);
@@ -175,7 +221,39 @@ export function Storyboard({
     assets.images.find((i) => i.id === picture)?.name;
   return (
     <section className="production storyboard">
-      <fieldset disabled={busy} className="production-layout">
+      {draft && (
+        <section aria-label="Storyboard draft">
+          <p>
+            Unsaved draft based on revision {draft.revision}. Saved revision{" "}
+            {board.revision} is open.
+          </p>
+          <button
+            type="button"
+            disabled={draft.revision !== board.revision}
+            onClick={() => {
+              setBoard(draft);
+              setDirty(true);
+              setStatus("Unsaved changes");
+              setDraft(null);
+            }}
+          >
+            Restore draft
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              clearMatchingDraft();
+              setDraft(null);
+            }}
+          >
+            Discard draft
+          </button>
+        </section>
+      )}
+      <fieldset
+        disabled={busy || !savedSnapshot || !!draft}
+        className="production-layout"
+      >
         <ReferenceLibrary
           board={board}
           edit={edit}
@@ -386,6 +464,11 @@ export function Storyboard({
             <p role="status" aria-label="Storyboard status">
               {status}
             </p>
+            {recoveryError && (
+              <p role="alert">
+                Local draft recovery is unavailable in this browser.
+              </p>
+            )}
           </div>
           <p>
             Total cut length ·{" "}

@@ -30,6 +30,16 @@ Select storyboard checkboxes to lock or unlock several shots together. Clicking 
 
 Saving a reorder during a render queues the editorial revision for assembly from the same takes after the active film finishes, including after restart. If a replacement fails, an independent reorder uses the previous playable takes. A submission marked **Needs review** can still be rechecked from its take. Earlier exports remain available. When saving a source duration changes the frame used by a continuation, the film export panel shows the old and proposed frames. Choose **Keep existing continuations** or **Regenerate affected continuations**. The decision remains available after reopening the project.
 
+### Recover a storyboard draft
+
+With the dedicated generator running on port 8189, launch the studio from the repository root in PowerShell 7.
+
+```powershell
+$env:COMFYUI_URL = 'http://127.0.0.1:8189'; pwsh -File ./scripts/start-studio.ps1
+```
+
+Open [the studio](http://127.0.0.1:4173), create a project, add two shots with prompts, and save. Change a prompt, move the shot and reload. The saved order appears first. **Restore draft** brings back your edits, including the brief and inherited settings. Choose **Save storyboard** to create the next revision. To try discarding, change a prompt again, reopen the project in the same browser and choose **Discard draft**. The saved revision stays open.
+
 ## Production workspace
 
 From the repository root, run `npm.cmd ci && npm.cmd start` and open [the studio](http://127.0.0.1:4173). In the left library, import a cyclist portrait, station interior and exterior. Give each a name, category and persistent details. The selected character’s card links to every shot using that image. Assign a scene in the inspector to record scene-specific changes.
