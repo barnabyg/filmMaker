@@ -1,6 +1,18 @@
 #Requires -Version 7.0
+param([switch]$WithComfyUI, [switch]$NoBrowser)
+
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
+if ($WithComfyUI) {
+    $studioPort = [int]($env:FILMMAKER_PORT ?? '4173')
+    if ($studioPort -lt 1 -or $studioPort -gt 65535 -or $studioPort -eq 8189) {
+        throw 'Choose a filmMaker port between 1 and 65535 other than the generator port (8189).'
+    }
+    $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+    if ($studioPort -in $listeners.Port) {
+        throw "Studio port $studioPort is already in use. Check the existing launcher window."
+    }
+}
 foreach ($tool in 'node', 'npm.cmd', 'ffmpeg', 'ffprobe') {
     Get-Command $tool -ErrorAction Stop | Out-Null
 }
@@ -17,5 +29,9 @@ $env:Path = (Split-Path $nodePath -Parent) + [IO.Path]::PathSeparator + $env:Pat
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & npm.cmd run build
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($WithComfyUI) {
+    & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -NoBrowser:$NoBrowser
+    exit 0
+}
 & $nodePath server/main.ts
 exit $LASTEXITCODE

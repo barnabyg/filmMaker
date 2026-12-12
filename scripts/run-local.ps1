@@ -1,0 +1,77 @@
+#Requires -Version 7.0
+param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser)
+
+$ErrorActionPreference = 'Stop'
+$portable = 'D:\ComfyUI_windows_portable_filmMaker'
+$python = (Get-Item -LiteralPath "$portable/python_embeded/python.exe").FullName
+$env:COMFYUI_URL = 'http://127.0.0.1:8189'
+$studioUrl = "http://127.0.0.1:$StudioPort"
+
+function Start-ConsoleChild($executable, $directory, [string[]]$arguments) {
+    # Inherit the launcher's console so closing its window also closes both apps.
+    $info = [Diagnostics.ProcessStartInfo]::new($executable)
+    $info.UseShellExecute = $false
+    $info.WorkingDirectory = $directory
+    foreach ($argument in $arguments) { $info.ArgumentList.Add($argument) }
+    [Diagnostics.Process]::Start($info)
+}
+
+function Wait-ForService($process, $url) {
+    $deadline = [DateTime]::UtcNow.AddMinutes(5)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if ($process.HasExited) { throw "$($url) exited during startup (code $($process.ExitCode))." }
+        try {
+            Invoke-RestMethod -Uri $url -TimeoutSec 3 -NoProxy -ErrorAction Stop | Out-Null
+            return
+        } catch [Microsoft.PowerShell.Commands.HttpResponseException], [System.Net.Http.HttpRequestException], [System.Threading.Tasks.TaskCanceledException] {
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    throw "Timed out waiting for $url."
+}
+
+function Get-ListenerProcess($port) {
+    $connection = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue |
+        Where-Object LocalAddress -in '127.0.0.1', '0.0.0.0', '::' | Select-Object -First 1
+    if ($connection) { Get-Process -Id $connection.OwningProcess -ErrorAction Stop }
+}
+
+$ownedGenerator = $null
+$studio = $null
+try {
+    $generator = Get-ListenerProcess 8189
+    if ($generator) {
+        if ($generator.Path -ne $python) { throw "Port 8189 belongs to another program. Expected $python." }
+        Write-Host 'Using the already-running dedicated ComfyUI.'
+    } else {
+        Write-Host 'Starting the dedicated ComfyUI on port 8189...'
+        $ownedGenerator = Start-ConsoleChild $python $portable @(
+            '-s', 'ComfyUI/main.py', '--windows-standalone-build', '--listen', '127.0.0.1',
+            '--port', '8189', '--disable-auto-launch'
+        )
+        $generator = $ownedGenerator
+    }
+    Wait-ForService $generator "$env:COMFYUI_URL/system_stats"
+    if ((Get-ListenerProcess 8189).Id -ne $generator.Id) { throw 'The ComfyUI listener changed during startup.' }
+
+    $studio = Start-ConsoleChild $NodePath (Split-Path $PSScriptRoot -Parent) @('server/main.ts')
+    Wait-ForService $studio "$studioUrl/api/projects"
+    if ((Get-ListenerProcess $StudioPort).Id -ne $studio.Id) { throw "Another process is using $studioUrl." }
+    Write-Host "Studio ready at $studioUrl"
+    if (!$NoBrowser) {
+        try { Start-Process $studioUrl -ErrorAction Stop }
+        catch { Write-Host "Open $studioUrl in your browser." }
+    }
+    $null = Read-Host 'Press Enter here to stop filmMaker and the services this launcher started'
+} finally {
+    foreach ($child in $studio, $ownedGenerator) {
+        if ($child) {
+            try {
+                if (!$child.HasExited) {
+                    $child.Kill($true)
+                    $child.WaitForExit()
+                }
+            } finally { $child.Dispose() }
+        }
+    }
+}

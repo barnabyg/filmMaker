@@ -51,6 +51,10 @@ foreach ($group in ($weights | Group-Object Folder)) {
 
 ## Run the dedicated generator and studio
 
+Double-click **run.bat** in the filmMaker project folder, or run `.\run.bat` from that folder in PowerShell 7. With Node.js, npm, FFmpeg and FFprobe on PATH, the launcher prepares the studio, starts the dedicated generator on port 8189 and opens filmMaker in your default browser. Use `.\run.bat -NoBrowser` to print the URL without opening a tab. Closing the browser leaves rendering active. After renders finish, press **Enter** in the launcher's window. It stops filmMaker and any ComfyUI process it started. An already-running dedicated generator stays available.
+
+### Start the services separately
+
 Start the generator in one PowerShell 7 terminal. The stock double-click launcher defaults to port 8188. This command gives the dedicated copy its own address.
 
 ```powershell
