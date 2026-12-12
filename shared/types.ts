@@ -9,6 +9,8 @@ export interface RenderSettings {
   fps: number;
 }
 export interface Media {
+  frames?: number;
+  fps?: number;
   duration: number;
   width: number;
   height: number;

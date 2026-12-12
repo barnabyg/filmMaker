@@ -25,7 +25,13 @@ export async function inspectMedia(file: string): Promise<Media> {
     { timeout: 120000 },
   );
   const probe = JSON.parse(stdout) as {
-    streams: { codec_type: string; width?: number; height?: number }[];
+    streams: {
+      codec_type: string;
+      width?: number;
+      height?: number;
+      nb_frames?: string;
+      avg_frame_rate?: string;
+    }[];
     format: { duration: string; format_name: string };
   };
   const video = probe.streams.find((stream) => stream.codec_type === "video");
@@ -57,7 +63,10 @@ export async function inspectMedia(file: string): Promise<Media> {
     ],
     { timeout: 600000 },
   );
+  const [rate, base] = (video.avg_frame_rate ?? "").split("/").map(Number);
   return {
+    frames: Number(video.nb_frames) || undefined,
+    fps: base ? rate / base : undefined,
     duration,
     width: video.width,
     height: video.height,

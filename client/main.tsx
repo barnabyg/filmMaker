@@ -4,6 +4,7 @@ import type { Project } from "../shared/types.ts";
 import { api } from "./api.ts";
 import "./style.css";
 import { ShotStudio } from "./ShotStudio.tsx";
+import { FilmStudio } from "./FilmStudio.tsx";
 import { Storyboard } from "./Storyboard.tsx";
 function App() {
   const [projects, setProjects] = useState<Project[]>([]),
@@ -26,7 +27,16 @@ function App() {
         {project ? (
           <>
             <ShotStudio project={project} />
-            <Storyboard projectId={project.id} />
+            <Storyboard
+              projectId={project.id}
+              renderFooter={(revision, dirty) => (
+                <FilmStudio
+                  project={project}
+                  revision={revision}
+                  dirty={dirty}
+                />
+              )}
+            />
           </>
         ) : (
           <>

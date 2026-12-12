@@ -26,6 +26,7 @@ export function enqueue(
   prompt: string,
   seed: number,
   settings: RenderSettings,
+  options: { defer?: boolean } = {},
 ): Take {
   const take: Take = {
     id: randomUUID(),
@@ -40,7 +41,7 @@ export function enqueue(
   db.prepare(
     "INSERT INTO takes(id,project_id,record,graph) VALUES(?,?,?,?)",
   ).run(take.id, project.id, JSON.stringify(take), JSON.stringify(graph));
-  drain();
+  if (!options.defer) drain();
   return take;
 }
 function save(take: Take) {
@@ -79,7 +80,7 @@ async function work() {
     save(take);
   }
 }
-function drain() {
+export function drain() {
   if (!running) {
     running = true;
     void work().finally(() => {
