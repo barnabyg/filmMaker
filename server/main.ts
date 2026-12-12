@@ -13,11 +13,12 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { findTake, takePath, enqueue, takes } from "./takes.ts";
-import { editFilm, assembleBoardEdit } from "./cut-editor.ts";
+import { editFilm } from "./cut-editor.ts";
 import { filmPath } from "./assemble.ts";
 import {
   films,
   generateFilm,
+  assembleBoardEdit,
   exportSettings,
   findCut,
   FilmError,

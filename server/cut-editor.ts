@@ -6,7 +6,6 @@ import { readStoryboard } from "./storyboard.ts";
 import { randomInt } from "node:crypto";
 import { continuationImpacts } from "./continuations.ts";
 import { cutTimeline } from "../shared/film.ts";
-import type { Storyboard } from "../shared/storyboard.ts";
 import type { Project } from "../shared/types.ts";
 import { FilmError, films, startCut } from "./films.ts";
 import { enqueue, findTake } from "./takes.ts";
@@ -170,24 +169,4 @@ export async function editFilm(
           : "assembling",
     };
   });
-}
-
-export function assembleBoardEdit(projectId: string, board: Storyboard) {
-  const { current, latest } = films(projectId);
-  if (
-    !current ||
-    latest?.status === "assembling" ||
-    latest?.status === "rendering"
-  )
-    return;
-  const draft = editorialDraft(current, board);
-  if (!draft || continuationImpacts(current, draft, new Set()).length) return;
-  startCut(projectId, () => ({
-    projectId,
-    board,
-    settings: current.settings,
-    takeIds: draft.takeIds,
-    trims: current.trims,
-    status: "assembling",
-  }));
 }

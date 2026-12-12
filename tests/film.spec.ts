@@ -14,7 +14,8 @@ async function exportWhileAway(
     false,
     true,
   );
-  const studio = await startStudio(info.outputPath("library"), generator.url);
+  const library = info.outputPath("library");
+  let studio = await startStudio(library, generator.url);
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
@@ -55,8 +56,17 @@ async function exportWhileAway(
         progress.getByText("Pausing after the active shot"),
       ).toBeVisible();
     }
-    const projectUrl = page.url();
+    const query = new URL(page.url()).search;
+    const id = new URL(page.url()).searchParams.get("project");
+    const { latest: frozen } = await (
+      await page.request.get(`${studio.url}/api/projects/${id}/films`)
+    ).json();
     await context.close();
+    if (pause) {
+      await studio.stop();
+      studio = await startStudio(library, generator.url);
+    }
+    const projectUrl = studio.url + query;
     generator.release();
     if (!pause)
       await expect
@@ -114,8 +124,16 @@ async function exportWhileAway(
           "Independent green light",
           "Blue bell rings",
         ]);
-      const src = await player.getAttribute("src");
-      if (!src) throw Error("Film player has no source");
+      await expect(
+        reopened.getByText(/Cut \d+ · storyboard revision 2/),
+      ).toBeVisible({ timeout: 15000 });
+      const src = `/api/films/${frozen.id}/media`;
+      await expect(player).not.toHaveAttribute("src", src);
+      const { current } = await (
+        await reopened.request.get(`${studio.url}/api/projects/${id}/films`)
+      ).json();
+      expect(current.takeIds).toEqual([...frozen.takeIds].reverse());
+      expect(generator.submissions).toHaveLength(pause ? 3 : 2);
       const bytes = await (
         await reopened.request.get(new URL(src, projectUrl).href)
       ).body();

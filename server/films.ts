@@ -11,7 +11,7 @@ import { editorialDraft } from "./editorial.ts";
 import { continuationImpacts } from "./continuations.ts";
 import { assemble } from "./assemble.ts";
 import { readStoryboard } from "./storyboard.ts";
-import { db } from "./store.ts";
+import { db, projects } from "./store.ts";
 import {
   drain,
   findTake,
@@ -228,6 +228,30 @@ export function recheckSubmission(projectId: string, takeId: unknown) {
   return take;
 }
 
+export function assembleBoardEdit(
+  projectId: string,
+  board = readStoryboard(projectId),
+) {
+  const { current, latest } = films(projectId);
+  if (
+    !current ||
+    (latest?.status === "failed" && latest.board.revision >= board.revision) ||
+    latest?.status === "assembling" ||
+    latest?.status === "rendering"
+  )
+    return;
+  const draft = editorialDraft(current, board);
+  if (!draft || continuationImpacts(current, draft, new Set()).length) return;
+  startCut(projectId, () => ({
+    projectId,
+    board,
+    settings: current.settings,
+    takeIds: draft.takeIds,
+    trims: current.trims,
+    status: "assembling",
+  }));
+}
+
 async function complete(cut: Cut) {
   try {
     const selected = cut.takeIds.map(findTake);
@@ -249,6 +273,7 @@ async function complete(cut: Cut) {
       cut.finishedAt = Date.now();
       cut.status = "review";
       save(cut);
+      assembleBoardEdit(cut.projectId);
       return;
     }
     cut.status = "assembling";
@@ -261,6 +286,7 @@ async function complete(cut: Cut) {
   }
   cut.finishedAt = Date.now();
   save(cut);
+  if (cut.status === "ready") assembleBoardEdit(cut.projectId);
 }
 let working = false;
 async function drainFilms() {
@@ -281,4 +307,7 @@ async function drainFilms() {
     working = false;
   }
 }
+// The saved storyboard is the durable editorial intent. Reconcile a crash
+// between finalizing the frozen cut and scheduling the edited assembly.
+for (const project of projects()) assembleBoardEdit(project.id);
 void drainFilms();
