@@ -5,6 +5,22 @@ export interface ExportSettings {
   height: number;
   fps: number;
 }
+export const exportSettingsMessage =
+  "Use even export dimensions from 2–4096 pixels and a frame rate from 1–120 fps.";
+
+export function invalidExportField(
+  settings: Partial<ExportSettings> | null | undefined,
+) {
+  return (["width", "height", "fps"] as const).find((key) => {
+    const n = settings?.[key];
+    return (
+      typeof n !== "number" ||
+      !Number.isInteger(n) ||
+      (key === "fps" ? n < 1 || n > 120 : n < 2 || n > 4096 || n % 2 !== 0)
+    );
+  });
+}
+
 export const defaultExport: ExportSettings = {
   width: 480,
   height: 320,

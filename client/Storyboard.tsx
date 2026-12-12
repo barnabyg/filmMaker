@@ -1,6 +1,12 @@
 import { FilmStudio } from "./FilmStudio.tsx";
-import { defaultExport, type ExportSettings } from "../shared/film.ts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  cutTimeline,
+  defaultExport,
+  exportSettingsMessage,
+  invalidExportField,
+  type ExportSettings,
+} from "../shared/film.ts";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   blankShot,
@@ -63,7 +69,8 @@ export function Storyboard({
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [assetId, setAsset] = useState("");
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState("Loading storyboard…");
+  const [saveError, setSaveError] = useState("");
   const [proposal, setProposal] = useState<Shot[] | null>(null);
   const [dirty, setDirty] = useState(false);
   const draftKey = `filmMaker.storyboard.draft:${projectId}`;
@@ -97,14 +104,23 @@ export function Storyboard({
         setStatus(`Saved revision ${saved.revision}`);
       })
       .catch((e) => setError(String(e)))
-      .finally(() => setBusy(false));
+      .finally(() => setBusy(""));
   }, [endpoint, draftKey]);
   const index = Math.max(
     0,
     board.shots.findIndex((s) => s.id === selection),
   );
   const shot = board.shots[index];
+  const [checkFailure, setCheckFailure] = useState("");
+  const needsBoardRecheck = useRef(false);
+  const updateCheckFailure = useCallback((message: string) => {
+    needsBoardRecheck.current = Boolean(message);
+    setCheckFailure(message);
+  }, []);
+  const checkEpoch = useRef(0);
   function edit(next: Board) {
+    checkEpoch.current++;
+    setSaveError("");
     setBoard(next);
     const serialized = JSON.stringify(next);
     const changed = serialized !== savedSnapshot;
@@ -173,7 +189,7 @@ export function Storyboard({
     edit({ ...board, shots });
   }
   async function plan() {
-    setBusy(true);
+    setBusy("Planning shots…");
     setError("");
     setStatus("Planning shots…");
     try {
@@ -184,30 +200,37 @@ export function Storyboard({
       setError(String(e));
       setStatus(dirty ? "Unsaved changes" : `Saved revision ${board.revision}`);
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   }
   async function preflight(settings: ExportSettings) {
-    setBusy(true);
+    checkEpoch.current++;
+    setBusy("Checking storyboard…");
     setError("");
     try {
       const result = await api<{ shots: number }>(`${endpoint}/preflight`, {
         ...board,
         settings,
       });
+      updateCheckFailure("");
+      setWorkflowCheck("Workflow ready");
       setStatus(
         `${result.shots} shots ready · ${dirty ? "Unsaved changes" : `Saved revision ${board.revision}`}`,
       );
     } catch (e) {
+      updateCheckFailure(String(e));
+      setWorkflowCheck("");
       setError(String(e));
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   }
   async function checkSavedRevision(localDraft: Board | null) {
     try {
       const latest = await api<Board>(endpoint);
       if (latest.revision === saved?.revision) return true;
+      checkEpoch.current++;
+      updateCheckFailure("");
       setSaved(latest);
       setBoard(latest);
       setDraft(localDraft);
@@ -216,16 +239,20 @@ export function Storyboard({
       setStatus(`Saved revision ${latest.revision}`);
       setError("");
     } catch (e) {
+      setSaveError(String(e));
       setError(String(e));
     }
     return false;
   }
   async function resolveDraft(restore: boolean) {
     if (!draft) return;
-    setBusy(true);
+    setBusy("Checking the latest saved revision…");
     try {
       if (!(await checkSavedRevision(draft))) return;
+      setSaveError("");
       if (restore) {
+        checkEpoch.current++;
+        updateCheckFailure("");
         setBoard(draft);
         setDirty(true);
         setStatus("Unsaved changes");
@@ -233,7 +260,7 @@ export function Storyboard({
       setDraft(null);
       setError("");
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   }
   async function save() {
@@ -245,7 +272,8 @@ export function Storyboard({
       )
     )
       return;
-    setBusy(true);
+    setSaveError("");
+    setBusy("Saving storyboard…");
     try {
       const result = await api<Board>(endpoint, {
         ...board,
@@ -259,38 +287,81 @@ export function Storyboard({
       setError("");
     } catch (e) {
       setError(String(e));
+      setSaveError(String(e));
       if (e instanceof ApiError && e.status === 409) {
         await checkSavedRevision(dirty ? board : null);
       }
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   }
-  const [output, onOutput] = useState(defaultExport);
+  const [output, setOutput] = useState(defaultExport);
+  const onOutput = useCallback((settings: ExportSettings) => {
+    checkEpoch.current++;
+    setOutput(settings);
+  }, []);
   const [workflowCheck, setWorkflowCheck] = useState("");
   useEffect(() => {
     setWorkflowCheck("");
     if (!shot?.prompt.trim()) return;
+    const epoch = checkEpoch.current;
     let current = true;
     const timer = setTimeout(async () => {
       try {
-        await api(`/api/projects/${projectId}/storyboard/preflight`, {
+        await api(`${endpoint}/preflight`, {
           ...board,
           shotId: shot.id,
           settings: output,
         });
-        if (current) setWorkflowCheck("Workflow ready");
+        if (!current || epoch !== checkEpoch.current) return;
+        setWorkflowCheck("Workflow ready");
       } catch (e) {
-        if (current) setWorkflowCheck(String(e));
+        if (current && epoch === checkEpoch.current) {
+          setWorkflowCheck(String(e));
+          updateCheckFailure(String(e));
+        }
+        return;
+      }
+      // A passing check for the open shot cannot clear another shot's failure.
+      if (needsBoardRecheck.current) {
+        try {
+          await api(`${endpoint}/preflight`, { ...board, settings: output });
+          if (current && epoch === checkEpoch.current) updateCheckFailure("");
+        } catch (e) {
+          if (current && epoch === checkEpoch.current)
+            updateCheckFailure(String(e));
+        }
       }
     }, 400);
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [board, shot, projectId, output]);
+  }, [board, shot, endpoint, output, updateCheckFailure]);
   const resolved = shot && effectiveInputs(board, shot);
   const issue = shot && shotIssue({ ...shot, profile: resolved.profile });
+  function generationBlocker() {
+    if (busy) return busy;
+    if (!savedSnapshot) return error || "Loading storyboard.";
+    if (draft) return "Restore or discard the storyboard draft.";
+    if (proposal) return "Apply or discard the proposed shots.";
+    if (!board.shots.length) return "Add a shot to the storyboard.";
+    if (invalidExportField(output)) return exportSettingsMessage;
+    const timeline = cutTimeline({ board, settings: output });
+    for (const [i, candidate] of board.shots.entries()) {
+      const issue = shotIssue({
+        ...candidate,
+        profile: effectiveInputs(board, candidate).profile,
+      });
+      if (issue) return `Shot ${i + 1}: ${issue}`;
+      if (timeline[i].frames < 1)
+        return `Shot ${i + 1}: Duration is less than one export frame.`;
+    }
+    if (checkFailure)
+      return `${checkFailure} Run Check storyboard to check again.`;
+    return workflowCheck ? "" : "Checking the shot workflow…";
+  }
+  const generationEpoch = checkEpoch.current;
   const [preview, setPreview] = useState<"shot" | "reference">("shot");
   const readyTake = takes.find(
     (t) => t.shotId === shot?.id && t.status === "ready",
@@ -323,14 +394,14 @@ export function Storyboard({
           )}
           <button
             type="button"
-            disabled={busy}
+            disabled={!!busy}
             onClick={() => resolveDraft(true)}
           >
             Restore draft
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={!!busy}
             onClick={() => resolveDraft(false)}
           >
             Discard draft
@@ -338,7 +409,7 @@ export function Storyboard({
         </section>
       )}
       <fieldset
-        disabled={busy || !saved || !!draft}
+        disabled={!!busy || !saved || !!draft}
         className="production-layout"
       >
         <div className="storyboard-overview">
@@ -666,7 +737,19 @@ export function Storyboard({
             mark={mark}
             projectId={projectId}
             revision={board.revision}
-            dirty={dirty || busy || !!proposal}
+            dirty={dirty}
+            generationBlocker={generationBlocker()}
+            onGenerationFailure={(message) => {
+              if (checkEpoch.current === generationEpoch)
+                updateCheckFailure(message);
+            }}
+            saveMessage={
+              saveError ||
+              (replacesRevision
+                ? `Saving this restored draft replaces saved revision ${saved.revision}.`
+                : "")
+            }
+            save={save}
             check={board.shots.length > 0 && !proposal ? preflight : undefined}
           />
         </section>

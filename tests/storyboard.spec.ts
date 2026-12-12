@@ -38,7 +38,9 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
     await expect(
       page.getByRole("button", { name: /2\. Cyclist at the gate.*locked/ }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await expect(
       page.getByRole("status", { name: "Storyboard status" }),
     ).toHaveText(/Saved revision 1/);

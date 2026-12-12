@@ -40,7 +40,9 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
         .getByLabel("Cut duration (seconds)", { exact: true })
         .fill("5");
     }
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await page.getByText("Export settings", { exact: true }).click();
     await page.getByLabel("Export width").fill("640");
     await page.getByLabel("Export height").fill("368");

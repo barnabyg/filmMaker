@@ -15,6 +15,10 @@ export function FilmStudio({
   mark,
   revision,
   dirty,
+  generationBlocker,
+  onGenerationFailure,
+  saveMessage,
+  save,
 }: {
   projectId: string;
   onOutput: (settings: ExportSettings) => void;
@@ -23,6 +27,10 @@ export function FilmStudio({
   check?: (settings: ExportSettings) => Promise<void>;
   revision: number;
   dirty: boolean;
+  generationBlocker: string;
+  onGenerationFailure: (message: string) => void;
+  saveMessage: string;
+  save: () => Promise<void>;
 }) {
   const player = useRef<HTMLVideoElement>(null);
   const endpoint = `/api/projects/${projectId}/films`;
@@ -80,7 +88,21 @@ export function FilmStudio({
     pending ||
     latest?.status === "rendering" ||
     latest?.status === "assembling";
-  async function submit(data: Record<string, unknown>) {
+  const blocker = !loaded
+    ? error || "Loading film export."
+    : busy
+      ? "Wait for the current film job to finish."
+      : generationBlocker;
+  const needsSave = !blocker && (dirty || revision < 1);
+  const reason =
+    blocker ||
+    (needsSave
+      ? saveMessage || "Save the storyboard before generating this film."
+      : "");
+  async function submit(
+    data: Record<string, unknown>,
+    onFailure: (message: string) => void = setError,
+  ) {
     setPending(true);
     setError("");
     try {
@@ -92,7 +114,7 @@ export function FilmStudio({
         setFilm(result);
       }
     } catch (e) {
-      setError(String(e));
+      onFailure(String(e));
     } finally {
       setPending(false);
     }
@@ -182,7 +204,8 @@ export function FilmStudio({
       <form
         onSubmit={async (event) => {
           event.preventDefault();
-          await submit({ revision, settings: output });
+          if (!reason)
+            await submit({ revision, settings: output }, onGenerationFailure);
         }}
       >
         <details className="export-settings">
@@ -213,9 +236,16 @@ export function FilmStudio({
         >
           Check storyboard
         </button>
+        {reason && <p id="generation-readiness">{reason}</p>}
+        {needsSave && (
+          <button type="button" onClick={save}>
+            Save storyboard to generate
+          </button>
+        )}
         <button
           type="submit"
-          disabled={!loaded || busy || dirty || revision < 1}
+          aria-describedby={reason ? "generation-readiness" : undefined}
+          disabled={!!reason}
         >
           Generate film
         </button>

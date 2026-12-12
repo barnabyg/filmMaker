@@ -142,13 +142,15 @@ Verification checks formatting, Biome static and lint rules, strict TypeScript, 
 
 ## Generate a film
 
-From the repository root in PowerShell 7, with FFmpeg, FFprobe and the configured ComfyUI server available, run:
+With Node.js 24.24 or later, FFmpeg and FFprobe on PATH and the dedicated ComfyUI server running on port 8189, launch the studio from the repository root in PowerShell 7.
 
 ```powershell
-npm.cmd ci && npm.cmd start
+$env:COMFYUI_URL = 'http://127.0.0.1:8189'; pwsh -File ./scripts/start-studio.ps1
 ```
 
-Open [filmMaker](http://127.0.0.1:4173), create a project and add two storyboard shots using Wan text to video. Enter a distinct render prompt for each shot and set each cut duration to 1 second. Select **Save storyboard**, set the export dimensions and frame rate, then select **Generate film**. Close the browser while the service runs. When you reopen the project, play or download the two-second MP4. The film follows the saved shot order and uses the export settings submitted with that revision.
+Open [filmMaker](http://127.0.0.1:4173), create a project and add two Wan text shots with distinct prompts. Set each cut duration to 1 second. In **Film export**, choose **Save storyboard to generate**. The saved revision advances and the generator queue stays empty. Open **Export settings**, enter an odd width and read the correction beside **Generate film**. Enter an even width and choose **Generate film** once the workflow check finishes. The active job names the saved revision. You can close the browser and reopen the project to play or download the two-second MP4.
+
+If the generator reports a missing workflow, correct its installation and choose **Check storyboard** to refresh readiness.
 
 Each submission freezes the storyboard revision and the ordered take selections. The service renders one GPU job at a time, fits each picture inside the export frame, preserves available audio and inserts silence for silent takes. The project keeps its previous playable film during a replacement render and after any failure. Versioned exports are stored under `<library>/<project ID>/exports/`.
 

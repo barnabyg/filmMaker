@@ -13,7 +13,9 @@ async function makeFilm(page: Page, url: string) {
   await page
     .getByRole("textbox", { name: "Render prompt", exact: true })
     .fill("Silent red light");
-  await page.getByRole("button", { name: "Save storyboard" }).click();
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
   await page.getByRole("button", { name: "Generate film" }).click();
   return new URL(page.url()).search;
 }

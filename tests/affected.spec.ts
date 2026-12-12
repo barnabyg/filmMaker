@@ -334,7 +334,9 @@ test("shortening a storyboard shot asks which continuations to regenerate", asyn
     await page
       .getByLabel("Cut duration (seconds)", { exact: true })
       .fill(".25");
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     const effects = page.getByRole("region", {
       name: "Affected continuations",
     });

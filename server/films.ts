@@ -1,5 +1,7 @@
 import {
   defaultExport,
+  exportSettingsMessage,
+  invalidExportField,
   type Cut,
   type ExportSettings,
   type FilmState,
@@ -87,21 +89,10 @@ export function films(projectId: string): FilmState {
   };
 }
 export function exportSettings(value: unknown = defaultExport): ExportSettings {
-  const s = value as Partial<ExportSettings> | null;
-  const settings = { ...defaultExport };
-  for (const key of ["width", "height", "fps"] as const) {
-    const n = s?.[key];
-    if (
-      typeof n !== "number" ||
-      !Number.isInteger(n) ||
-      (key === "fps" ? n < 1 || n > 120 : n < 2 || n > 4096 || n % 2 !== 0)
-    )
-      throw new FilmError(
-        "Use even export dimensions from 2–4096 pixels and a frame rate from 1–120 fps.",
-      );
-    settings[key] = n;
-  }
-  return settings;
+  const settings = value as ExportSettings;
+  if (invalidExportField(settings)) throw new FilmError(exportSettingsMessage);
+  const { width, height, fps } = settings;
+  return { width, height, fps };
 }
 export async function generateFilm(
   project: Project,

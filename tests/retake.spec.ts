@@ -16,7 +16,9 @@ async function firstCut(
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     await page.getByLabel("Render prompt", { exact: true }).fill(prompt);
   }
-  await page.getByRole("button", { name: "Save storyboard" }).click();
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
   await page.getByRole("button", { name: "Generate film" }).click();
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
 }
@@ -269,7 +271,9 @@ test("an automatically accepted batch can be trimmed, reordered and restored wit
     await nextCut();
     expect(await frameColors()).toBe("R".repeat(16) + "B".repeat(15));
     await page.getByRole("button", { name: "Move up", exact: true }).click();
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await nextCut();
     expect(await frameColors()).toBe("B".repeat(15) + "R".repeat(16));
     expect(generator.submissions).toHaveLength(4);
@@ -350,7 +354,9 @@ test("a saved lock and reorder survives an ambiguous replacement and rechecking 
     await page.getByRole("button", { name: /^2\. Blue bell rings/ }).click();
     await page.getByRole("button", { name: "Move up" }).click();
     await page.getByRole("button", { name: "Lock shot", exact: true }).click();
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await expect(page.getByText(/Cut \d+ · storyboard revision 2/)).toBeVisible(
       { timeout: 30000 },
     );

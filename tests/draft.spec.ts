@@ -38,7 +38,9 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     await page.getByLabel("Render prompt", { exact: true }).fill(prompt);
   }
-  await page.getByRole("button", { name: "Save storyboard" }).click();
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",
   );
@@ -84,7 +86,9 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
   );
   await page.getByLabel("Edit settings for").selectOption("scene");
   await expect(page.getByLabel("Scene workflow")).toHaveValue("wan-text@1");
-  await page.getByRole("button", { name: "Save storyboard" }).click();
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 2",
   );
@@ -105,13 +109,17 @@ test("a rejected save stays recoverable in its project until explicitly discarde
   await page.getByRole("button", { name: "Add shot", exact: true }).click();
   const prompt = page.getByLabel("Render prompt", { exact: true });
   await prompt.fill("Engine departs");
-  await page.getByRole("button", { name: "Save storyboard" }).click();
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",
   );
   await prompt.fill("Empty platform");
   await page.getByLabel("Cut duration (seconds)", { exact: true }).fill("99");
-  await page.getByRole("button", { name: "Save storyboard" }).click();
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
   await expect(
     page.getByRole("alert").filter({ hasText: /^Error: Shot 1.*Duration/ }),
   ).toBeVisible();
@@ -163,7 +171,9 @@ test("running out of local storage warns the editor and saving clears the earlie
       .getByRole("alert")
       .filter({ hasText: /Local draft recovery is unavailable/ }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Save storyboard" }).click();
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",
   );

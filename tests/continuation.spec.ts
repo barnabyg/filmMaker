@@ -63,7 +63,9 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     ).toHaveText(/Cyclist stops/);
     await prompt.fill("Cyclist dismounts");
     await duration.fill("0.5");
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await page.getByRole("button", { name: "Generate film" }).click();
     await openStandaloneTestRender(page);
     await expect(page.getByText(/Waiting for source take/)).toBeVisible();
@@ -107,7 +109,9 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     await page.getByLabel("Source frame number (from 0)").fill("2");
     await page.getByRole("button", { name: /1\. Cyclist stops/ }).click();
     await prompt.fill("Blue bell rings");
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await page.getByRole("button", { name: "Generate film" }).click();
     await expect(
       page.getByRole("link", { name: "Download film" }),
@@ -167,7 +171,9 @@ test("a failed source holds its continuation and independent shots can finish", 
         .getByRole("textbox", { name: "Render prompt", exact: true })
         .fill(prompt);
     }
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await page.getByRole("button", { name: "Generate film" }).click();
     await openStandaloneTestRender(page);
     await expect(

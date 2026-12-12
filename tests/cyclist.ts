@@ -93,7 +93,9 @@ export async function planCyclist(page: Page, url: string) {
     "3 shots ready",
     { timeout: 30000 },
   );
-  await page.getByRole("button", { name: "Save storyboard" }).click();
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision",
   );

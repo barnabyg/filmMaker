@@ -37,7 +37,9 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Rider waits under the station clock.");
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 1",
     );
@@ -109,11 +111,28 @@ test("preflight checks the final shot before GPU submission and freezes register
     await expect(page.getByRole("alert")).toContainText(
       /Shot 2.*missing.safetensors/,
     );
-    await page.getByRole("button", { name: "Save storyboard" }).click();
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    const generate = page.getByRole("button", { name: "Generate film" });
+    await expect(generate).toHaveAccessibleDescription(
+      /Shot 2.*missing.safetensors/,
+    );
+    await expect(generate).toBeDisabled();
+    await page.getByRole("button", { name: /^1\. Establish station/ }).click();
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("Station at midnight");
     await expect(
-      page.getByRole("region", { name: "Film export" }).getByRole("alert"),
-    ).toContainText(/Shot 2.*missing.safetensors/);
+      page.getByRole("status", { name: "Workflow check" }),
+    ).toHaveText("Workflow ready");
+    await expect(generate).toHaveAccessibleDescription(
+      /Shot 2.*missing.safetensors/,
+    );
+    await expect(
+      page.getByRole("button", { name: "Save storyboard to generate" }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: /^2\. Follow rider/ }).click();
     expect(gen.submissions).toHaveLength(0);
     await page
       .getByLabel("Installed LoRA file")
@@ -123,7 +142,9 @@ test("preflight checks the final shot before GPU submission and freezes register
       "2 shots ready",
     );
     expect(gen.submissions).toHaveLength(0);
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await page.getByRole("button", { name: "Generate film" }).click();
     await expect.poll(() => gen.submissions.length, { timeout: 30000 }).toBe(2);
     expect(gen.submissions[1]["5"].inputs.text).toBe("Follow rider NIGHTRIDER");

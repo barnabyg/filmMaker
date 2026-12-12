@@ -130,7 +130,9 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.getByText("Advanced shot inputs", { exact: true }).click();
     await expect(page.getByLabel("Shot dialogue")).toHaveValue(line);
     await page.getByRole("button", { name: "Lock shot", exact: true }).click();
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await expect(
       page.getByRole("status", { name: "Storyboard status" }),
     ).toHaveText(/Saved revision 1/);
