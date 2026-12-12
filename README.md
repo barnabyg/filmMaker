@@ -14,6 +14,23 @@ Open [the local studio](http://127.0.0.1:4173), create a project named **Signal 
 
 The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the default port, `FILMMAKER_LIBRARY` to choose the project library (default `projects` in the project root), and `COMFYUI_URL` to change the default generator address of `http://127.0.0.1:8188`. The library contains the SQLite catalogue and project folders with original take media. Stop the service before copying an entire library for backup.
 
+## Workflows and opening images
+
+All production ComfyUI workflows ship as versioned API graphs in filmMaker's `profiles` directory. The studio freezes a copy at queue time, then binds uploaded inputs and saves the submitted graph with each take. Edits in ComfyUI's saved-workflow folder cannot affect queued jobs. The configured generator supplies its installed nodes, models and LoRAs.
+
+Use the startup command above, create a project, select **Wan 2.2 · Opening image**, and import a PNG or JPEG (up to 32 MiB). The image appears in the inspector. Enter a motion prompt, set the seed, and render. Choose **Lightx2v · high + low noise** with strength 1 to use the qualified settings. Select **None** to render without LoRAs using the base model's 20-step path. The monitor records the image name, SHA-256, applied files and strengths. Move the source file, reopen the project, select the saved opening frame and render again. The project owns the original bytes. The generator receives multipart uploads over HTTP, and the worker verifies the cached input by content before reuse.
+
+The [Wan opening graph](profiles/wan-opening-v1.json) was qualified through Chrome with ComfyUI 0.48.0 on an RTX 4090. Install these files alongside the text encoder and VAE listed below.
+
+| Directory        | File                                                      |
+| ---------------- | --------------------------------------------------------- |
+| diffusion_models | wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors          |
+| diffusion_models | wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors           |
+| loras            | wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors |
+| loras            | wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors  |
+
+The qualified five-second shot uses 81 generated frames at 640 × 368 and 16 fps (5.0625 s of source footage), four Euler steps split between high- and low-noise stages, CFG 1, shift 5, and LoRA strength 1 on each stage. To run the hardware qualification, set `FILMMAKER_OPENING_IMAGE` to your local test image, then run `npm.cmd run qualify:opening` from the repository root. Chrome plays the retrieved video and verifies its dimensions and duration. The library and MP4 are retained under `qualification-results`.
+
 ## Qualified text-only workflow
 
 [wan-text@1](profiles/wan-text-v1.json) uses Wan 2.2 A14B T2V on ComfyUI 0.48.0 and an NVIDIA GeForce RTX 4090. Install these filenames in the corresponding ComfyUI model directories.

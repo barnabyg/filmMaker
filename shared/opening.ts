@@ -1,0 +1,27 @@
+export interface ImageAsset {
+  id: string;
+  name: string;
+  sha256: string;
+  mime: "image/png" | "image/jpeg";
+}
+export interface TakeLora {
+  file: string;
+  stage: "high" | "low";
+  strength: number;
+}
+export const openingProfile = {
+  id: "wan-opening@1",
+  name: "Wan 2.2 · Opening image",
+  settings: { width: 640, height: 368, frames: 81, fps: 16 },
+  cutSeconds: 5,
+  loras: [
+    {
+      stage: "high",
+      file: "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+    },
+    {
+      stage: "low",
+      file: "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+    },
+  ],
+} as const;
