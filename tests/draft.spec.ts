@@ -131,6 +131,7 @@ test("a rejected save stays recoverable in its project until explicitly discarde
   const discard = page.getByRole("button", { name: "Discard draft" });
   await expect(discard).toBeVisible();
   await discard.click();
+  await expect(discard).toHaveCount(0);
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",
   );
