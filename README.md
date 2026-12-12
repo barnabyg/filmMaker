@@ -93,6 +93,12 @@ Open [filmMaker](http://127.0.0.1:4173), create a project and add two storyboard
 
 Each submission freezes the storyboard revision and the ordered take selections. The service renders one GPU job at a time, fits each picture inside the export frame, preserves available audio and inserts silence for silent takes. The project keeps its previous playable film during a replacement render and after any failure. Versioned exports are stored under `<library>/<project ID>/exports/`.
 
+### Monitor and pause a film
+
+With the two-shot project above, select **Generate film** and choose **Pause after active shot** while the first shot renders. Close the browser and leave the studio service running. Reopen the project. **Film job** shows the completed first shot, the queued second shot, elapsed wall-clock time since submission, and the last response from ComfyUI. A failed or blocked shot shows its reason alongside the shot prompt.
+
+Other projects can render while this film is paused. Select **Resume film** and play the export. Both shots appear in storyboard order and the completed shot keeps its original take.
+
 ## Continue from an earlier shot
 
 From the repository root in PowerShell 7, start the studio with the qualified Wan opening workflow.
