@@ -1,5 +1,5 @@
 import type { Storyboard } from "./storyboard.ts";
-import type { Media } from "./types.ts";
+import type { Continuation, Media } from "./types.ts";
 export interface ExportSettings {
   width: number;
   height: number;
@@ -22,7 +22,16 @@ export interface Cut {
   error?: string;
   media?: Media;
 }
+export interface ContinuationImpact {
+  shot: number;
+  title: string;
+  source: number;
+  consumed: Continuation;
+  proposed: Continuation;
+  downstream: boolean;
+}
 export interface FilmState {
+  affected?: ContinuationImpact[];
   latest?: Cut;
   current?: Cut;
   candidates?: Record<string, { id: string; seed: number }[]>;

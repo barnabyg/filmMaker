@@ -15,6 +15,7 @@ import {
   submit,
   type WorkflowGraph,
 } from "./generator.ts";
+import { sourceFrame } from "./source-frame.ts";
 import { extractFrame, inspectMedia } from "./media.ts";
 db.exec(
   "CREATE TABLE IF NOT EXISTS takes(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),record TEXT NOT NULL,graph TEXT NOT NULL,backend_id TEXT)",
@@ -111,11 +112,14 @@ async function work() {
     const temp = `${file}.part`;
     try {
       if (take.continuation && !take.openingImage) {
-        const { takeId, frame } = take.continuation;
+        const { takeId, binding } = take.continuation;
         const source = findTake(takeId);
         try {
           if (source?.status !== "ready" || source.projectId !== take.projectId)
             throw Error("Source take unavailable");
+          if (binding?.cutEnd)
+            take.continuation.frame = sourceFrame(source, binding.cutEnd);
+          const { frame } = take.continuation;
           const bytes = await extractFrame(takePath(source), frame);
           take.openingImage = await importImage(
             take.projectId,
@@ -124,7 +128,7 @@ async function work() {
           );
         } catch (e) {
           take.status = "blocked";
-          take.error = `Cannot use frame ${frame} of source take ${takeId}: ${(e as Error).message}`;
+          take.error = `Cannot use frame ${take.continuation.frame} of source take ${takeId}: ${(e as Error).message}`;
           save(take);
           continue;
         }

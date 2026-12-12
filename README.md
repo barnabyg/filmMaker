@@ -107,6 +107,18 @@ In the storyboard, add a five-second Wan opening-frame shot, import an exterior 
 
 For the two-shot hardware qualification, set `FILMMAKER_OPENING_IMAGE` to the cyclist exterior PNG or JPEG and run `npm.cmd run qualify:continuation`. The browser drives both renders and plays the ten-second export under `qualification-results`.
 
+## Review affected continuations
+
+From the repository root with FFmpeg, FFprobe and the configured ComfyUI workflows available, start the studio in PowerShell 7.
+
+```powershell
+npm.cmd ci && npm.cmd start
+```
+
+Open [filmMaker](http://127.0.0.1:4173) and generate a cyclist film with three shots. Have the cyclist approach the station, dismount using the approach shot’s last frame, and enter using a separate project image or character reference. Render a fresh take for shot 1 with **Compare first**, select the candidate under **Review take**, and choose **Use this take**. The review lists shot 2 and the exact take and frame it consumed. **Keep existing continuations** assembles the new approach with the original dismount. Switch back to the first approach take, select the candidate again and choose **Regenerate affected continuations**. Play the replacement MP4. The dismount uses the chosen approach and shot 3 keeps its original take.
+
+Trim one frame from the end of the approach and apply it. The review identifies each continuation whose source frame would change, including later shots that use a rebuilt continuation. An exact frame follows the selected take through a tail trim, and a pinned take stays attached to its original footage when switching source takes. The previous complete export remains available during regeneration and after a failed replacement.
+
 ## Compare takes and revise a cut
 
 From the repository root, start the studio in PowerShell 7 with the same FFmpeg and ComfyUI setup used for the first film.

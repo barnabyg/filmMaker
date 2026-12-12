@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import {
+  cutTimeline,
   defaultExport,
   type Cut,
   type ExportSettings,
@@ -105,10 +106,15 @@ export function generateFilm(
         `Shot ${i + 1}: duration is less than one export frame.`,
       );
   }
+  const timeline = cutTimeline({ board, settings });
   return startCut(project.id, () => {
     const sources = new Map<
       string,
-      { take: Take; shot: (typeof board.shots)[number] }
+      {
+        take: Take;
+        shot: (typeof board.shots)[number];
+        end: { frame: number; fps: number };
+      }
     >();
     const takeIds = board.shots.map((shot, i) => {
       try {
@@ -118,7 +124,11 @@ export function generateFilm(
           randomInt(2 ** 32),
           shot.continuation && sources.get(shot.continuation.shotId),
         );
-        sources.set(shot.id, { shot, take });
+        sources.set(shot.id, {
+          shot,
+          take,
+          end: { frame: timeline[i].frames - 1, fps: settings.fps },
+        });
         return take.id;
       } catch (e) {
         throw new FilmError(`Shot ${i + 1}: ${(e as Error).message}`);

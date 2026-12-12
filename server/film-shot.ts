@@ -1,3 +1,5 @@
+import { sourceFrame } from "./source-frame.ts";
+import type { ExportFrame } from "../shared/types.ts";
 import { openingProfile } from "../shared/opening.ts";
 import type { Shot } from "../shared/storyboard.ts";
 import { textProfile, type Project, type Take } from "../shared/types.ts";
@@ -8,7 +10,7 @@ export function enqueueShot(
   project: Project,
   shot: Shot,
   seed: number,
-  source?: { take: Take; shot: Shot; startFrame?: number },
+  source?: { take: Take; shot: Shot; end: ExportFrame },
 ) {
   const workflow = [textProfile, openingProfile].find(
     (w) => w.id === shot.profile,
@@ -52,13 +54,14 @@ export function enqueueShot(
     throw Error(
       "The selected source take does not belong to the earlier shot.",
     );
-  const fps = take.media?.fps ?? take.settings.fps;
-  const frame =
-    link.frame === "cut-end"
-      ? (source.startFrame ?? 0) +
-        Math.max(0, Math.ceil(source.shot.duration * fps) - 1)
-      : link.frame;
-  const continuation = { shotId: link.shotId, takeId: take.id, frame };
+  const cutEnd = link.frame === "cut-end" ? source.end : undefined;
+  const continuation = {
+    shotId: link.shotId,
+    takeId: take.id,
+    frame:
+      link.frame === "cut-end" ? sourceFrame(take, source.end) : link.frame,
+    binding: { pinnedTake: !!link.takeId, cutEnd },
+  };
   return enqueue(
     project,
     shot.prompt,
