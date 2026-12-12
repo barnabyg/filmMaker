@@ -42,7 +42,11 @@ export function installedFiles(
     ? options.filter((x): x is string => typeof x === "string")
     : [];
 }
-export function checkGraph(graph: WorkflowGraph, info: Inventory) {
+export function checkGraph(
+  graph: WorkflowGraph,
+  info: Inventory,
+  loras: Take["loras"],
+) {
   for (const { class_type, inputs } of Object.values(graph)) {
     if (!info[class_type])
       throw new InputError(`ComfyUI node unavailable: ${class_type}`);
@@ -50,10 +54,21 @@ export function checkGraph(graph: WorkflowGraph, info: Inventory) {
     if (
       field &&
       !installedFiles(info, class_type, field).includes(String(inputs[field]))
-    )
+    ) {
+      const index =
+        class_type === "LoraLoaderModelOnly"
+          ? loras?.findIndex((lora) => lora.file === inputs[field])
+          : undefined;
       throw new InputError(
         `ComfyUI file unavailable for ${class_type}: ${inputs[field]}`,
+        {
+          field:
+            index !== undefined && index >= 0
+              ? `lora-${index}-file`
+              : "profile",
+        },
       );
+    }
   }
 }
 
@@ -63,5 +78,5 @@ export async function checkTake(
   verified?: Set<string>,
 ) {
   await checkFiles(take, verified);
-  checkGraph(buildGraph(take), catalog);
+  checkGraph(buildGraph(take), catalog, take.loras);
 }

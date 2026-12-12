@@ -15,7 +15,12 @@ import {
   type TakeLora,
 } from "../shared/opening.ts";
 import { textProfile, type Project, type Take } from "../shared/types.ts";
-import { shotIssue, type Storyboard, type Shot } from "../shared/storyboard.ts";
+import {
+  type CheckTarget,
+  shotValidation,
+  type Storyboard,
+  type Shot,
+} from "../shared/storyboard.ts";
 import { imagePath } from "./assets.ts";
 import { InputError } from "./http.ts";
 import { resolveReferences } from "./h3.ts";
@@ -30,7 +35,10 @@ function string(value: unknown, max = 255) {
     throw new InputError("Invalid reference or workflow text");
   return value;
 }
-export function dictionary<T>(input: unknown, parse: (v: unknown) => T) {
+export function dictionary<T>(
+  input: unknown,
+  parse: (v: unknown, key: string) => T,
+) {
   if (input === undefined) return undefined;
   return Object.fromEntries(
     Object.entries(object(input)).map(([key, v]) => {
@@ -41,7 +49,7 @@ export function dictionary<T>(input: unknown, parse: (v: unknown) => T) {
         key === "prototype"
       )
         throw new InputError("Invalid library or scene name");
-      return [key, parse(v)];
+      return [key, parse(v, key)];
     }),
   );
 }
@@ -62,7 +70,7 @@ function binding(value: unknown): Binding {
   if (!role) throw new InputError("Unknown workflow input role");
   return { role, imageId: string(b.imageId) };
 }
-function lora(value: unknown): TakeLora {
+function lora(value: unknown, index: number): TakeLora {
   const l = object(value);
   if (
     (l.stage !== "high" && l.stage !== "low") ||
@@ -71,7 +79,9 @@ function lora(value: unknown): TakeLora {
     l.strength < 0 ||
     l.strength > 2
   )
-    throw new InputError("Choose a LoRA stage and strength between 0 and 2");
+    throw new InputError("Choose a LoRA stage and strength between 0 and 2", {
+      field: `lora-${index}-strength`,
+    });
   return {
     id: l.id === undefined ? undefined : string(l.id, 80),
     file: string(l.file, 1024),
@@ -81,19 +91,36 @@ function lora(value: unknown): TakeLora {
     triggers: string(l.triggers ?? "", 2000),
   };
 }
-export function parseSettings(value: unknown): ProductionSettings | undefined {
+export function parseSettings(
+  value: unknown,
+  location: Omit<CheckTarget, "field">,
+): ProductionSettings | undefined {
+  try {
+    return readSettings(value);
+  } catch (e) {
+    if (e instanceof InputError)
+      throw new InputError(e.message, {
+        ...location,
+        field: e.target?.field ?? "profile",
+      });
+    throw e;
+  }
+}
+function readSettings(value: unknown): ProductionSettings | undefined {
   if (value === undefined) return;
   const p = object(value);
   const result: ProductionSettings = {};
   if (p.profile !== undefined) result.profile = string(p.profile);
   if (p.references !== undefined) {
     if (!Array.isArray(p.references) || p.references.length > 3)
-      throw new InputError("Choose ordered reference inputs");
+      throw new InputError("Choose ordered reference inputs", {
+        field: "references",
+      });
     result.references = p.references.map(binding);
   }
   if (p.loras !== undefined) {
     if (!Array.isArray(p.loras) || p.loras.length > 32)
-      throw new InputError("Choose up to 32 LoRA bindings");
+      throw new InputError("Choose up to 32 LoRA bindings", { field: "loras" });
     result.loras = p.loras.map(lora);
   }
   return result;
@@ -111,21 +138,21 @@ export function shotTake(
   }));
   const inputs = effectiveInputs(board, shot);
   const { profile, references, loras } = inputs;
-  const issue = shotIssue({ ...shot, profile });
-  if (issue) throw new InputError(issue);
-  if (
-    loras.some((l) => {
-      const accelerator = openingProfile.loras.find((a) => a.file === l.file);
-      return (
-        l.profile !== profile ||
-        profile === h3Profile.id ||
-        (accelerator &&
-          (profile !== openingProfile.id || accelerator.stage !== l.stage))
-      );
-    })
-  )
+  const issue = shotValidation({ ...shot, profile });
+  if (issue) throw new InputError(issue.message, { field: issue.field });
+  const incompatible = loras.findIndex((l) => {
+    const accelerator = openingProfile.loras.find((a) => a.file === l.file);
+    return (
+      l.profile !== profile ||
+      profile === h3Profile.id ||
+      (accelerator &&
+        (profile !== openingProfile.id || accelerator.stage !== l.stage))
+    );
+  });
+  if (incompatible !== -1)
     throw new InputError(
       "A selected LoRA is incompatible with this workflow. Change or omit the LoRA override.",
+      { field: `lora-${incompatible}-profile` },
     );
   const take: Take = {
     id: randomUUID(),
@@ -150,13 +177,17 @@ export function shotTake(
     if (references.length !== 1 || references[0].role !== "Opening image")
       throw new InputError(
         "Choose one opening image for the Wan opening workflow",
+        { field: "references" },
       );
     take.openingImage = images.find((i) => i.id === references[0].imageId);
     if (!take.openingImage)
-      throw new InputError("Opening image is missing from the project");
+      throw new InputError("Opening image is missing from the project", {
+        field: "reference-Opening-image",
+      });
   } else if (references.length)
     throw new InputError(
       "The Wan text workflow requires zero reference images. Omit reference overrides.",
+      { field: `reference-${references[0].role.replace(" ", "-")}` },
     );
   return take;
 }
@@ -174,6 +205,7 @@ export async function checkFiles(take: Take, verified = new Set<string>()) {
       } catch {
         throw new InputError(
           `Missing or changed reference file: ${image.name}`,
+          { field: "references" },
         );
       }
     }

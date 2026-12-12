@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { CheckField } from "./CheckField.tsx";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   defaultExport,
   type FilmState,
@@ -10,6 +11,7 @@ import { api } from "./api.ts";
 export function FilmStudio({
   projectId,
   check,
+  checkSummary,
   onOutput,
   marked,
   mark,
@@ -24,6 +26,7 @@ export function FilmStudio({
   onOutput: (settings: ExportSettings) => void;
   marked: string[];
   mark: (id: string, checked: boolean) => void;
+  checkSummary?: ReactNode;
   check?: (settings: ExportSettings) => Promise<void>;
   revision: number;
   dirty: boolean;
@@ -212,8 +215,11 @@ export function FilmStudio({
           <summary>Export settings</summary>
           <fieldset disabled={busy} aria-label="Project export settings">
             {(["width", "height", "fps"] as const).map((key) => (
-              <label key={key}>
-                {key === "fps" ? "Export frame rate" : `Export ${key}`}
+              <CheckField
+                key={key}
+                field={`export-${key}`}
+                label={key === "fps" ? "Export frame rate" : `Export ${key}`}
+              >
                 <input
                   type="number"
                   min={key === "fps" ? 1 : 2}
@@ -225,17 +231,19 @@ export function FilmStudio({
                     change({ ...output, [key]: Number(e.target.value) })
                   }
                 />
-              </label>
+              </CheckField>
             ))}
           </fieldset>
         </details>
         <button
           type="button"
+          id="board-check"
           disabled={!loaded || !check}
           onClick={() => check?.(output)}
         >
           Check storyboard
         </button>
+        {checkSummary}
         {reason && <p id="generation-readiness">{reason}</p>}
         {needsSave && (
           <button type="button" onClick={save}>

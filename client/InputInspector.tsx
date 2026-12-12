@@ -1,7 +1,9 @@
+import { CheckField } from "./CheckField.tsx";
 import { useState } from "react";
 import {
   planningProfiles,
   type Storyboard,
+  type InputScope,
   type Shot,
 } from "../shared/storyboard.ts";
 import {
@@ -20,6 +22,8 @@ export function InputInspector({
   update,
   images,
   projectOnly = false,
+  scope,
+  setScope,
 }: {
   board: Storyboard;
   shot: Shot;
@@ -27,8 +31,9 @@ export function InputInspector({
   update: (s: Partial<Shot>) => void;
   images: ImageAsset[];
   projectOnly?: boolean;
+  scope: InputScope;
+  setScope: (value: InputScope) => void;
 }) {
-  const [scope, setScope] = useState("shot");
   const [files, setFiles] = useState<string[]>([]);
   const [error, setError] = useState("");
   const effective = effectiveInputs(board, shot);
@@ -98,7 +103,10 @@ export function InputInspector({
           </datalist>
           <label>
             Edit settings for
-            <select value={active} onChange={(e) => setScope(e.target.value)}>
+            <select
+              value={active}
+              onChange={(e) => setScope(e.target.value as InputScope)}
+            >
               <option value="project">Project defaults</option>
               <option value="scene" disabled={!scene}>
                 Scene · {scene || "assign a scene"}
@@ -108,12 +116,16 @@ export function InputInspector({
           </label>
         </>
       )}
-      <label>
-        {active === "shot"
-          ? "Planned workflow"
-          : active === "project"
-            ? "Project workflow"
-            : "Scene workflow"}
+      <CheckField
+        field="profile"
+        label={
+          active === "shot"
+            ? "Planned workflow"
+            : active === "project"
+              ? "Project workflow"
+              : "Scene workflow"
+        }
+      >
         <select
           value={profile}
           onChange={(e) => change({ profile: e.target.value })}
@@ -127,9 +139,8 @@ export function InputInspector({
             </option>
           ))}
         </select>
-      </label>
-      <label>
-        Reference overrides
+      </CheckField>
+      <CheckField field="references" label="Reference overrides">
         <select
           value={settings.references === undefined ? "inherit" : "custom"}
           onChange={(e) =>
@@ -144,12 +155,15 @@ export function InputInspector({
           <option value="inherit">Inherit references</option>
           <option value="custom">Choose or omit references</option>
         </select>
-      </label>
+      </CheckField>
       {settings.references !== undefined && (
         <>
           {inputRoles.map((role) => (
-            <label key={role}>
-              {role} input
+            <CheckField
+              key={role}
+              field={`reference-${role.replace(" ", "-")}`}
+              label={`${role} input`}
+            >
               <select
                 value={references.find((r) => r.role === role)?.imageId ?? ""}
                 onChange={(e) => {
@@ -168,7 +182,7 @@ export function InputInspector({
                   </option>
                 ))}
               </select>
-            </label>
+            </CheckField>
           ))}
           {references.length > 1 && (
             <button
@@ -180,8 +194,7 @@ export function InputInspector({
           )}
         </>
       )}
-      <label>
-        LoRA overrides
+      <CheckField field="loras" label="LoRA overrides">
         <select
           value={settings.loras === undefined ? "inherit" : "custom"}
           onChange={(e) =>
@@ -196,13 +209,12 @@ export function InputInspector({
           <option value="inherit">Inherit LoRAs</option>
           <option value="custom">Choose or omit LoRAs</option>
         </select>
-      </label>
+      </CheckField>
       {settings.loras !== undefined && (
         <>
           {loras.map((l, i) => (
             <div className="lora-binding" key={l.id ?? l.file}>
-              <label>
-                Installed LoRA file
+              <CheckField field={`lora-${i}-file`} label="Installed LoRA file">
                 <input
                   list="installed-loras"
                   value={l.file}
@@ -214,9 +226,11 @@ export function InputInspector({
                     })
                   }
                 />
-              </label>
-              <label>
-                Compatible workflow
+              </CheckField>
+              <CheckField
+                field={`lora-${i}-profile`}
+                label="Compatible workflow"
+              >
                 <select
                   value={l.profile || ""}
                   onChange={(e) =>
@@ -234,7 +248,7 @@ export function InputInspector({
                     </option>
                   ))}
                 </select>
-              </label>
+              </CheckField>
               <label>
                 Noise stage
                 <select
@@ -253,8 +267,7 @@ export function InputInspector({
                   <option value="low">Low</option>
                 </select>
               </label>
-              <label>
-                Strength
+              <CheckField field={`lora-${i}-strength`} label="Strength">
                 <input
                   type="number"
                   step=".05"
@@ -271,7 +284,7 @@ export function InputInspector({
                     })
                   }
                 />
-              </label>
+              </CheckField>
               <label>
                 Trigger words
                 <input

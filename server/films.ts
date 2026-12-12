@@ -7,6 +7,7 @@ import {
   type FilmState,
 } from "../shared/film.ts";
 import type { Project, Take } from "../shared/types.ts";
+import { InputError } from "./http.ts";
 import { prepareShots } from "./film-shot.ts";
 
 import { editorialDraft } from "./editorial.ts";
@@ -22,7 +23,7 @@ import {
   takes as projectTakes,
 } from "./takes.ts";
 import { setTimeout as sleep } from "node:timers/promises";
-export class FilmError extends Error {}
+export class FilmError extends InputError {}
 type Row = Record<string, unknown>;
 function fromRow(row: Row): Cut {
   return { ...JSON.parse(String(row.record)), id: Number(row.id) };
@@ -90,7 +91,9 @@ export function films(projectId: string): FilmState {
 }
 export function exportSettings(value: unknown = defaultExport): ExportSettings {
   const settings = value as ExportSettings;
-  if (invalidExportField(settings)) throw new FilmError(exportSettingsMessage);
+  const invalid = invalidExportField(settings);
+  if (invalid)
+    throw new FilmError(exportSettingsMessage, { field: `export-${invalid}` });
   const { width, height, fps } = settings;
   return { width, height, fps };
 }

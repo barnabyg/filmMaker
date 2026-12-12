@@ -62,6 +62,8 @@ Add a five-second shot, select the Wan opening workflow and assign the exterior 
 
 **Register installed LoRA** lists adapter files reported by ComfyUI. Declare the compatible Wan workflow and noise stage from the adapter’s documentation, choose a strength, and enter its trigger words. **Insert trigger words** puts them in the editable model prompt. Compatibility for custom adapters is user-declared. The qualified opening acceleration uses the LightX2V high/low pair. H3 accepts two image inputs and zero LoRAs.
 
+To try a correction in a new project, add a Wan text shot, enter a render prompt and set **Cut duration** to 99 seconds. Add a second shot, enter a render prompt, then choose **Check storyboard**. Activate the shot 1 error with Enter. Focus returns to its duration beside the valid range and frame increment. Enter 1 second and check again. The studio reports both shots ready. For reference or LoRA errors, the link opens **Advanced shot inputs** at the affected shot, scene, or project setting.
+
 **Check storyboard** verifies the current draft without submitting jobs. **Generate film** checks the saved version again against the current ComfyUI nodes and installed model and LoRA files. It verifies project image versions and resolves each shot’s workflow, duration and continuation before submitting the first job. The preview can show the selected shot’s rendered take or a library reference. The film player, comparison and export controls use the saved cut.
 
 ## Workflows and opening images

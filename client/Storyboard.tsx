@@ -1,6 +1,8 @@
+import { CheckField, FieldIssue } from "./CheckField.tsx";
 import { FilmStudio } from "./FilmStudio.tsx";
 import {
   cutTimeline,
+  minimumCutDuration,
   defaultExport,
   exportSettingsMessage,
   invalidExportField,
@@ -12,7 +14,10 @@ import {
   blankShot,
   blankStoryboard,
   shotFields,
-  shotIssue,
+  planningProfiles,
+  shotValidation,
+  type CheckTarget,
+  type InputScope,
   type Shot,
   type Storyboard as Board,
 } from "../shared/storyboard.ts";
@@ -68,6 +73,13 @@ export function Storyboard({
   }
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [scope, setScope] = useState<InputScope>("shot");
+  const [checkError, setCheckError] = useState<{
+    target: CheckTarget;
+    message: string;
+    board: Board;
+    output: ExportSettings;
+  }>();
   const [assetId, setAsset] = useState("");
   const [busy, setBusy] = useState("Loading storyboard…");
   const [saveError, setSaveError] = useState("");
@@ -116,6 +128,7 @@ export function Storyboard({
   const updateCheckFailure = useCallback((message: string) => {
     needsBoardRecheck.current = Boolean(message);
     setCheckFailure(message);
+    if (!message) setCheckError(undefined);
   }, []);
   const checkEpoch = useRef(0);
   function edit(next: Board) {
@@ -206,6 +219,7 @@ export function Storyboard({
   async function preflight(settings: ExportSettings) {
     checkEpoch.current++;
     setBusy("Checking storyboard…");
+    setCheckError(undefined);
     setError("");
     try {
       const result = await api<{ shots: number }>(`${endpoint}/preflight`, {
@@ -220,7 +234,12 @@ export function Storyboard({
     } catch (e) {
       updateCheckFailure(String(e));
       setWorkflowCheck("");
-      setError(String(e));
+      setCheckError({
+        target: (e instanceof ApiError && e.target) || { field: "check" },
+        message: e instanceof Error ? e.message : String(e),
+        board,
+        output,
+      });
     } finally {
       setBusy("");
     }
@@ -339,23 +358,52 @@ export function Storyboard({
     };
   }, [board, shot, endpoint, output, updateCheckFailure]);
   const resolved = shot && effectiveInputs(board, shot);
-  const issue = shot && shotIssue({ ...shot, profile: resolved.profile });
+  const profile = planningProfiles.find((p) => p.id === resolved?.profile);
+  const timeline = cutTimeline({ board, settings: output });
+  const invalidExport = invalidExportField(output);
+  const issue =
+    shot &&
+    shotValidation(
+      { ...shot, profile: resolved.profile },
+      invalidExport === "fps" ? undefined : timeline[index].frames,
+    );
+  const checked =
+    checkError?.board === board && checkError.output === output
+      ? checkError
+      : undefined;
+  function correct(target: CheckTarget) {
+    flushSync(() => {
+      if (target.shotId) {
+        select(target.shotId);
+        setPreview("shot");
+      }
+      if (target.scope) setScope(target.scope);
+    });
+    let field =
+      document.getElementById(`board-${target.field}`) ??
+      document.getElementById("board-check");
+    if (field?.matches(":disabled"))
+      field = document.getElementById("board-unlock");
+    const details = field?.closest("details");
+    if (details) details.open = true;
+    field?.focus();
+  }
   function generationBlocker() {
     if (busy) return busy;
     if (!savedSnapshot) return error || "Loading storyboard.";
     if (draft) return "Restore or discard the storyboard draft.";
     if (proposal) return "Apply or discard the proposed shots.";
     if (!board.shots.length) return "Add a shot to the storyboard.";
-    if (invalidExportField(output)) return exportSettingsMessage;
-    const timeline = cutTimeline({ board, settings: output });
+    if (invalidExport) return exportSettingsMessage;
     for (const [i, candidate] of board.shots.entries()) {
-      const issue = shotIssue({
-        ...candidate,
-        profile: effectiveInputs(board, candidate).profile,
-      });
-      if (issue) return `Shot ${i + 1}: ${issue}`;
-      if (timeline[i].frames < 1)
-        return `Shot ${i + 1}: Duration is less than one export frame.`;
+      const issue = shotValidation(
+        {
+          ...candidate,
+          profile: effectiveInputs(board, candidate).profile,
+        },
+        timeline[i].frames,
+      );
+      if (issue) return `Shot ${i + 1}: ${issue.message}`;
     }
     if (checkFailure)
       return `${checkFailure} Run Check storyboard to check again.`;
@@ -377,7 +425,13 @@ export function Storyboard({
     );
   }
   const pictureName = referenceName(picture);
-  return (
+  const fieldIssue =
+    checked &&
+    (!checked.target.shotId || checked.target.shotId === shot?.id) &&
+    (!checked.target.scope || checked.target.scope === scope)
+      ? { field: checked.target.field, message: checked.message }
+      : issue;
+  const content = (
     <section className="production storyboard">
       {draft && (
         <section aria-label="Storyboard draft">
@@ -565,6 +619,8 @@ export function Storyboard({
           {!shot && (
             <InputInspector
               projectOnly
+              scope={scope}
+              setScope={setScope}
               board={board}
               edit={edit}
               shot={blankShot()}
@@ -578,8 +634,7 @@ export function Storyboard({
                 Shot {index + 1} · {shotTitle(shot)}
               </h3>
               <fieldset className="shot-fields" disabled={shot.locked}>
-                <label>
-                  Render prompt
+                <CheckField field="prompt" label="Render prompt">
                   <textarea
                     ref={promptRef}
                     aria-label="Render prompt"
@@ -588,22 +643,36 @@ export function Storyboard({
                     value={shot.prompt}
                     onChange={(e) => updateShot({ prompt: e.target.value })}
                   />
-                </label>
-                <label>
-                  Cut duration (seconds)
+                </CheckField>
+                <CheckField field="duration" label="Cut duration (seconds)">
                   <input
                     type="number"
                     step="any"
+                    aria-describedby={profile ? "duration-guidance" : undefined}
                     value={shot.duration || ""}
                     onChange={(e) =>
                       updateShot({ duration: Number(e.target.value) })
                     }
                   />
-                </label>
+                </CheckField>
+                {profile && (
+                  <small id="duration-guidance">
+                    {minimumCutDuration(
+                      profile,
+                      timeline[index].startSeconds,
+                      output.fps,
+                    )}
+                    –{profile.max} s in 1/{profile.fps} s increments. At{" "}
+                    {output.fps} fps the shot must occupy at least one export
+                    frame.
+                  </small>
+                )}
                 <details className="advanced-inputs">
                   <summary>Advanced shot inputs</summary>
                   <div className="shot-fields">
                     <InputInspector
+                      scope={scope}
+                      setScope={setScope}
                       board={board}
                       edit={edit}
                       shot={shot}
@@ -651,11 +720,7 @@ export function Storyboard({
                   {workflowCheck}
                 </p>
               )}
-              {issue && (
-                <p role="alert">
-                  Shot {index + 1}: {issue}
-                </p>
-              )}
+
               <div className="board-actions">
                 <button
                   type="button"
@@ -673,6 +738,7 @@ export function Storyboard({
                 </button>
                 <button
                   type="button"
+                  id="board-unlock"
                   onClick={() => updateShot({ locked: !shot.locked })}
                 >
                   {shot.locked ? "Unlock shot" : "Lock shot"}
@@ -732,6 +798,27 @@ export function Storyboard({
           )}
 
           <FilmStudio
+            checkSummary={
+              checked && (
+                <p role="alert">
+                  <a
+                    href={`#board-${checked.target.field}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      correct(checked.target);
+                    }}
+                  >
+                    {checked.message}
+                    {board.shots.find((s) => s.id === checked.target.shotId)
+                      ?.locked
+                      ? " · Unlock shot to correct"
+                      : checked.target.field === "check"
+                        ? " · Resolve the problem and check again"
+                        : ""}
+                  </a>
+                </p>
+              )
+            }
             onOutput={onOutput}
             marked={marked}
             mark={mark}
@@ -755,5 +842,8 @@ export function Storyboard({
         </section>
       </fieldset>
     </section>
+  );
+  return (
+    <FieldIssue.Provider value={fieldIssue}>{content}</FieldIssue.Provider>
   );
 }

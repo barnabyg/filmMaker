@@ -1,0 +1,168 @@
+import { expect, test as base } from "@playwright/test";
+import { startGenerator } from "./generator.ts";
+import { startStudio } from "./studio.ts";
+
+const test = base.extend<{
+  project: Awaited<ReturnType<typeof startGenerator>>;
+}>({
+  project: async ({ page }, use, info) => {
+    const generator = await startGenerator(info.outputPath("backend"));
+    const studio = await startStudio(info.outputPath("library"), generator.url);
+    try {
+      await page.goto(studio.url);
+      await page.getByLabel("Project name").fill("Moonrise");
+      await page.getByRole("button", { name: "Create project" }).click();
+      await page.getByRole("button", { name: "Add first shot" }).click();
+      await page.getByLabel("Render prompt").fill("Moon above the lake");
+      await use(generator);
+    } finally {
+      await studio.stop();
+      await generator.stop();
+    }
+  },
+});
+
+test("a duration correction opens the failing shot and checks without rendering", async ({
+  page,
+  project,
+}) => {
+  const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
+  await duration.fill("99");
+  await page.getByRole("button", { name: "Add shot", exact: true }).click();
+  await page.getByLabel("Render prompt").fill("The water ripples");
+  const check = page.getByRole("button", { name: "Check storyboard" });
+  await check.click();
+  const correction = page.getByRole("link", { name: /Shot 1.*Duration/i });
+  await expect(correction).toBeVisible();
+  await correction.press("Enter");
+  await expect(duration).toBeFocused();
+  await expect(page.getByLabel("Render prompt")).toHaveValue(
+    "Moon above the lake",
+  );
+  await expect(duration).toHaveAttribute("aria-invalid", "true");
+  await expect(duration).toHaveAccessibleDescription(
+    /0.0625–5 s.*1\/16 s.*16 fps.*Duration must/,
+  );
+  await duration.fill("1");
+  await check.click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "2 shots ready",
+  );
+  await expect(correction).toHaveCount(0);
+  await expect(duration).not.toHaveAttribute("aria-invalid", "true");
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("a failed LoRA check opens its inherited setting inside advanced inputs", async ({
+  page,
+  project,
+}) => {
+  const check = page.getByRole("button", { name: "Check storyboard" });
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await page.getByLabel("Edit settings for").selectOption("project");
+  await page.getByLabel("LoRA overrides").selectOption("custom");
+  await page.getByRole("button", { name: "Register installed LoRA" }).click();
+  await page.getByLabel("Installed LoRA file").fill("missing.safetensors");
+  await page.getByLabel("Compatible workflow").selectOption("wan-text@1");
+  await page.getByLabel("Edit settings for").selectOption("shot");
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await check.click();
+  const loraError = page.getByRole("link", {
+    name: /Shot 1.*missing.safetensors/,
+  });
+  await expect(loraError).toBeVisible();
+  await loraError.press("Enter");
+  await expect(page.getByLabel("Installed LoRA file")).toBeFocused();
+  await expect(
+    page.getByLabel("Installed LoRA file"),
+  ).toHaveAccessibleDescription(/missing.safetensors/);
+  const strength = page.getByLabel("Strength", { exact: true });
+  await strength.fill("3");
+  await page.getByLabel("Edit settings for").selectOption("shot");
+  await check.click();
+  const strengthError = page.getByRole("link", {
+    name: /strength between 0 and 2/,
+  });
+  await strengthError.press("Enter");
+  await expect(strength).toBeFocused();
+  await expect(strength).toHaveAccessibleDescription(
+    /strength between 0 and 2/,
+  );
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("a locked shot correction focuses the unlock action", async ({
+  page,
+  project,
+}) => {
+  await page.getByLabel("Cut duration (seconds)", { exact: true }).fill("99");
+  await page.getByRole("button", { name: "Lock shot", exact: true }).click();
+  await page.getByRole("button", { name: "Add shot", exact: true }).click();
+  await page.getByLabel("Render prompt").fill("River crossing");
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page.getByRole("link", { name: /Shot 1.*Unlock shot/ }).press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Unlock shot", exact: true }),
+  ).toBeFocused();
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("an incomplete H3 shot reopens the missing reference input", async ({
+  page,
+  project,
+}) => {
+  await page.getByLabel("Cut duration (seconds)", { exact: true }).fill("4");
+  const advanced = page.getByText("Advanced shot inputs", { exact: true });
+  await advanced.click();
+  await page.getByLabel("Planned workflow").selectOption("h3-ref2va@1");
+  await page.getByLabel("Reference overrides").selectOption("custom");
+  await advanced.click();
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page
+    .getByRole("link", { name: /Shot 1.*character image/i })
+    .press("Enter");
+  const character = page.getByLabel("Character input");
+  await expect(character).toBeFocused();
+  await expect(character).toHaveAccessibleDescription(/character image/i);
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("export timing changes the shortest supported cut at the current shot boundary", async ({
+  page,
+  project,
+}) => {
+  await page.getByText("Export settings", { exact: true }).click();
+  await page.getByLabel("Export frame rate").fill("1");
+  const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
+  await expect(duration).toHaveAccessibleDescription(/0.5–5 s.*1\/16 s.*1 fps/);
+  await duration.fill("0.5");
+  await page.getByRole("button", { name: "Add shot", exact: true }).click();
+  await page.getByLabel("Render prompt").fill("Moonset");
+  await expect(duration).toHaveAccessibleDescription(/1–5 s.*1\/16 s.*1 fps/);
+  const width = page.getByLabel("Export width");
+  await width.fill("481");
+  await page.getByText("Export settings", { exact: true }).click();
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page
+    .getByRole("link", { name: /Use even export dimensions/ })
+    .press("Enter");
+  await expect(width).toBeFocused();
+  await expect(width).toHaveAccessibleDescription(/even export dimensions/);
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("a project-wide check reveals the film brief and focuses the invalid runtime", async ({
+  page,
+  project,
+}) => {
+  const brief = page.getByText("Film brief", { exact: true });
+  await brief.click();
+  const runtime = page.getByLabel("Target runtime (seconds)");
+  await runtime.fill("0");
+  await brief.click();
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page.getByRole("link", { name: /Target runtime must/ }).press("Enter");
+  await expect(runtime).toBeFocused();
+  await expect(runtime).toHaveAccessibleDescription(/at most 3600/);
+  expect(project.submissions).toHaveLength(0);
+});

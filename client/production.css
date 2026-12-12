@@ -300,6 +300,13 @@ main:has(.production) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.storyboard [aria-invalid="true"] {
+  border-color: #f4a692;
+}
+.storyboard .field-error {
+  color: #ffc1ae;
+}
+
 .rail-duration {
   color: #adcfbf;
   font-variant-numeric: tabular-nums;

@@ -1,3 +1,4 @@
+import { inputTarget } from "../shared/production.ts";
 import { openingProfile } from "../shared/opening.ts";
 import type { Shot, Storyboard } from "../shared/storyboard.ts";
 import type { Project, Take } from "../shared/types.ts";
@@ -18,11 +19,15 @@ function continueFrom(
   source?: Source,
 ) {
   if (!source || source.shot.id !== link.shotId)
-    throw Error("Choose an earlier source shot for the continuation.");
+    throw new InputError(
+      "Choose an earlier source shot for the continuation.",
+      { field: "source-shot" },
+    );
   const take = link.takeId ? findTake(link.takeId) : source.take;
   if (!take || take.projectId !== project.id || take.shotId !== link.shotId)
-    throw Error(
+    throw new InputError(
       "The selected source take does not belong to the earlier shot.",
+      { field: "source-take" },
     );
   const frame =
     link.frame === "cut-end" ? sourceFrame(take, source.end) : link.frame;
@@ -30,7 +35,14 @@ function continueFrom(
     frame >= (take.media?.frames ?? take.settings.frames) ||
     (link.takeId && take.status !== "ready")
   )
-    throw Error("The selected source take or frame is unavailable.");
+    throw new InputError("The selected source take or frame is unavailable.", {
+      field:
+        take.status !== "ready" && link.takeId
+          ? "source-take"
+          : link.frame === "cut-end"
+            ? "source-frame"
+            : "source-frame-number",
+    });
 
   return {
     shotId: link.shotId,
@@ -71,7 +83,9 @@ export async function prepareShots(
     if (focus && !required.has(shot.id)) continue;
     try {
       if (timeline[i].frames < 1)
-        throw Error("Duration is less than one export frame.");
+        throw new InputError("Duration is less than one export frame.", {
+          field: "duration",
+        });
       const take = shotTake(project, board, shot, images, randomInt(2 ** 32));
       if (shot.continuation) {
         if (take.profile !== openingProfile.id)
@@ -91,7 +105,14 @@ export async function prepareShots(
       });
       prepared.push(take);
     } catch (e) {
-      throw new InputError(`Shot ${i + 1}: ${(e as Error).message}`);
+      throw new InputError(
+        `Shot ${i + 1}: ${(e as Error).message}`,
+        inputTarget(
+          board,
+          shot,
+          e instanceof InputError && e.target ? e.target.field : "profile",
+        ),
+      );
     }
   }
   return prepared;

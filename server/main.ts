@@ -359,7 +359,10 @@ const server = createServer((req, res) => {
     }
     json(
       res,
-      { error: error.message },
+      {
+        error: error.message,
+        target: error instanceof InputError ? error.target : undefined,
+      },
       error instanceof InputError ||
         error instanceof StoryboardError ||
         error instanceof FilmError

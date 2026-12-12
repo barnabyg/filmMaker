@@ -1,3 +1,4 @@
+import { InputError } from "./http.ts";
 import { parseSettings, dictionary, parseCard } from "./production.ts";
 import { effectiveInputs } from "../shared/production.ts";
 import { db } from "./store.ts";
@@ -12,7 +13,7 @@ import {
 db.exec(
   "CREATE TABLE IF NOT EXISTS storyboards(project_id TEXT PRIMARY KEY REFERENCES projects(id), revision INTEGER NOT NULL, content TEXT NOT NULL)",
 );
-export class StoryboardError extends Error {}
+export class StoryboardError extends InputError {}
 export class StoryboardConflict extends StoryboardError {}
 export function readStoryboard(projectId: string): Storyboard {
   const row = db
@@ -42,6 +43,7 @@ export function parseBrief(value: unknown): Brief {
   )
     throw new StoryboardError(
       "Target runtime must be greater than zero and at most 3600 seconds",
+      { field: "runtime" },
     );
   return {
     scenario: textField(b.scenario, "scenario"),
@@ -100,6 +102,7 @@ export function parseShot(value: unknown): Shot {
     )
       throw new StoryboardError(
         "Choose a source shot and a non-negative frame number",
+        { field: "source-frame-number", shotId: s.id },
       );
     input.continuation = { shotId, frame };
     if (takeId !== undefined) input.continuation.takeId = takeId;
@@ -108,7 +111,9 @@ export function parseShot(value: unknown): Shot {
     ...input,
     ...fields,
     ...(s.scene !== undefined ? { scene: textField(s.scene, "scene") } : {}),
-    ...(s.inputs !== undefined ? { inputs: parseSettings(s.inputs) } : {}),
+    ...(s.inputs !== undefined
+      ? { inputs: parseSettings(s.inputs, { scope: "shot", shotId: s.id }) }
+      : {}),
     id: s.id,
     profile: s.profile,
     duration: s.duration,
@@ -122,14 +127,29 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
     data.shots.length > 200
   )
     throw new StoryboardError("Expected a revision and up to 200 shots");
-  const shots = data.shots.map(parseShot);
+  const shots = data.shots.map((raw, index) => {
+    try {
+      return parseShot(raw);
+    } catch (e) {
+      if (e instanceof InputError && e.target)
+        throw new InputError(`Shot ${index + 1}: ${e.message}`, e.target);
+      throw e;
+    }
+  });
   if (new Set(shots.map((s) => s.id)).size !== shots.length)
     throw new StoryboardError("Shot identities must be unique");
   return {
     revision: Number(data.revision),
     brief: parseBrief(data.brief),
-    defaults: parseSettings(data.defaults),
-    scenes: dictionary(data.scenes, (x) => parseSettings(x) ?? {}),
+    defaults: parseSettings(data.defaults, { scope: "project" }),
+    scenes: dictionary(
+      data.scenes,
+      (x, scene) =>
+        parseSettings(x, {
+          scope: "scene",
+          shotId: shots.find((s) => s.scene === scene)?.id,
+        }) ?? {},
+    ),
     library: dictionary(data.library, parseCard),
     shots,
   };

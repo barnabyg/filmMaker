@@ -1,3 +1,4 @@
+import { CheckField } from "./CheckField.tsx";
 import {
   planningProfiles,
   shotFields,
@@ -33,8 +34,7 @@ export function FilmBrief({
             onChange={(e) => change({ ...brief, scenario: e.target.value })}
           />
         </label>
-        <label>
-          Target runtime (seconds)
+        <CheckField field="runtime" label="Target runtime (seconds)">
           <input
             type="number"
             step="any"
@@ -45,7 +45,7 @@ export function FilmBrief({
               change({ ...brief, runtime: Number(e.target.value) })
             }
           />
-        </label>
+        </CheckField>
         <label>
           Visual style
           <textarea
