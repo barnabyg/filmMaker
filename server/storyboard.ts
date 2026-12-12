@@ -100,7 +100,8 @@ export function parseShot(value: unknown): Shot {
       throw new StoryboardError(
         "Choose a source shot and a non-negative frame number",
       );
-    input.continuation = { shotId, takeId, frame };
+    input.continuation = { shotId, frame };
+    if (takeId !== undefined) input.continuation.takeId = takeId;
   }
   return {
     ...input,

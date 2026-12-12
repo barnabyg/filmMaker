@@ -15,7 +15,7 @@ import { pipeline } from "node:stream/promises";
 import { findTake, takePath, enqueue, takes } from "./takes.ts";
 import { editFilm, assembleBoardEdit } from "./cut-editor.ts";
 import { filmPath } from "./assemble.ts";
-import { films, generateFilm, findCut, FilmError } from "./films.ts";
+import { films, generateFilm, findCut, FilmError, pauseFilm } from "./films.ts";
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
 import { propose } from "./planner.ts";
@@ -265,6 +265,10 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     }
     if (req.method === "POST") {
       const data = await body(req);
+      if (data.action === "pause" || data.action === "resume") {
+        json(res, pauseFilm(project.id, data.cutId, data.action === "pause"));
+        return;
+      }
       json(
         res,
         data.action

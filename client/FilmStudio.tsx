@@ -5,6 +5,7 @@ import {
   type ExportSettings,
 } from "../shared/film.ts";
 import type { Project } from "../shared/types.ts";
+import { FilmJob } from "./FilmJob.tsx";
 import { CutEditor } from "./CutEditor.tsx";
 import { api } from "./api.ts";
 export function FilmStudio({
@@ -21,6 +22,10 @@ export function FilmStudio({
   const [film, setFilm] = useState<FilmState>({});
   const [settings, change] = useState<ExportSettings | null>(null);
   const [error, setError] = useState("");
+  const [review, setReview] = useState<{
+    data: Record<string, unknown>;
+    affected: NonNullable<FilmState["affected"]>;
+  } | null>(null);
   const [pending, setPending] = useState(false);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -55,7 +60,13 @@ export function FilmStudio({
     setPending(true);
     setError("");
     try {
-      setFilm(await api<FilmState>(endpoint, data));
+      const result = await api<FilmState>(endpoint, data);
+      if (result.affected?.length)
+        setReview({ data, affected: result.affected });
+      else {
+        setReview(null);
+        setFilm(result);
+      }
     } catch (e) {
       setError(String(e));
     } finally {
@@ -96,9 +107,44 @@ export function FilmStudio({
           cut={current}
           playhead={() => player.current?.currentTime ?? 0}
           candidates={film.candidates}
-          busy={busy}
+          busy={busy || review?.data.cutId === current.id}
           submit={(data) => submit({ ...data, cutId: current.id })}
         />
+      )}
+      {review && current?.id === review.data.cutId && (
+        <section aria-label="Affected continuations">
+          <h3>Affected continuations</h3>
+          <ul>
+            {review.affected.map((item) => (
+              <li key={item.shot}>
+                Shot {item.shot} · {item.title} used frame {item.consumed.frame}{" "}
+                of take {item.consumed.takeId} from shot {item.source}.{" "}
+                {item.downstream
+                  ? "Rebuilding the preceding continuation will change its source."
+                  : `The edited source supplies frame ${item.proposed.frame}.`}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => submit({ ...review.data, continuations: "keep" })}
+          >
+            Keep existing continuations
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              submit({ ...review.data, continuations: "regenerate" })
+            }
+          >
+            Regenerate affected continuations
+          </button>
+          <button type="button" onClick={() => setReview(null)}>
+            Cancel edit
+          </button>
+        </section>
       )}
       {latest?.status === "review" && (
         <p role="status">Retakes ready to compare</p>
@@ -135,7 +181,15 @@ export function FilmStudio({
           Generate film
         </button>
       </form>
-      {latest?.status === "rendering" && (
+      {latest && film.progress && (
+        <FilmJob
+          cut={latest}
+          progress={film.progress}
+          pending={pending}
+          submit={(action) => submit({ action, cutId: latest.id })}
+        />
+      )}
+      {latest?.status === "rendering" && !latest.pauseRequested && (
         <p role="status">
           Rendering film · storyboard revision {latest.board.revision}
         </p>

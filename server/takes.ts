@@ -15,6 +15,7 @@ import {
   submit,
   type WorkflowGraph,
 } from "./generator.ts";
+import { sourceFrame } from "./source-frame.ts";
 import { extractFrame, inspectMedia } from "./media.ts";
 db.exec(
   "CREATE TABLE IF NOT EXISTS takes(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),record TEXT NOT NULL,graph TEXT NOT NULL,backend_id TEXT)",
@@ -105,20 +106,35 @@ async function work() {
     }
     const row = db
       .prepare(
-        "SELECT record,graph FROM takes WHERE json_extract(record,'$.status')='queued' ORDER BY rowid LIMIT 1",
+        `SELECT record, graph FROM takes
+         WHERE json_extract(record,'$.status')='queued'
+           AND id NOT IN (
+             SELECT choice.value FROM cuts, json_each(cuts.record,'$.takeIds') choice
+             WHERE cuts.status='rendering' AND json_extract(cuts.record,'$.pauseRequested')=1
+           )
+         ORDER BY rowid LIMIT 1`,
       )
       .get();
     if (!row) return;
     const take: Take = JSON.parse(String(row.record));
     const file = takePath(take);
     const temp = `${file}.part`;
+    const onBackendResponse = () => {
+      take.lastBackendUpdate = Date.now();
+      save(take);
+    };
+    take.status = "rendering";
+    save(take);
     try {
       if (take.continuation && !take.openingImage) {
-        const { takeId, frame } = take.continuation;
+        const { takeId, binding } = take.continuation;
         const source = findTake(takeId);
         try {
           if (source?.status !== "ready" || source.projectId !== take.projectId)
             throw Error("Source take unavailable");
+          if (binding?.cutEnd)
+            take.continuation.frame = sourceFrame(source, binding.cutEnd);
+          const { frame } = take.continuation;
           const bytes = await extractFrame(takePath(source), frame);
           take.openingImage = await importImage(
             take.projectId,
@@ -127,13 +143,11 @@ async function work() {
           );
         } catch (e) {
           take.status = "blocked";
-          take.error = `Cannot use frame ${frame} of source take ${takeId}: ${(e as Error).message}`;
+          take.error = `Cannot use frame ${take.continuation.frame} of source take ${takeId}: ${(e as Error).message}`;
           save(take);
           continue;
         }
       }
-      take.status = "rendering";
-      save(take);
       await mkdir(path.dirname(file), { recursive: true });
       const graph: WorkflowGraph = JSON.parse(String(row.graph));
       if (take.openingImage) {
@@ -141,6 +155,7 @@ async function work() {
           backend,
           take.projectId,
           take.openingImage,
+          onBackendResponse,
         );
       }
       for (const [index, ref] of (take.references ?? []).entries()) {
@@ -148,6 +163,7 @@ async function work() {
           backend,
           take.projectId,
           ref.image,
+          onBackendResponse,
         );
       }
       if (take.openingImage || take.references?.length) {
@@ -156,9 +172,14 @@ async function work() {
           take.id,
         );
       }
-      const id = await submit(graph);
+      const id = await submit(graph, onBackendResponse);
       db.prepare("UPDATE takes SET backend_id=? WHERE id=?").run(id, take.id);
-      await collect(id, temp, take.profile === h3Profile.id ? "92" : "14");
+      await collect(
+        id,
+        temp,
+        take.profile === h3Profile.id ? "92" : "14",
+        onBackendResponse,
+      );
       take.media = await inspectMedia(temp);
       if (
         take.profile === h3Profile.id &&

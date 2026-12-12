@@ -71,11 +71,17 @@ export function buildGraph(take: Take): WorkflowGraph {
   nodes["14"].inputs.filename_prefix = `filmMaker/${take.id}`;
   return nodes;
 }
-async function request(route: string, init?: RequestInit, timeout = 60000) {
+async function request(
+  route: string,
+  onResponse: () => void,
+  init?: RequestInit,
+  timeout = 60000,
+) {
   const res = await fetch(new URL(route, backend), {
     signal: AbortSignal.timeout(timeout),
     ...init,
   });
+  onResponse();
   if (!res.ok)
     throw Error(
       `ComfyUI ${route.split("?")[0]} (${res.status}): ${(await res.text()).slice(0, 1200)}`,
@@ -84,8 +90,9 @@ async function request(route: string, init?: RequestInit, timeout = 60000) {
 }
 export async function submit(
   graph: ReturnType<typeof buildGraph>,
+  onResponse: () => void,
 ): Promise<string> {
-  const res = await request("/prompt", {
+  const res = await request("/prompt", onResponse, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ prompt: graph }),
@@ -107,10 +114,18 @@ interface History {
   };
   outputs?: Record<string, Record<string, Output[]>>;
 }
-export async function collect(id: string, file: string, outputNode: string) {
+export async function collect(
+  id: string,
+  file: string,
+  outputNode: string,
+  onResponse: () => void,
+) {
   const deadline = Date.now() + 6 * 60 * 60 * 1000;
   while (Date.now() < deadline) {
-    const response = await request(`/history/${encodeURIComponent(id)}`);
+    const response = await request(
+      `/history/${encodeURIComponent(id)}`,
+      onResponse,
+    );
     const history: Record<string, History> = await response.json();
     const job = history[id];
     if (!job) {
@@ -138,7 +153,12 @@ export async function collect(id: string, file: string, outputNode: string) {
       subfolder: video.subfolder ?? "",
       type: "output",
     });
-    const media = await request(`/view?${query}`, undefined, collectTimeoutMs);
+    const media = await request(
+      `/view?${query}`,
+      onResponse,
+      undefined,
+      collectTimeoutMs,
+    );
     if (!media.body) throw Error("ComfyUI returned empty media");
     await pipeline(media.body, createWriteStream(file, { flags: "wx" }));
     return;

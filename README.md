@@ -103,6 +103,12 @@ Open [filmMaker](http://127.0.0.1:4173), create a project and add two storyboard
 
 Each submission freezes the storyboard revision and the ordered take selections. The service renders one GPU job at a time, fits each picture inside the export frame, preserves available audio and inserts silence for silent takes. The project keeps its previous playable film during a replacement render and after any failure. Versioned exports are stored under `<library>/<project ID>/exports/`.
 
+### Monitor and pause a film
+
+With the two-shot project above, select **Generate film** and choose **Pause after active shot** while the first shot renders. Close the browser and leave the studio service running. Reopen the project. **Film job** shows the completed first shot, the queued second shot, elapsed wall-clock time since submission, and the last response from ComfyUI. A failed or blocked shot shows its reason alongside the shot prompt.
+
+Other projects can render while this film is paused. Select **Resume film** and play the export. Both shots appear in storyboard order and the completed shot keeps its original take.
+
 ## Continue from an earlier shot
 
 From the repository root in PowerShell 7, start the studio with the qualified Wan opening workflow.
@@ -116,6 +122,18 @@ In the storyboard, add a five-second Wan opening-frame shot, import an exterior 
 **Exact source frame** accepts a zero-based frame number. **Source take** lets you pin a previously completed take of the earlier shot. Its default follows the take selected for the new cut. Each dependent take stores the exact source take ID, frame index and extracted PNG. The worker uploads those pixels to ComfyUI after the source succeeds. A failed source blocks its continuations while independent work can proceed.
 
 For the two-shot hardware qualification, set `FILMMAKER_OPENING_IMAGE` to the cyclist exterior PNG or JPEG and run `npm.cmd run qualify:continuation`. The browser drives both renders and plays the ten-second export under `qualification-results`.
+
+## Review affected continuations
+
+From the repository root with FFmpeg, FFprobe and the configured ComfyUI workflows available, start the studio in PowerShell 7.
+
+```powershell
+npm.cmd ci && npm.cmd start
+```
+
+Open [filmMaker](http://127.0.0.1:4173) and generate a cyclist film with three shots. Have the cyclist approach the station, dismount using the approach shot’s last frame, and enter using a separate project image or character reference. Render a fresh take for shot 1 with **Compare first**, select the candidate under **Review take**, and choose **Use this take**. The review lists shot 2 and the exact take and frame it consumed. **Keep existing continuations** assembles the new approach with the original dismount. Switch back to the first approach take, select the candidate again and choose **Regenerate affected continuations**. Play the replacement MP4. The dismount uses the chosen approach and shot 3 keeps its original take.
+
+Trim one frame from the end of the approach and apply it. The review identifies each continuation whose source frame would change, including later shots that use a rebuilt continuation. An exact frame follows the selected take through a tail trim, and a pinned take stays attached to its original footage when switching source takes. The previous complete export remains available during regeneration and after a failed replacement.
 
 ## Compare takes and revise a cut
 

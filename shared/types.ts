@@ -19,6 +19,16 @@ export interface Media {
   height: number;
   streams: string[];
 }
+export interface ExportFrame {
+  frame: number;
+  fps: number;
+}
+export interface Continuation {
+  shotId: string;
+  takeId: string;
+  frame: number;
+  binding?: { pinnedTake: boolean; cutEnd?: ExportFrame };
+}
 export interface Take {
   id: string;
   projectId: string;
@@ -26,13 +36,14 @@ export interface Take {
   seed: number;
   profile: string;
   shotId?: string;
-  continuation?: { shotId: string; takeId: string; frame: number };
+  continuation?: Continuation;
   references?: TakeReference[];
   openingImage?: ImageAsset;
   loras?: TakeLora[];
   settings: RenderSettings;
   status: "waiting" | "blocked" | "queued" | "rendering" | "ready" | "failed";
   error?: string;
+  lastBackendUpdate?: number;
   media?: Media;
 }
 export const textProfile = {
