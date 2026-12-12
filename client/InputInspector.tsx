@@ -249,8 +249,7 @@ export function InputInspector({
                   ))}
                 </select>
               </CheckField>
-              <label>
-                Noise stage
+              <CheckField field={`lora-${i}-stage`} label="Noise stage">
                 <select
                   value={l.stage}
                   onChange={(e) =>
@@ -266,7 +265,7 @@ export function InputInspector({
                   <option value="high">High</option>
                   <option value="low">Low</option>
                 </select>
-              </label>
+              </CheckField>
               <CheckField field={`lora-${i}-strength`} label="Strength">
                 <input
                   type="number"

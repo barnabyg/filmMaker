@@ -72,8 +72,11 @@ function binding(value: unknown): Binding {
 }
 function lora(value: unknown, index: number): TakeLora {
   const l = object(value);
+  if (l.stage !== "high" && l.stage !== "low")
+    throw new InputError("Choose a high or low noise stage", {
+      field: `lora-${index}-stage`,
+    });
   if (
-    (l.stage !== "high" && l.stage !== "low") ||
     typeof l.strength !== "number" ||
     !Number.isFinite(l.strength) ||
     l.strength < 0 ||
@@ -140,20 +143,25 @@ export function shotTake(
   const { profile, references, loras } = inputs;
   const issue = shotValidation({ ...shot, profile });
   if (issue) throw new InputError(issue.message, { field: issue.field });
-  const incompatible = loras.findIndex((l) => {
-    const accelerator = openingProfile.loras.find((a) => a.file === l.file);
-    return (
-      l.profile !== profile ||
+  for (const [index, lora] of loras.entries()) {
+    const accelerator = openingProfile.loras.find((a) => a.file === lora.file);
+    if (
+      lora.profile !== profile ||
       profile === h3Profile.id ||
-      (accelerator &&
-        (profile !== openingProfile.id || accelerator.stage !== l.stage))
-    );
-  });
-  if (incompatible !== -1)
-    throw new InputError(
-      "A selected LoRA is incompatible with this workflow. Change or omit the LoRA override.",
-      { field: `lora-${incompatible}-profile` },
-    );
+      (accelerator && profile !== openingProfile.id)
+    )
+      throw new InputError(
+        "A selected LoRA is incompatible with this workflow. Change or omit the LoRA override.",
+        { field: `lora-${index}-profile` },
+      );
+    if (accelerator && accelerator.stage !== lora.stage)
+      throw new InputError(
+        `Choose the ${accelerator.stage} noise stage for ${lora.file}`,
+        {
+          field: `lora-${index}-stage`,
+        },
+      );
+  }
   const take: Take = {
     id: randomUUID(),
     shotId: shot.id,

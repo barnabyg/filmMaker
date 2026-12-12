@@ -233,3 +233,21 @@ test("a stale generation opens the newly saved revision before the next render",
     await other.close();
   }
 });
+
+test("a LightX2V stage correction focuses the matching noise stage", async ({
+  page,
+  project,
+}) => {
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await page.getByLabel("Planned workflow").selectOption("wan-opening@1");
+  await page.getByLabel("LoRA overrides").selectOption("custom");
+  await page.getByRole("button", { name: "Use LightX2V pair" }).click();
+  const stage = page.getByLabel("Noise stage").first();
+  await stage.selectOption("low");
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page.getByRole("link", { name: /Shot 1/ }).press("Enter");
+  await expect(stage).toBeFocused();
+  await expect(stage).toHaveAccessibleDescription(/high noise stage/i);
+  expect(project.submissions).toHaveLength(0);
+});
