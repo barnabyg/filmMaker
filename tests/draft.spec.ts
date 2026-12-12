@@ -400,3 +400,30 @@ test("reopening the project can recover a closed tab's draft after the opening t
   await restore.click();
   await expect(page.getByLabel("Render prompt")).toHaveValue("Lights flashing");
 });
+
+test("an unreadable recovery entry leaves new edits recoverable", async ({
+  page,
+}) => {
+  await createProject(page, "Tunnel");
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  await savePrompt(page, "Dark tunnel", 1);
+  // The original browser draft format stored the raw board under the project key.
+  const legacyKey =
+    "filmMaker.storyboard.draft:" +
+    new URL(page.url()).searchParams.get("project");
+  await page.evaluate(
+    (key) => localStorage.setItem(key, "{unfinished"),
+    legacyKey,
+  );
+  await page.reload();
+  const prompt = page.getByLabel("Render prompt");
+  await prompt.fill("Light at the tunnel exit");
+  await page.reload();
+  const restore = page.getByRole("button", { name: "Restore draft" });
+  await expect(restore).toBeVisible();
+  await restore.click();
+  await expect(prompt).toHaveValue("Light at the tunnel exit");
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), legacyKey),
+  ).toBe("{unfinished");
+});

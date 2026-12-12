@@ -91,6 +91,7 @@ export function Storyboard({
   const draftSlot = useRef<string>(undefined);
   const storedDraft = useRef<StoredDraft | null>(null);
   const [draft, setDraft] = useState<Board | null>(null);
+  const [unreadableDraft, setUnreadableDraft] = useState(false);
   const [recoveryError, setRecoveryError] = useState(false);
   function clearMatchingDraft() {
     if (storedDraft.current === null) return;
@@ -112,6 +113,7 @@ export function Storyboard({
           const recovered = await readDraft(draftKey, saved, controller.signal);
           if (controller.signal.aborted) return;
           draftSlot.current = recovered.key;
+          setUnreadableDraft(recovered.unreadable);
           storedDraft.current = recovered?.stored ?? null;
           setDraft(recovered?.board ?? null);
         } catch {
@@ -617,6 +619,11 @@ export function Storyboard({
             <p role="status" aria-label="Storyboard status">
               {status}
             </p>
+            {unreadableDraft && (
+              <p role="status">
+                An unreadable draft was kept in browser storage.
+              </p>
+            )}
             {recoveryError && (
               <p role="alert">
                 Local draft recovery is unavailable in this browser.

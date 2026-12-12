@@ -39,6 +39,20 @@ function claimSlot(key: string, signal: AbortSignal) {
   });
 }
 
+function parseDraft(content: string): Storyboard | undefined {
+  try {
+    const board = JSON.parse(content);
+    if (
+      Number.isSafeInteger(board?.revision) &&
+      board.brief &&
+      Array.isArray(board.shots)
+    )
+      return board;
+  } catch {
+    // Partial and malformed records stay available for manual recovery.
+  }
+}
+
 export async function readDraft(
   projectKey: string,
   saved: Storyboard,
@@ -53,6 +67,7 @@ export async function readDraft(
     ...Object.keys(localStorage).filter((key) => key.startsWith(prefix)),
     fresh,
   ];
+  let unreadable = false;
   let savedContent: string | undefined;
   for (const key of new Set(keys)) {
     if (key !== fresh && localStorage.getItem(key) === null) continue;
@@ -60,24 +75,23 @@ export async function readDraft(
     if (!release) continue;
     const content = localStorage.getItem(key);
     if (content !== null) {
-      const board: Storyboard = JSON.parse(content);
-      if (
-        !Number.isSafeInteger(board.revision) ||
-        !board.brief ||
-        !Array.isArray(board.shots)
-      )
-        throw new Error("Invalid storyboard draft");
+      const board = parseDraft(content);
+      if (!board) {
+        unreadable = true;
+        release();
+        continue;
+      }
       savedContent ??= boardContent(saved);
       if (boardContent(board) !== savedContent) {
         sessionStorage.setItem(projectKey, key);
-        return { key, stored: { key, content }, board };
+        return { key, stored: { key, content }, board, unreadable };
       }
       clearDraft({ key, content });
       release();
       continue;
     }
     sessionStorage.setItem(projectKey, key);
-    return { key, stored: null, board: null };
+    return { key, stored: null, board: null, unreadable };
   }
   throw new Error("No available storyboard draft slot");
 }
