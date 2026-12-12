@@ -133,7 +133,12 @@ export async function startGenerator(
         string,
         { input: { required: Record<string, [string[]]> } }
       > = {};
-      for (const f of ["wan-text-v1", "wan-opening-v1", "h3-ref2va-v1"]) {
+      for (const f of [
+        "wan-text-v1",
+        "wan-opening-v1",
+        "wan-opening-still-v1",
+        "h3-ref2va-v1",
+      ]) {
         const graph = JSON.parse(
           readFixture(`profiles/${f}.json`, "utf8"),
         ) as Record<
@@ -280,6 +285,19 @@ export async function startGenerator(
           [url.pathname.split("/").at(-1) as string]: {
             status: { status_str: "success", completed: true },
             outputs: {
+              ...(submissions[Number(url.pathname.split("/").at(-1)) - 1]?.[
+                "113"
+              ] && {
+                "113": {
+                  images: [
+                    {
+                      filename: "opening.png",
+                      subfolder: "studio",
+                      type: "output",
+                    },
+                  ],
+                },
+              }),
               "1": {
                 images: [
                   { filename: "thumbnail.png", type: "temp", subfolder: "" },
@@ -299,6 +317,20 @@ export async function startGenerator(
             },
           },
         }),
+      );
+      return;
+    }
+    if (
+      url.pathname === "/view" &&
+      url.searchParams.get("filename") === "opening.png" &&
+      url.searchParams.get("type") === "output" &&
+      url.searchParams.get("subfolder") === "studio"
+    ) {
+      res.end(
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+          "base64",
+        ),
       );
       return;
     }

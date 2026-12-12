@@ -47,34 +47,6 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     await add.click();
     await workflow.selectOption("wan-opening@1");
 
-    const firstImage = execFileSync(
-      "ffmpeg",
-      [
-        "-v",
-        "error",
-        "-f",
-        "lavfi",
-        "-i",
-        "color=c=blue:s=160x96",
-        "-frames:v",
-        "1",
-        "-c:v",
-        "png",
-        "-f",
-        "image2pipe",
-        "pipe:1",
-      ],
-      { timeout: 60000 },
-    );
-    await page.getByLabel("Import reference").setInputFiles({
-      name: "Exterior.png",
-      mimeType: "image/png",
-      buffer: firstImage,
-    });
-    await page.getByLabel("Reference overrides").selectOption("custom");
-    await page
-      .getByLabel("Opening image input")
-      .selectOption({ label: "Exterior.png" });
     await prompt.fill("Cyclist stops");
     await duration.fill("0.5");
     await add.click();
@@ -94,6 +66,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     await page.getByRole("button", { name: "Generate film" }).click();
     await expect(page.getByText(/Waiting for source take/)).toBeVisible();
     expect(generator.submissions).toHaveLength(1);
+    expect(generator.submissions[0]["107"].inputs.length).toBe(1);
     generator.release();
     const film = page.getByLabel("Film player");
     await expect(film).toBeVisible({ timeout: 60000 });
@@ -115,6 +88,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
       expect(pixels[3 * frame + (frame < 7 ? 1 : 0)]).toBeLessThan(40);
     }
     expect(generator.submissions).toHaveLength(2);
+    expect(generator.submissions[1]["113"]).toBeUndefined();
     const sourceTake = page.getByRole("combobox", {
       name: "Source take",
       exact: true,

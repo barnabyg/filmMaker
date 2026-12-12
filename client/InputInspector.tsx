@@ -363,7 +363,11 @@ export function InputInspector({
               </p>
             ))
           ) : (
-            <p>No reference images</p>
+            <p>
+              {effective.profile === openingProfile.id && !shot.continuation
+                ? "Opening image will be generated from the shot prompt."
+                : "No reference images"}
+            </p>
           )}
           {effective.loras.length ? (
             effective.loras.map((l) => (

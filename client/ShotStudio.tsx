@@ -13,12 +13,17 @@ import { useState } from "react";
 import { textProfile, type Project, type Take } from "../shared/types.ts";
 import { openingProfile } from "../shared/opening.ts";
 import { OpeningControls } from "./OpeningControls.tsx";
+import type { useProjectImages } from "./ImagePicker.tsx";
 import { api } from "./api.ts";
 export function ShotStudio({
   project,
   takes,
   setTakes,
-}: { project: Project } & ReturnType<typeof useProjectTakes>) {
+  assets,
+}: {
+  project: Project;
+  assets: ReturnType<typeof useProjectImages>;
+} & ReturnType<typeof useProjectTakes>) {
   const [prompt, setPrompt] = useState(""),
     [seed, setSeed] = useState(() =>
       String(crypto.getRandomValues(new Uint32Array(1))[0]),
@@ -29,6 +34,7 @@ export function ShotStudio({
       h3Profile.roles.map((role) => ({ role, imageId: "" })),
     ),
     [openingId, setOpeningId] = useState(""),
+    [uploadingOpening, setUploadingOpening] = useState(false),
     [strength, setStrength] = useState<number | null>(1),
     [selected, setSelected] = useState(""),
     [error, setError] = useState(""),
@@ -183,7 +189,10 @@ export function ShotStudio({
                   seed: Number(seed),
                   profile: workflowId,
                   ...(opening
-                    ? { openingImageId: openingId, loraStrength: strength }
+                    ? {
+                        openingImageId: openingId || undefined,
+                        loraStrength: strength,
+                      }
                     : {}),
                   ...(h3 ? { references: pictures } : {}),
                   settings,
@@ -214,7 +223,7 @@ export function ShotStudio({
             </label>
             {h3 && (
               <H3Controls
-                projectId={project.id}
+                assets={assets}
                 pictures={pictures}
                 onError={setError}
                 onSelect={(role, id) =>
@@ -232,7 +241,8 @@ export function ShotStudio({
             )}
             {opening && (
               <OpeningControls
-                projectId={project.id}
+                assets={assets}
+                onUploading={setUploadingOpening}
                 selected={openingId}
                 onSelect={setOpeningId}
                 strength={strength}
@@ -286,7 +296,9 @@ export function ShotStudio({
             {issue && <p role="status">{issue}</p>}
             <button
               type="submit"
-              disabled={submitting || Boolean(issue) || (opening && !openingId)}
+              disabled={
+                submitting || Boolean(issue) || (opening && uploadingOpening)
+              }
             >
               Render shot
             </button>

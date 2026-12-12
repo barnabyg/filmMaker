@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 import type { ImageAsset } from "../shared/opening.ts";
+import type { Take } from "../shared/types.ts";
 import { api } from "./api.ts";
 
 export function useProjectImages(
-  projectId: string,
+  projectId: string | undefined,
   onError: (message: string) => void,
+  takes: Take[],
 ) {
   const [images, setImages] = useState<ImageAsset[]>([]);
-  const endpoint = `/api/projects/${projectId}/images`;
+  const endpoint = projectId ? `/api/projects/${projectId}/images` : "";
   useEffect(() => {
+    if (!endpoint) return;
     let active = true;
     void api<ImageAsset[]>(endpoint)
       .then((items) => {
@@ -22,8 +25,13 @@ export function useProjectImages(
     };
   }, [endpoint, onError]);
 
+  const available = new Map(images.map((image) => [image.id, image]));
+  for (const { openingImage } of takes) {
+    if (openingImage && !available.has(openingImage.id))
+      available.set(openingImage.id, openingImage);
+  }
   return {
-    images,
+    images: [...available.values()],
     endpoint,
     onImport: (asset: ImageAsset) =>
       setImages((current) =>
@@ -41,6 +49,8 @@ export function ImagePicker({
   importLabel,
   selectionLabel,
   previewLabel,
+  optionalChoice,
+  onUploading,
 }: ReturnType<typeof useProjectImages> & {
   onError: (message: string) => void;
   onSelect: (id: string) => void;
@@ -48,6 +58,8 @@ export function ImagePicker({
   importLabel: string;
   selectionLabel: string;
   previewLabel: string;
+  optionalChoice?: string;
+  onUploading?: (uploading: boolean) => void;
 }) {
   const [uploading, setUploading] = useState(false);
   return (
@@ -64,6 +76,7 @@ export function ImagePicker({
             if (!file) return;
             onSelect("");
             setUploading(true);
+            onUploading?.(true);
             onError("");
             try {
               const res = await fetch(
@@ -82,6 +95,7 @@ export function ImagePicker({
               onError(String(error));
             } finally {
               setUploading(false);
+              onUploading?.(false);
             }
           }}
         />
@@ -90,12 +104,12 @@ export function ImagePicker({
         {selectionLabel}
         <select
           aria-label={selectionLabel}
-          required
+          required={!optionalChoice}
           disabled={uploading}
           value={selected}
           onChange={(e) => onSelect(e.target.value)}
         >
-          <option value="">Choose a project image</option>
+          <option value="">{optionalChoice ?? "Choose a project image"}</option>
           {images.map((asset) => (
             <option key={asset.id} value={asset.id}>
               {asset.name} · {asset.sha256.slice(0, 8)}

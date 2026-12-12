@@ -15,7 +15,7 @@ import { openingProfile } from "../shared/opening.ts";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { InputInspector } from "./InputInspector.tsx";
 import { effectiveInputs } from "../shared/production.ts";
-import { useProjectImages } from "./ImagePicker.tsx";
+import type { useProjectImages } from "./ImagePicker.tsx";
 import { api } from "./api.ts";
 import "./storyboard.css";
 import "./production.css";
@@ -23,9 +23,11 @@ import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
 export function Storyboard({
   projectId,
   takes,
+  assets,
 }: {
   projectId: string;
   takes: Take[];
+  assets: ReturnType<typeof useProjectImages>;
 }) {
   const endpoint = `/api/projects/${projectId}/storyboard`;
   const [board, setBoard] = useState<Board>(blankStoryboard);
@@ -49,7 +51,6 @@ export function Storyboard({
   }
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const assets = useProjectImages(projectId, setError);
   const [assetId, setAsset] = useState("");
   const [busy, setBusy] = useState(true);
   const [proposal, setProposal] = useState<Shot[] | null>(null);

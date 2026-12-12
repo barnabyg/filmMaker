@@ -242,7 +242,11 @@ async function route(req: IncomingMessage, res: ServerResponse) {
         workflow.id === openingProfile.id
           ? projectImages(project.id).find((a) => a.id === openingImageId)
           : undefined;
-      if (workflow.id === openingProfile.id && !openingImage)
+      if (
+        workflow.id === openingProfile.id &&
+        openingImageId != null &&
+        !openingImage
+      )
         throw new InputError("Choose a project opening image");
       if (
         workflow.id === textProfile.id &&

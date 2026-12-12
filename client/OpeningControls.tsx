@@ -1,25 +1,28 @@
-import { ImagePicker, useProjectImages } from "./ImagePicker.tsx";
+import { ImagePicker, type useProjectImages } from "./ImagePicker.tsx";
 import { openingProfile } from "../shared/opening.ts";
 export function OpeningControls({
-  projectId,
+  assets,
+  onUploading,
   selected,
   onSelect,
   strength,
   onStrength,
   onError,
 }: {
-  projectId: string;
+  assets: ReturnType<typeof useProjectImages>;
+  onUploading: (pending: boolean) => void;
   selected: string;
   onSelect: (id: string) => void;
   strength: number | null;
   onStrength: (strength: number | null) => void;
   onError: (message: string) => void;
 }) {
-  const library = useProjectImages(projectId, onError);
   return (
     <>
       <ImagePicker
-        {...library}
+        {...assets}
+        optionalChoice="Generate from motion prompt"
+        onUploading={onUploading}
         onError={onError}
         selected={selected}
         onSelect={onSelect}
