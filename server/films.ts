@@ -13,9 +13,6 @@ import { db } from "./store.ts";
 import { drain, findTake } from "./takes.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 export class FilmError extends Error {}
-db.exec(
-  "CREATE TABLE IF NOT EXISTS cuts(id INTEGER PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), status TEXT NOT NULL, record TEXT NOT NULL)",
-);
 type Row = Record<string, unknown>;
 function fromRow(row: Row): Cut {
   return { ...JSON.parse(String(row.record)), id: Number(row.id) };
@@ -59,8 +56,16 @@ export function films(projectId: string): FilmState {
       seed: Number(row.seed),
     });
   }
+  const cut = latest(projectId);
+  const progress = cut?.takeIds.map((id) => {
+    const take = findTake(id);
+    if (!take) return { status: "blocked" as const, error: "Take is missing" };
+    const { status, error, lastBackendUpdate } = take;
+    return { status, error, lastBackendUpdate };
+  });
   return {
-    latest: latest(projectId),
+    latest: cut,
+    progress,
     current: latest(projectId, true),
     candidates,
   };
@@ -142,7 +147,7 @@ export function startCut(
     throw new FilmError("A film is already running for this project.");
   db.exec("BEGIN IMMEDIATE");
   try {
-    const record = build();
+    const record = { ...build(), startedAt: Date.now() };
     db.prepare("INSERT INTO cuts(project_id,status,record) VALUES(?,?,?)").run(
       projectId,
       record.status,
@@ -164,17 +169,34 @@ function save(cut: Cut) {
     cut.id,
   );
 }
+export function pauseFilm(projectId: string, cutId: unknown, paused: boolean) {
+  const cut = latest(projectId);
+  if (!cut || cut.id !== cutId || cut.status !== "rendering")
+    throw new FilmError("This film is no longer rendering.");
+  cut.pauseRequested = paused;
+  save(cut);
+  if (!paused) drain();
+  return films(projectId);
+}
 async function complete(cut: Cut) {
   try {
+    const selected = cut.takeIds.map(findTake);
+    if (
+      selected.some(
+        (take) =>
+          take && ["queued", "rendering", "waiting"].includes(take.status),
+      )
+    )
+      return;
     const takes: Take[] = [];
-    for (const [index, id] of cut.takeIds.entries()) {
-      const take = findTake(id);
+    for (const [index, take] of selected.entries()) {
       if (!take || take.status === "failed" || take.status === "blocked")
         throw Error(`Shot ${index + 1}: ${take?.error ?? "Take is missing"}`);
       if (take.status !== "ready") return;
       takes.push(take);
     }
     if (cut.compareFirst) {
+      cut.finishedAt = Date.now();
       cut.status = "review";
       save(cut);
       return;
@@ -187,6 +209,7 @@ async function complete(cut: Cut) {
     cut.status = "failed";
     cut.error = e instanceof Error ? e.message : String(e);
   }
+  cut.finishedAt = Date.now();
   save(cut);
 }
 let working = false;

@@ -5,6 +5,7 @@ import {
   type ExportSettings,
 } from "../shared/film.ts";
 import type { Project } from "../shared/types.ts";
+import { FilmJob } from "./FilmJob.tsx";
 import { CutEditor } from "./CutEditor.tsx";
 import { api } from "./api.ts";
 export function FilmStudio({
@@ -135,7 +136,15 @@ export function FilmStudio({
           Generate film
         </button>
       </form>
-      {latest?.status === "rendering" && (
+      {latest && film.progress && (
+        <FilmJob
+          cut={latest}
+          progress={film.progress}
+          pending={pending}
+          submit={(action) => submit({ action, cutId: latest.id })}
+        />
+      )}
+      {latest?.status === "rendering" && !latest.pauseRequested && (
         <p role="status">
           Rendering film · storyboard revision {latest.board.revision}
         </p>

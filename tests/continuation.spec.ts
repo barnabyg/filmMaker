@@ -196,8 +196,20 @@ test("a failed source holds its continuation and independent shots can finish", 
     ).toBeVisible({ timeout: 60000 });
     await page.getByRole("button", { name: "Take 2 · blocked" }).click();
     await expect(
-      page.getByText(/Source take .* is failed. Frame 4 is unavailable/),
+      page.getByRole("alert").filter({
+        hasText: /Source take .* is failed. Frame 4 is unavailable/,
+      }),
     ).toBeVisible();
+    const shots = page
+      .getByRole("region", { name: "Film job" })
+      .getByRole("listitem");
+    await expect(shots.nth(0)).toHaveText(/Damaged source · Failed/);
+    await expect(shots.nth(1)).toHaveText(
+      /Cyclist dismounts · Blocked · Source take .* is failed. Frame 4 is unavailable/,
+    );
+    await expect(shots.nth(2)).toHaveText(
+      /Independent station interior · Completed/,
+    );
     expect(generator.submissions).toHaveLength(2);
   } finally {
     await studio.stop();

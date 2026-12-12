@@ -13,6 +13,7 @@ export async function transferImage(
   backend: string,
   projectId: string,
   asset: ImageAsset,
+  onResponse: () => void,
 ): Promise<string> {
   const instance = new URL(backend).href;
   const prior = db
@@ -30,6 +31,7 @@ export async function transferImage(
       type: "input",
     }).toString();
     const res = await fetch(url, { signal: AbortSignal.timeout(60000) });
+    onResponse();
     if (
       res.ok &&
       createHash("sha256")
@@ -56,6 +58,7 @@ export async function transferImage(
     body: form,
     signal: AbortSignal.timeout(120000),
   });
+  onResponse();
   if (!res.ok)
     throw Error(
       "ComfyUI image upload failed (" +

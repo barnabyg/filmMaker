@@ -11,6 +11,9 @@ export const db = new DatabaseSync(path.join(library, "library.sqlite"));
 db.exec(
   "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT NOT NULL)",
 );
+db.exec(
+  "CREATE TABLE IF NOT EXISTS cuts(id INTEGER PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), status TEXT NOT NULL, record TEXT NOT NULL)",
+);
 export function projects(): Project[] {
   return db
     .prepare("SELECT id,name FROM projects ORDER BY rowid DESC")

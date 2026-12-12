@@ -1,5 +1,5 @@
 import type { Storyboard } from "./storyboard.ts";
-import type { Media } from "./types.ts";
+import type { Media, Take } from "./types.ts";
 export interface ExportSettings {
   width: number;
   height: number;
@@ -18,12 +18,16 @@ export interface Cut {
   settings: ExportSettings;
   trims?: Record<string, { head: number; tail: number }>;
   compareFirst?: boolean;
+  pauseRequested?: boolean;
+  startedAt?: number;
+  finishedAt?: number;
   status: "rendering" | "assembling" | "review" | "ready" | "failed";
   error?: string;
   media?: Media;
 }
 export interface FilmState {
   latest?: Cut;
+  progress?: Pick<Take, "status" | "error" | "lastBackendUpdate">[];
   current?: Cut;
   candidates?: Record<string, { id: string; seed: number }[]>;
 }

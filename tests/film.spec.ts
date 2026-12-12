@@ -1,12 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Browser, type TestInfo } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
 
-test("a film completes while the browser is closed and plays its frozen shots in order with sound in place", async ({
-  browser,
-}, info) => {
+async function exportWhileAway(
+  browser: Browser,
+  info: TestInfo,
+  pause: boolean,
+) {
   const generator = await startGenerator(
     info.outputPath("backend"),
     false,
@@ -38,20 +40,80 @@ test("a film completes while the browser is closed and plays its frozen shots in
     await page.getByRole("button", { name: "Move up" }).click();
     await page.getByRole("button", { name: "Save storyboard" }).click();
     await expect(page.getByText("Saved revision 2")).toBeVisible();
+    const progress = page.getByRole("region", { name: "Film job" });
+    if (pause) {
+      await expect(
+        progress.getByText("Last backend update · No response recorded"),
+      ).toBeVisible();
+      await expect(
+        progress.getByText("Active shot 1 · Silent red light"),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: "Pause after active shot" })
+        .click();
+      await expect(
+        progress.getByText("Pausing after the active shot"),
+      ).toBeVisible();
+    }
     const projectUrl = page.url();
     await context.close();
     generator.release();
-    await expect
-      .poll(() => generator.submissions.length, { timeout: 30000 })
-      .toBe(2);
+    if (!pause)
+      await expect
+        .poll(() => generator.submissions.length, { timeout: 30000 })
+        .toBe(2);
     const reopened = await browser.newPage();
     try {
       await reopened.goto(projectUrl);
+      if (pause) {
+        const job = reopened.getByRole("region", { name: "Film job" });
+        await expect(job.getByText("Paused", { exact: true })).toBeVisible();
+        await expect(job.getByText("1 of 2 shots completed")).toBeVisible();
+        await expect(job.getByText(/Elapsed · \d/)).toBeVisible();
+        const update = job.locator("time");
+        await expect(update).toHaveAttribute("datetime", /^\d{4}-/);
+        const lastUpdate = await update.getAttribute("datetime");
+        await expect(job.getByRole("listitem").nth(1)).toHaveText(
+          /Blue bell rings.*Queued/,
+        );
+        // A second caller can submit and finish a film while the first stays paused.
+        const other = await browser.newPage();
+        try {
+          await other.goto(studio.url);
+          await other.getByLabel("Project name").fill("Separate project");
+          await other.getByRole("button", { name: "Create project" }).click();
+          await other
+            .getByRole("button", { name: "Add shot", exact: true })
+            .click();
+          await other
+            .getByRole("textbox", { name: "Render prompt", exact: true })
+            .fill("Independent green light");
+          await other.getByRole("button", { name: "Save storyboard" }).click();
+          await other.getByRole("button", { name: "Generate film" }).click();
+          await expect(other.getByLabel("Film player")).toBeVisible({
+            timeout: 60000,
+          });
+        } finally {
+          await other.close();
+        }
+        expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
+          "Silent red light",
+          "Independent green light",
+        ]);
+        expect(await update.getAttribute("datetime")).toBe(lastUpdate);
+        await reopened.getByRole("button", { name: "Resume film" }).click();
+      }
       const player = reopened.getByLabel("Film player");
       await expect(player).toBeVisible({ timeout: 60000 });
       await expect
         .poll(() => player.evaluate((el: HTMLVideoElement) => el.videoWidth))
         .toBe(480);
+      if (pause)
+        expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
+          "Silent red light",
+          "Independent green light",
+          "Blue bell rings",
+        ]);
       const src = await player.getAttribute("src");
       if (!src) throw Error("Film player has no source");
       const bytes = await (
@@ -133,6 +195,17 @@ test("a film completes while the browser is closed and plays its frozen shots in
     await studio.stop();
     await generator.stop();
   }
+}
+
+test("a film completes while the browser is closed and plays its frozen shots in order with sound in place", async ({
+  browser,
+}, info) => {
+  await exportWhileAway(browser, info, false);
+});
+test("a film pauses after the active shot and resumes once after reopening", async ({
+  browser,
+}, info) => {
+  await exportWhileAway(browser, info, true);
 });
 
 test("a failed replacement leaves the last verified film playable", async ({

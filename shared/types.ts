@@ -33,6 +33,7 @@ export interface Take {
   settings: RenderSettings;
   status: "waiting" | "blocked" | "queued" | "rendering" | "ready" | "failed";
   error?: string;
+  lastBackendUpdate?: number;
   media?: Media;
 }
 export const textProfile = {
