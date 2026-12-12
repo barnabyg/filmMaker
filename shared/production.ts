@@ -6,6 +6,7 @@ import type {
 } from "./storyboard.ts";
 import { openingProfile, type TakeLora } from "./opening.ts";
 import { textProfile } from "./types.ts";
+export const maxReferenceDetails = 12000;
 export const maxTriggerLength = 2000;
 export const categories = [
   "Character",

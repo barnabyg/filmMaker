@@ -306,3 +306,29 @@ test("overlong trigger words from an earlier editor can be corrected inline", as
   );
   expect(project.submissions).toHaveLength(0);
 });
+
+test("a reference card correction opens the card with the overlong details", async ({
+  page,
+  project,
+}) => {
+  await page
+    .getByLabel("Import reference")
+    .setInputFiles("examples/cyclist/rider.jpg");
+  await page.getByLabel("Reference name").fill("Rider");
+  await reopenWithLegacyData(page, (board) => {
+    const card = Object.values(board.library ?? {})[0];
+    card.details = "x".repeat(12001);
+  });
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page.getByRole("alert").getByRole("link").press("Enter");
+  const details = page.getByLabel("Persistent details");
+  await expect(details).toBeFocused();
+  await expect(details).toHaveAttribute("maxlength", "12000");
+  await expect(details).toHaveAccessibleDescription(/12000/);
+  await details.fill("Yellow raincoat");
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "1 shots ready",
+  );
+  expect(project.submissions).toHaveLength(0);
+});

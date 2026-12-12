@@ -1,6 +1,8 @@
+import { CheckField } from "./CheckField.tsx";
 import type { Storyboard, Shot } from "../shared/storyboard.ts";
 import {
   categories,
+  maxReferenceDetails,
   effectiveInputs,
   type ReferenceCard,
 } from "../shared/production.ts";
@@ -101,17 +103,21 @@ export function ReferenceLibrary({
               ))}
             </select>
           </label>
-          <label>
-            Persistent details
+          <CheckField
+            field={`card-${selected}-details`}
+            label="Persistent details"
+          >
             <textarea
+              maxLength={maxReferenceDetails}
               value={card.details}
               onChange={(e) => change({ details: e.target.value })}
             />
-          </label>
+          </CheckField>
           {scene && (
             <label>
               Changes in {scene}
               <textarea
+                maxLength={maxReferenceDetails}
                 value={card.scenes[scene] ?? ""}
                 onChange={(e) =>
                   change({

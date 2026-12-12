@@ -377,6 +377,10 @@ export function Storyboard({
         setPreview("shot");
       }
       if (target.scope) setScope(target.scope);
+      if (target.assetId) {
+        setAsset(target.assetId);
+        setPreview("reference");
+      }
     });
     let field =
       document.getElementById(`board-${target.field}`) ??

@@ -4,6 +4,7 @@ import {
   categories,
   effectiveInputs,
   inputRoles,
+  maxReferenceDetails,
   maxTriggerLength,
   type Binding,
   type ProductionSettings,
@@ -64,14 +65,19 @@ export function dictionary<T>(
     }),
   );
 }
-export function parseCard(value: unknown): ReferenceCard {
+export function parseCard(value: unknown, assetId: string): ReferenceCard {
   const card = object(value);
   const category = categories.find((x) => x === card.category);
   if (!category) throw new InputError("Choose a reference category");
   return {
     name: string(card.name),
     category,
-    details: string(card.details, 12000),
+    details: string(
+      card.details,
+      maxReferenceDetails,
+      `Persistent details for ${card.name || assetId}`,
+      { assetId, field: `card-${assetId}-details` },
+    ),
     scenes: dictionary(card.scenes, (v) => string(v, 12000)) ?? {},
   };
 }
