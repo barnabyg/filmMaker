@@ -382,3 +382,21 @@ test("a tab opened after editing preserves both tabs' drafts on reload", async (
   await restore.click();
   await expect(otherPrompt).toHaveValue("Station lights");
 });
+
+test("reopening the project can recover a closed tab's draft after the opening tab saved", async ({
+  page,
+  context,
+}) => {
+  await createProject(page, "Level crossing");
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  await savePrompt(page, "Crossing closed", 1);
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await other.getByLabel("Render prompt").fill("Lights flashing");
+  await other.close();
+  await page.reload();
+  const restore = page.getByRole("button", { name: "Restore draft" });
+  await expect(restore).toBeVisible();
+  await restore.click();
+  await expect(page.getByLabel("Render prompt")).toHaveValue("Lights flashing");
+});

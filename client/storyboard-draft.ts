@@ -46,15 +46,16 @@ export async function readDraft(
 ) {
   const preferred = sessionStorage.getItem(projectKey);
   const prefix = `${projectKey}:`;
+  const fresh = `${prefix}${crypto.randomUUID()}`;
   const keys = [
     ...(preferred?.startsWith(prefix) ? [preferred] : []),
     projectKey, // Drafts created before concurrent editors had separate slots.
     ...Object.keys(localStorage).filter((key) => key.startsWith(prefix)),
-    `${prefix}${crypto.randomUUID()}`,
+    fresh,
   ];
   let savedContent: string | undefined;
   for (const key of new Set(keys)) {
-    if (key === projectKey && !localStorage.getItem(key)) continue;
+    if (key !== fresh && localStorage.getItem(key) === null) continue;
     const release = await claimSlot(key, signal);
     if (!release) continue;
     const content = localStorage.getItem(key);
