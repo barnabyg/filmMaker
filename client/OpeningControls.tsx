@@ -91,6 +91,19 @@ export function OpeningControls({
           alt="Selected opening frame"
         />
       )}
+      <LoraControls strength={strength} onStrength={onStrength} />
+    </>
+  );
+}
+export function LoraControls({
+  strength,
+  onStrength,
+}: {
+  strength: number | null;
+  onStrength: (value: number | null) => void;
+}) {
+  return (
+    <>
       <label>
         LoRA
         <select

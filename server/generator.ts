@@ -18,8 +18,9 @@ export function buildGraph(take: Take): WorkflowGraph {
   const opening = take.profile === openingProfile.id;
   const nodes: WorkflowGraph = structuredClone(opening ? openingGraph : graph);
   if (opening) {
-    if (!take.openingImage) throw Error("Missing opening image");
-    nodes["15"].inputs.image = take.openingImage.sha256;
+    if (!take.openingImage && !take.continuation)
+      throw Error("Missing opening image");
+    nodes["15"].inputs.image = take.openingImage?.sha256 ?? "";
     if (take.loras?.length) {
       for (const lora of take.loras) {
         const node = nodes[lora.stage === "high" ? "16" : "17"];

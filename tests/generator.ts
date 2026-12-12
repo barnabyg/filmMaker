@@ -127,7 +127,55 @@ export async function startGenerator(
         return;
       }
       submissions.push(graph);
-      if (mixed) {
+      if (graph["5"].inputs.text === "Cyclist stops") {
+        current = execFileSync(
+          "ffmpeg",
+          [
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=160x96:r=16:d=1",
+            "-vf",
+            "drawbox=c=lime:t=fill:enable='eq(n,7)'",
+            "-c:v",
+            "libx264",
+            "-movflags",
+            "frag_keyframe+empty_moov",
+            "-f",
+            "mp4",
+            "pipe:1",
+          ],
+          { timeout: 60000 },
+        );
+        await held;
+      } else if (graph["5"].inputs.text === "Cyclist dismounts") {
+        const image = inputs.get(String(graph["15"].inputs.image));
+        current = execFileSync(
+          "ffmpeg",
+          [
+            "-v",
+            "error",
+            "-f",
+            "image2pipe",
+            "-i",
+            "pipe:0",
+            "-vf",
+            "tpad=stop_mode=clone:stop_duration=1,fps=16",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:v",
+            "libx264",
+            "-movflags",
+            "frag_keyframe+empty_moov",
+            "-f",
+            "mp4",
+            "pipe:1",
+          ],
+          { input: image, timeout: 60000 },
+        );
+      } else if (mixed) {
         const prompt = graph["5"].inputs.text;
         current =
           prompt === "Blue bell rings"
@@ -167,7 +215,11 @@ export async function startGenerator(
       url.searchParams.get("filename") === "red.mp4" &&
       url.searchParams.get("subfolder") === "studio"
     ) {
-      res.end(broken ? Buffer.from("invalid video") : current);
+      res.end(
+        broken || submissions.at(-1)?.["5"].inputs.text === "Damaged source"
+          ? Buffer.from("invalid video")
+          : current,
+      );
       return;
     }
     res.writeHead(404);

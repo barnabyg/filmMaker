@@ -68,9 +68,13 @@ export function ShotStudio({ project }: { project: Project }) {
                   ? "Render failed"
                   : take?.status === "rendering"
                     ? "Rendering take…"
-                    : take?.status === "queued"
-                      ? "Take queued"
-                      : "Render a shot to preview it here"}
+                    : take?.status === "waiting"
+                      ? "Waiting for source take"
+                      : take?.status === "blocked"
+                        ? "Continuation blocked"
+                        : take?.status === "queued"
+                          ? "Take queued"
+                          : "Render a shot to preview it here"}
               </span>
             </div>
           )}
@@ -81,6 +85,15 @@ export function ShotStudio({ project }: { project: Project }) {
               <dl>
                 <dt>Workflow version</dt>
                 <dd>{take.profile}</dd>
+                {take.continuation && (
+                  <>
+                    <dt>Continuation</dt>
+                    <dd>
+                      Source frame {take.continuation.frame} of take{" "}
+                      {take.continuation.takeId}
+                    </dd>
+                  </>
+                )}
                 {take.openingImage && (
                   <>
                     <dt>Opening image</dt>

@@ -24,10 +24,12 @@ export interface Take {
   prompt: string;
   seed: number;
   profile: string;
+  shotId?: string;
+  continuation?: { shotId: string; takeId: string; frame: number };
   openingImage?: ImageAsset;
   loras?: TakeLora[];
   settings: RenderSettings;
-  status: "queued" | "rendering" | "ready" | "failed";
+  status: "waiting" | "blocked" | "queued" | "rendering" | "ready" | "failed";
   error?: string;
   media?: Media;
 }

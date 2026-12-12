@@ -81,7 +81,17 @@ export async function propose(board: Storyboard): Promise<{ shots: Shot[] }> {
     const id = original?.id ?? randomUUID();
     used.add(id);
     try {
-      shots.push(parseShot({ ...value, id, locked: false }));
+      const inputs = original?.profile === value.profile ? original : undefined;
+      shots.push(
+        parseShot({
+          ...value,
+          id,
+          locked: false,
+          openingImageId: inputs?.openingImageId,
+          loraStrength: inputs?.loraStrength,
+          continuation: inputs?.continuation,
+        }),
+      );
     } catch (error) {
       throw new StoryboardError(
         `Proposed shot ${i + 1}: ${(error as Error).message}`,

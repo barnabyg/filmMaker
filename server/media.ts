@@ -18,6 +18,41 @@ async function exec(
     );
   }
 }
+export async function extractFrame(
+  file: string,
+  frame: number,
+): Promise<Buffer> {
+  const { stdout } = await run(
+    "ffmpeg",
+    [
+      "-nostdin",
+      "-v",
+      "error",
+      "-xerror",
+      "-i",
+      file,
+      "-map",
+      "0:v:0",
+      "-vf",
+      `select=eq(n\\,${frame})`,
+      "-frames:v",
+      "1",
+      "-f",
+      "image2pipe",
+      "-c:v",
+      "png",
+      "pipe:1",
+    ],
+    {
+      timeout: 600000,
+      maxBuffer: 64 * 1024 * 1024,
+      encoding: "buffer",
+      windowsHide: true,
+    },
+  );
+  if (!stdout.length) throw Error("Frame is outside the available footage.");
+  return stdout;
+}
 export async function inspectMedia(file: string): Promise<Media> {
   const { stdout } = await exec(
     "ffprobe",

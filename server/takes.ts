@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Project, Take, RenderSettings } from "../shared/types.ts";
 import { textProfile } from "../shared/types.ts";
 import { db, library } from "./store.ts";
+import { importImage } from "./assets.ts";
 import { transferImage } from "./transfer.ts";
 import {
   backend,
@@ -12,7 +13,7 @@ import {
   submit,
   type WorkflowGraph,
 } from "./generator.ts";
-import { inspectMedia } from "./media.ts";
+import { extractFrame, inspectMedia } from "./media.ts";
 db.exec(
   "CREATE TABLE IF NOT EXISTS takes(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),record TEXT NOT NULL,graph TEXT NOT NULL,backend_id TEXT)",
 );
@@ -37,7 +38,9 @@ export function enqueue(
     defer,
     profile = textProfile.id,
     ...guidance
-  }: Partial<Pick<Take, "profile" | "openingImage" | "loras">> & {
+  }: Partial<
+    Pick<Take, "profile" | "openingImage" | "loras" | "shotId" | "continuation">
+  > & {
     defer?: boolean;
   } = {},
 ): Take {
@@ -49,7 +52,8 @@ export function enqueue(
     settings,
     profile,
     ...guidance,
-    status: "queued",
+    status:
+      guidance.continuation && !guidance.openingImage ? "waiting" : "queued",
   };
   const graph = buildGraph(take);
   db.prepare(
@@ -67,6 +71,25 @@ function save(take: Take) {
 let running = false;
 async function work() {
   while (true) {
+    const waiting = db
+      .prepare(
+        "SELECT record FROM takes WHERE json_extract(record,'$.status')='waiting' ORDER BY rowid",
+      )
+      .all();
+    for (const row of waiting) {
+      const take: Take = JSON.parse(String(row.record));
+      const link = take.continuation;
+      const source = link && findTake(link.takeId);
+      if (source && ["waiting", "queued", "rendering"].includes(source.status))
+        continue;
+      if (!link || !source || source.status !== "ready") {
+        take.status = "blocked";
+        take.error = `Source take ${link?.takeId} is ${source?.status ?? "missing"}. Frame ${link?.frame} is unavailable.`;
+      } else {
+        take.status = "queued";
+      }
+      save(take);
+    }
     const row = db
       .prepare(
         "SELECT record,graph FROM takes WHERE json_extract(record,'$.status')='queued' ORDER BY rowid LIMIT 1",
@@ -77,6 +100,25 @@ async function work() {
     const file = takePath(take);
     const temp = `${file}.part`;
     try {
+      if (take.continuation && !take.openingImage) {
+        const { takeId, frame } = take.continuation;
+        const source = findTake(takeId);
+        try {
+          if (source?.status !== "ready" || source.projectId !== take.projectId)
+            throw Error("Source take unavailable");
+          const bytes = await extractFrame(takePath(source), frame);
+          take.openingImage = await importImage(
+            take.projectId,
+            `Frame ${frame} of take ${takeId}.png`,
+            bytes,
+          );
+        } catch (e) {
+          take.status = "blocked";
+          take.error = `Cannot use frame ${frame} of source take ${takeId}: ${(e as Error).message}`;
+          save(take);
+          continue;
+        }
+      }
       take.status = "rendering";
       save(take);
       await mkdir(path.dirname(file), { recursive: true });

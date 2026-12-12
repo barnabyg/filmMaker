@@ -6,11 +6,11 @@ import {
   type FilmState,
 } from "../shared/film.ts";
 import type { Project, Take } from "../shared/types.ts";
-import { textProfile } from "../shared/types.ts";
+import { enqueueShot } from "./film-shot.ts";
 import { assemble } from "./assemble.ts";
 import { readStoryboard } from "./storyboard.ts";
 import { db } from "./store.ts";
-import { drain, enqueue, findTake } from "./takes.ts";
+import { drain, findTake } from "./takes.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 export class FilmError extends Error {}
 db.exec(
@@ -78,10 +78,6 @@ export function generateFilm(
   );
   let duration = 0;
   for (const [i, shot] of board.shots.entries()) {
-    if (shot.profile !== textProfile.id)
-      throw new FilmError(
-        `Shot ${i + 1}: select a supported rendering workflow.`,
-      );
     const start = Math.round(duration * settings.fps);
     duration += shot.duration;
     if (Math.round(duration * settings.fps) <= start)
@@ -91,16 +87,24 @@ export function generateFilm(
   }
   db.exec("BEGIN IMMEDIATE");
   try {
-    const takeIds = board.shots.map(
-      (shot) =>
-        enqueue(
+    const sources = new Map<
+      string,
+      { take: Take; shot: (typeof board.shots)[number] }
+    >();
+    const takeIds = board.shots.map((shot, i) => {
+      try {
+        const take = enqueueShot(
           project,
-          shot.prompt,
+          shot,
           randomInt(2 ** 32),
-          { ...textProfile.settings },
-          { defer: true },
-        ).id,
-    );
+          shot.continuation && sources.get(shot.continuation.shotId),
+        );
+        sources.set(shot.id, { shot, take });
+        return take.id;
+      } catch (e) {
+        throw new FilmError(`Shot ${i + 1}: ${(e as Error).message}`);
+      }
+    });
     const record: Omit<Cut, "id"> = {
       projectId: project.id,
       board,
@@ -134,7 +138,7 @@ async function complete(cut: Cut) {
     const takes: Take[] = [];
     for (const [index, id] of cut.takeIds.entries()) {
       const take = findTake(id);
-      if (!take || take.status === "failed")
+      if (!take || take.status === "failed" || take.status === "blocked")
         throw Error(`Shot ${index + 1}: ${take?.error ?? "Take is missing"}`);
       if (take.status !== "ready") return;
       takes.push(take);

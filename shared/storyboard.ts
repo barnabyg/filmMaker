@@ -13,6 +13,9 @@ export const shotFields = {
 export type Shot = Record<keyof typeof shotFields, string> & {
   id: string;
   profile: string;
+  openingImageId?: string;
+  loraStrength?: number | null;
+  continuation?: { shotId: string; takeId?: string; frame: number | "cut-end" };
   duration: number;
   locked: boolean;
 };

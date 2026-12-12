@@ -8,6 +8,8 @@ import {
   type Shot,
   type Storyboard as Board,
 } from "../shared/storyboard.ts";
+import { OpeningTransition } from "./OpeningTransition.tsx";
+import { openingProfile } from "../shared/opening.ts";
 import { api } from "./api.ts";
 import "./storyboard.css";
 import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
@@ -158,7 +160,14 @@ export function Storyboard({
                   Planned workflow
                   <select
                     value={shot.profile}
-                    onChange={(e) => updateShot({ profile: e.target.value })}
+                    onChange={(e) =>
+                      updateShot({
+                        profile: e.target.value,
+                        continuation: undefined,
+                        openingImageId: undefined,
+                        loraStrength: undefined,
+                      })
+                    }
                   >
                     {planningProfiles.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -178,6 +187,16 @@ export function Storyboard({
                     }
                   />
                 </label>
+                {shot.profile === openingProfile.id && (
+                  <OpeningTransition
+                    key={shot.id}
+                    projectId={projectId}
+                    shot={shot}
+                    earlier={board.shots.slice(0, index)}
+                    update={updateShot}
+                    onError={setError}
+                  />
+                )}
                 {Object.entries(shotFields).map(([key, label]) => (
                   <label key={key}>
                     {label}

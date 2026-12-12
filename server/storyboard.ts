@@ -64,7 +64,44 @@ export function parseShot(value: unknown): Shot {
   const fields = Object.fromEntries(
     Object.keys(shotFields).map((key) => [key, textField(s[key], key)]),
   ) as Pick<Shot, keyof typeof shotFields>;
+  const input: Pick<Shot, "openingImageId" | "loraStrength" | "continuation"> =
+    {};
+  const isId = (id: unknown): id is string =>
+    typeof id === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
+  if (s.openingImageId !== undefined) {
+    if (!isId(s.openingImageId))
+      throw new StoryboardError("Invalid opening image");
+    input.openingImageId = s.openingImageId;
+  }
+  if (s.loraStrength !== undefined) {
+    const strength = s.loraStrength;
+    if (
+      strength !== null &&
+      (typeof strength !== "number" ||
+        !Number.isFinite(strength) ||
+        strength < 0 ||
+        strength > 2)
+    )
+      throw new StoryboardError("Choose a LoRA strength between 0 and 2");
+    input.loraStrength = strength;
+  }
+  if (s.continuation !== undefined) {
+    const { shotId, takeId, frame } = record(s.continuation);
+    if (
+      !isId(shotId) ||
+      (takeId !== undefined && !isId(takeId)) ||
+      (frame !== "cut-end" &&
+        (typeof frame !== "number" ||
+          !Number.isSafeInteger(frame) ||
+          frame < 0))
+    )
+      throw new StoryboardError(
+        "Choose a source shot and a non-negative frame number",
+      );
+    input.continuation = { shotId, takeId, frame };
+  }
   return {
+    ...input,
     ...fields,
     id: s.id,
     profile: s.profile,
