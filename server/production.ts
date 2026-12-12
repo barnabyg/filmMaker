@@ -1,0 +1,180 @@
+import { readFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  categories,
+  effectiveInputs,
+  inputRoles,
+  type Binding,
+  type ProductionSettings,
+  type ReferenceCard,
+} from "../shared/production.ts";
+import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
+import {
+  openingProfile,
+  type ImageAsset,
+  type TakeLora,
+} from "../shared/opening.ts";
+import { textProfile, type Project, type Take } from "../shared/types.ts";
+import { shotIssue, type Storyboard, type Shot } from "../shared/storyboard.ts";
+import { imagePath } from "./assets.ts";
+import { InputError } from "./http.ts";
+import { resolveReferences } from "./h3.ts";
+
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new InputError("Invalid production settings");
+  return value as Record<string, unknown>;
+}
+function string(value: unknown, max = 255) {
+  if (typeof value !== "string" || value.length > max)
+    throw new InputError("Invalid reference or workflow text");
+  return value;
+}
+export function dictionary<T>(input: unknown, parse: (v: unknown) => T) {
+  if (input === undefined) return undefined;
+  return Object.fromEntries(
+    Object.entries(object(input)).map(([key, v]) => {
+      if (
+        !key.trim() ||
+        key.length > 255 ||
+        Object.hasOwn(Object.prototype, key) ||
+        key === "prototype"
+      )
+        throw new InputError("Invalid library or scene name");
+      return [key, parse(v)];
+    }),
+  );
+}
+export function parseCard(value: unknown): ReferenceCard {
+  const card = object(value);
+  const category = categories.find((x) => x === card.category);
+  if (!category) throw new InputError("Choose a reference category");
+  return {
+    name: string(card.name),
+    category,
+    details: string(card.details, 12000),
+    scenes: dictionary(card.scenes, (v) => string(v, 12000)) ?? {},
+  };
+}
+function binding(value: unknown): Binding {
+  const b = object(value),
+    role = inputRoles.find((r) => r === b.role);
+  if (!role) throw new InputError("Unknown workflow input role");
+  return { role, imageId: string(b.imageId) };
+}
+function lora(value: unknown): TakeLora {
+  const l = object(value);
+  if (
+    (l.stage !== "high" && l.stage !== "low") ||
+    typeof l.strength !== "number" ||
+    !Number.isFinite(l.strength) ||
+    l.strength < 0 ||
+    l.strength > 2
+  )
+    throw new InputError("Choose a LoRA stage and strength between 0 and 2");
+  return {
+    id: l.id === undefined ? undefined : string(l.id, 80),
+    file: string(l.file, 1024),
+    stage: l.stage,
+    strength: l.strength,
+    profile: string(l.profile),
+    triggers: string(l.triggers ?? "", 2000),
+  };
+}
+export function parseSettings(value: unknown): ProductionSettings | undefined {
+  if (value === undefined) return;
+  const p = object(value);
+  const result: ProductionSettings = {};
+  if (p.profile !== undefined) result.profile = string(p.profile);
+  if (p.references !== undefined) {
+    if (!Array.isArray(p.references) || p.references.length > 3)
+      throw new InputError("Choose ordered reference inputs");
+    result.references = p.references.map(binding);
+  }
+  if (p.loras !== undefined) {
+    if (!Array.isArray(p.loras) || p.loras.length > 32)
+      throw new InputError("Choose up to 32 LoRA bindings");
+    result.loras = p.loras.map(lora);
+  }
+  return result;
+}
+export function shotTake(
+  project: Project,
+  board: Storyboard,
+  shot: Shot,
+  images: ImageAsset[],
+  seed: number,
+): Take {
+  images = images.map((image) => ({
+    ...image,
+    name: board.library?.[image.id]?.name || image.name,
+  }));
+  const inputs = effectiveInputs(board, shot);
+  const { profile, references, loras } = inputs;
+  const issue = shotIssue({ ...shot, profile });
+  if (issue) throw new InputError(issue);
+  if (
+    loras.some((l) => {
+      const accelerator = openingProfile.loras.find((a) => a.file === l.file);
+      return (
+        l.profile !== profile ||
+        profile === h3Profile.id ||
+        (accelerator &&
+          (profile !== openingProfile.id || accelerator.stage !== l.stage))
+      );
+    })
+  )
+    throw new InputError(
+      "A selected LoRA is incompatible with this workflow. Change or omit the LoRA override.",
+    );
+  const take: Take = {
+    id: randomUUID(),
+    shotId: shot.id,
+    projectId: project.id,
+    status: "queued",
+    profile,
+    prompt: shot.prompt,
+    seed,
+    loras,
+    settings: {
+      ...textProfile.settings,
+      frames: shot.duration <= 17 / 16 ? 17 : 81,
+    },
+  };
+  if (profile === h3Profile.id) {
+    take.references = resolveReferences(references, images, shot.prompt);
+    take.settings = h3SettingsForDuration(shot.duration);
+  } else if (profile === openingProfile.id) {
+    take.settings = { ...openingProfile.settings };
+    if (shot.continuation) return take;
+    if (references.length !== 1 || references[0].role !== "Opening image")
+      throw new InputError(
+        "Choose one opening image for the Wan opening workflow",
+      );
+    take.openingImage = images.find((i) => i.id === references[0].imageId);
+    if (!take.openingImage)
+      throw new InputError("Opening image is missing from the project");
+  } else if (references.length)
+    throw new InputError(
+      "The Wan text workflow requires zero reference images. Omit reference overrides.",
+    );
+  return take;
+}
+export async function checkFiles(take: Take, verified = new Set<string>()) {
+  for (const image of [
+    take.openingImage,
+    ...(take.references ?? []).map((r) => r.image),
+  ])
+    if (image && !verified.has(image.id)) {
+      try {
+        const bytes = await readFile(imagePath(take.projectId, image));
+        if (createHash("sha256").update(bytes).digest("hex") !== image.sha256)
+          throw Error("Image changed");
+        verified.add(image.id);
+      } catch {
+        throw new InputError(
+          `Missing or changed reference file: ${image.name}`,
+        );
+      }
+    }
+}

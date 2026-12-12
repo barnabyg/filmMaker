@@ -1,3 +1,4 @@
+import { readFileSync as readFixture } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { execFileSync } from "node:child_process";
@@ -106,6 +107,41 @@ export async function startGenerator(
       );
       res.writeHead(bytes ? 200 : 404);
       res.end(bytes);
+      return;
+    }
+    if (url.pathname === "/object_info") {
+      const specs: Record<
+        string,
+        { input: { required: Record<string, [string[]]> } }
+      > = {};
+      for (const f of ["wan-text-v1", "wan-opening-v1", "h3-ref2va-v1"]) {
+        const graph = JSON.parse(
+          readFixture(`profiles/${f}.json`, "utf8"),
+        ) as Record<
+          string,
+          { class_type: string; inputs: Record<string, unknown> }
+        >;
+        for (const node of Object.values(graph)) {
+          specs[node.class_type] ??= { input: { required: {} } };
+          const spec = specs[node.class_type];
+          for (const key of [
+            "unet_name",
+            "clip_name",
+            "vae_name",
+            "lora_name",
+          ]) {
+            const val = node.inputs[key];
+            if (typeof val === "string") {
+              spec.input.required[key] ??= [[]];
+              spec.input.required[key][0].push(val);
+            }
+          }
+        }
+      }
+      specs.LoraLoaderModelOnly.input.required.lora_name[0].push(
+        "night-rider.safetensors",
+      );
+      res.end(JSON.stringify(specs));
       return;
     }
     if (req.method === "POST" && url.pathname === "/prompt") {

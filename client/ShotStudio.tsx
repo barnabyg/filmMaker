@@ -8,12 +8,17 @@ import {
   type PictureAssignment,
 } from "../shared/h3.ts";
 import { H3Controls } from "./H3Controls.tsx";
-import { useEffect, useState } from "react";
+import type { useProjectTakes } from "./useProjectTakes.ts";
+import { useState } from "react";
 import { textProfile, type Project, type Take } from "../shared/types.ts";
 import { openingProfile } from "../shared/opening.ts";
 import { OpeningControls } from "./OpeningControls.tsx";
 import { api } from "./api.ts";
-export function ShotStudio({ project }: { project: Project }) {
+export function ShotStudio({
+  project,
+  takes,
+  setTakes,
+}: { project: Project } & ReturnType<typeof useProjectTakes>) {
   const [prompt, setPrompt] = useState(""),
     [seed, setSeed] = useState(() =>
       String(crypto.getRandomValues(new Uint32Array(1))[0]),
@@ -25,30 +30,10 @@ export function ShotStudio({ project }: { project: Project }) {
     ),
     [openingId, setOpeningId] = useState(""),
     [strength, setStrength] = useState<number | null>(1),
-    [takes, setTakes] = useState<Take[]>([]),
     [selected, setSelected] = useState(""),
     [error, setError] = useState(""),
     [submitting, setSubmitting] = useState(false);
   const endpoint = `/api/projects/${project.id}/takes`;
-  useEffect(() => {
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function refresh() {
-      try {
-        const latest = await api<Take[]>(endpoint);
-        if (active) setTakes(latest);
-      } catch (error) {
-        if (active) setError(String(error));
-      } finally {
-        if (active) timer = setTimeout(refresh, 900);
-      }
-    }
-    void refresh();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [endpoint]);
   const take = takes.find((t) => t.id === selected) ?? takes[0],
     opening = workflowId === openingProfile.id,
     h3 = workflowId === h3Profile.id,
@@ -60,9 +45,8 @@ export function ShotStudio({ project }: { project: Project }) {
         : textProfile.settings;
   return (
     <>
-      <h1>{project.name}</h1>
       <div className="workspace">
-        <section className="monitor">
+        <section className="monitor" aria-label="Take monitor">
           <h2>Take monitor</h2>
           {take?.status === "ready" ? (
             <>

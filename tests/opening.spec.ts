@@ -61,7 +61,9 @@ test("an imported opening frame survives moving its source, reuses its upload, a
       expect(generator.uploads).toHaveLength(i === 3 ? 2 : 1);
       if (i === 1) {
         await expect(
-          page.getByText("opening.png", { exact: true }),
+          page
+            .getByRole("region", { name: "Take monitor" })
+            .getByText("opening.png", { exact: true }),
         ).toBeVisible();
         expect(graph["16"].inputs.strength_model).toBe(0.8);
         expect(graph["17"].inputs.strength_model).toBe(0.8);

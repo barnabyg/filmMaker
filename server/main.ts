@@ -1,4 +1,6 @@
 import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
+import { prepareShots } from "./film-shot.ts";
+import { inventory, installedFiles } from "./capabilities.ts";
 import { resolveReferences } from "./h3.ts";
 import {
   createServer,
@@ -93,6 +95,11 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     );
     return;
   }
+  if (url.pathname === "/api/installed-loras" && req.method === "GET")
+    return json(
+      res,
+      installedFiles(await inventory(), "LoraLoaderModelOnly", "lora_name"),
+    );
   if (images) return serveImages(images, url, req, res);
   if (url.pathname === "/api/projects") {
     if (req.method === "GET") {
@@ -107,27 +114,40 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       return;
     }
   }
-  const boardRoute = /^\/api\/projects\/([\w-]+)\/storyboard(\/plan)?$/.exec(
-    url.pathname,
-  );
+  const boardRoute =
+    /^\/api\/projects\/([\w-]+)\/storyboard(\/(?:plan|preflight))?$/.exec(
+      url.pathname,
+    );
   if (boardRoute && (req.method === "GET" || req.method === "POST")) {
     const id = boardRoute[1];
     if (!projects().some((p) => p.id === id)) {
       json(res, { error: "Project not found" }, 404);
       return;
     }
+    if (boardRoute[2] === "/preflight" && req.method === "POST") {
+      const board = parseBoard(await body(req, 4 * 1024 * 1024));
+      const takes = await prepareShots({ id, name: "" }, board);
+      return json(res, { shots: takes.length });
+    }
     if (boardRoute[2]) {
       if (req.method !== "POST") {
         json(res, { error: "Use POST to request a proposal" }, 405);
         return;
       }
-      json(res, await propose(parseBoard(await body(req, 4 * 1024 * 1024))));
+      json(
+        res,
+        await propose(
+          parseBoard(await body(req, 4 * 1024 * 1024)),
+          projectImages(id),
+        ),
+      );
     } else if (req.method === "GET") json(res, readStoryboard(id));
     else {
       const board = saveStoryboard(id, await body(req, 4 * 1024 * 1024));
       assembleBoardEdit(id, board);
       json(res, board);
     }
+
     return;
   }
   const projectTakes = /^\/api\/projects\/([\w-]+)\/takes$/.exec(url.pathname);
@@ -248,10 +268,11 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       json(
         res,
         data.action
-          ? editFilm(project, data)
-          : generateFilm(project, data.revision, data.settings),
+          ? await editFilm(project, data)
+          : await generateFilm(project, data.revision, data.settings),
         202,
       );
+
       return;
     }
   }

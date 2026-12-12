@@ -65,12 +65,15 @@ export function enqueue(
     status:
       guidance.continuation && !guidance.openingImage ? "waiting" : "queued",
   };
+  storeTake(take);
+  if (!defer) drain();
+  return take;
+}
+export function storeTake(take: Take) {
   const graph = buildGraph(take);
   db.prepare(
     "INSERT INTO takes(id,project_id,record,graph) VALUES(?,?,?,?)",
-  ).run(take.id, project.id, JSON.stringify(take), JSON.stringify(graph));
-  if (!defer) drain();
-  return take;
+  ).run(take.id, take.projectId, JSON.stringify(take), JSON.stringify(graph));
 }
 function save(take: Take) {
   db.prepare("UPDATE takes SET record=? WHERE id=?").run(

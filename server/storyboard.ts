@@ -1,3 +1,5 @@
+import { parseSettings, dictionary, parseCard } from "./production.ts";
+import { effectiveInputs } from "../shared/production.ts";
 import { db } from "./store.ts";
 import {
   blankStoryboard,
@@ -103,6 +105,8 @@ export function parseShot(value: unknown): Shot {
   return {
     ...input,
     ...fields,
+    ...(s.scene !== undefined ? { scene: textField(s.scene, "scene") } : {}),
+    ...(s.inputs !== undefined ? { inputs: parseSettings(s.inputs) } : {}),
     id: s.id,
     profile: s.profile,
     duration: s.duration,
@@ -122,6 +126,9 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
   return {
     revision: Number(data.revision),
     brief: parseBrief(data.brief),
+    defaults: parseSettings(data.defaults),
+    scenes: dictionary(data.scenes, (x) => parseSettings(x) ?? {}),
+    library: dictionary(data.library, parseCard),
     shots,
   };
 }
@@ -136,7 +143,10 @@ export function saveStoryboard(
       "The storyboard changed. Reload to view the latest saved revision.",
     );
   for (const [index, shot] of board.shots.entries()) {
-    const issue = shotIssue(shot);
+    const issue = shotIssue({
+      ...shot,
+      profile: effectiveInputs(board, shot).profile,
+    });
     if (issue) throw new StoryboardError(`Shot ${index + 1}: ${issue}`);
   }
   board.revision++;

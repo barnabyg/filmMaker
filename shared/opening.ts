@@ -8,6 +8,9 @@ export interface TakeLora {
   file: string;
   stage: "high" | "low";
   strength: number;
+  profile?: string;
+  triggers?: string;
+  id?: string;
 }
 export const openingProfile = {
   id: "wan-opening@1",

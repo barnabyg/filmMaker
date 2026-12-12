@@ -1,3 +1,7 @@
+import { checkFiles } from "./production.ts";
+import { checkGraph, inventory } from "./capabilities.ts";
+import { buildGraph } from "./generator.ts";
+import { effectiveInputs } from "../shared/production.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomInt } from "node:crypto";
 import { cutTimeline } from "../shared/film.ts";
@@ -6,13 +10,34 @@ import type { Project } from "../shared/types.ts";
 import { FilmError, films, startCut } from "./films.ts";
 import { enqueue, findTake } from "./takes.ts";
 
-export function editFilm(project: Project, data: Record<string, unknown>) {
+export async function editFilm(
+  project: Project,
+  data: Record<string, unknown>,
+) {
+  const catalog = data.action === "retake" ? await inventory() : undefined;
   const { current, candidates } = films(project.id);
   if (!current || current.id !== data.cutId)
     throw new FilmError(
       "The current cut changed. Review the latest cut before editing.",
     );
+  if (catalog && Array.isArray(data.shotIds)) {
+    const verified = new Set<string>();
+    for (const [i, shot] of current.board.shots.entries())
+      if (data.shotIds.includes(shot.id)) {
+        const source = findTake(current.takeIds[i]);
+        if (!source)
+          throw new FilmError(`Shot ${i + 1}: Source take unavailable`);
+        try {
+          await checkFiles(source, verified);
+          checkGraph(buildGraph(source), catalog);
+        } catch (e) {
+          throw new FilmError(`Shot ${i + 1}: ${(e as Error).message}`);
+        }
+      }
+  }
   return startCut(project.id, () => {
+    if (films(project.id).current?.id !== data.cutId)
+      throw new FilmError("The current cut changed during preflight.");
     const { board, settings } = current;
     let trims = current.trims;
     const takeIds = [...current.takeIds];
@@ -37,6 +62,7 @@ export function editFilm(project: Project, data: Record<string, unknown>) {
         const source = findTake(takeIds[i]);
         if (source?.status !== "ready")
           throw new FilmError("The selected source take is unavailable.");
+
         const seed =
           data.seed === "same"
             ? source.seed
@@ -113,6 +139,10 @@ export function assembleBoardEdit(projectId: string, board: Storyboard) {
     const previous = old.get(shot.id);
     if (
       !previous ||
+      !isDeepStrictEqual(
+        effectiveInputs(current.board, previous.shot),
+        effectiveInputs(board, shot),
+      ) ||
       !isDeepStrictEqual({ ...previous.shot, duration: shot.duration }, shot)
     )
       return;

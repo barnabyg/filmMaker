@@ -1,3 +1,4 @@
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { startStudio } from "../tests/studio.ts";
 
@@ -24,10 +25,11 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
       await page.getByRole("button", { name: "Add shot", exact: true }).click();
       await page.getByLabel("Planned workflow").selectOption("wan-opening@1");
       if (index === 0) {
-        await page.getByLabel("Import opening image").setInputFiles(image);
-        await expect(
-          page.getByRole("img", { name: "Selected opening frame" }),
-        ).toBeVisible();
+        await page.getByLabel("Import reference").setInputFiles(image);
+        await page.getByLabel("Reference overrides").selectOption("custom");
+        await page
+          .getByLabel("Opening image input")
+          .selectOption({ label: path.basename(image) });
       } else {
         await page
           .getByRole("combobox", { name: "Transition", exact: true })

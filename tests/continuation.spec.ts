@@ -46,7 +46,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
     await add.click();
     await workflow.selectOption("wan-opening@1");
-    const inspector = page.getByRole("group").filter({ has: workflow }).last();
+
     const firstImage = execFileSync(
       "ffmpeg",
       [
@@ -66,14 +66,15 @@ test("a Wan continuation consumes the last visible source frame and exports it a
       ],
       { timeout: 60000 },
     );
-    await inspector.getByLabel("Import opening image").setInputFiles({
+    await page.getByLabel("Import reference").setInputFiles({
       name: "Exterior.png",
       mimeType: "image/png",
       buffer: firstImage,
     });
-    await expect(
-      inspector.getByRole("img", { name: "Selected opening frame" }),
-    ).toBeVisible();
+    await page.getByLabel("Reference overrides").selectOption("custom");
+    await page
+      .getByLabel("Opening image input")
+      .selectOption({ label: "Exterior.png" });
     await prompt.fill("Cyclist stops");
     await duration.fill("0.5");
     await add.click();

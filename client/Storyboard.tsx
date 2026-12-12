@@ -2,22 +2,29 @@ import { useEffect, useState } from "react";
 import {
   blankShot,
   blankStoryboard,
-  planningProfiles,
   shotFields,
   shotIssue,
   type Shot,
   type Storyboard as Board,
 } from "../shared/storyboard.ts";
+import type { Take } from "../shared/types.ts";
 import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile } from "../shared/opening.ts";
+import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
+import { InputInspector } from "./InputInspector.tsx";
+import { effectiveInputs } from "../shared/production.ts";
+import { useProjectImages } from "./ImagePicker.tsx";
 import { api } from "./api.ts";
 import "./storyboard.css";
+import "./production.css";
 import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
 export function Storyboard({
   projectId,
+  takes,
   renderFooter,
 }: {
   projectId: string;
+  takes: Take[];
   renderFooter?: (revision: number, dirty: boolean) => React.ReactNode;
 }) {
   const endpoint = `/api/projects/${projectId}/storyboard`;
@@ -25,6 +32,8 @@ export function Storyboard({
   const [selection, select] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const assets = useProjectImages(projectId, setError);
+  const [assetId, setAsset] = useState("");
   const [busy, setBusy] = useState(true);
   const [proposal, setProposal] = useState<Shot[] | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -79,6 +88,23 @@ export function Storyboard({
       setBusy(false);
     }
   }
+  async function preflight() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ shots: number }>(
+        `${endpoint}/preflight`,
+        board,
+      );
+      setStatus(
+        `${result.shots} shots ready · ${dirty ? "Unsaved changes" : `Saved revision ${board.revision}`}`,
+      );
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function save() {
     setBusy(true);
     try {
@@ -93,89 +119,135 @@ export function Storyboard({
       setBusy(false);
     }
   }
+  const resolved = shot && effectiveInputs(board, shot);
+  const issue = shot && shotIssue({ ...shot, profile: resolved.profile });
+  const [preview, setPreview] = useState<"shot" | "reference">("shot");
+  const readyTake = takes.find(
+    (t) => t.shotId === shot?.id && t.status === "ready",
+  );
+  const picture =
+    preview === "reference" && assetId
+      ? assetId
+      : resolved?.references[0]?.imageId || assetId;
+  const pictureName =
+    board.library?.[picture]?.name ||
+    assets.images.find((i) => i.id === picture)?.name;
   return (
-    <section className="storyboard">
-      <h2>Storyboard</h2>
-      <fieldset disabled={busy}>
-        <FilmBrief
-          brief={board.brief}
-          change={(brief) => edit({ ...board, brief })}
-          plan={plan}
+    <section className="production storyboard">
+      <fieldset disabled={busy} className="production-layout">
+        <ReferenceLibrary
+          board={board}
+          edit={edit}
+          assets={assets}
+          selected={assetId}
+          select={(id) => {
+            setAsset(id);
+            setPreview("reference");
+          }}
+          selectShot={(id) => {
+            select(id);
+            setPreview("shot");
+          }}
+          onError={setError}
+          scene={shot?.scene || ""}
         />
-        {proposal && (
-          <PlanReview
-            shots={proposal}
-            original={board.shots}
-            brief={board.brief}
-            apply={() => edit({ ...board, shots: proposal })}
-            discard={() => {
-              setProposal(null);
-              setStatus(
-                dirty ? "Unsaved changes" : `Saved revision ${board.revision}`,
-              );
-            }}
-          />
-        )}
-        <div className="board-columns">
-          <div>
-            <p>
-              Total cut length ·{" "}
-              {Number(
-                board.shots
-                  .reduce((total, s) => total + s.duration, 0)
-                  .toFixed(3),
-              )}{" "}
-              s
-            </p>
-            <ol>
-              {board.shots.map((s, i) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    aria-pressed={s.id === shot?.id}
-                    onClick={() => select(s.id)}
-                  >
-                    {i + 1}. {s.action || s.prompt || "Untitled shot"} ·{" "}
-                    {s.duration} s{s.locked ? " · locked" : ""}
-                  </button>
-                </li>
-              ))}
-            </ol>
-            <button
-              type="button"
-              onClick={() => {
-                const s = blankShot();
-                select(s.id);
-                edit({ ...board, shots: [...board.shots, s] });
-              }}
-            >
-              Add shot
-            </button>
+        <div className="production-pane preview-pane">
+          <div className="monitor-title">
+            <h2>Preview</h2>
+            {readyTake && (
+              <button
+                type="button"
+                onClick={() =>
+                  setPreview(preview === "shot" ? "reference" : "shot")
+                }
+              >
+                {preview === "shot" ? "View reference" : "Play selected shot"}
+              </button>
+            )}
           </div>
+          <div className="preview-canvas">
+            {readyTake && preview === "shot" ? (
+              <video
+                aria-label="Selected shot preview"
+                key={readyTake.id}
+                src={`/api/takes/${readyTake.id}/media`}
+                controls
+                preload="metadata"
+              >
+                <track kind="captions" />
+              </video>
+            ) : picture ? (
+              <figure>
+                <img
+                  src={`${assets.endpoint}/${picture}`}
+                  alt={pictureName || "Reference preview"}
+                />
+                <figcaption>{pictureName}</figcaption>
+              </figure>
+            ) : (
+              <span>{shot?.prompt || "Select a reference or add a shot"}</span>
+            )}
+          </div>
+          <FilmBrief
+            brief={board.brief}
+            change={(brief) => edit({ ...board, brief })}
+            plan={plan}
+          />
+          {proposal && (
+            <PlanReview
+              shots={proposal}
+              original={board.shots}
+              brief={board.brief}
+              apply={() => edit({ ...board, shots: proposal })}
+              discard={() => {
+                setProposal(null);
+                setStatus(
+                  dirty
+                    ? "Unsaved changes"
+                    : `Saved revision ${board.revision}`,
+                );
+              }}
+            />
+          )}
+
+          {renderFooter?.(board.revision, dirty || busy || !!proposal)}
+        </div>
+        <aside
+          className="production-pane production-inspector"
+          aria-label="Storyboard inspector"
+        >
+          <h2>Shot inspector</h2>
+          {!shot && (
+            <InputInspector
+              projectOnly
+              board={board}
+              edit={edit}
+              shot={blankShot()}
+              update={updateShot}
+              images={assets.images}
+            />
+          )}
           {shot && (
             <div>
               <h3>Shot {index + 1}</h3>
               <fieldset className="shot-fields" disabled={shot.locked}>
                 <label>
-                  Planned workflow
-                  <select
-                    value={shot.profile}
-                    onChange={(e) =>
-                      updateShot({
-                        profile: e.target.value,
-                        continuation: undefined,
-                        openingImageId: undefined,
-                        loraStrength: undefined,
-                      })
-                    }
-                  >
-                    {planningProfiles.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                  Render prompt
+                  <textarea
+                    aria-label="Render prompt"
+                    rows={4}
+                    maxLength={12000}
+                    value={shot.prompt}
+                    onChange={(e) => updateShot({ prompt: e.target.value })}
+                  />
                 </label>
+                <InputInspector
+                  board={board}
+                  edit={edit}
+                  shot={shot}
+                  update={updateShot}
+                  images={assets.images}
+                />
                 <label>
                   Cut duration (seconds)
                   <input
@@ -187,7 +259,7 @@ export function Storyboard({
                     }
                   />
                 </label>
-                {shot.profile === openingProfile.id && (
+                {resolved?.profile === openingProfile.id && (
                   <OpeningTransition
                     key={shot.id}
                     projectId={projectId}
@@ -197,21 +269,24 @@ export function Storyboard({
                     onError={setError}
                   />
                 )}
-                {Object.entries(shotFields).map(([key, label]) => (
-                  <label key={key}>
-                    {label}
-                    <textarea
-                      rows={2}
-                      maxLength={12000}
-                      value={shot[key as keyof typeof shotFields]}
-                      onChange={(e) => updateShot({ [key]: e.target.value })}
-                    />
-                  </label>
-                ))}
+                {Object.entries(shotFields)
+                  .filter(([key]) => key !== "prompt")
+                  .map(([key, label]) => (
+                    <label key={key}>
+                      {label}
+                      <textarea
+                        aria-label={label}
+                        rows={2}
+                        maxLength={12000}
+                        value={shot[key as keyof typeof shotFields]}
+                        onChange={(e) => updateShot({ [key]: e.target.value })}
+                      />
+                    </label>
+                  ))}
               </fieldset>
-              {shotIssue(shot) && (
+              {issue && (
                 <p role="alert">
-                  Shot {index + 1}: {shotIssue(shot)}
+                  Shot {index + 1}: {issue}
                 </p>
               )}
               <div className="board-actions">
@@ -250,21 +325,82 @@ export function Storyboard({
               </div>
             </div>
           )}
-        </div>
-        {dialogueNotes(board.shots, board.brief).map((note) => (
-          <p key={note} role="alert">
-            {note}
+        </aside>
+        <section className="production-pane shot-rail">
+          <div className="rail-heading">
+            <h2>Storyboard</h2>
+            <p role="status" aria-label="Storyboard status">
+              {status}
+            </p>
+          </div>
+          <p>
+            Total cut length ·{" "}
+            {Number(
+              board.shots
+                .reduce((total, s) => total + s.duration, 0)
+                .toFixed(3),
+            )}{" "}
+            s
           </p>
-        ))}
-        <button type="button" disabled={!!proposal} onClick={save}>
-          Save storyboard
-        </button>
+          <ol>
+            {board.shots.map((s, i) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  aria-pressed={s.id === shot?.id}
+                  onClick={() => {
+                    select(s.id);
+                    setPreview("shot");
+                  }}
+                >
+                  {effectiveInputs(board, s).references[0] && (
+                    <img
+                      alt=""
+                      src={`${assets.endpoint}/${effectiveInputs(board, s).references[0].imageId}`}
+                    />
+                  )}
+                  <span className="rail-copy">
+                    <span className="rail-title">
+                      {i + 1}. {s.action || s.prompt || "Untitled shot"}
+                    </span>
+                    <span className="rail-duration">
+                      {s.duration} s{s.locked ? " · locked" : ""}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <button
+            type="button"
+            onClick={() => {
+              const s = blankShot();
+              select(s.id);
+              edit({ ...board, shots: [...board.shots, s] });
+            }}
+          >
+            Add shot
+          </button>
+
+          {dialogueNotes(board.shots, board.brief).map((note) => (
+            <p key={note} role="alert">
+              {note}
+            </p>
+          ))}
+          <button type="button" disabled={!!proposal} onClick={save}>
+            Save storyboard
+          </button>
+
+          <button
+            type="button"
+            disabled={!board.shots.length || !!proposal}
+            onClick={preflight}
+          >
+            Check storyboard
+          </button>
+          {error && <p role="alert">{error}</p>}
+        </section>
       </fieldset>
-      <p role="status" aria-label="Storyboard status">
-        {status}
-      </p>
-      {renderFooter?.(board.revision, dirty || busy || !!proposal)}
-      {error && <p role="alert">{error}</p>}
     </section>
   );
 }

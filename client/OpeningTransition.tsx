@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import type { Shot } from "../shared/storyboard.ts";
 import type { Take } from "../shared/types.ts";
-import { OpeningControls, LoraControls } from "./OpeningControls.tsx";
 import { api } from "./api.ts";
 
 export function OpeningTransition({
@@ -28,7 +27,7 @@ export function OpeningTransition({
   useEffect(() => {
     if (sourceShotId) refreshTakes();
   }, [sourceShotId, refreshTakes]);
-  const strength = shot.loraStrength === undefined ? 1 : shot.loraStrength;
+
   return (
     <>
       <label>
@@ -53,7 +52,7 @@ export function OpeningTransition({
           )}
         </select>
       </label>
-      {link ? (
+      {link && (
         <>
           <label>
             Source shot
@@ -134,20 +133,7 @@ export function OpeningTransition({
               />
             </label>
           )}
-          <LoraControls
-            strength={strength}
-            onStrength={(value) => update({ loraStrength: value })}
-          />
         </>
-      ) : (
-        <OpeningControls
-          projectId={projectId}
-          selected={shot.openingImageId ?? ""}
-          onSelect={(id) => update({ openingImageId: id || undefined })}
-          strength={strength}
-          onStrength={(value) => update({ loraStrength: value })}
-          onError={onError}
-        />
       )}
     </>
   );
