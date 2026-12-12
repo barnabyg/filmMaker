@@ -1,4 +1,4 @@
-import { test, expect, chromium } from "@playwright/test";
+import { test, expect, chromium, type Browser } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -25,8 +25,9 @@ test("unattended mixed cyclist film, selective retake and assembly-only restore"
   const studio = await startStudio(path.join(out, "library"), backend);
   const launch = () =>
     chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
-  let browser = await launch();
+  let browser: Browser | undefined;
   try {
+    browser = await launch();
     let page = await browser.newPage({
       viewport: { width: 1920, height: 1080 },
     });
@@ -182,7 +183,10 @@ test("unattended mixed cyclist film, selective retake and assembly-only restore"
       submitted,
     });
   } finally {
-    await browser.close();
-    await studio.stop();
+    try {
+      await browser?.close();
+    } finally {
+      await studio.stop();
+    }
   }
 });

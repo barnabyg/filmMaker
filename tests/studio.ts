@@ -16,9 +16,12 @@ export async function startStudio(
     stdio: ["ignore", "ignore", "inherit", "ipc"],
   });
   const closed = once(child, "exit");
+  const startup = AbortSignal.timeout(60000);
   try {
     const address = await Promise.race([
-      once(child, "message").then(([port]) => Number(port)),
+      once(child, "message", { signal: startup }).then(([port]) =>
+        Number(port),
+      ),
       closed.then(() => {
         throw new Error("Studio exited before listening");
       }),
@@ -31,7 +34,10 @@ export async function startStudio(
       },
     };
   } catch (error) {
-    child.kill();
+    child.kill("SIGKILL");
+    await closed;
+    if (startup.aborted)
+      throw new Error("Studio did not report readiness within 60 seconds");
     throw error;
   }
 }
