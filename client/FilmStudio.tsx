@@ -10,10 +10,14 @@ import { api } from "./api.ts";
 export function FilmStudio({
   projectId,
   check,
+  marked,
+  mark,
   revision,
   dirty,
 }: {
   projectId: string;
+  marked: string[];
+  mark: (id: string, checked: boolean) => void;
   check?: (settings: ExportSettings) => Promise<void>;
   revision: number;
   dirty: boolean;
@@ -118,6 +122,10 @@ export function FilmStudio({
         <CutEditor
           key={current.id}
           cut={current}
+          marked={marked.filter((id) =>
+            current.board.shots.some((s) => s.id === id),
+          )}
+          mark={mark}
           playhead={() => player.current?.currentTime ?? 0}
           candidates={film.candidates}
           busy={busy || review?.data.cutId === current.id}

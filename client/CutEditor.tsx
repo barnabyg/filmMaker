@@ -4,18 +4,21 @@ import { cutTimeline, type Cut, type FilmState } from "../shared/film.ts";
 
 export function CutEditor({
   cut,
+  marked,
+  mark,
   candidates,
   busy,
   submit,
   playhead,
 }: {
   cut: Cut;
+  marked: string[];
+  mark: (id: string, checked: boolean) => void;
   playhead: () => number;
   candidates: FilmState["candidates"];
   busy: boolean;
   submit: (data: Record<string, unknown>) => Promise<void>;
 }) {
-  const [marked, mark] = useState<string[]>([]);
   const [shotId, review] = useState(cut.board.shots[0].id);
 
   const [seed, setSeed] = useState("same"),
@@ -30,7 +33,7 @@ export function CutEditor({
     const found = timeline.findIndex((t) => frame < t.endFrame);
     const at = found < 0 ? timeline.length - 1 : found;
     const id = cut.board.shots[at].id;
-    mark((previous) => (previous.includes(id) ? previous : [...previous, id]));
+    mark(id, true);
     review(id);
     setSeek({
       time:
@@ -53,13 +56,7 @@ export function CutEditor({
                 type="checkbox"
                 aria-label={`Retake shot ${i + 1}`}
                 checked={marked.includes(shot.id)}
-                onChange={(e) =>
-                  mark(
-                    e.target.checked
-                      ? [...marked, shot.id]
-                      : marked.filter((id) => id !== shot.id),
-                  )
-                }
+                onChange={(e) => mark(shot.id, e.target.checked)}
               />
               {i + 1}. {shot.action || shot.prompt}
             </label>

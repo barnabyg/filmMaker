@@ -30,6 +30,23 @@ export function Storyboard({
   const endpoint = `/api/projects/${projectId}/storyboard`;
   const [board, setBoard] = useState<Board>(blankStoryboard);
   const [selection, select] = useState("");
+  const [marked, setMarked] = useState<string[]>([]);
+  function mark(id: string, checked: boolean) {
+    setMarked((previous) =>
+      checked
+        ? [...new Set([...previous, id])]
+        : previous.filter((key) => key !== id),
+    );
+  }
+  const selectedShots = board.shots.filter((s) => marked.includes(s.id));
+  function lockSelection(locked: boolean) {
+    edit({
+      ...board,
+      shots: board.shots.map((s) =>
+        marked.includes(s.id) ? { ...s, locked } : s,
+      ),
+    });
+  }
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const assets = useProjectImages(projectId, setError);
@@ -232,6 +249,8 @@ export function Storyboard({
           )}
 
           <FilmStudio
+            marked={marked}
+            mark={mark}
             projectId={projectId}
             revision={board.revision}
             dirty={dirty || busy || !!proposal}
@@ -376,6 +395,12 @@ export function Storyboard({
           <ol>
             {board.shots.map((s, i) => (
               <li key={s.id}>
+                <input
+                  type="checkbox"
+                  aria-label={`Select storyboard shot ${i + 1}`}
+                  checked={marked.includes(s.id)}
+                  onChange={(e) => mark(s.id, e.target.checked)}
+                />
                 <button
                   type="button"
                   aria-pressed={s.id === shot?.id}
@@ -402,6 +427,28 @@ export function Storyboard({
               </li>
             ))}
           </ol>
+          {selectedShots.length > 0 && (
+            <div className="board-actions">
+              <span>{selectedShots.length} selected</span>
+              <button
+                type="button"
+                disabled={selectedShots.every((s) => s.locked)}
+                onClick={() => lockSelection(true)}
+              >
+                Lock selected shots
+              </button>
+              <button
+                type="button"
+                disabled={selectedShots.every((s) => !s.locked)}
+                onClick={() => lockSelection(false)}
+              >
+                Unlock selected shots
+              </button>
+              <button type="button" onClick={() => setMarked([])}>
+                Clear selection
+              </button>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => {

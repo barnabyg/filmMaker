@@ -203,8 +203,15 @@ main:has(.production) {
   margin: 0.6rem 0;
 }
 .shot-rail li {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
   margin: 0;
   flex: 0 0 clamp(16rem, 19vw, 25rem);
+}
+.shot-rail li input[type="checkbox"] {
+  width: 1.1rem;
+  flex: none;
 }
 .shot-rail > button {
   margin-right: 0.5rem;

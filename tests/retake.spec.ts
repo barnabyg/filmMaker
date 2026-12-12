@@ -167,7 +167,7 @@ test("an automatically accepted batch can be trimmed, reordered and restored wit
           .evaluate((el: HTMLVideoElement) => el.currentTime),
       )
       .toBeCloseTo(0.25, 2);
-    await page.getByLabel("Retake shot 1", { exact: true }).check();
+    await page.getByLabel("Select storyboard shot 1", { exact: true }).check();
     await page.getByLabel("Retake seed").selectOption("fresh");
     await page.getByLabel("After batch succeeds").selectOption("automatic");
     generator.outputOverrides.set(4, generator.media);

@@ -17,7 +17,14 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
     await page.getByRole("button", { name: "Add shot" }).click();
     await page.getByLabel("Render prompt").fill("Courtyard lights");
     await page.getByRole("button", { name: "Move up" }).click();
-    await page.getByRole("button", { name: "Lock shot", exact: true }).click();
+    await page.getByLabel("Select storyboard shot 1", { exact: true }).check();
+    await page.getByLabel("Select storyboard shot 2", { exact: true }).check();
+    await page
+      .getByRole("button", { name: "Lock selected shots", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: /2\. Cyclist at the gate.*locked/ }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Save storyboard" }).click();
     await expect(
       page.getByRole("status", { name: "Storyboard status" }),
