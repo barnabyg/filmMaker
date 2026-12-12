@@ -47,6 +47,7 @@ export async function planCyclist(page: Page, url: string) {
     page.getByRole("region", { name: "Proposed changes" }),
   ).toContainText("3 shots · 20 s proposed");
   await page.getByRole("button", { name: "Apply proposal" }).click();
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
   for (const [index, profile, duration] of [
     [1, "wan-opening@1", "5"],
     [2, "wan-opening@1", "5"],
@@ -96,6 +97,7 @@ export async function planCyclist(page: Page, url: string) {
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision",
   );
+  await page.getByText("Export settings", { exact: true }).click();
   await page.getByLabel("Export width").fill("640");
   await page.getByLabel("Export height").fill("368");
   await page.getByLabel("Export frame rate").fill("24");

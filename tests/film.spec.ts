@@ -247,6 +247,7 @@ test("a failed replacement leaves the last verified film playable", async ({
     });
     await prompt.fill("Silent red light");
     await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page.getByText("Export settings", { exact: true }).click();
     await page.getByLabel("Export width").fill("320");
     await page.getByLabel("Export frame rate").fill("24");
     await page.getByRole("button", { name: "Generate film" }).click();

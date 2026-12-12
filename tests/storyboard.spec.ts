@@ -23,6 +23,7 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
     await page.getByRole("button", { name: "Add shot" }).click();
     await page.getByLabel("Render prompt").fill("Courtyard lights");
     await page.getByRole("button", { name: "Move up" }).click();
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
     await page.getByLabel("Action", { exact: true }).fill("Lights flicker");
     await expect(title).toHaveText("Shot 1 · Lights flicker");
     await page

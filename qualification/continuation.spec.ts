@@ -21,6 +21,8 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
     ];
     for (const [index, prompt] of prompts.entries()) {
       await page.getByRole("button", { name: "Add shot", exact: true }).click();
+      if (index === 0)
+        await page.getByText("Advanced shot inputs", { exact: true }).click();
       await page.getByLabel("Planned workflow").selectOption("wan-opening@1");
       if (index === 0) {
         await page.getByLabel("Import reference").setInputFiles(image);
@@ -39,6 +41,7 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
         .fill("5");
     }
     await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page.getByText("Export settings", { exact: true }).click();
     await page.getByLabel("Export width").fill("640");
     await page.getByLabel("Export height").fill("368");
     await page.getByRole("button", { name: "Generate film" }).click();

@@ -30,6 +30,8 @@ pwsh -File ./scripts/start-studio.ps1
 
 Open [the local studio](http://127.0.0.1:4173) and create a project. In the preview, activate **Add first shot** with Enter and type directly into **Render prompt**. Set the cut duration, then use **Add shot** to describe another shot or **Save storyboard** to keep the revision. On a separate empty project, choose **Plan from a brief** and type into **Scenario**. Planning begins when you choose **Plan shots**.
 
+At 390 × 844, the shot cards follow the preview. Use Enter on a card to focus its **Render prompt**, then Tab to **Cut duration (seconds)**. Open **Advanced shot inputs** to edit references, workflow, scene settings or action. Close the section and Tab to **Back to shot** to return to the same card. On a laptop, the inspector shows the shot title, save status and **Save storyboard** together. Open **Film brief** or **Export settings** below the editor to adjust the scenario, dimensions or frame rate.
+
 Each running studio owns one library exclusively. To start a second studio, choose a different `FILMMAKER_LIBRARY` and port. After a crash, the operating system releases ownership so the studio can recover its jobs.
 
 For scenario planning, set a server-side `OPENAI_API_KEY` before starting the studio. **Plan shots** sends the current film brief and storyboard text to the configured planner. The default is OpenAI Chat Completions at `https://api.openai.com/v1` using `gpt-4.1-mini`. For another OpenAI-compatible planner, configure `FILMMAKER_PLANNER_BASE_URL` (including its API prefix), `FILMMAKER_PLANNER_MODEL`, and, when required, `FILMMAKER_PLANNER_API_KEY`. Only the OpenAI origin uses the `OPENAI_API_KEY` fallback. The shot inspector checks edited inputs against the available generator workflows. Standalone renders check the graph, files and model inventory before entering the queue. Viewing, manually editing and saving a storyboard work offline.
@@ -52,7 +54,7 @@ Open [the studio](http://127.0.0.1:4173), create a project, add two shots with p
 
 ## Production workspace
 
-From the repository root, run `npm.cmd ci && npm.cmd start` and open [the studio](http://127.0.0.1:4173). In the left library, import a cyclist portrait, station interior and exterior. Give each a name, category and persistent details. The selected character’s card links to every shot using that image. Assign a scene in the inspector to record scene-specific changes.
+From the repository root, run `npm.cmd ci && npm.cmd start` and open [the studio](http://127.0.0.1:4173). In **Reference library**, import a cyclist portrait, station interior and exterior. Give each a name, category and persistent details. The selected character’s card links to every shot using that image. Open **Advanced shot inputs** and assign a scene to record scene-specific changes.
 
 Add a five-second shot, select the Wan opening workflow and assign the exterior to its opening image input. Add a second shot in a new scene, select H3 and assign the portrait as Character and the interior as Setting. Use **Edit settings for** to set project defaults, scene overrides or shot overrides. References and LoRAs inherit independently. Choose custom inputs and remove their entries to omit them. The inspector shows the exact editable prompt and resolved order. Save, reopen and select the character’s **Edit shot** link to continue editing.
 

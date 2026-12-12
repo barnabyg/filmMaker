@@ -127,6 +127,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(review).toContainText("Shot 1 dialogue");
     await page.getByRole("button", { name: "Apply proposal" }).click();
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
     await expect(page.getByLabel("Shot dialogue")).toHaveValue(line);
     await page.getByRole("button", { name: "Lock shot", exact: true }).click();
     await page.getByRole("button", { name: "Save storyboard" }).click();

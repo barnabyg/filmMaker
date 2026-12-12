@@ -185,25 +185,27 @@ export function FilmStudio({
           await submit({ revision, settings: output });
         }}
       >
-        <fieldset disabled={busy}>
-          <legend>Project export settings</legend>
-          {(["width", "height", "fps"] as const).map((key) => (
-            <label key={key}>
-              {key === "fps" ? "Export frame rate" : `Export ${key}`}
-              <input
-                type="number"
-                min={key === "fps" ? 1 : 2}
-                max={key === "fps" ? 120 : 4096}
-                step={key === "fps" ? 1 : 2}
-                value={output[key] || ""}
-                required
-                onChange={(e) =>
-                  change({ ...output, [key]: Number(e.target.value) })
-                }
-              />
-            </label>
-          ))}
-        </fieldset>
+        <details className="export-settings">
+          <summary>Export settings</summary>
+          <fieldset disabled={busy} aria-label="Project export settings">
+            {(["width", "height", "fps"] as const).map((key) => (
+              <label key={key}>
+                {key === "fps" ? "Export frame rate" : `Export ${key}`}
+                <input
+                  type="number"
+                  min={key === "fps" ? 1 : 2}
+                  max={key === "fps" ? 120 : 4096}
+                  step={key === "fps" ? 1 : 2}
+                  value={output[key] || ""}
+                  required
+                  onChange={(e) =>
+                    change({ ...output, [key]: Number(e.target.value) })
+                  }
+                />
+              </label>
+            ))}
+          </fieldset>
+        </details>
         <button
           type="button"
           disabled={!loaded || !check}

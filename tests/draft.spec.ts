@@ -42,7 +42,9 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",
   );
+  await page.getByText("Film brief", { exact: true }).click();
   await page.getByLabel("Scenario").fill("Last train of the night");
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
   await page.getByLabel("Scene name").fill("Platform");
   await page.getByLabel("Edit settings for").selectOption("project");
   await page.getByLabel("Project workflow").selectOption("wan-opening@1");
@@ -71,9 +73,11 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
     "Dark ticket office",
   );
+  await page.getByText("Film brief", { exact: true }).click();
   await expect(page.getByLabel("Scenario")).toHaveValue(
     "Last train of the night",
   );
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
   await page.getByLabel("Edit settings for").selectOption("project");
   await expect(page.getByLabel("Project workflow")).toHaveValue(
     "wan-opening@1",

@@ -207,6 +207,7 @@ test("trims follow the displayed source frame through a chain while exact frames
       (await page.request.post(`${endpoint}/storyboard`, { data: board })).ok(),
     ).toBeTruthy();
     await page.reload();
+    await page.getByText("Export settings", { exact: true }).click();
     await page.getByLabel("Export frame rate").fill("32");
     await page.getByRole("button", { name: "Generate film" }).click();
     const film = page.getByLabel("Film player");

@@ -22,6 +22,7 @@ test("a reference-free take plays the same retrieved video after restarting the 
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("A red door in the rain");
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
     await page.getByLabel("Planned workflow").selectOption("wan-text@1");
     await expect(
       page.getByRole("status", { name: "Workflow check" }),

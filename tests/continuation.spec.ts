@@ -45,6 +45,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     });
     const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
     await add.click();
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
     await workflow.selectOption("wan-opening@1");
 
     await prompt.fill("Cyclist stops");
@@ -152,6 +153,7 @@ test("a failed source holds its continuation and independent shots can finish", 
     ].entries()) {
       await page.getByRole("button", { name: "Add shot", exact: true }).click();
       if (index === 1) {
+        await page.getByText("Advanced shot inputs", { exact: true }).click();
         await page.getByLabel("Planned workflow").selectOption("wan-opening@1");
         await page
           .getByRole("combobox", { name: "Transition", exact: true })
