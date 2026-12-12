@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { Project } from "../shared/types.ts";
 import { api } from "./api.ts";
 import "./style.css";
+import { useProjectTakes } from "./useProjectTakes.ts";
 import { ShotStudio } from "./ShotStudio.tsx";
 import { FilmStudio } from "./FilmStudio.tsx";
 import { Storyboard } from "./Storyboard.tsx";
@@ -18,6 +19,7 @@ function App() {
   const project = projects.find(
     (p) => p.id === new URLSearchParams(location.search).get("project"),
   );
+  const takeState = useProjectTakes(project?.id, setError);
   return (
     <>
       <header>
@@ -26,9 +28,10 @@ function App() {
       <main>
         {project ? (
           <>
-            <ShotStudio project={project} />
+            <h1 className="project-title">{project.name}</h1>
             <Storyboard
               projectId={project.id}
+              takes={takeState.takes}
               renderFooter={(revision, dirty) => (
                 <FilmStudio
                   project={project}
@@ -37,6 +40,10 @@ function App() {
                 />
               )}
             />
+            <section className="take-workbench">
+              <h2>Take workbench</h2>
+              <ShotStudio project={project} {...takeState} />
+            </section>
           </>
         ) : (
           <>

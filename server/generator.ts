@@ -30,17 +30,15 @@ export function buildGraph(take: Take): WorkflowGraph {
     if (!take.openingImage && !take.continuation)
       throw Error("Missing opening image");
     nodes["15"].inputs.image = take.openingImage?.sha256 ?? "";
-    if (take.loras?.length) {
-      for (const lora of take.loras) {
-        const node = nodes[lora.stage === "high" ? "16" : "17"];
-        node.inputs.lora_name = lora.file;
-        node.inputs.strength_model = lora.strength;
-      }
-    } else {
-      nodes["8"].inputs.model = ["1", 0];
-      nodes["9"].inputs.model = ["2", 0];
-      delete nodes["16"];
-      delete nodes["17"];
+    const accelerated = openingProfile.loras.every((expected) =>
+      take.loras?.some(
+        (l) => l.stage === expected.stage && l.file === expected.file,
+      ),
+    );
+    for (const id of ["16", "17"]) delete nodes[id];
+    nodes["8"].inputs.model = ["1", 0];
+    nodes["9"].inputs.model = ["2", 0];
+    if (!accelerated) {
       Object.assign(nodes["10"].inputs, {
         steps: 20,
         end_at_step: 10,
@@ -54,6 +52,19 @@ export function buildGraph(take: Take): WorkflowGraph {
       });
     }
     nodes["11"].inputs.noise_seed = take.seed;
+  }
+  for (const [i, lora] of (take.loras ?? []).entries()) {
+    const target = nodes[lora.stage === "high" ? "8" : "9"];
+    const id = String(16 + i);
+    nodes[id] = {
+      class_type: "LoraLoaderModelOnly",
+      inputs: {
+        model: target.inputs.model,
+        lora_name: lora.file,
+        strength_model: lora.strength,
+      },
+    };
+    target.inputs.model = [id, 0];
   }
   nodes["5"].inputs.text = take.prompt;
   nodes["10"].inputs.noise_seed = take.seed;

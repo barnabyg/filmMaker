@@ -37,7 +37,9 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     const context = JSON.parse(payload.messages.at(-1).content);
     if (
       req.url !== "/v1/chat/completions" ||
-      !context.brief.scenario.includes("cyclist")
+      !context.brief.scenario.includes("cyclist") ||
+      context.profiles.length !== 3 ||
+      context.references.length !== 2
     ) {
       res.writeHead(400).end();
       return;
@@ -76,6 +78,19 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Cyclist");
     await page.getByRole("button", { name: "Create project" }).click();
+    for (const name of ["rider.png", "station.png"]) {
+      await page.getByLabel("Import reference").setInputFiles({
+        name,
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPSkAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
+      await expect(
+        page.getByRole("button", { name, exact: true }),
+      ).toBeVisible();
+    }
     await expect(page.getByLabel("Scenario")).toBeVisible();
     await page
       .getByLabel("Scenario")

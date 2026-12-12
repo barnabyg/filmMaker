@@ -20,6 +20,7 @@ import {
   RejectedSubmission,
   type WorkflowGraph,
 } from "./generator.ts";
+import { sourceFrame } from "./source-frame.ts";
 import { extractFrame, inspectMedia } from "./media.ts";
 db.exec(
   "CREATE TABLE IF NOT EXISTS takes(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),record TEXT NOT NULL,graph TEXT NOT NULL,backend_id TEXT)",
@@ -70,12 +71,15 @@ export function enqueue(
     status:
       guidance.continuation && !guidance.openingImage ? "waiting" : "queued",
   };
+  storeTake(take);
+  if (!defer) drain();
+  return take;
+}
+export function storeTake(take: Take) {
   const graph = buildGraph(take);
   db.prepare(
     "INSERT INTO takes(id,project_id,record,graph) VALUES(?,?,?,?)",
-  ).run(take.id, project.id, JSON.stringify(take), JSON.stringify(graph));
-  if (!defer) drain();
-  return take;
+  ).run(take.id, take.projectId, JSON.stringify(take), JSON.stringify(graph));
 }
 export function saveTake(take: Take) {
   db.prepare(
@@ -143,7 +147,7 @@ async function work() {
       await mkdir(path.dirname(file), { recursive: true });
       if (!submission.sentAt) {
         if (take.continuation && !take.openingImage) {
-          const { takeId, frame } = take.continuation;
+          const { takeId, binding } = take.continuation;
           const source = findTake(takeId);
           try {
             if (
@@ -151,6 +155,9 @@ async function work() {
               source.projectId !== take.projectId
             )
               throw Error("Source take unavailable");
+            if (binding?.cutEnd)
+              take.continuation.frame = sourceFrame(source, binding.cutEnd);
+            const { frame } = take.continuation;
             const bytes = await extractFrame(takePath(source), frame);
             take.openingImage = await importImage(
               take.projectId,
@@ -159,7 +166,7 @@ async function work() {
             );
           } catch (e) {
             take.status = "blocked";
-            take.error = `Cannot use frame ${frame} of source take ${takeId}: ${(e as Error).message}`;
+            take.error = `Cannot use frame ${take.continuation.frame} of source take ${takeId}: ${(e as Error).message}`;
             saveTake(take);
             continue;
           }

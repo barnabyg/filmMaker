@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import {
   defaultExport,
   type Cut,
@@ -6,11 +5,18 @@ import {
   type FilmState,
 } from "../shared/film.ts";
 import type { Project, Take } from "../shared/types.ts";
-import { enqueueShot } from "./film-shot.ts";
+import { prepareShots } from "./film-shot.ts";
+
 import { assemble } from "./assemble.ts";
 import { readStoryboard } from "./storyboard.ts";
 import { db } from "./store.ts";
-import { drain, findTake, saveTake, takes as projectTakes } from "./takes.ts";
+import {
+  drain,
+  findTake,
+  saveTake,
+  storeTake,
+  takes as projectTakes,
+} from "./takes.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 export class FilmError extends Error {}
 type Row = Record<string, unknown>;
@@ -87,11 +93,11 @@ function exportSettings(value: unknown): ExportSettings {
   }
   return settings;
 }
-export function generateFilm(
+export async function generateFilm(
   project: Project,
   revision: unknown,
   requested: unknown,
-): FilmState {
+): Promise<FilmState> {
   const board = readStoryboard(project.id);
   if (!board.shots.length || board.revision !== revision)
     throw new FilmError(
@@ -101,34 +107,19 @@ export function generateFilm(
   const settings = exportSettings(
     requested ?? previous?.settings ?? defaultExport,
   );
-  let duration = 0;
-  for (const [i, shot] of board.shots.entries()) {
-    const start = Math.round(duration * settings.fps);
-    duration += shot.duration;
-    if (Math.round(duration * settings.fps) <= start)
-      throw new FilmError(
-        `Shot ${i + 1}: duration is less than one export frame.`,
-      );
-  }
+  const prepared = await prepareShots(project, board, settings);
   return startCut(project.id, () => {
-    const sources = new Map<
-      string,
-      { take: Take; shot: (typeof board.shots)[number] }
-    >();
-    const takeIds = board.shots.map((shot, i) => {
-      try {
-        const take = enqueueShot(
-          project,
-          shot,
-          randomInt(2 ** 32),
-          shot.continuation && sources.get(shot.continuation.shotId),
-        );
-        sources.set(shot.id, { shot, take });
-        return take.id;
-      } catch (e) {
-        throw new FilmError(`Shot ${i + 1}: ${(e as Error).message}`);
-      }
-    });
+    if (
+      board.revision !== readStoryboard(project.id).revision ||
+      latest(project.id)?.id !== previous?.id
+    )
+      throw new FilmError(
+        "The storyboard or latest cut changed during preflight. Try again.",
+      );
+
+    for (const take of prepared) storeTake(take);
+    const takeIds = prepared.map((t) => t.id);
+
     return {
       projectId: project.id,
       board,

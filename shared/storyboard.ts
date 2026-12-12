@@ -1,3 +1,4 @@
+import type { ProductionSettings, ReferenceCard } from "./production.ts";
 import { h3Profile } from "./h3.ts";
 import { textProfile } from "./types.ts";
 export const shotFields = {
@@ -19,6 +20,8 @@ export type Shot = Record<keyof typeof shotFields, string> & {
   continuation?: { shotId: string; takeId?: string; frame: number | "cut-end" };
   duration: number;
   locked: boolean;
+  scene?: string;
+  inputs?: ProductionSettings;
 };
 export interface Brief {
   scenario: string;
@@ -29,6 +32,9 @@ export interface Brief {
 export interface Storyboard {
   revision: number;
   brief: Brief;
+  defaults?: ProductionSettings;
+  scenes?: Record<string, ProductionSettings>;
+  library?: Record<string, ReferenceCard>;
   shots: Shot[];
 }
 export function blankStoryboard(): Storyboard {
@@ -41,7 +47,7 @@ export function blankStoryboard(): Storyboard {
 export function blankShot(): Shot {
   return {
     id: crypto.randomUUID(),
-    profile: textProfile.id,
+    profile: "",
     duration: 1,
     locked: false,
     prompt: "",
@@ -60,7 +66,7 @@ export const planningProfiles = [
     id: textProfile.id,
     name: textProfile.name,
     min: 1 / textProfile.settings.fps,
-    max: textProfile.settings.frames / textProfile.settings.fps,
+    max: 5,
     fps: textProfile.settings.fps,
   },
   {

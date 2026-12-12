@@ -20,9 +20,19 @@ From the repository root in PowerShell 7, run `npm.cmd ci && npm.cmd start`. Ope
 
 For scenario planning, set a server-side `OPENAI_API_KEY` before starting the studio. **Plan shots** sends the current film brief and storyboard text to the configured planner. The default is OpenAI Chat Completions at `https://api.openai.com/v1` using `gpt-4.1-mini`. For another OpenAI-compatible planner, configure `FILMMAKER_PLANNER_BASE_URL` (including its API prefix), `FILMMAKER_PLANNER_MODEL`, and, when required, `FILMMAKER_PLANNER_API_KEY`. Only the OpenAI origin uses the `OPENAI_API_KEY` fallback. Viewing, manually editing and saving a storyboard work offline.
 
-Try a 20-second scenario in which a cyclist rides toward a station for five seconds, continues from the last frame to brake at its door for five seconds, then enters the waiting room for ten seconds. Specify two Wan opening-frame shots and an H3 shot using the cyclist portrait and interior as references. Enter a visual style and dialogue. Select **Plan shots**, inspect the proposed workflow, action, duration and continuity for each beat, then choose **Apply proposal** and **Save storyboard**. Dialogue warnings identify unassigned lines and estimate speech time at 150 words/min. The planning ranges cover Wan text, Wan opening-frame and H3 Ref2VA. The installed generator workflows determine which shots can render.
+Try a 20-second scenario in which a cyclist rides toward a station for five seconds, continues from the last frame to brake at its door for five seconds, then enters the waiting room for ten seconds. Import the exterior, cyclist portrait and interior before requesting the two Wan opening shots and H3 shot. With an empty library the planner is offered Wan text, which supports a scenario-only film. Enter a visual style and dialogue. Select **Plan shots**, inspect the proposed workflow, action, duration and continuity for each beat, then choose **Apply proposal** and **Save storyboard**. Dialogue warnings identify unassigned lines and estimate speech time at 150 words/min. The planning ranges cover Wan text, Wan opening-frame and H3 Ref2VA. The installed generator workflows determine which shots can render.
 
 Lock a shot and request another plan. The review identifies changes and keeps the locked shot. Discarding a proposal keeps the current edit. To check duration validation manually, select an unlocked Wan opening-frame shot and enter 9 seconds. The shot inspector identifies the five-second limit, and saving requires a valid duration.
+
+## Production workspace
+
+From the repository root, run `npm.cmd ci && npm.cmd start` and open [the studio](http://127.0.0.1:4173). In the left library, import a cyclist portrait, station interior and exterior. Give each a name, category and persistent details. The selected character’s card links to every shot using that image. Assign a scene in the inspector to record scene-specific changes.
+
+Add a five-second shot, select the Wan opening workflow and assign the exterior to its opening image input. Add a second shot in a new scene, select H3 and assign the portrait as Character and the interior as Setting. Use **Edit settings for** to set project defaults, scene overrides or shot overrides. References and LoRAs inherit independently. Choose custom inputs and remove their entries to omit them. The inspector shows the exact editable prompt and resolved order. Save, reopen and select the character’s **Edit shot** link to continue editing.
+
+**Register installed LoRA** lists adapter files reported by ComfyUI. Declare the compatible Wan workflow and noise stage from the adapter’s documentation, choose a strength, and enter its trigger words. **Insert trigger words** puts them in the editable model prompt. Compatibility for custom adapters is user-declared. The qualified opening acceleration uses the LightX2V high/low pair. H3 accepts two image inputs and zero LoRAs.
+
+**Check storyboard** verifies the current draft without submitting jobs. **Generate film** checks the saved version again against the current ComfyUI nodes and installed model and LoRA files. It verifies project image versions and resolves each shot’s workflow, duration and continuation before submitting the first job. The preview can show the selected shot’s rendered take or a library reference. The film player, comparison and export controls use the saved cut.
 
 ## Workflows and opening images
 
@@ -47,7 +57,7 @@ Start ComfyUI with the four model files below. From the filmMaker repository roo
 
 Enter “The cyclist in <Picture 1> opens the door and steps into the workshop in <Picture 2>. A hinge creaks and rain falls outside.” Choose **Swap picture order**. The room becomes picture 1 and the cyclist picture 2, including in the prompt. Render the shot and play the take with sound. The monitor shows the saved prompt, ordered roles and hashes after reopening the project.
 
-The [H3 workflow](profiles/h3-ref2va-v1.json) uses two image references, native audio synthesis, 20 `res_multistep` steps with simple scheduling and no LoRA. The first and second references bind to LoadImage nodes 137 and 139. Node 136 receives the references in that order, the prompt, dimensions and frame count. Node 129 receives the seed. Node 130 combines the decoded video and audio at 24 fps and node 92 saves the MP4. Plan cuts of 4–15 s on 24 fps boundaries. Cuts up to 10 s use 243 source frames, and longer cuts use 362. Both use 640 × 352.
+The [H3 workflow](profiles/h3-ref2va-v1.json) uses two image references, native audio synthesis, 20 `res_multistep` steps with simple scheduling and no LoRA. The first and second references bind to LoadImage nodes 137 and 139. Node 136 receives the references in that order, the prompt, dimensions and frame count. Node 129 receives the seed. Node 130 combines the decoded video and audio at 24 fps and node 92 saves the MP4. Plan cuts of 4–15 s on 24 fps boundaries. Cuts up to 10 s use 243 source frames, and longer cuts use 362. Both use 640 × 352. The 15 s hardware run decoded 362 H.264 frames at 24 fps (15.083333 s of video) and 15.075 s of AAC audio.
 
 | ComfyUI directory | File                                              |
 | ----------------- | ------------------------------------------------- |
@@ -69,7 +79,7 @@ On 12 December 2026, Chrome drove the complete import, render and playback path 
 | text_encoders    | umt5_xxl_fp8_e4m3fn_scaled.safetensors                |
 | vae              | wan_2.1_vae.safetensors                               |
 
-The graph generates 17 frames at 480 × 320 and 16 fps, with eight Euler steps split evenly between the high- and low-noise models, CFG 3.5 and shift 8. It accepts a prompt and seed with zero reference images and zero LoRAs. The graph uses stock loader, conditioning, sampling, VAE decode, CreateVideo and SaveVideo nodes. The declared output is node 14. The service downloads its MP4 through ComfyUI's file endpoint and probes and decodes it before enabling playback.
+The qualified text graph generates 17 frames for cuts up to 1.0625 s, or 81 frames for longer storyboard cuts up to 5 s. Both lengths were rendered and decoded at 480 × 320 and 16 fps on the RTX 4090, with eight Euler steps split evenly between the high- and low-noise models, CFG 3.5 and shift 8. It accepts a prompt and seed with zero reference images and zero LoRAs. The graph uses stock loader, conditioning, sampling, VAE decode, CreateVideo and SaveVideo nodes. The declared output is node 14. The service downloads its MP4 through ComfyUI's file endpoint and probes and decodes it before enabling playback.
 
 ## Recover an interrupted render or export
 
@@ -120,6 +130,18 @@ In the storyboard, add a five-second Wan opening-frame shot, import an exterior 
 **Exact source frame** accepts a zero-based frame number. **Source take** lets you pin a previously completed take of the earlier shot. Its default follows the take selected for the new cut. Each dependent take stores the exact source take ID, frame index and extracted PNG. The worker uploads those pixels to ComfyUI after the source succeeds. A failed source blocks its continuations while independent work can proceed.
 
 For the two-shot hardware qualification, set `FILMMAKER_OPENING_IMAGE` to the cyclist exterior PNG or JPEG and run `npm.cmd run qualify:continuation`. The browser drives both renders and plays the ten-second export under `qualification-results`.
+
+## Review affected continuations
+
+From the repository root with FFmpeg, FFprobe and the configured ComfyUI workflows available, start the studio in PowerShell 7.
+
+```powershell
+npm.cmd ci && npm.cmd start
+```
+
+Open [filmMaker](http://127.0.0.1:4173) and generate a cyclist film with three shots. Have the cyclist approach the station, dismount using the approach shot’s last frame, and enter using a separate project image or character reference. Render a fresh take for shot 1 with **Compare first**, select the candidate under **Review take**, and choose **Use this take**. The review lists shot 2 and the exact take and frame it consumed. **Keep existing continuations** assembles the new approach with the original dismount. Switch back to the first approach take, select the candidate again and choose **Regenerate affected continuations**. Play the replacement MP4. The dismount uses the chosen approach and shot 3 keeps its original take.
+
+Trim one frame from the end of the approach and apply it. The review identifies each continuation whose source frame would change, including later shots that use a rebuilt continuation. An exact frame follows the selected take through a tail trim, and a pinned take stays attached to its original footage when switching source takes. The previous complete export remains available during regeneration and after a failed replacement.
 
 ## Compare takes and revise a cut
 

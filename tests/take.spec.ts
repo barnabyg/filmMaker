@@ -13,7 +13,7 @@ test("a reference-free take plays the same retrieved video after restarting the 
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByLabel("Shot prompt").fill("A red door in the rain");
     await page
-      .getByLabel("Workflow")
+      .getByLabel("Workflow", { exact: true })
       .selectOption({ label: "Wan 2.2 · Text to video" });
     await page.getByLabel("Seed", { exact: true }).fill("103");
     await page.getByRole("button", { name: "Render shot" }).click();

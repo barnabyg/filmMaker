@@ -1,0 +1,318 @@
+import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { blankShot, type Shot } from "../shared/storyboard.ts";
+import { startGenerator } from "./generator.ts";
+import { startStudio } from "./studio.ts";
+
+async function cyclist(page: Page, url: string, extra: Shot[] = []) {
+  await page.goto(url);
+  await page.getByLabel("Project name").fill("Cyclist at the station");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(
+    page.getByRole("button", { name: "Add shot", exact: true }),
+  ).toBeVisible();
+  const [{ id }] = await (await page.request.get(`${url}/api/projects`)).json();
+  const endpoint = `${url}/api/projects/${id}`;
+  const portrait = execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=blue:s=32x32",
+      "-frames:v",
+      "1",
+      "-f",
+      "image2pipe",
+      "-c:v",
+      "png",
+      "pipe:1",
+    ],
+    { timeout: 60000 },
+  );
+  const image = await (
+    await page.request.post(`${endpoint}/images?name=cyclist.png`, {
+      headers: { "Content-Type": "application/octet-stream" },
+      data: portrait,
+    })
+  ).json();
+  const board = await (await page.request.get(`${endpoint}/storyboard`)).json();
+  const shot = { ...blankShot(), profile: "wan-opening@1", duration: 0.5 };
+  const result = await page.request.post(`${endpoint}/storyboard`, {
+    data: {
+      ...board,
+      shots: [
+        {
+          ...shot,
+          id: "source",
+          prompt: "Cyclist stops",
+          openingImageId: image.id,
+        },
+        {
+          ...shot,
+          id: "dismount",
+          prompt: "Cyclist dismounts",
+          continuation: { shotId: "source", frame: "cut-end" },
+        },
+        {
+          ...shot,
+          id: "inside",
+          prompt: "Cyclist enters the station",
+          openingImageId: image.id,
+        },
+        ...extra,
+      ],
+    },
+  });
+  expect(result.ok()).toBeTruthy();
+  await page.reload();
+  await page.getByRole("button", { name: "Generate film" }).click();
+  await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
+  return endpoint;
+}
+
+test("a cyclist source replacement can keep or rebuild the dismount while the independent station take stays byte-identical", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(
+    info.outputPath("backend"),
+    false,
+    true,
+  );
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    const endpoint = await cyclist(page, studio.url);
+    const current = async () =>
+      (await (await page.request.get(`${endpoint}/films`)).json()).current;
+    const media = async (path: string) =>
+      (await page.request.get(studio.url + path)).body();
+    const initial = await current();
+    const independent = `/api/takes/${initial.takeIds[2]}/media`;
+    const bytes = await media(independent);
+    const film = page.getByLabel("Film player");
+    let previous = await film.getAttribute("src");
+    async function nextCut() {
+      await expect(film).not.toHaveAttribute("src", previous ?? "", {
+        timeout: 60000,
+      });
+      previous = await film.getAttribute("src");
+    }
+    await page.getByLabel("Retake shot 1", { exact: true }).check();
+    generator.outputOverrides.set(4, generator.media);
+    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await expect(page.getByText("Retakes ready to compare")).toBeVisible({
+      timeout: 60000,
+    });
+    async function use(index: number) {
+      await page.getByLabel("Review take").selectOption({ index });
+      await page.getByRole("button", { name: "Use this take" }).click();
+    }
+    const effects = page.getByRole("region", {
+      name: "Affected continuations",
+    });
+    await use(1);
+    await expect(effects).toContainText("Cyclist dismounts");
+    await expect(effects).not.toContainText("Cyclist enters the station");
+    expect(generator.submissions).toHaveLength(4);
+    await effects
+      .getByRole("button", { name: "Keep existing continuations" })
+      .click();
+    await nextCut();
+    expect((await current()).takeIds[1]).toBe(initial.takeIds[1]);
+    await use(0);
+    await nextCut();
+    await use(1);
+    await effects
+      .getByRole("button", { name: "Regenerate affected continuations" })
+      .click();
+    await nextCut();
+    const revised = await current();
+    expect(revised.takeIds[1]).not.toBe(initial.takeIds[1]);
+    expect(revised.takeIds[2]).toBe(initial.takeIds[2]);
+    expect(await media(independent)).toEqual(bytes);
+    expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
+      "Cyclist stops",
+      "Cyclist dismounts",
+      "Cyclist enters the station",
+      "Cyclist stops",
+      "Cyclist dismounts",
+    ]);
+    expect(generator.submissions[4]["15"].inputs.image).not.toBe(
+      generator.submissions[1]["15"].inputs.image,
+    );
+    await film.evaluate((v: HTMLVideoElement) => v.play());
+    await expect
+      .poll(() => film.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0.1);
+    const complete = await media(previous ?? "");
+    generator.outputOverrides.set(6, Buffer.from("invalid footage"));
+    await page.getByLabel("Trim end (frames)").fill("1");
+    await page.getByRole("button", { name: "Apply trims" }).click();
+    await expect(effects).toContainText("frame 6");
+    await effects
+      .getByRole("button", { name: "Regenerate affected continuations" })
+      .click();
+    await expect(page.getByText(/Film failed · Shot 2/)).toBeVisible({
+      timeout: 60000,
+    });
+    await expect(film).toHaveAttribute("src", previous ?? "");
+    expect(await media(previous ?? "")).toEqual(complete);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
+test("trims follow the displayed source frame through a chain while exact frames and pinned takes keep their source", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(
+    info.outputPath("backend"),
+    false,
+    true,
+  );
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    const shot = { ...blankShot(), profile: "wan-opening@1", duration: 0.5 };
+    const endpoint = await cyclist(page, studio.url, [
+      {
+        ...shot,
+        id: "stand",
+        prompt: "Stand at the platform",
+        continuation: { shotId: "dismount", frame: "cut-end" },
+      },
+      {
+        ...shot,
+        id: "fixed",
+        prompt: "Check the brakes",
+        continuation: { shotId: "source", frame: 2 },
+      },
+    ]);
+    const current = async () =>
+      (await (await page.request.get(`${endpoint}/films`)).json()).current;
+    const first = await current();
+    const board = first.board;
+    board.shots[0].prompt = "Blue bell rings"; // 24 fps test footage
+    board.shots.push({
+      ...shot,
+      id: "pinned",
+      prompt: "Check original bicycle",
+      continuation: { shotId: "source", takeId: first.takeIds[0], frame: 2 },
+    });
+    expect(
+      (await page.request.post(`${endpoint}/storyboard`, { data: board })).ok(),
+    ).toBeTruthy();
+    await page.reload();
+    await page.getByLabel("Export frame rate").fill("32");
+    await page.getByRole("button", { name: "Generate film" }).click();
+    const film = page.getByLabel("Film player");
+    await expect(film).not.toHaveAttribute(
+      "src",
+      `/api/films/${first.id}/media`,
+      { timeout: 60000 },
+    );
+    let original = await current();
+    const takes = async () =>
+      (await (
+        await page.request.get(`${endpoint}/takes`)
+      ).json()) as import("../shared/types.ts").Take[];
+    expect(
+      (await takes()).find((t) => t.id === original.takeIds[1])?.continuation
+        ?.frame,
+    ).toBe(11);
+    const effects = page.getByRole("region", {
+      name: "Affected continuations",
+    });
+    async function trim(head: number, tail: number) {
+      await page.getByLabel("Trim start (frames)").fill(String(head));
+      await page.getByLabel("Trim end (frames)").fill(String(tail));
+      await page.getByRole("button", { name: "Apply trims" }).click();
+    }
+    await trim(1, 0);
+    await expect(film).not.toHaveAttribute(
+      "src",
+      `/api/films/${original.id}/media`,
+      { timeout: 60000 },
+    );
+    original = await current();
+    await trim(1, 1);
+    await expect(effects).toContainText("frame 10");
+    await expect(effects).toContainText("Stand at the platform");
+    await expect(effects).not.toContainText("Check the brakes");
+    await expect(effects).not.toContainText("Check original bicycle");
+    const before = generator.submissions.length;
+    await effects
+      .getByRole("button", { name: "Regenerate affected continuations" })
+      .click();
+    await expect(film).not.toHaveAttribute(
+      "src",
+      `/api/films/${original.id}/media`,
+      { timeout: 60000 },
+    );
+    const revised = await current();
+    expect(
+      generator.submissions.slice(before).map((g) => g["5"].inputs.text),
+    ).toEqual(["Cyclist dismounts", "Stand at the platform"]);
+    const completed = await takes();
+    expect(
+      completed.find((t) => t.id === revised.takeIds[1])?.continuation,
+    ).toMatchObject({ takeId: original.takeIds[0], frame: 10 });
+    expect(
+      completed.find((t) => t.id === revised.takeIds[3])?.continuation,
+    ).toMatchObject({ takeId: revised.takeIds[1], frame: 7 });
+    await page.getByLabel("Retake shot 1", { exact: true }).check();
+    await page.getByLabel("After batch succeeds").selectOption("automatic");
+    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await expect(effects).toContainText("Check the brakes");
+    await expect(effects).not.toContainText("Check original bicycle");
+    await expect(effects).not.toContainText("Cyclist enters the station");
+    await effects.getByRole("button", { name: "Cancel edit" }).click();
+    expect(generator.submissions.length).toBe(before + 2);
+    // A cut can reorder existing footage without rerendering it.
+    const reordered = {
+      ...revised.board,
+      shots: [...revised.board.shots].reverse(),
+    };
+    expect(
+      (
+        await page.request.post(`${endpoint}/storyboard`, { data: reordered })
+      ).ok(),
+    ).toBeTruthy();
+    await expect(film).not.toHaveAttribute(
+      "src",
+      `/api/films/${revised.id}/media`,
+      { timeout: 60000 },
+    );
+    const moved = await current();
+    await page.getByLabel("Review shot").selectOption("source");
+    await trim(1, 0);
+    await expect(effects).toContainText("Stand at the platform");
+    await effects
+      .getByRole("button", { name: "Regenerate affected continuations" })
+      .click();
+    await expect(film).not.toHaveAttribute(
+      "src",
+      `/api/films/${moved.id}/media`,
+      { timeout: 60000 },
+    );
+    const reorderedCut = await current();
+    const reorderedTakes = await takes();
+    const stand = reorderedCut.board.shots.findIndex(
+      (s: Shot) => s.id === "stand",
+    );
+    const dismount = reorderedCut.board.shots.findIndex(
+      (s: Shot) => s.id === "dismount",
+    );
+    expect(
+      reorderedTakes.find((t) => t.id === reorderedCut.takeIds[stand])
+        ?.continuation?.takeId,
+    ).toBe(reorderedCut.takeIds[dismount]);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
