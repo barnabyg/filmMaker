@@ -125,7 +125,7 @@ test("preflight checks the final shot before GPU submission and freezes register
       .fill("Station at midnight");
     await expect(
       page.getByRole("status", { name: "Workflow check" }),
-    ).toHaveText("Workflow ready");
+    ).toContainText(/Shot 2.*missing.safetensors/);
     await expect(generate).toHaveAccessibleDescription(
       /Shot 2.*missing.safetensors/,
     );

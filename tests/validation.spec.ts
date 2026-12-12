@@ -166,3 +166,31 @@ test("a project-wide check reveals the film brief and focuses the invalid runtim
   await expect(runtime).toHaveAccessibleDescription(/at most 3600/);
   expect(project.submissions).toHaveLength(0);
 });
+
+test("an unchecked second shot blocks the export save action on reopening", async ({
+  page,
+  project,
+}) => {
+  await page.getByRole("button", { name: "Add shot", exact: true }).click();
+  await page.getByLabel("Render prompt").fill("Water ripples");
+  await page.getByLabel("Cut duration (seconds)").fill("4");
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await page.getByLabel("Planned workflow").selectOption("h3-ref2va@1");
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await page.reload();
+  await page.getByLabel("Render prompt").fill("Moon on the horizon");
+  const generate = page.getByRole("button", { name: "Generate film" });
+  await expect(generate).toHaveAccessibleDescription(/Shot 2.*character/i);
+  await expect(
+    page.getByRole("button", { name: "Save storyboard to generate" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Save storyboard", exact: true }),
+  ).toBeEnabled();
+  expect(project.submissions).toHaveLength(0);
+});

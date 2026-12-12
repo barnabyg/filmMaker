@@ -130,9 +130,7 @@ export function Storyboard({
   );
   const shot = board.shots[index];
   const [checkFailure, setCheckFailure] = useState("");
-  const needsBoardRecheck = useRef(false);
   const updateCheckFailure = useCallback((message: string) => {
-    needsBoardRecheck.current = Boolean(message);
     setCheckFailure(message);
     if (!message) setCheckError(undefined);
   }, []);
@@ -219,16 +217,13 @@ export function Storyboard({
       setBusy("");
     }
   }
-  async function preflight(settings: ExportSettings) {
+  async function preflight() {
     checkEpoch.current++;
     setBusy("Checking storyboard…");
     setCheckError(undefined);
     setError("");
     try {
-      const result = await api<{ shots: number }>(`${endpoint}/preflight`, {
-        ...board,
-        settings,
-      });
+      const result = await checkBoard();
       updateCheckFailure("");
       setWorkflowCheck("Workflow ready");
       setStatus(
@@ -323,35 +318,34 @@ export function Storyboard({
     setOutput(settings);
   }, []);
   const [workflowCheck, setWorkflowCheck] = useState("");
+  const checkBoard = useMemo(() => {
+    let pending: Promise<{ shots: number }> | undefined;
+    return () => {
+      pending ??= api<{ shots: number }>(`${endpoint}/preflight`, {
+        ...board,
+        settings: output,
+      }).finally(() => {
+        pending = undefined;
+      });
+      return pending;
+    };
+  }, [board, endpoint, output]);
   useEffect(() => {
     setWorkflowCheck("");
-    if (!shot?.prompt.trim()) return;
+    updateCheckFailure("");
+    if (!board.shots.length) return;
     const epoch = checkEpoch.current;
     let current = true;
     const timer = setTimeout(async () => {
+      if (epoch !== checkEpoch.current) return;
       try {
-        await api(`${endpoint}/preflight`, {
-          ...board,
-          shotId: shot.id,
-          settings: output,
-        });
-        if (!current || epoch !== checkEpoch.current) return;
-        setWorkflowCheck("Workflow ready");
+        await checkBoard();
+        if (current && epoch === checkEpoch.current)
+          setWorkflowCheck("Workflow ready");
       } catch (e) {
         if (current && epoch === checkEpoch.current) {
           setWorkflowCheck(String(e));
           updateCheckFailure(String(e));
-        }
-        return;
-      }
-      // A passing check for the open shot cannot clear another shot's failure.
-      if (needsBoardRecheck.current) {
-        try {
-          await api(`${endpoint}/preflight`, { ...board, settings: output });
-          if (current && epoch === checkEpoch.current) updateCheckFailure("");
-        } catch (e) {
-          if (current && epoch === checkEpoch.current)
-            updateCheckFailure(String(e));
         }
       }
     }, 400);
@@ -359,7 +353,7 @@ export function Storyboard({
       current = false;
       clearTimeout(timer);
     };
-  }, [board, shot, endpoint, output, updateCheckFailure]);
+  }, [board, checkBoard, updateCheckFailure]);
   const resolved = shot && effectiveInputs(board, shot);
   const profile = planningProfiles.find((p) => p.id === resolved?.profile);
   const timeline = cutTimeline({ board, settings: output });
@@ -410,7 +404,7 @@ export function Storyboard({
     }
     if (checkFailure)
       return `${checkFailure} Run Check storyboard to check again.`;
-    return workflowCheck ? "" : "Checking the shot workflow…";
+    return workflowCheck ? "" : "Checking storyboard workflows…";
   }
   const generationEpoch = checkEpoch.current;
   const [preview, setPreview] = useState<"shot" | "reference">("shot");
