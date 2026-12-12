@@ -1,6 +1,6 @@
 import { FilmStudio } from "./FilmStudio.tsx";
 import { defaultExport, type ExportSettings } from "../shared/film.ts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   blankShot,
@@ -17,7 +17,13 @@ import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { InputInspector } from "./InputInspector.tsx";
 import { effectiveInputs } from "../shared/production.ts";
 import type { useProjectImages } from "./ImagePicker.tsx";
-import { api } from "./api.ts";
+import { api, ApiError } from "./api.ts";
+import {
+  clearDraft,
+  readDraft,
+  writeDraft,
+  type StoredDraft,
+} from "./storyboard-draft.ts";
 import "./storyboard.css";
 import "./production.css";
 import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
@@ -61,15 +67,16 @@ export function Storyboard({
   const [proposal, setProposal] = useState<Shot[] | null>(null);
   const [dirty, setDirty] = useState(false);
   const draftKey = `filmMaker.storyboard.draft:${projectId}`;
-  const [savedSnapshot, setSavedSnapshot] = useState<string>();
-  const storedDraft = useRef<string | null>(null);
+  const [saved, setSaved] = useState<Board>();
+  const savedSnapshot = useMemo(() => JSON.stringify(saved), [saved]);
+  const replacesRevision = dirty && saved && board.revision !== saved.revision;
+  const storedDraft = useRef<StoredDraft | null>(null);
   const [draft, setDraft] = useState<Board | null>(null);
   const [recoveryError, setRecoveryError] = useState(false);
   function clearMatchingDraft() {
     if (storedDraft.current === null) return;
     try {
-      if (localStorage.getItem(draftKey) === storedDraft.current)
-        localStorage.removeItem(draftKey);
+      clearDraft(storedDraft.current);
       storedDraft.current = null;
     } catch {
       setRecoveryError(true);
@@ -79,21 +86,11 @@ export function Storyboard({
     api<Board>(endpoint)
       .then((saved) => {
         setBoard(saved);
-        const snapshot = JSON.stringify(saved);
-        setSavedSnapshot(snapshot);
+        setSaved(saved);
         try {
-          const stored = localStorage.getItem(draftKey);
-          storedDraft.current = stored;
-          if (stored && stored !== snapshot) {
-            const recovered: Board = JSON.parse(stored);
-            if (
-              !Number.isSafeInteger(recovered.revision) ||
-              !recovered.brief ||
-              !Array.isArray(recovered.shots)
-            )
-              throw new Error("Invalid storyboard draft");
-            setDraft(recovered);
-          }
+          const recovered = readDraft(draftKey, saved);
+          storedDraft.current = recovered?.stored ?? null;
+          setDraft(recovered?.board ?? null);
         } catch {
           setRecoveryError(true);
         }
@@ -113,8 +110,11 @@ export function Storyboard({
     const changed = serialized !== savedSnapshot;
     try {
       if (changed) {
-        localStorage.setItem(draftKey, serialized);
-        storedDraft.current = serialized;
+        storedDraft.current = writeDraft(
+          draftKey,
+          storedDraft.current,
+          serialized,
+        );
         setRecoveryError(false);
       } else clearMatchingDraft();
     } catch {
@@ -188,18 +188,64 @@ export function Storyboard({
       setBusy(false);
     }
   }
-  async function save() {
-    setBusy(true);
+  async function checkSavedRevision(localDraft: Board | null) {
     try {
-      const saved = await api<Board>(endpoint, board);
-      clearMatchingDraft();
-      setSavedSnapshot(JSON.stringify(saved));
+      const latest = await api<Board>(endpoint);
+      if (latest.revision === saved?.revision) return true;
+      setSaved(latest);
+      setBoard(latest);
+      setDraft(localDraft);
       setDirty(false);
-      setBoard(saved);
-      setStatus(`Saved revision ${saved.revision}`);
+      setProposal(null);
+      setStatus(`Saved revision ${latest.revision}`);
       setError("");
     } catch (e) {
       setError(String(e));
+    }
+    return false;
+  }
+  async function resolveDraft(restore: boolean) {
+    if (!draft) return;
+    setBusy(true);
+    try {
+      if (!(await checkSavedRevision(draft))) return;
+      if (restore) {
+        setBoard(draft);
+        setDirty(true);
+        setStatus("Unsaved changes");
+      } else clearMatchingDraft();
+      setDraft(null);
+      setError("");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function save() {
+    if (!saved) return;
+    if (
+      replacesRevision &&
+      !window.confirm(
+        `Save this draft based on revision ${board.revision} over saved revision ${saved.revision}?`,
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      const result = await api<Board>(endpoint, {
+        ...board,
+        revision: saved.revision,
+      });
+      clearMatchingDraft();
+      setSaved(result);
+      setDirty(false);
+      setBoard(result);
+      setStatus(`Saved revision ${result.revision}`);
+      setError("");
+    } catch (e) {
+      setError(String(e));
+      if (e instanceof ApiError && e.status === 409) {
+        await checkSavedRevision(dirty ? board : null);
+      }
     } finally {
       setBusy(false);
     }
@@ -244,35 +290,35 @@ export function Storyboard({
     <section className="production storyboard">
       {draft && (
         <section aria-label="Storyboard draft">
-          <p>
+          <p aria-live="polite">
             Unsaved draft based on revision {draft.revision}. Saved revision{" "}
             {board.revision} is open.
           </p>
+          {draft.revision !== board.revision && (
+            <p>
+              Restore the draft to edit it, or discard it to keep the saved
+              storyboard. Saving the restored draft replaces revision{" "}
+              {board.revision}.
+            </p>
+          )}
           <button
             type="button"
-            disabled={draft.revision !== board.revision}
-            onClick={() => {
-              setBoard(draft);
-              setDirty(true);
-              setStatus("Unsaved changes");
-              setDraft(null);
-            }}
+            disabled={busy}
+            onClick={() => resolveDraft(true)}
           >
             Restore draft
           </button>
           <button
             type="button"
-            onClick={() => {
-              clearMatchingDraft();
-              setDraft(null);
-            }}
+            disabled={busy}
+            onClick={() => resolveDraft(false)}
           >
             Discard draft
           </button>
         </section>
       )}
       <fieldset
-        disabled={busy || !savedSnapshot || !!draft}
+        disabled={busy || !saved || !!draft}
         className="production-layout"
       >
         <ReferenceLibrary

@@ -50,6 +50,8 @@ $env:COMFYUI_URL = 'http://127.0.0.1:8189'; pwsh -File ./scripts/start-studio.ps
 
 Open [the studio](http://127.0.0.1:4173), create a project, add two shots with prompts, and save. Change a prompt, move the shot and reload. The saved order appears first. **Restore draft** brings back your edits, including the brief and inherited settings. Choose **Save storyboard** to create the next revision. To try discarding, change a prompt again, reopen the project in the same browser and choose **Discard draft**. The saved revision stays open.
 
+To try a revision conflict, leave an edited prompt unsaved. Open the same project in a private window, change the saved prompt and save. Reload the original window. The recovery panel names the draft’s base revision and the newer saved revision. Choose **Discard draft** to keep the newer version, or **Restore draft** to edit the older one. Check the private window to see the newer prompt is still saved. When you choose **Save storyboard** in the original window, confirm the replacement to create a revision from the restored draft. If another save arrives while you decide, review the updated choice.
+
 ## Production workspace
 
 From the repository root, run `npm.cmd ci && npm.cmd start` and open [the studio](http://127.0.0.1:4173). In the left library, import a cyclist portrait, station interior and exterior. Give each a name, category and persistent details. The selected character’s card links to every shot using that image. Assign a scene in the inspector to record scene-specific changes.
