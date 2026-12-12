@@ -28,6 +28,7 @@ export async function planCyclist(page: Page, url: string) {
     await page.getByLabel("Reference category").selectOption(category);
     await page.getByLabel("Persistent details").fill(details);
   }
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
   await page.getByLabel("Scenario").fill(scenario);
   await page.getByLabel("Target runtime").fill("20");
   await page

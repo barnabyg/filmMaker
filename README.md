@@ -18,7 +18,14 @@ The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the
 
 ## Plan and edit a storyboard
 
-From the repository root in PowerShell 7, run `npm.cmd ci && npm.cmd start`. Open [the local studio](http://127.0.0.1:4173), create a project and scroll to **Storyboard**. Choose **Add shot**, enter a render prompt and cut duration, then **Save storyboard**. Reopen the project to continue editing the saved revision.
+From the repository root in PowerShell 7, launch the studio with the dedicated generator selected.
+
+```powershell
+$env:COMFYUI_URL = 'http://127.0.0.1:8189'
+pwsh -File ./scripts/start-studio.ps1
+```
+
+Open [the local studio](http://127.0.0.1:4173) and create a project. In the preview, activate **Add first shot** with Enter and type directly into **Render prompt**. Set the cut duration, then use **Add shot** to describe another shot or **Save storyboard** to keep the revision. On a separate empty project, choose **Plan from a brief** and type into **Scenario**. Planning begins when you choose **Plan shots**.
 
 Each running studio owns one library exclusively. To start a second studio, choose a different `FILMMAKER_LIBRARY` and port. After a crash, the operating system releases ownership so the studio can recover its jobs.
 

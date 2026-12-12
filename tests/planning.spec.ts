@@ -107,6 +107,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
         page.getByRole("button", { name, exact: true }),
       ).toBeVisible();
     }
+    await page.getByRole("button", { name: "Plan from a brief" }).click();
     await expect(page.getByLabel("Scenario")).toBeVisible();
     await page
       .getByLabel("Scenario")
@@ -147,6 +148,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(
       page.getByRole("button", { name: /2\. Brake beside the station/ }),
     ).toBeVisible();
+    await page.getByText("Film brief", { exact: true }).click();
     await expect(page.getByLabel("Supplied dialogue")).toHaveValue(line);
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
     expect(calls).toBe(3);
