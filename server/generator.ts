@@ -1,3 +1,5 @@
+import { h3Graph } from "./h3.ts";
+import { h3Profile } from "../shared/h3.ts";
 import openingGraph from "../profiles/wan-opening-v1.json" with {
   type: "json",
 };
@@ -15,6 +17,7 @@ export type WorkflowGraph = Record<
   { class_type: string; inputs: Record<string, unknown> }
 >;
 export function buildGraph(take: Take): WorkflowGraph {
+  if (take.profile === h3Profile.id) return h3Graph(take);
   const opening = take.profile === openingProfile.id;
   const nodes: WorkflowGraph = structuredClone(opening ? openingGraph : graph);
   if (opening) {
@@ -92,7 +95,7 @@ interface History {
   };
   outputs?: Record<string, Record<string, Output[]>>;
 }
-export async function collect(id: string, file: string) {
+export async function collect(id: string, file: string, outputNode: string) {
   const deadline = Date.now() + 6 * 60 * 60 * 1000;
   while (Date.now() < deadline) {
     const response = await request(`/history/${encodeURIComponent(id)}`);
@@ -108,7 +111,7 @@ export async function collect(id: string, file: string) {
           .exception_message ?? "ComfyUI execution failed",
       );
     }
-    const outputs = job.outputs?.["14"];
+    const outputs = job.outputs?.[outputNode];
     const video = Object.values(outputs ?? {})
       .flat()
       .find(
@@ -116,7 +119,8 @@ export async function collect(id: string, file: string) {
           item.type === "output" &&
           item.filename?.toLowerCase().endsWith(".mp4"),
       );
-    if (!video) throw Error("ComfyUI output node 14 returned no saved MP4");
+    if (!video)
+      throw Error(`ComfyUI output node ${outputNode} returned no saved MP4`);
     const query = new URLSearchParams({
       filename: video.filename,
       subfolder: video.subfolder ?? "",

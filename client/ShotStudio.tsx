@@ -1,3 +1,13 @@
+import { Fragment } from "react";
+import {
+  h3Profile,
+  h3SettingsForDuration,
+  pictureIssue,
+  pictureLabel,
+  swapPictureLabels,
+  type PictureAssignment,
+} from "../shared/h3.ts";
+import { H3Controls } from "./H3Controls.tsx";
 import { useEffect, useState } from "react";
 import { textProfile, type Project, type Take } from "../shared/types.ts";
 import { openingProfile } from "../shared/opening.ts";
@@ -9,6 +19,10 @@ export function ShotStudio({ project }: { project: Project }) {
       String(crypto.getRandomValues(new Uint32Array(1))[0]),
     ),
     [workflowId, setWorkflowId] = useState<string>(textProfile.id),
+    [h3Length, setH3Length] = useState(10),
+    [pictures, setPictures] = useState<PictureAssignment[]>(() =>
+      h3Profile.roles.map((role) => ({ role, imageId: "" })),
+    ),
     [openingId, setOpeningId] = useState(""),
     [strength, setStrength] = useState<number | null>(1),
     [takes, setTakes] = useState<Take[]>([]),
@@ -37,7 +51,13 @@ export function ShotStudio({ project }: { project: Project }) {
   }, [endpoint]);
   const take = takes.find((t) => t.id === selected) ?? takes[0],
     opening = workflowId === openingProfile.id,
-    settings = opening ? openingProfile.settings : textProfile.settings;
+    h3 = workflowId === h3Profile.id,
+    issue = h3 ? pictureIssue(pictures, prompt) : "",
+    settings = h3
+      ? h3SettingsForDuration(h3Length)
+      : opening
+        ? openingProfile.settings
+        : textProfile.settings;
   return (
     <>
       <h1>{project.name}</h1>
@@ -102,6 +122,16 @@ export function ShotStudio({ project }: { project: Project }) {
                     </dd>
                   </>
                 )}
+                {take.references?.map(({ role, image }, i) => (
+                  <Fragment key={role}>
+                    <dt>
+                      {pictureLabel(i)} · {role}
+                    </dt>
+                    <dd className="lora-files">
+                      {image.name} · {image.sha256.slice(0, 12)}
+                    </dd>
+                  </Fragment>
+                ))}
                 <dt>Seed</dt>
                 <dd>{take.seed}</dd>
                 <dt>Settings</dt>
@@ -129,6 +159,7 @@ export function ShotStudio({ project }: { project: Project }) {
                   ...(opening
                     ? { openingImageId: openingId, loraStrength: strength }
                     : {}),
+                  ...(h3 ? { references: pictures } : {}),
                   settings,
                 });
                 setSelected(take.id);
@@ -151,9 +182,28 @@ export function ShotStudio({ project }: { project: Project }) {
                 onChange={(e) => setWorkflowId(e.target.value)}
               >
                 <option value={textProfile.id}>{textProfile.name}</option>
+                <option value={h3Profile.id}>{h3Profile.name}</option>
                 <option value={openingProfile.id}>{openingProfile.name}</option>
               </select>
             </label>
+            {h3 && (
+              <H3Controls
+                projectId={project.id}
+                pictures={pictures}
+                onError={setError}
+                onSelect={(role, id) =>
+                  setPictures((current) =>
+                    current.map((p) =>
+                      p.role === role ? { ...p, imageId: id } : p,
+                    ),
+                  )
+                }
+                onSwap={() => {
+                  setPictures((current) => [...current].reverse());
+                  setPrompt(swapPictureLabels);
+                }}
+              />
+            )}
             {opening && (
               <OpeningControls
                 projectId={project.id}
@@ -190,9 +240,27 @@ export function ShotStudio({ project }: { project: Project }) {
               {settings.width} × {settings.height} · {settings.frames} frames at{" "}
               {settings.fps} fps
             </div>
+            {h3 && (
+              <label>
+                Generated length
+                <select
+                  aria-label="Generated length"
+                  value={h3Length}
+                  onChange={(e) => setH3Length(Number(e.target.value))}
+                >
+                  {h3Profile.cutLengths.map((seconds) => (
+                    <option key={seconds} value={seconds}>
+                      {seconds} s cut · {h3SettingsForDuration(seconds).frames}{" "}
+                      source frames
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {issue && <p role="status">{issue}</p>}
             <button
               type="submit"
-              disabled={submitting || (opening && !openingId)}
+              disabled={submitting || Boolean(issue) || (opening && !openingId)}
             >
               Render shot
             </button>

@@ -41,6 +41,23 @@ The [Wan opening graph](profiles/wan-opening-v1.json) was qualified through Chro
 
 The qualified five-second shot uses 81 generated frames at 640 × 368 and 16 fps (5.0625 s of source footage), four Euler steps split between high- and low-noise stages, CFG 1, shift 5, and LoRA strength 1 on each stage. To run the hardware qualification, set `FILMMAKER_OPENING_IMAGE` to your local test image, then run `npm.cmd run qualify:opening` from the repository root. Chrome plays the retrieved video and verifies its dimensions and duration. The library and MP4 are retained under `qualification-results`.
 
+## Render with H3 character and setting references
+
+Start ComfyUI with the four model files below. From the filmMaker repository root in PowerShell 7, run `npm.cmd ci && npm.cmd start`. Open [the local studio](http://127.0.0.1:4173), create a project and select **MiniMax H3 · Ref2VA**. Import the cyclist portrait as **Character** and the green-door workshop interior as **Setting**. Both files can be named `reference.png`. The inspector shows each picture, its numbered label and its content hash.
+
+Enter “The cyclist in <Picture 1> opens the door and steps into the workshop in <Picture 2>. A hinge creaks and rain falls outside.” Choose **Swap picture order**. The room becomes picture 1 and the cyclist picture 2, including in the prompt. Render the shot and play the take with sound. The monitor shows the saved prompt, ordered roles and hashes after reopening the project.
+
+The [H3 workflow](profiles/h3-ref2va-v1.json) uses two image references, native audio synthesis, 20 `res_multistep` steps with simple scheduling and no LoRA. The first and second references bind to LoadImage nodes 137 and 139. Node 136 receives the references in that order, the prompt, dimensions and frame count. Node 129 receives the seed. Node 130 combines the decoded video and audio at 24 fps and node 92 saves the MP4. Plan cuts of 4–15 s on 24 fps boundaries. Cuts up to 10 s use 243 source frames, and longer cuts use 362. Both use 640 × 352.
+
+| ComfyUI directory | File                                              |
+| ----------------- | ------------------------------------------------- |
+| diffusion_models  | minimax_h3_ref2va_pruned_int8_convrot.safetensors |
+| text_encoders     | qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors      |
+| vae               | minimax_h3_video_vae_int8_convrot.safetensors     |
+| vae               | minimax_h3_audio_vae_fp32.safetensors             |
+
+On 12 December 2026, Chrome drove the complete import, render and playback path against ComfyUI 0.48.0 on an NVIDIA GeForce RTX 4090 (24 GiB). Seed 20261212 produced a cyclist in a mustard jacket and white helmet who entered the green-door workshop and turned toward its lit lamp. filmMaker retrieved a 2,175,149-byte MP4 with SHA-256 `59b54cececfd293668dbf18b277f5f3f0d789e02311babe737db9b1971744fa7` from prompt `00c01d90-bf9c-49b1-80d3-543dcaef414c`. FFprobe counted 243 H.264 frames and a 32 kHz stereo AAC track, both 10.125 s. FFmpeg decoded both streams and measured a −6.9 dBFS audio peak and −38.0 dB mean. Chrome decoded stereo audio and advanced playback. To repeat, set `FILMMAKER_CHARACTER_IMAGE` and `FILMMAKER_SETTING_IMAGE` to the two local PNGs, then run `npm.cmd run qualify:h3`. The qualification uploads both as `reference.png` and keeps the MP4 and project under `qualification-results`.
+
 ## Qualified text-only workflow
 
 [wan-text@1](profiles/wan-text-v1.json) uses Wan 2.2 A14B T2V on ComfyUI 0.48.0 and an NVIDIA GeForce RTX 4090. Install these filenames in the corresponding ComfyUI model directories.

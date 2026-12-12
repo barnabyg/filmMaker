@@ -1,3 +1,4 @@
+import { h3Profile } from "./h3.ts";
 import { textProfile } from "./types.ts";
 export const shotFields = {
   prompt: "Render prompt",
@@ -66,7 +67,13 @@ export const planningProfiles = [
     max: 5,
     fps: 16,
   },
-  { id: "h3-ref2va@1", name: "MiniMax H3 · Ref2VA", min: 4, max: 15, fps: 0 },
+  {
+    id: h3Profile.id,
+    name: h3Profile.name,
+    min: h3Profile.minCutSeconds,
+    max: h3Profile.maxCutSeconds,
+    fps: h3Profile.settings.fps,
+  },
 ];
 export function shotIssue(shot: Shot): string {
   const profile = planningProfiles.find((p) => p.id === shot.profile);

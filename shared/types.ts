@@ -1,3 +1,4 @@
+import type { TakeReference } from "./h3.ts";
 import type { ImageAsset, TakeLora } from "./opening.ts";
 export { openingProfile } from "./opening.ts";
 export interface Project {
@@ -22,6 +23,7 @@ export interface Take {
   prompt: string;
   seed: number;
   profile: string;
+  references?: TakeReference[];
   openingImage?: ImageAsset;
   loras?: TakeLora[];
   settings: RenderSettings;

@@ -24,6 +24,27 @@ export async function startGenerator(directory: string, broken = false) {
     { timeout: 60000 },
   );
   const media = readFileSync(clip);
+  const audioClip = path.join(directory, "room.mp4");
+  execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-i",
+      clip,
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=440:duration=1",
+      "-c:v",
+      "copy",
+      "-c:a",
+      "aac",
+      audioClip,
+    ],
+    { timeout: 60000 },
+  );
+  const audioMedia = readFileSync(audioClip);
   const submissions: Array<
     Record<string, { class_type: string; inputs: Record<string, unknown> }>
   > = [];
@@ -96,9 +117,15 @@ export async function startGenerator(directory: string, broken = false) {
                   { filename: "thumbnail.png", type: "temp", subfolder: "" },
                 ],
               },
-              "14": {
+              [submissions.at(-1)?.["92"] ? "92" : "14"]: {
                 images: [
-                  { filename: "red.mp4", subfolder: "studio", type: "output" },
+                  {
+                    filename: submissions.at(-1)?.["92"]
+                      ? "room.mp4"
+                      : "red.mp4",
+                    subfolder: "studio",
+                    type: "output",
+                  },
                 ],
               },
             },
@@ -109,10 +136,18 @@ export async function startGenerator(directory: string, broken = false) {
     }
     if (
       url.pathname === "/view" &&
-      url.searchParams.get("filename") === "red.mp4" &&
+      ["red.mp4", "room.mp4"].includes(
+        url.searchParams.get("filename") ?? "",
+      ) &&
       url.searchParams.get("subfolder") === "studio"
     ) {
-      res.end(broken ? Buffer.from("invalid video") : media);
+      res.end(
+        broken
+          ? Buffer.from("invalid video")
+          : url.searchParams.get("filename") === "room.mp4"
+            ? audioMedia
+            : media,
+      );
       return;
     }
     res.writeHead(404);

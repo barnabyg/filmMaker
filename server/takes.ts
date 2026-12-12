@@ -1,3 +1,5 @@
+import { h3Profile } from "../shared/h3.ts";
+import { h3Loaders } from "./h3.ts";
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -33,7 +35,7 @@ export function enqueue(
   prompt: string,
   seed: number,
   settings: RenderSettings,
-  options: Pick<Take, "profile" | "openingImage" | "loras"> = {
+  options: Pick<Take, "profile" | "openingImage" | "loras" | "references"> = {
     profile: textProfile.id,
   },
 ): Take {
@@ -82,6 +84,15 @@ async function work() {
           take.projectId,
           take.openingImage,
         );
+      }
+      for (const [index, ref] of (take.references ?? []).entries()) {
+        graph[h3Loaders[index]].inputs.image = await transferImage(
+          backend,
+          take.projectId,
+          ref.image,
+        );
+      }
+      if (take.openingImage || take.references?.length) {
         db.prepare("UPDATE takes SET graph=? WHERE id=?").run(
           JSON.stringify(graph),
           take.id,
@@ -89,8 +100,13 @@ async function work() {
       }
       const id = await submit(graph);
       db.prepare("UPDATE takes SET backend_id=? WHERE id=?").run(id, take.id);
-      await collect(id, temp);
+      await collect(id, temp, take.profile === h3Profile.id ? "92" : "14");
       take.media = await inspectMedia(temp);
+      if (
+        take.profile === h3Profile.id &&
+        !take.media.streams.includes("audio")
+      )
+        throw Error("H3 returned a video without its generated audio stream");
       await rename(temp, file);
       take.status = "ready";
     } catch (error) {
