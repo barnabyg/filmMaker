@@ -13,6 +13,7 @@ db.exec(
   "CREATE TABLE IF NOT EXISTS storyboards(project_id TEXT PRIMARY KEY REFERENCES projects(id), revision INTEGER NOT NULL, content TEXT NOT NULL)",
 );
 export class StoryboardError extends Error {}
+export class StoryboardConflict extends StoryboardError {}
 export function readStoryboard(projectId: string): Storyboard {
   const row = db
     .prepare("SELECT content FROM storyboards WHERE project_id=?")
@@ -140,7 +141,7 @@ export function saveStoryboard(
   const board = parseBoard(data);
   const current = readStoryboard(projectId);
   if (current.revision !== board.revision)
-    throw new StoryboardError(
+    throw new StoryboardConflict(
       "The storyboard changed. Reload to view the latest saved revision.",
     );
   for (const [index, shot] of board.shots.entries()) {

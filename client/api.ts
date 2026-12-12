@@ -1,3 +1,12 @@
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export async function api<T>(url: string, data?: unknown): Promise<T> {
   const response = await fetch(
     url,
@@ -10,6 +19,7 @@ export async function api<T>(url: string, data?: unknown): Promise<T> {
         },
   );
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error ?? response.statusText);
+  if (!response.ok)
+    throw new ApiError(response.status, result.error ?? response.statusText);
   return result;
 }

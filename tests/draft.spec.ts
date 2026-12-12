@@ -175,3 +175,173 @@ test("running out of local storage warns the editor and saving clears the earlie
   );
   await expect(prompt).toHaveValue("Sun rises");
 });
+
+async function savePrompt(page: Page, text: string, revision: number) {
+  await page.getByLabel("Render prompt", { exact: true }).fill(text);
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    `Saved revision ${revision}`,
+  );
+}
+
+test("restoring an older draft keeps the newer storyboard until an informed save", async ({
+  page,
+  browser,
+}) => {
+  await createProject(page, "Western approach");
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  await savePrompt(page, "Signal at red", 1);
+  const other = await browser.newPage();
+  try {
+    await page.getByLabel("Render prompt", { exact: true }).fill("Train waits");
+    await other.goto(page.url());
+    await savePrompt(other, "Signal at green", 2);
+    await page.reload();
+    const choice = page.getByRole("region", { name: "Storyboard draft" });
+    await expect(choice).toContainText(
+      /draft based on revision 1.*Saved revision 2/i,
+    );
+    await expect(
+      choice.getByRole("button", { name: "Restore draft" }),
+    ).toBeEnabled();
+    await choice.getByRole("button", { name: "Restore draft" }).click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Unsaved changes",
+    );
+    await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
+      "Train waits",
+    );
+    await other.reload();
+    await expect(
+      other.getByLabel("Render prompt", { exact: true }),
+    ).toHaveValue("Signal at green");
+    const save = page.getByRole("button", {
+      name: "Save storyboard",
+      exact: true,
+    });
+    const confirmation = page.waitForEvent("dialog");
+    const submitting = save.click();
+    const dialog = await confirmation;
+    const message = dialog.message();
+    await dialog.dismiss();
+    await submitting;
+    expect(message).toMatch(/draft based on revision 1.*saved revision 2/i);
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Unsaved changes",
+    );
+    page.once("dialog", (dialog) => dialog.accept());
+    await save.click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 3",
+    );
+    await other.reload();
+    await expect(
+      other.getByLabel("Render prompt", { exact: true }),
+    ).toHaveValue("Train waits");
+  } finally {
+    await other.close();
+  }
+});
+
+test("a new save while choosing or editing asks again before the stale draft can replace it", async ({
+  page,
+  browser,
+}) => {
+  await createProject(page, "Crossing");
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  await savePrompt(page, "Gate open", 1);
+  const prompt = page.getByLabel("Render prompt", { exact: true });
+  await prompt.fill("Gate lowered");
+  const other = await browser.newPage();
+  try {
+    await other.goto(page.url());
+    await savePrompt(other, "Train passes", 2);
+    await page.reload();
+    const choice = page.getByRole("region", { name: "Storyboard draft" });
+    const restore = choice.getByRole("button", { name: "Restore draft" });
+    await expect(choice).toContainText(/revision 1.*Saved revision 2/);
+    await savePrompt(other, "Signal clears", 3);
+    await restore.click();
+    await expect(choice).toContainText(/revision 1.*Saved revision 3/);
+    await expect(prompt).toHaveValue("Signal clears");
+    await restore.click();
+    await prompt.fill("Gate stays down");
+    await savePrompt(other, "Crossing empty", 4);
+    page.once("dialog", (dialog) => dialog.accept());
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    await expect(choice).toContainText(/revision 1.*Saved revision 4/);
+    await restore.click();
+    await expect(prompt).toHaveValue("Gate stays down");
+    await page.reload();
+    await expect(choice).toContainText(/revision 1.*Saved revision 4/);
+    await savePrompt(other, "Gate lifts", 5);
+    const discard = choice.getByRole("button", { name: "Discard draft" });
+    await discard.click();
+    await expect(choice).toContainText(/revision 1.*Saved revision 5/);
+    await discard.click();
+    await expect(choice).toHaveCount(0);
+    await page.reload();
+    await expect(prompt).toHaveValue("Gate lifts");
+    await expect(choice).toHaveCount(0);
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 5",
+    );
+  } finally {
+    await other.close();
+  }
+});
+
+test("saving in another tab preserves the first tab's recoverable draft", async ({
+  page,
+  context,
+}) => {
+  await createProject(page, "Footbridge");
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  await savePrompt(page, "Footbridge in fog", 1);
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await expect(other.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  const prompt = page.getByLabel("Render prompt", { exact: true });
+  await prompt.fill("Lantern on bridge");
+  await savePrompt(other, "Dawn over bridge", 2);
+  await page.reload();
+  const choice = page.getByRole("region", { name: "Storyboard draft" });
+  await expect(choice).toContainText(/revision 1.*Saved revision 2/);
+  await choice.getByRole("button", { name: "Restore draft" }).click();
+  await expect(prompt).toHaveValue("Lantern on bridge");
+});
+
+test("reopening a save whose acknowledgement was lost recognizes the saved shot", async ({
+  page,
+}) => {
+  await createProject(page, "Switchback");
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  const prompt = page.getByLabel("Render prompt", { exact: true });
+  await prompt.fill("Train climbs the switchback");
+  await page.route("**/storyboard", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: /fetch/i }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await expect(prompt).toHaveValue("Train climbs the switchback");
+  await expect(
+    page.getByRole("region", { name: "Storyboard draft" }),
+  ).toHaveCount(0);
+  await expect(prompt).toBeEditable();
+});
