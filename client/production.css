@@ -33,6 +33,10 @@ main:has(.production) {
   font-size: 1.12rem;
   letter-spacing: -0.025em;
 }
+.take-workbench > summary {
+  cursor: pointer;
+  font-weight: 650;
+}
 .production-pane h3 {
   font-weight: 600;
   font-size: 0.95rem;
@@ -246,10 +250,6 @@ main:has(.production) {
   color: #deebea;
 }
 
-.take-workbench > summary {
-  cursor: pointer;
-  font-weight: 650;
-}
 .take-workbench {
   margin: 2rem 0;
   border-top: 1px solid #46565b;
