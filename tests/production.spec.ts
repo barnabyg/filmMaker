@@ -71,6 +71,15 @@ test("preflight checks the final shot before GPU submission and freezes register
       await page.getByLabel("Render prompt", { exact: true }).fill(prompt);
     }
     await page.getByLabel("Cut duration (seconds)", { exact: true }).fill("5");
+    const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
+    await duration.fill("0.0625");
+    await page.getByLabel("Export frame rate").fill("1");
+    await page.getByRole("button", { name: "Check storyboard" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Shot 2: Duration is less than one export frame",
+    );
+    await duration.fill("5");
+    await page.getByLabel("Export frame rate").fill("16");
     await page.getByLabel("LoRA overrides").selectOption("custom");
     await page.getByRole("button", { name: "Register installed LoRA" }).click();
     await page.getByLabel("Installed LoRA file").fill("missing.safetensors");

@@ -76,7 +76,7 @@ export function films(projectId: string): FilmState {
     candidates,
   };
 }
-function exportSettings(value: unknown): ExportSettings {
+export function exportSettings(value: unknown = defaultExport): ExportSettings {
   const s = value as Partial<ExportSettings> | null;
   const settings = { ...defaultExport };
   for (const key of ["width", "height", "fps"] as const) {

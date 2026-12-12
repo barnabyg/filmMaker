@@ -18,6 +18,7 @@ import { filmPath } from "./assemble.ts";
 import {
   films,
   generateFilm,
+  exportSettings,
   findCut,
   FilmError,
   pauseFilm,
@@ -132,8 +133,13 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       return;
     }
     if (boardRoute[2] === "/preflight" && req.method === "POST") {
-      const board = parseBoard(await body(req, 4 * 1024 * 1024));
-      const takes = await prepareShots({ id, name: "" }, board);
+      const data = await body(req, 4 * 1024 * 1024);
+      const board = parseBoard(data);
+      const takes = await prepareShots(
+        { id, name: "" },
+        board,
+        exportSettings(data.settings ?? films(id).latest?.settings),
+      );
       return json(res, { shots: takes.length });
     }
     if (boardRoute[2]) {

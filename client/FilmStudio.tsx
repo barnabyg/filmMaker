@@ -4,21 +4,22 @@ import {
   type FilmState,
   type ExportSettings,
 } from "../shared/film.ts";
-import type { Project } from "../shared/types.ts";
 import { FilmJob } from "./FilmJob.tsx";
 import { CutEditor } from "./CutEditor.tsx";
 import { api } from "./api.ts";
 export function FilmStudio({
-  project,
+  projectId,
+  check,
   revision,
   dirty,
 }: {
-  project: Project;
+  projectId: string;
+  check?: (settings: ExportSettings) => Promise<void>;
   revision: number;
   dirty: boolean;
 }) {
   const player = useRef<HTMLVideoElement>(null);
-  const endpoint = `/api/projects/${project.id}/films`;
+  const endpoint = `/api/projects/${projectId}/films`;
   const [film, setFilm] = useState<FilmState>({});
   const [settings, change] = useState<ExportSettings | null>(null);
   const [error, setError] = useState("");
@@ -174,6 +175,13 @@ export function FilmStudio({
             </label>
           ))}
         </fieldset>
+        <button
+          type="button"
+          disabled={!loaded || !check}
+          onClick={() => check?.(output)}
+        >
+          Check storyboard
+        </button>
         <button
           type="submit"
           disabled={!loaded || busy || dirty || revision < 1}

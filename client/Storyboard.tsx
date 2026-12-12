@@ -1,3 +1,5 @@
+import { FilmStudio } from "./FilmStudio.tsx";
+import type { ExportSettings } from "../shared/film.ts";
 import { useEffect, useState } from "react";
 import {
   blankShot,
@@ -21,11 +23,9 @@ import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
 export function Storyboard({
   projectId,
   takes,
-  renderFooter,
 }: {
   projectId: string;
   takes: Take[];
-  renderFooter?: (revision: number, dirty: boolean) => React.ReactNode;
 }) {
   const endpoint = `/api/projects/${projectId}/storyboard`;
   const [board, setBoard] = useState<Board>(blankStoryboard);
@@ -88,14 +88,14 @@ export function Storyboard({
       setBusy(false);
     }
   }
-  async function preflight() {
+  async function preflight(settings: ExportSettings) {
     setBusy(true);
     setError("");
     try {
-      const result = await api<{ shots: number }>(
-        `${endpoint}/preflight`,
-        board,
-      );
+      const result = await api<{ shots: number }>(`${endpoint}/preflight`, {
+        ...board,
+        settings,
+      });
       setStatus(
         `${result.shots} shots ready · ${dirty ? "Unsaved changes" : `Saved revision ${board.revision}`}`,
       );
@@ -210,7 +210,12 @@ export function Storyboard({
             />
           )}
 
-          {renderFooter?.(board.revision, dirty || busy || !!proposal)}
+          <FilmStudio
+            projectId={projectId}
+            revision={board.revision}
+            dirty={dirty || busy || !!proposal}
+            check={board.shots.length > 0 && !proposal ? preflight : undefined}
+          />
         </div>
         <aside
           className="production-pane production-inspector"
@@ -391,13 +396,6 @@ export function Storyboard({
             Save storyboard
           </button>
 
-          <button
-            type="button"
-            disabled={!board.shots.length || !!proposal}
-            onClick={preflight}
-          >
-            Check storyboard
-          </button>
           {error && <p role="alert">{error}</p>}
         </section>
       </fieldset>

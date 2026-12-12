@@ -5,7 +5,6 @@ import { api } from "./api.ts";
 import "./style.css";
 import { useProjectTakes } from "./useProjectTakes.ts";
 import { ShotStudio } from "./ShotStudio.tsx";
-import { FilmStudio } from "./FilmStudio.tsx";
 import { Storyboard } from "./Storyboard.tsx";
 function App() {
   const [projects, setProjects] = useState<Project[]>([]),
@@ -29,17 +28,7 @@ function App() {
         {project ? (
           <>
             <h1 className="project-title">{project.name}</h1>
-            <Storyboard
-              projectId={project.id}
-              takes={takeState.takes}
-              renderFooter={(revision, dirty) => (
-                <FilmStudio
-                  project={project}
-                  revision={revision}
-                  dirty={dirty}
-                />
-              )}
-            />
+            <Storyboard projectId={project.id} takes={takeState.takes} />
             <section className="take-workbench">
               <h2>Take workbench</h2>
               <ShotStudio project={project} {...takeState} />
