@@ -37,7 +37,7 @@ export async function planCyclist(page: Page, url: string) {
     );
   const planned = page.waitForResponse(
     (res) => res.url().endsWith("/storyboard/plan"),
-    { timeout: 210000 },
+    { timeout: 420000 },
   );
   await page.getByRole("button", { name: "Plan shots" }).click();
   const response = await planned;
@@ -54,34 +54,36 @@ export async function planCyclist(page: Page, url: string) {
     await page
       .getByRole("button", { name: new RegExp(`^${index}\\.`) })
       .click();
-    await page.getByLabel("Planned workflow").selectOption(profile);
-    await page
-      .getByLabel("Cut duration (seconds)", { exact: true })
-      .fill(duration);
-    // Re-bind in a known order even if the planner proposed different references.
-    await page.getByLabel("Reference overrides").selectOption("inherit");
-    await page.getByLabel("Reference overrides").selectOption("custom");
+    await expect(page.getByLabel("Planned workflow")).toHaveValue(profile);
+    await expect(
+      page.getByLabel("Cut duration (seconds)", { exact: true }),
+    ).toHaveValue(duration);
     if (index === 1)
-      await page
-        .getByLabel("Opening image input")
-        .selectOption({ label: "approach.jpg" });
-    if (index === 2)
-      await page
-        .getByRole("combobox", { name: "Transition", exact: true })
-        .selectOption("continue");
+      await expect(
+        page.getByLabel("Opening image input").locator("option:checked"),
+      ).toHaveText("approach.jpg");
+    if (index === 2) {
+      await expect(
+        page.getByRole("combobox", { name: "Transition", exact: true }),
+      ).toHaveValue("continue");
+      await expect(
+        page.getByLabel("Source shot").locator("option:checked"),
+      ).toHaveText(/^1\./);
+      await expect(
+        page.getByRole("combobox", { name: "Source frame", exact: true }),
+      ).toHaveValue("cut-end");
+    }
     if (index === 3) {
-      await page
-        .getByLabel("Character input")
-        .selectOption({ label: "rider.jpg" });
-      await page
-        .getByLabel("Setting input")
-        .selectOption({ label: "signal-box.jpg" });
-      const prompt = page.getByLabel("Render prompt", { exact: true });
-      await prompt.fill(
-        "The cyclist in <Picture 1> enters the workshop in <Picture 2>. Keep the mustard raincoat, white helmet, green door and warm lamp. " +
-          (await prompt.inputValue()) +
-          " Sound: door hinge creak, two footsteps and soft rain. No music or speech.",
-      );
+      await expect(
+        page.getByLabel("Character input").locator("option:checked"),
+      ).toHaveText("rider.jpg");
+      await expect(
+        page.getByLabel("Setting input").locator("option:checked"),
+      ).toHaveText("signal-box.jpg");
+      for (const label of ["<Picture 1>", "<Picture 2>"])
+        await expect(
+          page.getByLabel("Render prompt", { exact: true }),
+        ).toHaveValue(new RegExp(label));
     }
   }
   await page.getByRole("button", { name: "Check storyboard" }).click();

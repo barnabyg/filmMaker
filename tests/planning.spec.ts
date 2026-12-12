@@ -45,10 +45,25 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       return;
     }
     calls++;
+    const ready = shots.map((s, i) => ({
+      ...s,
+      inputs: {
+        references:
+          i === 0
+            ? [{ role: "Opening image", imageId: context.references[0].id }]
+            : i === 2
+              ? [
+                  { role: "Character", imageId: context.references[0].id },
+                  { role: "Setting", imageId: context.references[1].id },
+                ]
+              : [],
+      },
+      continuation: i === 1 ? { sourceShot: 1, frame: "cut-end" } : null,
+    }));
     const proposal =
       calls === 1
-        ? shots
-        : shots.map((s, i) => ({
+        ? ready
+        : ready.map((s, i) => ({
             ...s,
             id: context.shots[i].id,
             action:
@@ -57,7 +72,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
                 : i === 1
                   ? "Coast to the door"
                   : s.action,
-            duration: i === 1 ? 9 : s.duration,
+            duration: i === 1 && !context.repair ? 9 : s.duration,
           }));
     res.writeHead(200, { "content-type": "application/json" }).end(
       JSON.stringify({
@@ -120,7 +135,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(review).toContainText("Pedal past the gate");
     await expect(review).not.toContainText("Replace locked action");
     await expect(review).toContainText("Coast to the door");
-    await expect(review).toContainText("Shot 2: Duration");
+    await expect(review).not.toContainText("Shot 2: Duration");
     await page.getByRole("button", { name: "Discard proposal" }).click();
     planner.close();
     await once(planner, "close");
@@ -133,7 +148,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     ).toBeVisible();
     await expect(page.getByLabel("Supplied dialogue")).toHaveValue(line);
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
-    expect(calls).toBe(2);
+    expect(calls).toBe(3);
   } finally {
     planner.close();
     await studio.stop();

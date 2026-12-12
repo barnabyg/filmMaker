@@ -144,6 +144,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       json(
         res,
         await propose(
+          { id, name: "" },
           parseBoard(await body(req, 4 * 1024 * 1024)),
           projectImages(id),
         ),

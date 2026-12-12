@@ -66,10 +66,24 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
       res.writeHead(400).end();
       return;
     }
+    const imageId = (name: string) =>
+      context.references.find((r: { name: string }) => r.name === name).id;
     const shots = ["Approach", "Dismount", "Interior"].map((action, i) => ({
       action,
       prompt: action,
       profile: i === 2 ? "h3-ref2va@1" : "wan-opening@1",
+      inputs: {
+        references:
+          i === 0
+            ? [{ role: "Opening image", imageId: imageId("approach.jpg") }]
+            : i === 2
+              ? [
+                  { role: "Character", imageId: imageId("rider.jpg") },
+                  { role: "Setting", imageId: imageId("signal-box.jpg") },
+                ]
+              : [],
+      },
+      continuation: i === 1 ? { sourceShot: 1, frame: "cut-end" } : null,
       duration: i === 2 ? 10 : 5,
       subjects: "Cyclist",
       framing: "Wide",

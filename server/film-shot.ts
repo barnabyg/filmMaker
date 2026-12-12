@@ -1,3 +1,4 @@
+import { openingProfile } from "../shared/opening.ts";
 import type { Shot, Storyboard } from "../shared/storyboard.ts";
 import type { Project, Take } from "../shared/types.ts";
 
@@ -60,7 +61,7 @@ export async function prepareShots(
         throw Error("Duration is less than one export frame.");
       const take = shotTake(project, board, shot, images, randomInt(2 ** 32));
       if (shot.continuation) {
-        if (take.profile !== "wan-opening@1")
+        if (take.profile !== openingProfile.id)
           throw Error("This workflow cannot continue from a source frame.");
         take.continuation = continueFrom(
           project,

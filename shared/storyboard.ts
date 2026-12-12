@@ -1,5 +1,6 @@
 import type { ProductionSettings, ReferenceCard } from "./production.ts";
 import { h3Profile } from "./h3.ts";
+import { openingProfile } from "./opening.ts";
 import { textProfile } from "./types.ts";
 export const shotFields = {
   prompt: "Render prompt",
@@ -70,11 +71,11 @@ export const planningProfiles = [
     fps: textProfile.settings.fps,
   },
   {
-    id: "wan-opening@1",
-    name: "Wan 2.2 · Opening frame",
-    min: 1 / 16,
+    id: openingProfile.id,
+    name: openingProfile.name,
+    min: 1 / openingProfile.settings.fps,
     max: 5,
-    fps: 16,
+    fps: openingProfile.settings.fps,
   },
   {
     id: h3Profile.id,

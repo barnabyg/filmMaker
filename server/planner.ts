@@ -1,3 +1,8 @@
+import { openingProfile } from "../shared/opening.ts";
+import { shotTake } from "./production.ts";
+import { findTake } from "./takes.ts";
+import type { Project, Take } from "../shared/types.ts";
+import { h3Profile, pictureLabel } from "../shared/h3.ts";
 import type { ImageAsset } from "../shared/opening.ts";
 import { effectiveInputs } from "../shared/production.ts";
 import { randomUUID } from "node:crypto";
@@ -9,8 +14,9 @@ import {
 } from "../shared/storyboard.ts";
 import { parseShot, StoryboardError } from "./storyboard.ts";
 
-const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object with one "shots" array. Each shot must have these string fields: ${Object.keys(shotFields).join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. Use workflow defaults and the available reference catalog. With zero images, plan every new unbound shot with the Wan text workflow and zero references. Only select opening-image or H3 workflows when their required inputs exist. Use the configured scene names where appropriate. Set inputs.references with ordered {role,imageId} entries for a shot needing assets not supplied by defaults. Wan opening needs one "Opening image"; H3 needs "Character" and "Setting". Use only actual catalog IDs. Do not send or request pictures. Describe cut vs continuation and reference intent explicitly. In prompt describe the visible action, framing, subjects, lighting, and any sound the model should generate. Write each supplied line of dialogue verbatim in a shot's dialogue field. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields.`;
+const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object with one "shots" array. Each shot must have these string fields: ${Object.keys(shotFields).join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. Use workflow defaults and the available reference catalog. For a cut set continuation:null. For a frame-linked shot set continuation:{"sourceShot":1,"frame":"cut-end"}, replacing 1 with the one-based position of the earlier source in your shots array. Use "cut-end" for its final displayed frame, or a zero-based integer for an explicitly requested frame. Include locked shots in the array. A continuation MUST use wan-opening@1 with inputs.references:[]; the source frame supplies its image even if the project has no imported images. The continuity string describes intent only. For an independent shot use wan-text@1 with zero references, wan-opening@1 with exactly one "Opening image", or h3-ref2va@1 with two distinct images ("Character", "Setting"). For each reference use {"role":"Character","imageId":"exact catalog id"} in inputs.references. For H3 refer to the assigned images as <Picture 1> and <Picture 2> in assignment order, describe details to preserve, action, and requested audio. Start with Wan text if there are no imported images. Use the configured scene defaults when appropriate. Do not send or request pictures. Describe cut vs continuation and reference intent explicitly. In prompt describe the visible action, framing, subjects, lighting, and any sound the model should generate. Write each supplied line of dialogue verbatim in a shot's dialogue field. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields.`;
 export async function propose(
+  project: Project,
   board: Storyboard,
   images: ImageAsset[],
 ): Promise<{ shots: Shot[] }> {
@@ -29,113 +35,181 @@ export async function propose(
       "Configure the planner API key on the server before planning shots",
     );
   const profiles = planningProfiles.filter(
-    (p) =>
-      p.id === "wan-text@1" ||
-      (p.id === "h3-ref2va@1" ? images.length >= 2 : images.length >= 1),
+    (p) => p.id !== h3Profile.id || images.length >= 2,
   );
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: "POST",
-      redirect: "error",
-      signal: AbortSignal.timeout(180000),
-      headers: {
-        "content-type": "application/json",
-        ...(key ? { authorization: `Bearer ${key}` } : {}),
-      },
-      body: JSON.stringify({
-        model: process.env.FILMMAKER_PLANNER_MODEL || "gpt-4.1-mini",
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: instructions },
-          {
-            role: "user",
-            content: JSON.stringify({
-              brief: board.brief,
-              profiles,
-              defaults: board.defaults,
-              scenes: board.scenes,
-              references: images.map((i) => ({
-                id: i.id,
-                ...(board.library?.[i.id] ?? { name: i.name }),
-              })),
-              effectiveInputs: board.shots.map((s) => ({
-                id: s.id,
-                ...effectiveInputs(board, s),
-              })),
-              shots: board.shots,
-            }),
-          },
-        ],
-      }),
-    });
-  } catch {
-    throw new StoryboardError(
-      "Planner unavailable. Check the configured endpoint and try again.",
-    );
+  const context = {
+    brief: board.brief,
+    profiles,
+    defaults: board.defaults,
+    scenes: board.scenes,
+    references: images.map((i) => ({
+      id: i.id,
+      ...(board.library?.[i.id] ?? { name: i.name }),
+    })),
+    effectiveInputs: board.shots.map((s) => ({
+      id: s.id,
+      ...effectiveInputs(board, s),
+    })),
+    shots: board.shots,
+  };
+  let repair: { problem: string; previous: unknown } | undefined;
+  for (;;) {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(180000),
+        headers: {
+          "content-type": "application/json",
+          ...(key ? { authorization: `Bearer ${key}` } : {}),
+        },
+        body: JSON.stringify({
+          model: process.env.FILMMAKER_PLANNER_MODEL || "gpt-4.1-mini",
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: instructions },
+            {
+              role: "user",
+              content: JSON.stringify({
+                ...context,
+                ...(repair ? { repair } : {}),
+              }),
+            },
+          ],
+        }),
+      });
+    } catch {
+      throw new StoryboardError(
+        "Planner unavailable. Check the configured endpoint and try again.",
+      );
+    }
+    if (!response.ok)
+      throw new StoryboardError(
+        `Planner request failed (HTTP ${response.status}). Check the server's planner configuration.`,
+      );
+    let proposed: unknown;
+    try {
+      try {
+        const envelope = await response.json();
+        proposed = JSON.parse(envelope.choices[0].message.content).shots;
+      } catch {
+        throw new StoryboardError(
+          "Planner returned an unreadable shot proposal",
+        );
+      }
+      return { shots: materialize(project, board, images, proposed) };
+    } catch (error) {
+      const problem = (error as Error).message;
+      if (repair) throw new StoryboardError(problem);
+      repair = { problem, previous: proposed };
+    }
   }
-  if (!response.ok)
-    throw new StoryboardError(
-      `Planner request failed (HTTP ${response.status}). Check the server's planner configuration.`,
-    );
-  let proposed: unknown;
-  try {
-    const envelope = await response.json();
-    proposed = JSON.parse(envelope.choices[0].message.content).shots;
-  } catch {
-    throw new StoryboardError("Planner returned an unreadable shot proposal");
-  }
+}
+
+function materialize(
+  project: Project,
+  board: Storyboard,
+  images: ImageAsset[],
+  proposed: unknown,
+): Shot[] {
   if (!Array.isArray(proposed) || proposed.length < 1 || proposed.length > 200)
     throw new StoryboardError("Planner must propose between 1 and 200 shots");
-
   const existing = new Map(board.shots.map((s) => [s.id, s]));
-  const used = new Set<string>();
+  const ids: string[] = [];
   const shots: Shot[] = [];
   for (const [i, value] of proposed.entries()) {
-    const original = existing.get(value?.id);
-    if (original?.locked) continue;
-    if (original && used.has(original.id))
-      throw new StoryboardError(
-        `Proposed shot ${i + 1} repeats a shot identity`,
-      );
-    const id = original?.id ?? randomUUID();
-    used.add(id);
     try {
-      if (
-        !profiles.some(
-          (p) =>
-            p.id ===
-            (value.profile ||
-              effectiveInputs(board, { ...value, profile: "" }).profile),
-        )
-      )
-        throw new StoryboardError(
-          "Planner chose a workflow without its required project images. Request another proposal.",
-        );
-      const inputs = original?.profile === value.profile ? original : undefined;
-      shots.push(
-        parseShot({
-          ...inputs,
-          ...value,
-          id,
-          locked: false,
-          openingImageId: inputs?.openingImageId,
-          loraStrength: inputs?.loraStrength,
-          continuation: inputs?.continuation,
-        }),
-      );
+      const original = existing.get(value?.id);
+      const id = original?.id ?? randomUUID();
+      if (ids.includes(id)) throw Error("Repeated shot identity");
+      ids.push(id);
+      if (original?.locked) continue;
+      const previous =
+        original?.profile === value.profile ? original : undefined;
+      let link = previous?.continuation;
+      if (value.continuation === null) link = undefined;
+      else if (value.continuation !== undefined) {
+        const { sourceShot, frame } = value.continuation;
+        if (!Number.isInteger(sourceShot) || sourceShot < 1 || sourceShot > i)
+          throw Error(
+            "Continuation sourceShot must identify an earlier shot in the proposal",
+          );
+        const source = ids[sourceShot - 1];
+        link =
+          link?.shotId === source && link.frame === frame
+            ? link
+            : { shotId: source, frame };
+      }
+      const shot = parseShot({
+        ...previous,
+        ...value,
+        id,
+        locked: false,
+        continuation: link,
+        openingImageId: previous?.openingImageId,
+        loraStrength: previous?.loraStrength,
+      });
+      const inputs = effectiveInputs(board, shot);
+      if (inputs.profile === h3Profile.id) {
+        const cues = inputs.references.flatMap((r, index) => {
+          const label = pictureLabel(index);
+          if (shot.prompt.includes(label)) return [];
+          const card = board.library?.[r.imageId];
+          return [
+            `${r.role} from ${label}. ${card?.details ?? ""} ${card?.scenes[shot.scene ?? ""] ?? ""}`.trim(),
+          ];
+        });
+        shot.prompt = [...cues, shot.prompt].join(" ");
+      }
+      shots.push(shot);
     } catch (error) {
       throw new StoryboardError(
         `Proposed shot ${i + 1}: ${(error as Error).message}`,
       );
     }
   }
-  for (const [index, shot] of board.shots.entries()) {
+  for (const [index, shot] of board.shots.entries())
     if (shot.locked) shots.splice(index, 0, shot);
-  }
   if (shots.length > 200)
     throw new StoryboardError(
       "Proposal exceeds the maximum of 200 shots including locked shots",
     );
-  return { shots };
+  const sources = new Map<string, Take>();
+  for (const [i, shot] of shots.entries()) {
+    try {
+      const take = shotTake(project, board, shot, images, 0);
+      const link = shot.continuation;
+      if (link) {
+        if (
+          take.profile !== openingProfile.id ||
+          (!shot.locked && effectiveInputs(board, shot).references.length)
+        )
+          throw Error(
+            "A continuation requires Wan opening and zero reference images",
+          );
+        const source = sources.get(link.shotId);
+        if (!source)
+          throw Error(
+            "Continuation requires an earlier source shot in the final storyboard",
+          );
+        const selected = link.takeId ? findTake(link.takeId) : source;
+        if (
+          !selected ||
+          selected.shotId !== link.shotId ||
+          selected.projectId !== project.id ||
+          (link.takeId && selected.status !== "ready") ||
+          (typeof link.frame === "number" &&
+            link.frame >= (selected.media?.frames ?? selected.settings.frames))
+        )
+          throw Error("The selected source take or frame is unavailable");
+      }
+      sources.set(shot.id, take);
+    } catch (error) {
+      throw new StoryboardError(
+        `Proposed shot ${i + 1}: ${(error as Error).message}`,
+      );
+    }
+  }
+  return shots;
 }
