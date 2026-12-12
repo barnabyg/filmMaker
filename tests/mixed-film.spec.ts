@@ -1,0 +1,188 @@
+import { expect, test } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { startGenerator } from "./generator.ts";
+import { audioPeaks, planCyclist, playFilm } from "./cyclist.ts";
+import { startStudio } from "./studio.ts";
+
+function footage(color: string, seconds: number, audio: boolean) {
+  return execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      `color=c=${color}:s=128x80:r=${audio ? 24 : 16}:d=${seconds}`,
+      ...(audio
+        ? [
+            "-f",
+            "lavfi",
+            "-i",
+            `sine=frequency=440:duration=${seconds}`,
+            "-c:a",
+            "aac",
+          ]
+        : []),
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      "-movflags",
+      "frag_keyframe+empty_moov",
+      "-f",
+      "mp4",
+      "pipe:1",
+    ],
+    { timeout: 60000 },
+  );
+}
+
+test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an independent H3 shot with sound after the browser leaves", async ({
+  browser,
+  request,
+}, info) => {
+  const generator = await startGenerator(
+    info.outputPath("generator"),
+    false,
+    true,
+  );
+  // Distinct boundary fixtures make reversed shots and lost or misplaced H3 audio observable.
+  for (const [i, color] of ["red", "lime", "blue"].entries())
+    generator.outputOverrides.set(
+      i + 1,
+      footage(color, i === 2 ? 10 : 5, i === 2),
+    );
+  const planner = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const context = JSON.parse(JSON.parse(body).messages.at(-1).content);
+    if (
+      context.references.length !== 3 ||
+      !context.brief.scenario.includes("green workshop door")
+    ) {
+      res.writeHead(400).end();
+      return;
+    }
+    const imageId = (name: string) =>
+      context.references.find((r: { name: string }) => r.name === name).id;
+    const shots = ["Approach", "Dismount", "Interior"].map((action, i) => ({
+      action,
+      prompt: action,
+      profile: i === 2 ? "h3-ref2va@1" : "wan-opening@1",
+      inputs: {
+        references:
+          i === 0
+            ? [{ role: "Opening image", imageId: imageId("approach.jpg") }]
+            : i === 2
+              ? [
+                  { role: "Character", imageId: imageId("rider.jpg") },
+                  { role: "Setting", imageId: imageId("signal-box.jpg") },
+                ]
+              : [],
+      },
+      continuation: i === 1 ? { sourceShot: 1, frame: "cut-end" } : null,
+      duration: i === 2 ? 10 : 5,
+      subjects: "Cyclist",
+      framing: "Wide",
+      sound: i === 2 ? "Footsteps" : "",
+      startState: "",
+      endState: "",
+      continuity: "",
+      dialogue: "",
+    }));
+    res.end(
+      JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ shots }) } }],
+      }),
+    );
+  });
+  planner.listen(0, "127.0.0.1");
+  await once(planner, "listening");
+  const addr = planner.address();
+  if (!addr || typeof addr === "string") throw Error("Planner did not listen");
+  const studio = await startStudio(info.outputPath("library"), generator.url, {
+    FILMMAKER_PLANNER_BASE_URL: `http://127.0.0.1:${addr.port}/v1`,
+    FILMMAKER_PLANNER_API_KEY: "",
+  });
+  try {
+    let page = await browser.newPage();
+    await planCyclist(page, studio.url);
+    const url = page.url(),
+      projectId = new URL(url).searchParams.get("project");
+    await page.getByRole("button", { name: "Generate film" }).click();
+    await expect.poll(() => generator.submissions.length).toBe(1);
+    await page.context().close();
+    generator.release();
+    await expect
+      .poll(
+        async () =>
+          (
+            await (
+              await request.get(`${studio.url}/api/projects/${projectId}/films`)
+            ).json()
+          ).latest?.status,
+        { timeout: 90000 },
+      )
+      .toBe("ready");
+    page = await browser.newPage();
+    try {
+      await page.goto(url);
+      await playFilm(page);
+      const colors = await page
+        .getByLabel("Film player")
+        .evaluate(async (video: HTMLVideoElement) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 1;
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          if (!ctx) throw Error("Missing canvas");
+          const colors = [];
+          for (const seconds of [2, 7, 15]) {
+            await new Promise<void>((done) => {
+              video.addEventListener("seeked", () => done(), { once: true });
+              video.currentTime = seconds;
+            });
+            ctx.drawImage(
+              video,
+              video.videoWidth / 2,
+              video.videoHeight / 2,
+              1,
+              1,
+              0,
+              0,
+              1,
+              1,
+            );
+            colors.push(
+              Array.from(ctx.getImageData(0, 0, 1, 1).data)
+                .slice(0, 3)
+                .map((v) => v > 200),
+            );
+          }
+          return colors;
+        });
+      expect(colors).toEqual([
+        [true, false, false],
+        [false, true, false],
+        [false, false, true],
+      ]);
+      const peaks = await audioPeaks(page);
+      expect(peaks[0]).toBeLessThan(0.001);
+      expect(peaks[1]).toBeLessThan(0.001);
+      expect(peaks[2]).toBeGreaterThan(0.05);
+      await page
+        .getByRole("button", { name: "Take 2 · ready", exact: true })
+        .click();
+      await expect(page.getByText(/Source frame 79 of take/)).toBeVisible();
+    } finally {
+      await page.context().close();
+    }
+  } finally {
+    generator.release();
+    await studio.stop();
+    await generator.stop();
+    planner.close();
+  }
+});

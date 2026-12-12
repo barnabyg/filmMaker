@@ -1,0 +1,355 @@
+import { readFileSync as readFixture } from "node:fs";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { execFileSync } from "node:child_process";
+import { readFileSync, mkdirSync } from "node:fs";
+import path from "node:path";
+export async function startGenerator(
+  directory: string,
+  broken = false,
+  mixed = false,
+) {
+  mkdirSync(directory, { recursive: true });
+  const clip = path.join(directory, "red.mp4");
+  execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=red:s=160x96:r=16:d=1",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:v",
+      "libx264",
+      clip,
+    ],
+    { timeout: 60000 },
+  );
+  const media = readFileSync(clip);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let current = media;
+  let short = media;
+  const bluePath = path.join(directory, "blue.mp4");
+  execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=blue:s=128x80:r=24:d=1",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=440:duration=1",
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "aac",
+      bluePath,
+    ],
+    { timeout: 60000 },
+  );
+  const blue = readFileSync(bluePath);
+  if (mixed) {
+    const fragment = path.join(directory, "fragment.mp4");
+    execFileSync(
+      "ffmpeg",
+      ["-v", "error", "-i", clip, "-t", "0.25", "-c:v", "libx264", fragment],
+      { timeout: 60000 },
+    );
+    short = readFileSync(fragment);
+  }
+  const outputOverrides = new Map<number, Buffer>();
+  const submissions: Array<
+    Record<string, { class_type: string; inputs: Record<string, unknown> }>
+  > = [];
+  const faults = {
+    missingNode: "",
+    holdResponse: false,
+    dropResponse: false,
+    revealHistory: false,
+    unavailableQueue: false,
+    unavailableUploads: 0,
+    lostMediaResponses: 0,
+    forgetHistory: false,
+    holdMedia: false,
+  };
+  let mediaRequests = 0;
+  const entries = () =>
+    submissions.map((graph, i) => [i, String(i + 1), graph, {}, []]);
+  const inputs = new Map<string, Buffer>();
+  const uploads: string[] = [];
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    if (req.method === "POST" && url.pathname === "/upload/image") {
+      if (faults.unavailableUploads > 0) {
+        faults.unavailableUploads--;
+        res.writeHead(503).end();
+        return;
+      }
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const form = await new Response(Buffer.concat(chunks), {
+        headers: { "content-type": req.headers["content-type"] ?? "" },
+      }).formData();
+      const image = form.get("image");
+      if (!(image instanceof File)) {
+        res.writeHead(400);
+        res.end();
+        return;
+      }
+      const name = `accepted-${uploads.length + 1}.png`,
+        subfolder = "remote/inputs";
+      inputs.set(
+        `${subfolder}/${name}`,
+        Buffer.from(await image.arrayBuffer()),
+      );
+      uploads.push(name);
+      res.end(JSON.stringify({ name, subfolder, type: "input" }));
+      return;
+    }
+    if (url.pathname === "/view" && url.searchParams.get("type") === "input") {
+      const bytes = inputs.get(
+        url.searchParams.get("subfolder") +
+          "/" +
+          url.searchParams.get("filename"),
+      );
+      res.writeHead(bytes ? 200 : 404);
+      res.end(bytes);
+      return;
+    }
+    if (url.pathname === "/object_info") {
+      const specs: Record<
+        string,
+        { input: { required: Record<string, [string[]]> } }
+      > = {};
+      for (const f of ["wan-text-v1", "wan-opening-v1", "h3-ref2va-v1"]) {
+        const graph = JSON.parse(
+          readFixture(`profiles/${f}.json`, "utf8"),
+        ) as Record<
+          string,
+          { class_type: string; inputs: Record<string, unknown> }
+        >;
+        for (const node of Object.values(graph)) {
+          specs[node.class_type] ??= { input: { required: {} } };
+          const spec = specs[node.class_type];
+          for (const key of [
+            "unet_name",
+            "clip_name",
+            "vae_name",
+            "lora_name",
+          ]) {
+            const val = node.inputs[key];
+            if (typeof val === "string") {
+              spec.input.required[key] ??= [[]];
+              spec.input.required[key][0].push(val);
+            }
+          }
+        }
+      }
+      specs.LoraLoaderModelOnly.input.required.lora_name[0].push(
+        "night-rider.safetensors",
+      );
+      delete specs[faults.missingNode];
+      res.end(JSON.stringify(specs));
+      return;
+    }
+    if (req.method === "POST" && url.pathname === "/prompt") {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const graph: (typeof submissions)[number] = JSON.parse(
+        Buffer.concat(chunks).toString(),
+      ).prompt;
+      // This backend can resolve only the input bytes received through HTTP.
+      if (
+        Object.values(graph).some(
+          (node) =>
+            node.class_type === "LoadImage" &&
+            !inputs.has(String(node.inputs.image)),
+        )
+      ) {
+        res.writeHead(400);
+        res.end("Missing uploaded image");
+        return;
+      }
+      submissions.push(graph);
+      const prompt = graph["5"]?.inputs.text;
+      if (prompt === "Cyclist stops") {
+        current = execFileSync(
+          "ffmpeg",
+          [
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=160x96:r=16:d=1",
+            "-vf",
+            "drawbox=c=lime:t=fill:enable='eq(n,7)'",
+            "-c:v",
+            "libx264",
+            "-movflags",
+            "frag_keyframe+empty_moov",
+            "-f",
+            "mp4",
+            "pipe:1",
+          ],
+          { timeout: 60000 },
+        );
+        await held;
+      } else if (prompt === "Cyclist dismounts") {
+        const image = inputs.get(String(graph["15"].inputs.image));
+        current = execFileSync(
+          "ffmpeg",
+          [
+            "-v",
+            "error",
+            "-f",
+            "image2pipe",
+            "-i",
+            "pipe:0",
+            "-vf",
+            "tpad=stop_mode=clone:stop_duration=1,fps=16",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:v",
+            "libx264",
+            "-movflags",
+            "frag_keyframe+empty_moov",
+            "-f",
+            "mp4",
+            "pipe:1",
+          ],
+          { input: image, timeout: 60000 },
+        );
+      } else if (mixed) {
+        current =
+          prompt === "Blue bell rings"
+            ? blue
+            : prompt === "Short fragment"
+              ? short
+              : media;
+        if (submissions.length === 1) await held;
+      }
+      if (faults.dropResponse) {
+        res.destroy();
+        return;
+      }
+      if (faults.holdResponse) await held;
+      res.end(JSON.stringify({ prompt_id: String(submissions.length) }));
+      return;
+    }
+    if (url.pathname === "/queue") {
+      res.end(
+        JSON.stringify({
+          queue_running: faults.unavailableQueue ? [] : entries(),
+          queue_pending: [],
+        }),
+      );
+      return;
+    }
+    if (url.pathname === "/history") {
+      res.end(
+        JSON.stringify(
+          faults.revealHistory
+            ? Object.fromEntries(
+                entries().map((entry) => [entry[1], { prompt: entry }]),
+              )
+            : {},
+        ),
+      );
+      return;
+    }
+    if (/^\/history\/\d+$/.test(url.pathname)) {
+      if (faults.forgetHistory) {
+        res.end("{}");
+        return;
+      }
+      res.end(
+        JSON.stringify({
+          [url.pathname.split("/").at(-1) as string]: {
+            status: { status_str: "success", completed: true },
+            outputs: {
+              "1": {
+                images: [
+                  { filename: "thumbnail.png", type: "temp", subfolder: "" },
+                ],
+              },
+              [submissions.at(-1)?.["92"] ? "92" : "14"]: {
+                images: [
+                  {
+                    filename: submissions.at(-1)?.["92"]
+                      ? "room.mp4"
+                      : "red.mp4",
+                    subfolder: "studio",
+                    type: "output",
+                  },
+                ],
+              },
+            },
+          },
+        }),
+      );
+      return;
+    }
+    if (
+      url.pathname === "/view" &&
+      ["red.mp4", "room.mp4"].includes(
+        url.searchParams.get("filename") ?? "",
+      ) &&
+      url.searchParams.get("subfolder") === "studio"
+    ) {
+      mediaRequests++;
+      if (faults.lostMediaResponses > 0) {
+        faults.lostMediaResponses--;
+        res.writeHead(200, { "content-length": media.length });
+        res.write(media.subarray(0, 40));
+        res.socket?.destroySoon();
+        return;
+      }
+      if (faults.holdMedia) await held;
+      res.end(
+        broken || submissions.at(-1)?.["5"]?.inputs.text === "Damaged source"
+          ? Buffer.from("invalid video")
+          : (outputOverrides.get(submissions.length) ??
+              (url.searchParams.get("filename") === "room.mp4"
+                ? blue
+                : current)),
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw Error("Missing port");
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    submissions,
+    faults,
+    get mediaRequests() {
+      return mediaRequests;
+    },
+    outputOverrides,
+    release,
+    inputs,
+    uploads,
+    media,
+    stop: () =>
+      new Promise<void>((resolve, reject) =>
+        server.close((e) => (e ? reject(e) : resolve())),
+      ),
+  };
+}

@@ -1,0 +1,219 @@
+import { expect, test } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { writeFile } from "node:fs/promises";
+import { startStudio } from "./studio.ts";
+import { startGenerator } from "./generator.ts";
+
+function centerPixels(file: string) {
+  return execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-i",
+      file,
+      "-vf",
+      "crop=8:8,scale=1:1",
+      "-pix_fmt",
+      "rgb24",
+      "-f",
+      "rawvideo",
+      "pipe:1",
+    ],
+    { timeout: 60000 },
+  );
+}
+
+test("a Wan continuation consumes the last visible source frame and exports it at the join", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(
+    info.outputPath("generator"),
+    false,
+    true,
+  );
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Station");
+    await page.getByRole("button", { name: "Create project" }).click();
+    const add = page.getByRole("button", { name: "Add shot", exact: true });
+    const workflow = page.getByLabel("Planned workflow");
+    const prompt = page.getByRole("textbox", {
+      name: "Render prompt",
+      exact: true,
+    });
+    const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
+    await add.click();
+    await workflow.selectOption("wan-opening@1");
+
+    const firstImage = execFileSync(
+      "ffmpeg",
+      [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=blue:s=160x96",
+        "-frames:v",
+        "1",
+        "-c:v",
+        "png",
+        "-f",
+        "image2pipe",
+        "pipe:1",
+      ],
+      { timeout: 60000 },
+    );
+    await page.getByLabel("Import reference").setInputFiles({
+      name: "Exterior.png",
+      mimeType: "image/png",
+      buffer: firstImage,
+    });
+    await page.getByLabel("Reference overrides").selectOption("custom");
+    await page
+      .getByLabel("Opening image input")
+      .selectOption({ label: "Exterior.png" });
+    await prompt.fill("Cyclist stops");
+    await duration.fill("0.5");
+    await add.click();
+    await workflow.selectOption("wan-opening@1");
+    await expect(
+      page.getByRole("combobox", { name: "Transition", exact: true }),
+    ).toHaveValue("cut");
+    await page
+      .getByRole("combobox", { name: "Transition", exact: true })
+      .selectOption("continue");
+    await expect(
+      page.getByRole("combobox", { name: "Source shot", exact: true }),
+    ).toHaveText(/Cyclist stops/);
+    await prompt.fill("Cyclist dismounts");
+    await duration.fill("0.5");
+    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page.getByRole("button", { name: "Generate film" }).click();
+    await expect(page.getByText(/Waiting for source take/)).toBeVisible();
+    expect(generator.submissions).toHaveLength(1);
+    generator.release();
+    const film = page.getByLabel("Film player");
+    await expect(film).toBeVisible({ timeout: 60000 });
+    await expect(page.getByText(/Source frame 7 of take/)).toBeVisible();
+    const download = await page
+      .getByRole("link", { name: "Download film" })
+      .getAttribute("href");
+    const file = info.outputPath("film.mp4");
+    await writeFile(
+      file,
+      await (
+        await page.request.get(new URL(download ?? "", page.url()).href)
+      ).body(),
+    );
+    const pixels = centerPixels(file);
+    expect(pixels).toHaveLength(16 * 3);
+    for (let frame = 0; frame < 16; frame++) {
+      expect(pixels[3 * frame + (frame < 7 ? 0 : 1)]).toBeGreaterThan(200);
+      expect(pixels[3 * frame + (frame < 7 ? 1 : 0)]).toBeLessThan(40);
+    }
+    expect(generator.submissions).toHaveLength(2);
+    const sourceTake = page.getByRole("combobox", {
+      name: "Source take",
+      exact: true,
+    });
+    await sourceTake.focus();
+    const priorTake = sourceTake.getByRole("option", { name: /seed/ });
+    await expect(priorTake).toHaveCount(1);
+    const id = await priorTake.getAttribute("value");
+    if (!id) throw Error("Missing source take ID");
+    await sourceTake.selectOption(id);
+    await page
+      .getByRole("combobox", { name: "Source frame", exact: true })
+      .selectOption("exact");
+    await page.getByLabel("Source frame number (from 0)").fill("2");
+    await page.getByRole("button", { name: /1\. Cyclist stops/ }).click();
+    await prompt.fill("Blue bell rings");
+    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page.getByRole("button", { name: "Generate film" }).click();
+    await expect(
+      page.getByRole("link", { name: "Download film" }),
+    ).not.toHaveAttribute("href", download ?? "", { timeout: 60000 });
+    const replacement = await page
+      .getByRole("link", { name: "Download film" })
+      .getAttribute("href");
+    await writeFile(
+      file,
+      await (
+        await page.request.get(new URL(replacement ?? "", page.url()).href)
+      ).body(),
+    );
+    const pinnedPixels = centerPixels(file);
+    expect(pinnedPixels).toHaveLength(48);
+    for (let frame = 0; frame < 16; frame++)
+      expect(pinnedPixels[frame * 3 + (frame < 8 ? 2 : 0)]).toBeGreaterThan(
+        200,
+      );
+    await expect(
+      page.getByText(`Source frame 2 of take ${id}`, { exact: true }),
+    ).toBeVisible();
+  } finally {
+    generator.release();
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
+test("a failed source holds its continuation and independent shots can finish", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("generator"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Missing frame");
+    await page.getByRole("button", { name: "Create project" }).click();
+    for (const [index, prompt] of [
+      "Damaged source",
+      "Cyclist dismounts",
+      "Independent station interior",
+    ].entries()) {
+      await page.getByRole("button", { name: "Add shot", exact: true }).click();
+      if (index === 1) {
+        await page.getByLabel("Planned workflow").selectOption("wan-opening@1");
+        await page
+          .getByRole("combobox", { name: "Transition", exact: true })
+          .selectOption("continue");
+        await page
+          .getByRole("combobox", { name: "Source frame", exact: true })
+          .selectOption("exact");
+        await page.getByLabel("Source frame number (from 0)").fill("4");
+      }
+      await page
+        .getByRole("textbox", { name: "Render prompt", exact: true })
+        .fill(prompt);
+    }
+    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page.getByRole("button", { name: "Generate film" }).click();
+    await expect(
+      page.getByRole("button", { name: "Take 3 · ready" }),
+    ).toBeVisible({ timeout: 60000 });
+    await page.getByRole("button", { name: "Take 2 · blocked" }).click();
+    await expect(
+      page.getByRole("alert").filter({
+        hasText: /Source take .* is failed. Frame 4 is unavailable/,
+      }),
+    ).toBeVisible();
+    const shots = page
+      .getByRole("region", { name: "Film job" })
+      .getByRole("listitem");
+    await expect(shots.nth(0)).toHaveText(/Damaged source · Failed/);
+    await expect(shots.nth(1)).toHaveText(
+      /Cyclist dismounts · Blocked · Source take .* is failed. Frame 4 is unavailable/,
+    );
+    await expect(shots.nth(2)).toHaveText(
+      /Independent station interior · Completed/,
+    );
+    expect(generator.submissions).toHaveLength(2);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});

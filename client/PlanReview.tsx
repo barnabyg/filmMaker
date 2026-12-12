@@ -1,0 +1,184 @@
+import {
+  planningProfiles,
+  shotFields,
+  shotIssue,
+  type Brief,
+  type Shot,
+} from "../shared/storyboard.ts";
+export function FilmBrief({
+  brief,
+  change,
+  plan,
+}: {
+  brief: Brief;
+  change: (next: Brief) => void;
+  plan: () => void;
+}) {
+  return (
+    <div className="brief">
+      <h3>Film brief</h3>
+      <div className="shot-fields">
+        <label>
+          Scenario
+          <textarea
+            value={brief.scenario}
+            maxLength={12000}
+            rows={3}
+            onChange={(e) => change({ ...brief, scenario: e.target.value })}
+          />
+        </label>
+        <label>
+          Target runtime (seconds)
+          <input
+            type="number"
+            step="any"
+            min="0.001"
+            max="3600"
+            value={brief.runtime || ""}
+            onChange={(e) =>
+              change({ ...brief, runtime: Number(e.target.value) })
+            }
+          />
+        </label>
+        <label>
+          Visual style
+          <textarea
+            value={brief.style}
+            rows={3}
+            maxLength={12000}
+            onChange={(e) => change({ ...brief, style: e.target.value })}
+          />
+        </label>
+        <label>
+          Supplied dialogue
+          <textarea
+            value={brief.dialogue}
+            rows={3}
+            maxLength={12000}
+            onChange={(e) => change({ ...brief, dialogue: e.target.value })}
+          />
+        </label>
+      </div>
+      <button type="button" disabled={!brief.scenario.trim()} onClick={plan}>
+        Plan shots
+      </button>
+    </div>
+  );
+}
+export function dialogueNotes(shots: Shot[], brief: Brief) {
+  const notes: string[] = [];
+  const lines = shots.map((s) => s.dialogue).join("\n");
+  for (const line of brief.dialogue
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)) {
+    if (!lines.includes(line)) notes.push(`Unassigned dialogue: “${line}”`);
+  }
+  for (const [i, s] of shots.entries()) {
+    const words = s.dialogue.trim().split(/\s+/).filter(Boolean).length;
+    if (words > 2.5 * s.duration)
+      notes.push(
+        `Shot ${i + 1} dialogue needs approximately ${(words / 2.5).toFixed(1)} s at 150 words/min. The shot has ${s.duration} s.`,
+      );
+  }
+  return [...new Set(notes)];
+}
+const fields = {
+  ...shotFields,
+  profile: "Workflow",
+  duration: "Cut duration (seconds)",
+} as const;
+export function PlanReview({
+  shots,
+  original,
+  brief,
+  apply,
+  discard,
+}: {
+  shots: Shot[];
+  original: Shot[];
+  brief: Brief;
+  apply: () => void;
+  discard: () => void;
+}) {
+  const removed = original.filter(
+    (prev) => !shots.some((next) => prev.id === next.id),
+  );
+  return (
+    <section className="plan-review" aria-label="Proposed changes">
+      <h3>Proposed changes</h3>
+      <p>
+        {shots.length} shots ·{" "}
+        {Number(shots.reduce((n, s) => n + s.duration, 0).toFixed(3))} s
+        proposed · target {brief.runtime} s
+      </p>
+      <ol>
+        {shots.map((s, i) => {
+          const oldIndex = original.findIndex((prev) => prev.id === s.id);
+          const old = original[oldIndex];
+          const changes = Object.keys(fields).filter(
+            (k) =>
+              !old ||
+              old[k as keyof typeof fields] !== s[k as keyof typeof fields],
+          ) as (keyof typeof fields)[];
+          return (
+            <li key={s.id}>
+              <strong>
+                Shot {i + 1} · {s.action || s.prompt}
+              </strong>
+              <p>
+                {s.locked
+                  ? "Locked"
+                  : !old
+                    ? "New shot"
+                    : changes.length
+                      ? "Revised"
+                      : "Retained"}
+                {old && i !== oldIndex
+                  ? ` · previously shot ${oldIndex + 1}`
+                  : ""}
+              </p>
+              <dl>
+                {changes
+                  .filter((k) => s[k] || old?.[k])
+                  .map((k) => (
+                    <div key={k}>
+                      <dt>{fields[k]}</dt>
+                      <dd>
+                        {old?.[k] && <del>{old[k]} → </del>}
+                        {k === "profile"
+                          ? planningProfiles.find((p) => p.id === s.profile)
+                              ?.name || s.profile
+                          : String(s[k]) || "(cleared)"}
+                      </dd>
+                    </div>
+                  ))}
+              </dl>
+              {shotIssue(s) && (
+                <p role="alert">
+                  Shot {i + 1}: {shotIssue(s)}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {removed.map((s) => (
+        <p key={s.id}>Remove shot · {s.action || s.prompt}</p>
+      ))}
+      {dialogueNotes(shots, brief).map((note) => (
+        <p key={note} role="alert">
+          {note}
+        </p>
+      ))}
+      <div className="board-actions">
+        <button type="button" onClick={apply}>
+          Apply proposal
+        </button>
+        <button type="button" onClick={discard}>
+          Discard proposal
+        </button>
+      </div>
+    </section>
+  );
+}

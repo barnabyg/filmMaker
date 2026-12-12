@@ -1,0 +1,58 @@
+import template from "../profiles/h3-ref2va-v1.json" with { type: "json" };
+import {
+  pictureIssue,
+  h3Profile,
+  type PictureAssignment,
+  type TakeReference,
+} from "../shared/h3.ts";
+import type { ImageAsset } from "../shared/opening.ts";
+import type { Take } from "../shared/types.ts";
+import { InputError } from "./http.ts";
+import type { WorkflowGraph } from "./generator.ts";
+
+export function resolveReferences(
+  input: unknown,
+  images: ImageAsset[],
+  prompt: string,
+): TakeReference[] {
+  const assignments: PictureAssignment[] = [];
+  if (Array.isArray(input)) {
+    for (const item of input) {
+      const role = h3Profile.roles.find((role) => role === item?.role);
+      if (!role || typeof item?.imageId !== "string")
+        throw new InputError(
+          "Choose a Character or Setting role and a project image.",
+        );
+      assignments.push({ role, imageId: item.imageId });
+    }
+  }
+  const issue = pictureIssue(assignments, prompt);
+  if (issue) throw new InputError(issue);
+  return assignments.map(({ role, imageId }) => {
+    const image = images.find((a) => a.id === imageId);
+    if (!image)
+      throw new InputError(
+        `Choose a project image for the ${role.toLowerCase()} reference.`,
+      );
+    return { role, image };
+  });
+}
+export const h3Loaders = ["137", "139"] as const;
+export function h3Graph(take: Take): WorkflowGraph {
+  const nodes: WorkflowGraph = structuredClone(template);
+  if (take.references?.length !== h3Loaders.length)
+    throw Error("Expected two H3 references");
+  take.references.forEach((ref, i) => {
+    nodes[h3Loaders[i]].inputs.image = ref.image.sha256;
+  });
+  Object.assign(nodes["136"].inputs, {
+    prompt: take.prompt,
+    width: take.settings.width,
+    height: take.settings.height,
+    length: take.settings.frames,
+  });
+  nodes["129"].inputs.noise_seed = take.seed;
+  nodes["130"].inputs.fps = take.settings.fps;
+  nodes["92"].inputs.filename_prefix = `filmMaker/${take.id}`;
+  return nodes;
+}

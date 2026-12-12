@@ -1,0 +1,317 @@
+import { Fragment } from "react";
+import {
+  h3Profile,
+  h3SettingsForDuration,
+  pictureIssue,
+  pictureLabel,
+  swapPictureLabels,
+  type PictureAssignment,
+} from "../shared/h3.ts";
+import { H3Controls } from "./H3Controls.tsx";
+import type { useProjectTakes } from "./useProjectTakes.ts";
+import { useState } from "react";
+import { textProfile, type Project, type Take } from "../shared/types.ts";
+import { openingProfile } from "../shared/opening.ts";
+import { OpeningControls } from "./OpeningControls.tsx";
+import { api } from "./api.ts";
+export function ShotStudio({
+  project,
+  takes,
+  setTakes,
+}: { project: Project } & ReturnType<typeof useProjectTakes>) {
+  const [prompt, setPrompt] = useState(""),
+    [seed, setSeed] = useState(() =>
+      String(crypto.getRandomValues(new Uint32Array(1))[0]),
+    ),
+    [workflowId, setWorkflowId] = useState<string>(textProfile.id),
+    [h3Length, setH3Length] = useState(10),
+    [pictures, setPictures] = useState<PictureAssignment[]>(() =>
+      h3Profile.roles.map((role) => ({ role, imageId: "" })),
+    ),
+    [openingId, setOpeningId] = useState(""),
+    [strength, setStrength] = useState<number | null>(1),
+    [selected, setSelected] = useState(""),
+    [error, setError] = useState(""),
+    [submitting, setSubmitting] = useState(false);
+  const endpoint = `/api/projects/${project.id}/takes`;
+  const take = takes.find((t) => t.id === selected) ?? takes[0],
+    opening = workflowId === openingProfile.id,
+    h3 = workflowId === h3Profile.id,
+    issue = h3 ? pictureIssue(pictures, prompt) : "",
+    settings = h3
+      ? h3SettingsForDuration(h3Length)
+      : opening
+        ? openingProfile.settings
+        : textProfile.settings;
+  return (
+    <>
+      <div className="workspace">
+        <section className="monitor" aria-label="Take monitor">
+          <h2>Take monitor</h2>
+          {take?.status === "ready" ? (
+            <>
+              <video
+                key={take.id}
+                aria-label="Take player"
+                src={`/api/takes/${take.id}/media`}
+                controls
+                preload="metadata"
+              >
+                <track kind="captions" />
+              </video>
+              <div className="readout">
+                {take.media?.width} × {take.media?.height} ·{" "}
+                {take.media?.duration.toFixed(2)} s ·{" "}
+                {take.media?.streams.join(" + ")}
+              </div>
+            </>
+          ) : (
+            <div className="screen">
+              <span>
+                {take?.status === "review"
+                  ? "Submission needs review"
+                  : take?.status === "failed"
+                    ? "Render failed"
+                    : take?.status === "rendering"
+                      ? "Rendering take…"
+                      : take?.status === "waiting"
+                        ? "Waiting for source take"
+                        : take?.status === "blocked"
+                          ? "Continuation blocked"
+                          : take?.status === "queued"
+                            ? "Take queued"
+                            : "Render a shot to preview it here"}
+              </span>
+            </div>
+          )}
+          {take && (
+            <>
+              <h3>Submitted take</h3>
+              <p>{take.prompt}</p>
+              <dl>
+                <dt>Workflow version</dt>
+                <dd>{take.profile}</dd>
+                {take.continuation && (
+                  <>
+                    <dt>Continuation</dt>
+                    <dd>
+                      Source frame {take.continuation.frame} of take{" "}
+                      {take.continuation.takeId}
+                    </dd>
+                  </>
+                )}
+                {take.openingImage && (
+                  <>
+                    <dt>Opening image</dt>
+                    <dd>{take.openingImage.name}</dd>
+                    <dt>Image version (SHA-256)</dt>
+                    <dd className="lora-files">{take.openingImage.sha256}</dd>
+                    <dt>Applied LoRAs</dt>
+                    <dd className="lora-files">
+                      {take.loras
+                        ?.map(
+                          (lora) =>
+                            lora.file +
+                            " · " +
+                            lora.stage +
+                            " · " +
+                            lora.strength,
+                        )
+                        .join(" / ") || "None"}
+                    </dd>
+                  </>
+                )}
+                {take.references?.map(({ role, image }, i) => (
+                  <Fragment key={role}>
+                    <dt>
+                      {pictureLabel(i)} · {role}
+                    </dt>
+                    <dd className="lora-files">
+                      {image.name} · {image.sha256.slice(0, 12)}
+                    </dd>
+                  </Fragment>
+                ))}
+                <dt>Seed</dt>
+                <dd>{take.seed}</dd>
+                <dt>Settings</dt>
+                <dd>
+                  {take.settings.width} × {take.settings.height} ·{" "}
+                  {take.settings.frames} frames · {take.settings.fps} fps
+                </dd>
+              </dl>
+              {take.status === "review" && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={async () => {
+                    setSubmitting(true);
+                    setError("");
+                    try {
+                      const updated = await api<Take>(endpoint, {
+                        action: "recheck",
+                        takeId: take.id,
+                      });
+                      setTakes((previous) =>
+                        previous.map((t) =>
+                          t.id === updated.id ? updated : t,
+                        ),
+                      );
+                    } catch (error) {
+                      setError(String(error));
+                    } finally {
+                      setSubmitting(false);
+                    }
+                  }}
+                >
+                  Recheck generator
+                </button>
+              )}
+              {take.error && <p role="alert">{take.error}</p>}
+            </>
+          )}
+        </section>
+        <section className="inspector">
+          <h2>Shot inspector</h2>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setError("");
+              setSubmitting(true);
+              try {
+                const take = await api<Take>(endpoint, {
+                  prompt,
+                  seed: Number(seed),
+                  profile: workflowId,
+                  ...(opening
+                    ? { openingImageId: openingId, loraStrength: strength }
+                    : {}),
+                  ...(h3 ? { references: pictures } : {}),
+                  settings,
+                });
+                setSelected(take.id);
+                setTakes((previous) => [
+                  take,
+                  ...previous.filter((t) => t.id !== take.id),
+                ]);
+              } catch (error) {
+                setError(String(error));
+              } finally {
+                setSubmitting(false);
+              }
+            }}
+          >
+            <label>
+              Workflow
+              <select
+                aria-label="Workflow"
+                value={workflowId}
+                onChange={(e) => setWorkflowId(e.target.value)}
+              >
+                <option value={textProfile.id}>{textProfile.name}</option>
+                <option value={h3Profile.id}>{h3Profile.name}</option>
+                <option value={openingProfile.id}>{openingProfile.name}</option>
+              </select>
+            </label>
+            {h3 && (
+              <H3Controls
+                projectId={project.id}
+                pictures={pictures}
+                onError={setError}
+                onSelect={(role, id) =>
+                  setPictures((current) =>
+                    current.map((p) =>
+                      p.role === role ? { ...p, imageId: id } : p,
+                    ),
+                  )
+                }
+                onSwap={() => {
+                  setPictures((current) => [...current].reverse());
+                  setPrompt(swapPictureLabels);
+                }}
+              />
+            )}
+            {opening && (
+              <OpeningControls
+                projectId={project.id}
+                selected={openingId}
+                onSelect={setOpeningId}
+                strength={strength}
+                onStrength={setStrength}
+                onError={setError}
+              />
+            )}
+            <label>
+              {opening ? "Motion prompt" : "Shot prompt"}
+              <textarea
+                rows={6}
+                required
+                maxLength={12000}
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+              />
+            </label>
+            <label>
+              Seed
+              <input
+                type="number"
+                min="0"
+                step="1"
+                max={Number.MAX_SAFE_INTEGER}
+                required
+                value={seed}
+                onChange={(e) => setSeed(e.target.value)}
+              />
+            </label>
+            <div className="readout">
+              {settings.width} × {settings.height} · {settings.frames} frames at{" "}
+              {settings.fps} fps
+            </div>
+            {h3 && (
+              <label>
+                Generated length
+                <select
+                  aria-label="Generated length"
+                  value={h3Length}
+                  onChange={(e) => setH3Length(Number(e.target.value))}
+                >
+                  {h3Profile.cutLengths.map((seconds) => (
+                    <option key={seconds} value={seconds}>
+                      {seconds} s cut · {h3SettingsForDuration(seconds).frames}{" "}
+                      source frames
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {issue && <p role="status">{issue}</p>}
+            <button
+              type="submit"
+              disabled={submitting || Boolean(issue) || (opening && !openingId)}
+            >
+              Render shot
+            </button>
+          </form>
+          {error && <p role="alert">{error}</p>}
+        </section>
+      </div>
+      {takes.length > 0 && (
+        <section>
+          <h2>Takes</h2>
+          <ul className="takes">
+            {takes.map((t, i) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  aria-pressed={take?.id === t.id}
+                  onClick={() => setSelected(t.id)}
+                >
+                  Take {takes.length - i} · {t.status}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}

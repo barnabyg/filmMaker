@@ -1,0 +1,77 @@
+@import "./studio.css";
+:root {
+  font:
+    16px / 1.5 "Inter",
+    "Segoe UI",
+    sans-serif;
+  color: #e4e7e7;
+  background: #15191b;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+header {
+  padding: 16px 3vw;
+  border-bottom: 1px solid #3b4447;
+}
+a {
+  color: inherit;
+}
+header a {
+  font-size: 1.3rem;
+  font-weight: 750;
+  letter-spacing: -0.05em;
+}
+main {
+  margin: 32px 3vw;
+}
+h1 {
+  font-size: 2rem;
+  letter-spacing: -0.04em;
+}
+label {
+  display: grid;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+input,
+textarea,
+select,
+button {
+  font: inherit;
+}
+input,
+textarea,
+select {
+  background: #131719;
+  border: 1px solid #536064;
+  color: inherit;
+  padding: 0.7rem;
+  border-radius: 4px;
+}
+form {
+  display: grid;
+  gap: 1rem;
+  max-width: 500px;
+}
+button {
+  justify-self: start;
+  border: 0;
+  border-radius: 4px;
+  padding: 0.65rem 1.2rem;
+  background: #bce8d1;
+  color: #17281f;
+  font-weight: 650;
+  cursor: pointer;
+}
+ul {
+  padding: 0;
+  list-style: none;
+}
+li {
+  margin: 1rem 0;
+}

@@ -1,0 +1,80 @@
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 2.3fr) minmax(300px, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.monitor,
+.inspector {
+  padding: 20px;
+  background: #202628;
+  border: 1px solid #384144;
+  border-radius: 6px;
+}
+h2,
+h3 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+.screen,
+video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0c1011;
+  display: grid;
+  place-items: center;
+  color: #9eadaf;
+}
+.readout,
+dt {
+  font-size: 0.86rem;
+  color: #afbdc0;
+}
+.readout {
+  margin: 8px 0;
+}
+dl {
+  display: grid;
+  grid-template-columns: max-content auto;
+  gap: 5px 15px;
+}
+dd {
+  margin: 0;
+}
+.takes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.takes button {
+  background: #2b3437;
+  color: #cad9d6;
+}
+.takes button[aria-pressed="true"] {
+  outline: 2px solid #bce8d1;
+}
+.inspector form {
+  max-width: none;
+}
+textarea {
+  resize: vertical;
+}
+[role="alert"] {
+  color: #ffc3a8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 850px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+}
+.opening-preview {
+  display: block;
+  max-height: 180px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.lora-files {
+  overflow-wrap: anywhere;
+}

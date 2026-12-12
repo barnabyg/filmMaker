@@ -1,0 +1,43 @@
+import { fork } from "node:child_process";
+import { once } from "node:events";
+export async function startStudio(
+  library: string,
+  backend?: string,
+  env: NodeJS.ProcessEnv = {},
+) {
+  const child = fork("server/main.ts", [], {
+    env: {
+      ...process.env,
+      ...env,
+      FILMMAKER_LIBRARY: library,
+      FILMMAKER_PORT: "0",
+      COMFYUI_URL: backend ?? "http://127.0.0.1:1",
+    },
+    stdio: ["ignore", "ignore", "inherit", "ipc"],
+  });
+  const closed = once(child, "exit");
+  const startup = AbortSignal.timeout(60000);
+  try {
+    const address = await Promise.race([
+      once(child, "message", { signal: startup }).then(([port]) =>
+        Number(port),
+      ),
+      closed.then(() => {
+        throw new Error("Studio exited before listening");
+      }),
+    ]);
+    return {
+      url: `http://127.0.0.1:${address}`,
+      stop: async () => {
+        child.kill();
+        await closed;
+      },
+    };
+  } catch (error) {
+    child.kill("SIGKILL");
+    await closed;
+    if (startup.aborted)
+      throw new Error("Studio did not report readiness within 60 seconds");
+    throw error;
+  }
+}

@@ -1,0 +1,368 @@
+import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
+import { prepareShots } from "./film-shot.ts";
+import { inventory, installedFiles, checkTake } from "./capabilities.ts";
+import { resolveReferences } from "./h3.ts";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import { readFile } from "node:fs/promises";
+import { createProject, projects } from "./store.ts";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import { pipeline } from "node:stream/promises";
+import {
+  findTake,
+  takePath,
+  newTake,
+  storeTake,
+  drain,
+  takes,
+} from "./takes.ts";
+import { editFilm } from "./cut-editor.ts";
+import { filmPath } from "./assemble.ts";
+import {
+  films,
+  generateFilm,
+  assembleBoardEdit,
+  exportSettings,
+  findCut,
+  FilmError,
+  pauseFilm,
+  recheckSubmission,
+} from "./films.ts";
+import { textProfile } from "../shared/types.ts";
+import type { RenderSettings } from "../shared/types.ts";
+import { propose } from "./planner.ts";
+import {
+  parseBoard,
+  readStoryboard,
+  saveStoryboard,
+  StoryboardError,
+} from "./storyboard.ts";
+import { InputError, json } from "./http.ts";
+import { imagesRoute, serveImages, projectImages } from "./assets.ts";
+import { openingProfile } from "../shared/opening.ts";
+async function body(
+  req: IncomingMessage,
+  limit = 65536,
+): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw new InputError("Request too large");
+    chunks.push(chunk);
+  }
+  try {
+    const data = JSON.parse(Buffer.concat(chunks).toString());
+    if (data && typeof data === "object" && !Array.isArray(data)) return data;
+  } catch {}
+  throw new InputError("Expected a JSON object");
+}
+async function serveMedia(
+  req: IncomingMessage,
+  res: ServerResponse,
+  file: string,
+) {
+  const { size } = await stat(file);
+  let start = 0,
+    end = size - 1;
+  const range = req.headers.range;
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (match && (match[1] || match[2])) {
+      start = match[1]
+        ? Number(match[1])
+        : Math.max(0, size - Number(match[2]));
+      end = match[1] && match[2] ? Math.min(end, Number(match[2])) : end;
+    } else start = size;
+    if (start >= size || end < start) {
+      res.writeHead(416, { "content-range": `bytes */${size}` });
+      res.end();
+      return;
+    }
+  }
+  res.writeHead(range ? 206 : 200, {
+    "content-type": "video/mp4",
+    "accept-ranges": "bytes",
+    "content-length": end - start + 1,
+    ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
+  });
+  await pipeline(createReadStream(file, { start, end }), res);
+}
+async function route(req: IncomingMessage, res: ServerResponse) {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  const images = imagesRoute.exec(url.pathname);
+  const allowedType = images ? "application/octet-stream" : "application/json";
+  if (
+    req.method === "POST" &&
+    (req.headers["content-type"] !== allowedType ||
+      (req.headers.origin &&
+        req.headers.origin !== `http://${req.headers.host}`))
+  ) {
+    json(
+      res,
+      {
+        error: `A local request with content type ${allowedType} is required`,
+      },
+      403,
+    );
+    return;
+  }
+  if (url.pathname === "/api/installed-loras" && req.method === "GET")
+    return json(
+      res,
+      installedFiles(await inventory(), "LoraLoaderModelOnly", "lora_name"),
+    );
+  if (images) return serveImages(images, url, req, res);
+  if (url.pathname === "/api/projects") {
+    if (req.method === "GET") {
+      json(res, projects());
+      return;
+    }
+    if (req.method === "POST") {
+      const { name } = await body(req);
+      if (typeof name !== "string" || !name.trim() || name.length > 200)
+        throw new InputError("Enter a project name (1–200 characters)");
+      json(res, createProject(name.trim()), 201);
+      return;
+    }
+  }
+  const boardRoute =
+    /^\/api\/projects\/([\w-]+)\/storyboard(\/(?:plan|preflight))?$/.exec(
+      url.pathname,
+    );
+  if (boardRoute && (req.method === "GET" || req.method === "POST")) {
+    const id = boardRoute[1];
+    if (!projects().some((p) => p.id === id)) {
+      json(res, { error: "Project not found" }, 404);
+      return;
+    }
+    if (boardRoute[2] === "/preflight" && req.method === "POST") {
+      const data = await body(req, 4 * 1024 * 1024);
+      const board = parseBoard(data);
+      const takes = await prepareShots(
+        { id, name: "" },
+        board,
+        exportSettings(data.settings ?? films(id).latest?.settings),
+        typeof data.shotId === "string" ? data.shotId : undefined,
+      );
+      return json(res, { shots: takes.length });
+    }
+    if (boardRoute[2]) {
+      if (req.method !== "POST") {
+        json(res, { error: "Use POST to request a proposal" }, 405);
+        return;
+      }
+      json(
+        res,
+        await propose(
+          { id, name: "" },
+          parseBoard(await body(req, 4 * 1024 * 1024)),
+          projectImages(id),
+        ),
+      );
+    } else if (req.method === "GET") json(res, readStoryboard(id));
+    else {
+      const board = saveStoryboard(id, await body(req, 4 * 1024 * 1024));
+      assembleBoardEdit(id, board);
+      json(res, board);
+    }
+
+    return;
+  }
+  const projectTakes = /^\/api\/projects\/([\w-]+)\/takes$/.exec(url.pathname);
+  if (projectTakes) {
+    const project = projects().find((p) => p.id === projectTakes[1]);
+    if (!project) {
+      json(res, { error: "Project not found" }, 404);
+      return;
+    }
+    if (req.method === "GET") {
+      json(res, takes(project.id));
+      return;
+    }
+    if (req.method === "POST") {
+      const data = await body(req);
+      if (data.action === "recheck") {
+        json(res, recheckSubmission(project.id, data.takeId), 202);
+        return;
+      }
+      const {
+        prompt,
+        seed,
+        profile,
+        settings,
+        openingImageId,
+        loraStrength,
+        references,
+      } = data;
+      if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 12000)
+        throw new InputError("Enter a shot prompt (1–12000 characters)");
+      const workflow = [textProfile, openingProfile, h3Profile].find(
+        (p) => p.id === profile,
+      );
+      if (!workflow) throw new InputError("Select an installed workflow");
+      if (typeof seed !== "number" || !Number.isSafeInteger(seed) || seed < 0)
+        throw new InputError("Seed must be a non-negative safe integer");
+      const s = settings as Partial<RenderSettings> | null;
+      const supported =
+        workflow.id === h3Profile.id
+          ? h3Profile.cutLengths.map(h3SettingsForDuration)
+          : [workflow.settings];
+      const resolvedSettings = supported.find(
+        (option) =>
+          s &&
+          Object.entries(option).every(
+            ([key, value]) => s[key as keyof RenderSettings] === value,
+          ),
+      );
+      if (!resolvedSettings)
+        throw new InputError(
+          `Choose the workflow's qualified frame settings: ${supported.map((option) => option.frames).join(" or ")} frames at ${workflow.settings.fps} fps, ${workflow.settings.width} × ${workflow.settings.height}.`,
+        );
+      const assigned =
+        workflow.id === h3Profile.id
+          ? resolveReferences(references, projectImages(project.id), prompt)
+          : undefined;
+      if (workflow.id !== h3Profile.id && references != null)
+        throw new InputError(
+          "Choose the H3 workflow for character and setting references",
+        );
+      if (
+        workflow.id === h3Profile.id &&
+        (openingImageId != null || loraStrength != null)
+      )
+        throw new InputError(
+          "H3 accepts two picture references and no opening frame or LoRA",
+        );
+      const openingImage =
+        workflow.id === openingProfile.id
+          ? projectImages(project.id).find((a) => a.id === openingImageId)
+          : undefined;
+      if (workflow.id === openingProfile.id && !openingImage)
+        throw new InputError("Choose a project opening image");
+      if (
+        workflow.id === textProfile.id &&
+        (openingImageId != null || loraStrength != null)
+      )
+        throw new InputError(
+          "The text-only workflow requires zero images and LoRAs",
+        );
+      if (
+        loraStrength != null &&
+        (typeof loraStrength !== "number" ||
+          !Number.isFinite(loraStrength) ||
+          loraStrength < 0 ||
+          loraStrength > 2)
+      )
+        throw new InputError("Choose a LoRA strength between 0 and 2");
+      const loras =
+        typeof loraStrength === "number"
+          ? openingProfile.loras.map((lora) => ({
+              ...lora,
+              strength: loraStrength,
+            }))
+          : [];
+      const take = newTake(project, prompt, seed, resolvedSettings, {
+        profile: workflow.id,
+        openingImage,
+        loras,
+        references: assigned,
+      });
+      await checkTake(take, await inventory());
+      storeTake(take);
+      drain();
+      json(res, take, 202);
+      return;
+    }
+  }
+  const projectFilms = /^\/api\/projects\/([\w-]+)\/films$/.exec(url.pathname);
+  if (projectFilms) {
+    const project = projects().find((p) => p.id === projectFilms[1]);
+    if (!project) {
+      json(res, { error: "Project not found" }, 404);
+      return;
+    }
+    if (req.method === "GET") {
+      json(res, films(project.id));
+      return;
+    }
+    if (req.method === "POST") {
+      const data = await body(req);
+      if (data.action === "pause" || data.action === "resume") {
+        json(res, pauseFilm(project.id, data.cutId, data.action === "pause"));
+        return;
+      }
+      json(
+        res,
+        data.action
+          ? await editFilm(project, data)
+          : await generateFilm(project, data.revision, data.settings),
+        202,
+      );
+
+      return;
+    }
+  }
+  const exportMedia = /^\/api\/films\/(\d+)\/media$/.exec(url.pathname);
+  if (exportMedia && req.method === "GET") {
+    const cut = findCut(Number(exportMedia[1]));
+    if (cut?.status !== "ready") {
+      json(res, { error: "Film is not ready" }, 404);
+      return;
+    }
+    await serveMedia(req, res, filmPath(cut));
+    return;
+  }
+  const takeMedia = /^\/api\/takes\/([\w-]+)\/media$/.exec(url.pathname);
+  if (takeMedia && req.method === "GET") {
+    const take = findTake(takeMedia[1]);
+    if (take?.status !== "ready") {
+      json(res, { error: "Take is not ready" }, 404);
+      return;
+    }
+    await serveMedia(req, res, takePath(take));
+    return;
+  }
+  const staticFiles: Record<string, [string, string]> = {
+    "/": ["client/index.html", "text/html"],
+    "/app.js": ["dist/app.js", "text/javascript"],
+    "/app.css": ["dist/app.css", "text/css"],
+  };
+  const file = Object.hasOwn(staticFiles, url.pathname)
+    ? staticFiles[url.pathname]
+    : undefined;
+  if (req.method === "GET" && file) {
+    res.writeHead(200, { "content-type": file[1] });
+    res.end(await readFile(file[0]));
+    return;
+  }
+  json(res, { error: "Not found" }, 404);
+}
+const server = createServer((req, res) => {
+  void route(req, res).catch((error: Error) => {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    json(
+      res,
+      { error: error.message },
+      error instanceof InputError ||
+        error instanceof StoryboardError ||
+        error instanceof FilmError
+        ? 400
+        : 500,
+    );
+  });
+});
+server.listen(Number(process.env.FILMMAKER_PORT ?? 4173), "127.0.0.1", () => {
+  const address = server.address();
+  if (address && typeof address !== "string") {
+    console.log(`filmMaker running at http://127.0.0.1:${address.port}`);
+    process.send?.(address.port);
+  }
+});

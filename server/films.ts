@@ -1,0 +1,325 @@
+import {
+  defaultExport,
+  type Cut,
+  type ExportSettings,
+  type FilmState,
+} from "../shared/film.ts";
+import type { Project, Take } from "../shared/types.ts";
+import { prepareShots } from "./film-shot.ts";
+
+import { editorialDraft } from "./editorial.ts";
+import { continuationImpacts } from "./continuations.ts";
+import { assemble } from "./assemble.ts";
+import { readStoryboard } from "./storyboard.ts";
+import { db, projects } from "./store.ts";
+import {
+  drain,
+  findTake,
+  saveTake,
+  storeTake,
+  takes as projectTakes,
+} from "./takes.ts";
+import { setTimeout as sleep } from "node:timers/promises";
+export class FilmError extends Error {}
+type Row = Record<string, unknown>;
+function fromRow(row: Row): Cut {
+  return { ...JSON.parse(String(row.record)), id: Number(row.id) };
+}
+function read(row: Row | undefined) {
+  return row && fromRow(row);
+}
+export function findCut(id: number) {
+  return read(
+    db.prepare("SELECT id,record FROM cuts WHERE id=?").get(id) as
+      | Row
+      | undefined,
+  );
+}
+function latest(projectId: string, ready = false) {
+  const status = ready ? " AND status='ready'" : "";
+  return read(
+    db
+      .prepare(
+        `SELECT id,record FROM cuts WHERE project_id=?${status} ORDER BY id DESC LIMIT 1`,
+      )
+      .get(projectId),
+  );
+}
+export function films(projectId: string): FilmState {
+  const candidates: NonNullable<FilmState["candidates"]> = Object.create(null);
+  const rows = db
+    .prepare(`
+    SELECT DISTINCT json_extract(c.record, '$.board.shots[' || choice.key || '].id') AS shot,
+      t.id, json_extract(t.record, '$.seed') AS seed, t.rowid AS sequence
+    FROM cuts c JOIN json_each(c.record, '$.takeIds') choice
+    JOIN takes t ON t.id=choice.value
+    WHERE c.project_id=? AND json_extract(t.record,'$.status')='ready'
+    ORDER BY sequence`)
+    .all(projectId);
+  for (const row of rows) {
+    const shot = String(row.shot);
+    candidates[shot] ??= [];
+    candidates[shot].push({
+      id: String(row.id),
+      seed: Number(row.seed),
+    });
+  }
+  const cut = latest(projectId);
+  const progress = cut?.takeIds.map((id) => {
+    const take = findTake(id);
+    if (!take) return { status: "blocked" as const, error: "Take is missing" };
+    const { status, error, lastBackendUpdate } = take;
+    return { status, error, lastBackendUpdate };
+  });
+  const current = latest(projectId, true);
+  const draft = current && editorialDraft(current, readStoryboard(projectId));
+  const impacts =
+    current && draft && continuationImpacts(current, draft, new Set());
+  return {
+    latest: cut,
+    progress,
+    current,
+    boardEdit:
+      draft && impacts?.length
+        ? { revision: draft.board.revision, affected: impacts }
+        : undefined,
+    candidates,
+  };
+}
+export function exportSettings(value: unknown = defaultExport): ExportSettings {
+  const s = value as Partial<ExportSettings> | null;
+  const settings = { ...defaultExport };
+  for (const key of ["width", "height", "fps"] as const) {
+    const n = s?.[key];
+    if (
+      typeof n !== "number" ||
+      !Number.isInteger(n) ||
+      (key === "fps" ? n < 1 || n > 120 : n < 2 || n > 4096 || n % 2 !== 0)
+    )
+      throw new FilmError(
+        "Use even export dimensions from 2–4096 pixels and a frame rate from 1–120 fps.",
+      );
+    settings[key] = n;
+  }
+  return settings;
+}
+export async function generateFilm(
+  project: Project,
+  revision: unknown,
+  requested: unknown,
+): Promise<FilmState> {
+  const board = readStoryboard(project.id);
+  if (!board.shots.length || board.revision !== revision)
+    throw new FilmError(
+      "Save the current storyboard before generating a film.",
+    );
+  const previous = latest(project.id);
+  const settings = exportSettings(
+    requested ?? previous?.settings ?? defaultExport,
+  );
+  const prepared = await prepareShots(project, board, settings);
+  return startCut(project.id, () => {
+    if (
+      board.revision !== readStoryboard(project.id).revision ||
+      latest(project.id)?.id !== previous?.id
+    )
+      throw new FilmError(
+        "The storyboard or latest cut changed during preflight. Try again.",
+      );
+
+    for (const take of prepared) storeTake(take);
+    const takeIds = prepared.map((t) => t.id);
+
+    return {
+      projectId: project.id,
+      board,
+      takeIds,
+      settings,
+      status: "rendering",
+    };
+  });
+}
+export function startCut(
+  projectId: string,
+  build: () => Omit<Cut, "id">,
+): FilmState {
+  const pending = latest(projectId);
+  if (pending && ["rendering", "assembling"].includes(pending.status))
+    throw new FilmError("A film is already running for this project.");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    insertCut(build());
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  drain();
+  drainFilms();
+  return films(projectId);
+}
+function insertCut(cut: Omit<Cut, "id">) {
+  const record = { ...cut, id: undefined, startedAt: Date.now() };
+  db.prepare("INSERT INTO cuts(project_id,status,record) VALUES(?,?,?)").run(
+    cut.projectId,
+    cut.status,
+    JSON.stringify(record),
+  );
+}
+function save(cut: Cut) {
+  db.prepare("UPDATE cuts SET status=?,record=? WHERE id=?").run(
+    cut.status,
+    JSON.stringify(cut),
+    cut.id,
+  );
+}
+export function pauseFilm(projectId: string, cutId: unknown, paused: boolean) {
+  const cut = latest(projectId);
+  if (!cut || cut.id !== cutId || cut.status !== "rendering")
+    throw new FilmError("This film is no longer rendering.");
+  cut.pauseRequested = paused;
+  save(cut);
+  if (!paused) drain();
+  return films(projectId);
+}
+export function recheckSubmission(projectId: string, takeId: unknown) {
+  const take = typeof takeId === "string" && findTake(takeId);
+  if (
+    !take ||
+    take.projectId !== projectId ||
+    take.status !== "review" ||
+    !take.submission?.sentAt
+  )
+    throw new FilmError("Select a submission that needs review.");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    take.status = "queued";
+    delete take.error;
+    saveTake(take);
+    // Continuations always reference an earlier take. Restore descendants in
+    // creation order so multi-shot chains wait on their original sources.
+    const recovering = new Set([take.id]);
+    for (const dependent of projectTakes(projectId).reverse()) {
+      if (
+        dependent.status !== "blocked" ||
+        !dependent.continuation ||
+        !recovering.has(dependent.continuation.takeId)
+      )
+        continue;
+      dependent.status = "waiting";
+      delete dependent.error;
+      saveTake(dependent);
+      recovering.add(dependent.id);
+    }
+    const newest = latest(projectId);
+    const cut = read(
+      db
+        .prepare(
+          "SELECT c.id,c.record FROM cuts c WHERE project_id=? AND status='failed' AND EXISTS (SELECT 1 FROM json_each(c.record,'$.takeIds') WHERE value=?) ORDER BY c.id DESC LIMIT 1",
+        )
+        .get(projectId, take.id),
+    );
+    if (cut) {
+      if (newest?.status === "assembling" || newest?.status === "rendering")
+        throw new FilmError(
+          "Wait for the active film to finish, then recheck this submission.",
+        );
+      cut.status = "rendering";
+      delete cut.error;
+      delete cut.finishedAt;
+      if (newest?.id === cut.id) save(cut);
+      else insertCut(cut);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  drain();
+  void drainFilms();
+  return take;
+}
+
+export function assembleBoardEdit(
+  projectId: string,
+  board = readStoryboard(projectId),
+) {
+  const { current, latest } = films(projectId);
+  if (
+    !current ||
+    (latest?.status === "failed" && latest.board.revision >= board.revision) ||
+    latest?.status === "assembling" ||
+    latest?.status === "rendering"
+  )
+    return;
+  const draft = editorialDraft(current, board);
+  if (!draft || continuationImpacts(current, draft, new Set()).length) return;
+  startCut(projectId, () => ({
+    projectId,
+    board,
+    settings: current.settings,
+    takeIds: draft.takeIds,
+    trims: current.trims,
+    status: "assembling",
+  }));
+}
+
+async function complete(cut: Cut) {
+  try {
+    const selected = cut.takeIds.map(findTake);
+    if (
+      selected.some(
+        (take) =>
+          take && ["queued", "rendering", "waiting"].includes(take.status),
+      )
+    )
+      return;
+    const takes: Take[] = [];
+    for (const [index, take] of selected.entries()) {
+      if (!take || ["failed", "blocked", "review"].includes(take.status))
+        throw Error(`Shot ${index + 1}: ${take?.error ?? "Take is missing"}`);
+      if (take.status !== "ready") return;
+      takes.push(take);
+    }
+    if (cut.compareFirst) {
+      cut.finishedAt = Date.now();
+      cut.status = "review";
+      save(cut);
+      assembleBoardEdit(cut.projectId);
+      return;
+    }
+    cut.status = "assembling";
+    save(cut);
+    cut.media = await assemble(cut, takes);
+    cut.status = "ready";
+  } catch (e) {
+    cut.status = "failed";
+    cut.error = e instanceof Error ? e.message : String(e);
+  }
+  cut.finishedAt = Date.now();
+  save(cut);
+  assembleBoardEdit(cut.projectId);
+}
+let working = false;
+async function drainFilms() {
+  if (working) return;
+  working = true;
+  try {
+    while (true) {
+      const pending = db
+        .prepare(
+          "SELECT id,record FROM cuts WHERE status IN ('rendering','assembling') ORDER BY id",
+        )
+        .all();
+      if (!pending.length) return;
+      for (const row of pending) await complete(fromRow(row));
+      await sleep(250);
+    }
+  } finally {
+    working = false;
+  }
+}
+// The saved storyboard is the durable editorial intent. Reconcile a crash
+// between finalizing the frozen cut and scheduling the edited assembly.
+for (const project of projects()) assembleBoardEdit(project.id);
+void drainFilms();
