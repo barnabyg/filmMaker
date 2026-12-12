@@ -56,6 +56,7 @@ export interface Take {
     sentAt?: number;
     promptId?: string;
     output?: { filename: string; subfolder: string };
+    stillOutput?: { filename: string; subfolder: string };
   };
   media?: Media;
 }

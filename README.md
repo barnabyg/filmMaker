@@ -44,7 +44,18 @@ Add a five-second shot, select the Wan opening workflow and assign the exterior 
 
 All production ComfyUI workflows ship as versioned API graphs in filmMaker's `profiles` directory. The studio freezes a copy at queue time, then binds uploaded inputs and saves the submitted graph with each take. Edits in ComfyUI's saved-workflow folder cannot affect queued jobs. The configured generator supplies its installed nodes, models and LoRAs.
 
-Use the startup command above, create a project, select **Wan 2.2 · Opening image**, and import a PNG or JPEG (up to 32 MiB). The image appears in the inspector. Enter a motion prompt, set the seed, and render. Choose **Lightx2v · high + low noise** with strength 1 to use the qualified settings. Select **None** to render without LoRAs using the base model's 20-step path. The monitor records the image name, SHA-256, applied files and strengths. Move the source file, reopen the project, select the saved opening frame and render again. The project owns the original bytes. The generator receives multipart uploads over HTTP, and the worker verifies the cached input by content before reuse.
+With the [dedicated ComfyUI instance](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio) running on port 8189, launch the studio from the filmMaker repository root in PowerShell 7.
+
+```powershell
+$env:COMFYUI_URL = 'http://127.0.0.1:8189'
+pwsh -File ./scripts/start-studio.ps1
+```
+
+Create a project and select **Wan 2.2 · Opening image** in the take workbench. Leave **Opening frame** set to **Generate from motion prompt**. Enter “A yellow bicycle leans against a red brick station at dusk. Leaves blow across the platform.” Set the seed to 3417 and select **Render shot**. ComfyUI uses the Wan text weights to generate a single 640 × 368 still from that prompt and seed, then animates it with the Wan opening workflow. The finished take plays in the monitor. Its PNG appears in the reference library and the opening-frame picker for reuse.
+
+In a storyboard, an independent Wan opening shot generates its still when it has no assigned or inherited reference. To override a project or scene reference, choose custom references on the shot and clear the opening image input. Frame-linked shots use their selected source frame.
+
+To supply your own opening, create a project, select **Wan 2.2 · Opening image**, and import a PNG or JPEG (up to 32 MiB). The image appears in the inspector. Enter a motion prompt, set the seed, and render. Choose **Lightx2v · high + low noise** with strength 1 to use the qualified settings. Select **None** to render without LoRAs using the base model's 20-step path. The monitor records the image name, SHA-256, applied files and strengths. Move the source file, reopen the project, select the saved opening frame and render again. The project owns the original bytes. The generator receives multipart uploads over HTTP, and the worker verifies the cached input by content before reuse.
 
 The [Wan opening graph](profiles/wan-opening-v1.json) was qualified through Chrome with ComfyUI 0.48.0 on an RTX 4090. Install these files alongside the text encoder and VAE listed below.
 
@@ -55,7 +66,7 @@ The [Wan opening graph](profiles/wan-opening-v1.json) was qualified through Chro
 | loras            | wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors |
 | loras            | wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors  |
 
-The qualified five-second shot uses 81 generated frames at 640 × 368 and 16 fps (5.0625 s of source footage), four Euler steps split between high- and low-noise stages, CFG 1, shift 5, and LoRA strength 1 on each stage. To run the hardware qualification, set `FILMMAKER_OPENING_IMAGE` to your local test image, then run `npm.cmd run qualify:opening` from the repository root. Chrome plays the retrieved video and verifies its dimensions and duration. The library and MP4 are retained under `qualification-results`.
+The qualified five-second shot uses 81 generated frames at 640 × 368 and 16 fps (5.0625 s of source footage), four Euler steps split between high- and low-noise stages, CFG 1, shift 5, and LoRA strength 1 on each stage. Run `npm.cmd run qualify:opening` from the repository root to qualify a generated opening. Set `FILMMAKER_OPENING_IMAGE` to a local PNG or JPEG to qualify an imported opening. Chrome plays the retrieved video and verifies its dimensions and duration. The library and MP4 are retained under `qualification-results`.
 
 ## Render with H3 character and setting references
 

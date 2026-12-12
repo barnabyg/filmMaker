@@ -3,6 +3,70 @@ import { writeFile, rename } from "node:fs/promises";
 import { startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
+test("a blank opening frame generates a reusable project image from the prompt and seed", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const library = info.outputPath("library");
+  let studio = await startStudio(library, generator.url);
+  try {
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Generated opening");
+    await page.getByRole("button", { name: "Create project" }).click();
+    const workflow = page.getByLabel("Workflow", { exact: true });
+    await workflow.selectOption("wan-opening@1");
+    const prompt = "A yellow bicycle outside a station. Leaves blow past.";
+    await page.getByLabel("Motion prompt").fill(prompt);
+    await page.getByLabel("Seed", { exact: true }).fill("314");
+    generator.faults.missingNode = "SaveImage";
+    const render = page.getByRole("button", { name: "Render shot" });
+    await render.click();
+    await expect(page.getByRole("alert")).toContainText(
+      "ComfyUI node unavailable: SaveImage",
+    );
+    expect(generator.submissions).toHaveLength(0);
+    generator.faults.missingNode = "";
+    generator.faults.holdMedia = true;
+    await render.click();
+    await expect.poll(() => generator.mediaRequests).toBe(1);
+    const [graph] = generator.submissions;
+    expect(graph["5"].inputs.text).toBe(prompt);
+    expect(graph["110"].inputs.noise_seed).toBe(314);
+    expect(graph["107"].inputs.length).toBe(1);
+    expect(graph["7"].inputs.start_image).toEqual(graph["113"].inputs.images);
+    expect(generator.uploads).toHaveLength(0);
+    const picker = page.getByLabel("Opening frame", { exact: true });
+    const generated = picker.getByRole("option", { name: /Generated opening/ });
+    const id = await generated.getAttribute("value");
+    if (!id) throw Error("Missing generated opening image");
+    const project = new URL(page.url()).search;
+    await studio.stop();
+    generator.faults.forgetHistory = true;
+    generator.release();
+    studio = await startStudio(library, generator.url);
+    await page.goto(studio.url + project);
+    await expect(page.getByLabel("Take player")).toBeVisible({
+      timeout: 30000,
+    });
+    expect(generator.submissions).toHaveLength(1);
+    generator.faults.forgetHistory = false;
+    await workflow.selectOption("wan-opening@1");
+    await picker.selectOption(id);
+    await page.getByLabel("Motion prompt").fill("The bicycle rolls forward.");
+    generator.faults.missingNode = "SaveImage";
+    await render.click();
+    await expect(
+      page.getByRole("button", { name: "Take 2 · ready" }),
+    ).toBeVisible({ timeout: 30000 });
+    expect(generator.submissions[1]["113"]).toBeUndefined();
+    expect(generator.uploads).toHaveLength(1);
+  } finally {
+    generator.release();
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
 test("an imported opening frame survives moving its source, reuses its upload, and restores a missing backend copy", async ({
   page,
 }, info) => {

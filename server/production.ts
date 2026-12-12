@@ -146,7 +146,7 @@ export function shotTake(
     take.settings = h3SettingsForDuration(shot.duration);
   } else if (profile === openingProfile.id) {
     take.settings = { ...openingProfile.settings };
-    if (shot.continuation) return take;
+    if (shot.continuation || references.length === 0) return take;
     if (references.length !== 1 || references[0].role !== "Opening image")
       throw new InputError(
         "Choose one opening image for the Wan opening workflow",

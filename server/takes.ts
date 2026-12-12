@@ -6,15 +6,16 @@ import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Project, Take, RenderSettings } from "../shared/types.ts";
-import { textProfile } from "../shared/types.ts";
+import { openingProfile, textProfile } from "../shared/types.ts";
 import { db, library } from "./store.ts";
 import { importImage } from "./assets.ts";
 import { transferImage } from "./transfer.ts";
 import {
   backend,
   buildGraph,
-  locateOutput,
+  locateOutputs,
   downloadOutput,
+  downloadImage,
   submit,
   findSubmission,
   RejectedSubmission,
@@ -203,12 +204,32 @@ async function work() {
           findSubmission(`filmMaker/${take.id}`, outputNode, onBackendResponse),
         );
         saveTake(take);
-        submission.output ??= await locateOutput(
-          submission.promptId,
-          outputNode,
-          onBackendResponse,
-        );
-        saveTake(take);
+        if (!submission.output) {
+          const outputs = await locateOutputs(
+            submission.promptId,
+            outputNode,
+            take.profile === openingProfile.id &&
+              !take.openingImage &&
+              !take.continuation,
+            onBackendResponse,
+          );
+          submission.output = outputs.output;
+          submission.stillOutput = outputs.stillOutput;
+          saveTake(take);
+        }
+        if (submission.stillOutput && !take.openingImage) {
+          const bytes = await downloadImage(
+            submission.stillOutput,
+            onBackendResponse,
+          );
+          take.openingImage = await importImage(
+            take.projectId,
+            `Generated opening · seed ${take.seed}.png`,
+            bytes,
+            take.id,
+          );
+          saveTake(take);
+        }
         await downloadOutput(submission.output, temp, onBackendResponse);
       }
       take.media = await inspectMedia(published ? file : temp);
