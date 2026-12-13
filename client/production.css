@@ -86,8 +86,11 @@ header:has(.project-title) :focus-visible {
   padding-block: 16px;
   border-block: 1px solid #394448;
 }
-.production-inspector :where(.shot-fields) + button {
-  margin-top: 16px;
+.production-inspector .shot-fields + .board-actions {
+  margin-bottom: 0;
+}
+.production-inspector :where(.shot-fields + .board-actions) button {
+  padding-inline: 8px;
 }
 .production-layout {
   display: grid;

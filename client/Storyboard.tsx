@@ -1071,15 +1071,14 @@ export function Storyboard({
                       </div>
                     </details>
                   </fieldset>
-                  <button
-                    type="button"
-                    ref={backRef}
-                    onClick={() => activeCardRef.current?.focus()}
-                  >
-                    Back to shot {index + 1}
-                  </button>
-
                   <div className="board-actions">
+                    <button
+                      type="button"
+                      ref={backRef}
+                      onClick={() => activeCardRef.current?.focus()}
+                    >
+                      Back to shot {index + 1}
+                    </button>
                     {moveControls(index)}
                     <button
                       type="button"

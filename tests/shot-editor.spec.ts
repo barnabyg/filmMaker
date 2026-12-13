@@ -60,6 +60,10 @@ for (const viewport of [
       page.getByLabel("Preview of shot 1", { exact: true }),
     ).toBeInViewport({ ratio: 1 });
     const move = page.getByRole("button", { name: "Move down" });
+    await expect(move).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("button", { name: "Lock shot", exact: true }),
+    ).toBeInViewport({ ratio: 1 });
     for (let i = 0; i < 6; i++) await move.click();
     const moved = page.getByRole("button", {
       pressed: true,
