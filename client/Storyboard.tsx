@@ -57,6 +57,15 @@ function checkProblem(error: unknown, board: Board, output: ExportSettings) {
   };
 }
 
+const operationLabels = {
+  loading: "Loading storyboard…",
+  planning: "Planning shots…",
+  checking: "Checking storyboard…",
+  reconciling: "Checking the latest saved revision…",
+  saving: "Saving storyboard…",
+  refreshing: "Opening the latest saved revision…",
+  idle: "",
+};
 function shotTitle(shot: Shot) {
   return shot.action.trim() || shot.prompt.trim() || "Untitled shot";
 }
@@ -125,7 +134,9 @@ export function Storyboard({
     setAsset(id);
     setPreview("reference");
   }
-  const [busy, setBusy] = useState("Loading storyboard…");
+  const [operation, setOperation] =
+    useState<keyof typeof operationLabels>("loading");
+  const busy = operationLabels[operation];
   const [submissionFailure, setSubmissionFailure] = useState("");
   const [saveError, setSaveError] = useState("");
   const [planError, setPlanError] = useState("");
@@ -169,7 +180,7 @@ export function Storyboard({
         setStatus(`Saved revision ${saved.revision}`);
       })
       .catch((e) => setError(String(e)))
-      .finally(() => setBusy(""));
+      .finally(() => setOperation("idle"));
     return () => controller.abort();
   }, [endpoint, draftKey]);
   const index = Math.max(
@@ -340,10 +351,10 @@ export function Storyboard({
     edit({ ...board, shots });
   }
   async function plan() {
-    setBusy("Planning shots…");
+    setOperation("planning");
     setPlanError("");
     setError("");
-    setStatus("Planning shots…");
+    setStatus(operationLabels.planning);
     try {
       const result = await api<{ shots: Shot[] }>(`${endpoint}/plan`, board);
       setProposal(result.shots);
@@ -352,13 +363,13 @@ export function Storyboard({
       setPlanError(e instanceof Error ? e.message : String(e));
       setStatus(dirty ? "Unsaved changes" : `Saved revision ${board.revision}`);
     } finally {
-      setBusy("");
+      setOperation("idle");
     }
   }
   async function preflight() {
     setSubmissionFailure("");
     checkEpoch.current++;
-    setBusy("Checking storyboard…");
+    setOperation("checking");
     setCheckError(undefined);
     setError("");
     try {
@@ -373,7 +384,7 @@ export function Storyboard({
       setExpanded(true);
       setCheckError(checkProblem(e, board, output));
     } finally {
-      setBusy("");
+      setOperation("idle");
     }
   }
   async function checkSavedRevision(localDraft: Board | null) {
@@ -399,7 +410,7 @@ export function Storyboard({
   }
   async function resolveDraft(restore: boolean) {
     if (!draft) return;
-    setBusy("Checking the latest saved revision…");
+    setOperation("reconciling");
     try {
       if (!(await checkSavedRevision(draft))) return;
       setSaveError("");
@@ -413,7 +424,7 @@ export function Storyboard({
       setDraft(null);
       setError("");
     } finally {
-      setBusy("");
+      setOperation("idle");
     }
   }
   async function save() {
@@ -426,7 +437,7 @@ export function Storyboard({
     )
       return;
     setSaveError("");
-    setBusy("Saving storyboard…");
+    setOperation("saving");
     try {
       const result = await api<Board>(endpoint, {
         ...board,
@@ -449,7 +460,7 @@ export function Storyboard({
         await checkSavedRevision(dirty ? board : null);
       }
     } finally {
-      setBusy("");
+      setOperation("idle");
     }
   }
   const [output, setOutput] = useState(defaultExport);
@@ -691,7 +702,7 @@ export function Storyboard({
               change={(brief) => edit({ ...board, brief })}
               plan={plan}
               error={planError}
-              planning={busy === "Planning shots…"}
+              planning={operation === "planning"}
             />
             {proposal && (
               <PlanReview
@@ -1140,11 +1151,11 @@ export function Storyboard({
                 onGenerationStart={() => setSubmissionFailure("")}
                 onGenerationFailure={async (error) => {
                   if (error instanceof ApiError && error.status === 409) {
-                    setBusy("Opening the latest saved revision…");
+                    setOperation("refreshing");
                     try {
                       await checkSavedRevision(pendingDraft.current);
                     } finally {
-                      setBusy("");
+                      setOperation("idle");
                     }
                   } else if (checkEpoch.current === generationEpoch) {
                     setCheckError(checkProblem(error, board, output));
