@@ -29,6 +29,9 @@ test("persistent controls can generate a saved revision without a planner", asyn
     await expect(controls.getByLabel("Planner and Qwen4")).toContainText(
       "Unavailable",
     );
+    await expect(controls.getByLabel("GPU activity")).toContainText(
+      "GPU handoff",
+    );
     await expect(controls.getByLabel("GPU activity")).toContainText("Idle");
     await expect(controls.getByLabel("Workflow check")).toContainText(
       "Workflow ready",
@@ -217,11 +220,9 @@ test("a generator change discovered at submission can be rechecked after the wor
       });
     });
     await generate.click();
-    const failure = controls
-      .getByRole("alert")
-      .filter({
-        hasText: /revision 1.*Generator disconnected.*Check storyboard/i,
-      });
+    const failure = controls.getByRole("alert").filter({
+      hasText: /revision 1.*Generator disconnected.*Check storyboard/i,
+    });
     await expect(failure).toBeVisible();
     await expect(prompt).toHaveValue("Edited during submission");
     await expect(prompt).not.toHaveAttribute("aria-invalid", "true");
