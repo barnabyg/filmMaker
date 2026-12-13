@@ -43,7 +43,8 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
     page.getByRole("button", { name, exact: true });
   await expect(stage("Storyboard")).toHaveAttribute("aria-current", "step");
   await expect(scenario).toBeHidden();
-  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await stage("Plan from a brief").press("Enter");
+  await expect(stage("Plan shots")).toBeDisabled();
   await expect(scenario).toBeFocused();
   await expect(scenario).toBeInViewport({ ratio: 1 });
   await page.keyboard.type("A passenger boards the night train.");
@@ -56,6 +57,14 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
   );
   await stage("Brief").press("Space");
   await expect(scenario).toHaveValue("A passenger boards the night train.");
+  await scenario.press("Tab");
+  await expect(page.getByLabel("Target runtime")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Visual style")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Supplied dialogue")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(stage("Plan shots")).toBeFocused();
   expect(requests).toHaveLength(0);
 });
 

@@ -6,20 +6,31 @@ import {
   type Brief,
   type Shot,
 } from "../shared/storyboard.ts";
-import type { Ref } from "react";
+import { type Ref, useEffect, useRef } from "react";
 export function FilmBrief({
   scenarioRef,
   brief,
   change,
   plan,
   planning,
+  reviewing,
+  error,
 }: {
   scenarioRef: Ref<HTMLTextAreaElement>;
   brief: Brief;
   change: (next: Brief) => void;
   plan: () => void;
   planning: boolean;
+  reviewing: boolean;
+  error: string;
 }) {
+  const planButton = useRef<HTMLButtonElement>(null);
+  const wasReviewing = useRef(reviewing);
+  useEffect(() => {
+    if (error || (wasReviewing.current && !reviewing))
+      planButton.current?.focus();
+    wasReviewing.current = reviewing;
+  }, [error, reviewing]);
   return (
     <section className="brief">
       <h2>Film brief</h2>
@@ -65,10 +76,16 @@ export function FilmBrief({
           />
         </label>
       </div>
+      {error && (
+        <p role="alert">
+          {error} Retry with Plan shots or edit manually in Storyboard.
+        </p>
+      )}
       <button
+        ref={planButton}
         type="button"
-        className="primary"
-        disabled={!brief.scenario.trim()}
+        className={reviewing ? undefined : "primary"}
+        disabled={reviewing || !brief.scenario.trim()}
         onClick={plan}
       >
         {planning ? "Planning shots…" : "Plan shots"}
@@ -102,16 +119,21 @@ const fields = {
 export function PlanReview({
   shots,
   original,
+  reviewRef,
   brief,
   apply,
   discard,
 }: {
   shots: Shot[];
   original: Shot[];
+  reviewRef: React.RefObject<HTMLElement | null>;
   brief: Brief;
   apply: () => void;
   discard: () => void;
 }) {
+  useEffect(() => {
+    reviewRef.current?.focus();
+  }, [reviewRef]);
   const removed = original.filter(
     (prev) => !shots.some((next) => prev.id === next.id),
   );
@@ -123,65 +145,71 @@ export function PlanReview({
         {Number(shots.reduce((n, s) => n + s.duration, 0).toFixed(3))} s
         proposed · target {brief.runtime} s
       </p>
-      <ol>
-        {shots.map((s, i) => {
-          const oldIndex = original.findIndex((prev) => prev.id === s.id);
-          const old = original[oldIndex];
-          const changes = Object.keys(fields).filter(
-            (k) =>
-              !old ||
-              old[k as keyof typeof fields] !== s[k as keyof typeof fields],
-          ) as (keyof typeof fields)[];
-          return (
-            <li key={s.id}>
-              <strong>
-                Shot {i + 1} · {s.action || s.prompt}
-              </strong>
-              <p>
-                {s.locked
-                  ? "Locked"
-                  : !old
-                    ? "New shot"
-                    : changes.length
-                      ? "Revised"
-                      : "Retained"}
-                {old && i !== oldIndex
-                  ? ` · previously shot ${oldIndex + 1}`
-                  : ""}
-              </p>
-              <dl>
-                {changes
-                  .filter((k) => s[k] || old?.[k])
-                  .map((k) => (
-                    <div key={k}>
-                      <dt>{fields[k]}</dt>
-                      <dd>
-                        {old?.[k] && <del>{old[k]} → </del>}
-                        {k === "profile"
-                          ? planningProfiles.find((p) => p.id === s.profile)
-                              ?.name || s.profile
-                          : String(s[k]) || "(cleared)"}
-                      </dd>
-                    </div>
-                  ))}
-              </dl>
-              {shotIssue(s) && (
-                <p role="alert">
-                  Shot {i + 1}: {shotIssue(s)}
+      <section
+        className="shot-changes"
+        aria-label="Shot changes"
+        ref={reviewRef}
+      >
+        <ol>
+          {shots.map((s, i) => {
+            const oldIndex = original.findIndex((prev) => prev.id === s.id);
+            const old = original[oldIndex];
+            const changes = Object.keys(fields).filter(
+              (k) =>
+                !old ||
+                old[k as keyof typeof fields] !== s[k as keyof typeof fields],
+            ) as (keyof typeof fields)[];
+            return (
+              <li key={s.id}>
+                <strong>
+                  Shot {i + 1} · {s.action || s.prompt}
+                </strong>
+                <p>
+                  {s.locked
+                    ? "Locked"
+                    : !old
+                      ? "New shot"
+                      : changes.length
+                        ? "Revised"
+                        : "Retained"}
+                  {old && i !== oldIndex
+                    ? ` · previously shot ${oldIndex + 1}`
+                    : ""}
                 </p>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      {removed.map((s) => (
-        <p key={s.id}>Remove shot · {s.action || s.prompt}</p>
-      ))}
-      {dialogueNotes(shots, brief).map((note) => (
-        <p key={note} role="alert">
-          {note}
-        </p>
-      ))}
+                <dl>
+                  {changes
+                    .filter((k) => s[k] || old?.[k])
+                    .map((k) => (
+                      <div key={k}>
+                        <dt>{fields[k]}</dt>
+                        <dd>
+                          {old?.[k] && <del>{old[k]} → </del>}
+                          {k === "profile"
+                            ? planningProfiles.find((p) => p.id === s.profile)
+                                ?.name || s.profile
+                            : String(s[k]) || "(cleared)"}
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+                {shotIssue(s) && (
+                  <p role="alert">
+                    Shot {i + 1}: {shotIssue(s)}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        {removed.map((s) => (
+          <p key={s.id}>Remove shot · {s.action || s.prompt}</p>
+        ))}
+        {dialogueNotes(shots, brief).map((note) => (
+          <p key={note} role="alert">
+            {note}
+          </p>
+        ))}
+      </section>
       <div className="board-actions">
         <button type="button" className="primary" onClick={apply}>
           Apply proposal

@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { test, expect } from "@playwright/test";
+import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
 const line =
   "I have crossed the river and the lights are finally coming on inside the station";
@@ -30,6 +31,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
   page,
 }, info) => {
   let calls = 0;
+  let response: "invalid" | "long" | "normal" = "invalid";
   const planner = createServer(async (req, res) => {
     let request = "";
     for await (const chunk of req) request += chunk;
@@ -62,19 +64,28 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       continuation: i === 1 ? { sourceShot: 1, frame: "cut-end" } : null,
     }));
     const proposal =
-      calls === 1
-        ? ready
-        : ready.map((s, i) => ({
-            ...s,
-            id: context.shots[i].id,
-            action:
-              i === 0
-                ? "Replace locked action"
-                : i === 1
-                  ? "Coast to the door"
-                  : s.action,
-            duration: i === 1 && !context.repair ? 9 : s.duration,
-          }));
+      response === "invalid"
+        ? ready.map((s) => ({ ...s, duration: 9 }))
+        : response === "long"
+          ? Array.from({ length: 30 }, (_, i) => ({
+              ...ready[0],
+              action: `Cyclist at mile ${i + 1}`,
+              prompt: "A".repeat(250),
+              dialogue: i === 29 ? "The last line." : "",
+            }))
+          : !context.shots.length
+            ? ready
+            : ready.map((s, i) => ({
+                ...s,
+                id: context.shots[i].id,
+                action:
+                  i === 0
+                    ? "Replace locked action"
+                    : i === 1
+                      ? "Coast to the door"
+                      : s.action,
+                duration: i === 1 && !context.repair ? 9 : s.duration,
+              }));
     res.writeHead(200, { "content-type": "application/json" }).end(
       JSON.stringify({
         choices: [
@@ -87,7 +98,8 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
   await once(planner, "listening");
   const addr = planner.address();
   if (!addr || typeof addr === "string") throw new Error("No planner address");
-  const studio = await startStudio(info.outputPath("library"), undefined, {
+  const generator = await startGenerator(info.outputPath("generator"));
+  const studio = await startStudio(info.outputPath("library"), generator.url, {
     FILMMAKER_PLANNER_BASE_URL: `http://127.0.0.1:${addr.port}/v1`,
   });
   try {
@@ -109,8 +121,18 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       ).toBeVisible();
     }
     await page.getByRole("button", { name: "Close library" }).click();
-    await page.getByRole("button", { name: "Plan from a brief" }).click();
-    await expect(page.getByLabel("Scenario")).toBeVisible();
+    const submissions: string[] = [];
+    page.on("request", (req) => {
+      if (
+        req.method() === "POST" &&
+        /\/(storyboard|films|takes)$/.test(req.url())
+      )
+        submissions.push(req.url());
+    });
+    await page
+      .getByRole("button", { name: "Plan from a brief" })
+      .press("Enter");
+    await expect(page.getByLabel("Scenario")).toBeFocused();
     await page
       .getByLabel("Scenario")
       .fill(
@@ -119,8 +141,59 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.getByLabel("Target runtime").fill("20");
     await page.getByLabel("Visual style").fill("Night photography");
     await page.getByLabel("Supplied dialogue").fill(line);
-    await page.getByRole("button", { name: "Plan shots" }).click();
+    expect(calls).toBe(0);
+    const plan = page.getByRole("button", { name: "Plan shots" });
+    await plan.press("Enter");
+    const failure = page.getByRole("alert").filter({ hasText: /Shot 1/i });
+    await expect(failure).toContainText(/duration/i);
+    await expect(failure).toContainText("Plan shots");
+    await expect(failure).toBeInViewport();
+    await expect(page.getByLabel("Scenario")).toHaveValue(/cyclist brakes/);
+    await expect(plan).toBeFocused();
+    response = "long";
+    await plan.press("Enter");
     const review = page.getByRole("region", { name: "Proposed changes" });
+    const changes = review.getByRole("region", { name: "Shot changes" });
+    const apply = review.getByRole("button", { name: "Apply proposal" });
+    const discard = review.getByRole("button", { name: "Discard proposal" });
+    await expect(changes).toBeFocused();
+    for (const [width, height] of [
+      [1366, 768],
+      [1920, 1080],
+      [390, 844],
+      [683, 384],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await test.step(String(width), async () => {
+        if (width < 960) await review.scrollIntoViewIfNeeded();
+        await changes.press("Home");
+        await expect(
+          review.getByText(/Shot 1 · Cyclist at mile 1$/),
+        ).toBeInViewport();
+        await expect(apply).toBeInViewport({ ratio: 1 });
+        await changes.press("End");
+        await expect(review.getByText(/Unassigned dialogue/)).toBeInViewport({
+          ratio: 1,
+        });
+        await expect(discard).toBeInViewport({ ratio: 1 });
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBe(width);
+        if (width >= 1366)
+          expect(
+            await page.evaluate(() => document.documentElement.scrollHeight),
+          ).toBe(height);
+      });
+    }
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.keyboard.press("Tab");
+    await expect(apply).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(discard).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(plan).toBeFocused();
+    response = "normal";
+    await plan.press("Enter");
     await expect(review).toContainText("Pedal past the gate");
     await expect(review).toContainText("Continue from shot 1 ending frame");
     await expect(review).toContainText(
@@ -134,7 +207,15 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.getByRole("button", { name: "Review proposal" }).press("Enter");
     await expect(review).toBeVisible();
     await expect(review).toContainText("Shot 1 dialogue");
-    await page.getByRole("button", { name: "Apply proposal" }).click();
+    await expect(changes).toBeFocused();
+    await apply.press("Enter");
+    await expect(
+      page.getByLabel("Render prompt", { exact: true }),
+    ).toBeFocused();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Unsaved changes",
+    );
+    expect(submissions).toEqual([]);
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
     await page.getByText("Advanced shot inputs", { exact: true }).click();
     await expect(page.getByLabel("Shot dialogue")).toHaveValue(line);
@@ -154,6 +235,17 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.getByRole("button", { name: "Discard proposal" }).click();
     planner.close();
     await once(planner, "close");
+    await plan.press("Enter");
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Retry with Plan shots" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await page
+      .getByRole("button", { name: /2\. Brake beside the station/ })
+      .click();
+    await expect(
+      page.getByLabel("Render prompt", { exact: true }),
+    ).toBeEditable();
     await page.reload();
     await expect(
       page.getByRole("button", { name: /1\. Pedal past the gate.*locked/ }),
@@ -165,10 +257,11 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(page.getByLabel("Supplied dialogue")).toHaveValue(line);
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
-    expect(calls).toBe(3);
+    expect(calls).toBe(6);
   } finally {
     planner.close();
     await studio.stop();
+    await generator.stop();
   }
 });
 

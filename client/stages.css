@@ -17,7 +17,52 @@
   align-items: start;
 }
 .planning-stage .plan-review {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   margin: 0;
+  min-width: 0;
+  height: min(42rem, 85dvh);
+  background: #1d2427;
+  border-radius: 8px;
+  border-color: #40525e;
+}
+.plan-review > h3,
+.plan-review > p {
+  margin: 0 0 8px;
+}
+.plan-review .board-actions {
+  margin: 16px 0 0;
+}
+.shot-changes {
+  overflow: auto;
+  padding-inline: 8px;
+  background: #11181c;
+  border-radius: 4px;
+}
+.shot-changes ol {
+  padding: 0;
+  list-style: none;
+}
+.shot-changes li {
+  padding: 8px;
+}
+.shot-changes li + li {
+  border-top: 1px solid #40525e;
+}
+.shot-changes li p {
+  color: #98e3cb;
+  margin: 0;
+}
+.shot-changes dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 8px 16px;
+}
+.shot-changes dd {
+  margin: 0;
+}
+.shot-changes dt {
+  font-size: 0.875rem;
+  color: #bfd0da;
 }
 .planning-stage .brief {
   max-width: 56rem;
@@ -79,10 +124,17 @@ header nav small {
     grid-column: 1 / -1;
   }
   .planning-stage > fieldset {
-    max-height: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    height: 100%;
     grid-template-rows: minmax(0, 1fr);
   }
-  .planning-stage :is(.plan-review, .brief) {
+  .planning-stage > fieldset:has(.plan-review) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .planning-stage .plan-review {
+    height: 100%;
+  }
+  .planning-stage .brief {
     max-height: 100%;
     overflow: auto;
   }

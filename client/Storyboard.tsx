@@ -121,6 +121,7 @@ export function Storyboard({
   const [assetId, setAsset] = useState("");
   const [busy, setBusy] = useState("Loading storyboard…");
   const [saveError, setSaveError] = useState("");
+  const [planError, setPlanError] = useState("");
   const [proposal, setProposal] = useState<Shot[] | null>(null);
   const [dirty, setDirty] = useState(false);
   const draftKey = `filmMaker.storyboard.draft:${projectId}`;
@@ -187,6 +188,7 @@ export function Storyboard({
       setRecoveryError(true);
     }
     setDirty(changed);
+    setPlanError("");
     setProposal(null);
     setStatus(changed ? "Unsaved changes" : `Saved revision ${next.revision}`);
     setError("");
@@ -227,9 +229,10 @@ export function Storyboard({
       video.pause();
   }, [stage]);
   const scenarioRef = useRef<HTMLTextAreaElement>(null);
+  const reviewRef = useRef<HTMLElement>(null);
   function openBrief() {
     flushSync(() => navigate("Brief"));
-    scenarioRef.current?.focus();
+    (reviewRef.current ?? scenarioRef.current)?.focus();
   }
   const activeCardRef = useRef<HTMLButtonElement>(null);
   const railRef = useRef<HTMLOListElement>(null);
@@ -281,6 +284,7 @@ export function Storyboard({
   }
   async function plan() {
     setBusy("Planning shots…");
+    setPlanError("");
     setError("");
     setStatus("Planning shots…");
     try {
@@ -288,7 +292,7 @@ export function Storyboard({
       setProposal(result.shots);
       setStatus("Review the proposed changes");
     } catch (e) {
-      setError(String(e));
+      setPlanError(e instanceof Error ? e.message : String(e));
       setStatus(dirty ? "Unsaved changes" : `Saved revision ${board.revision}`);
     } finally {
       setBusy("");
@@ -618,21 +622,27 @@ export function Storyboard({
           <fieldset disabled={disabled}>
             <FilmBrief
               scenarioRef={scenarioRef}
+              reviewing={!!proposal}
               brief={board.brief}
               change={(brief) => edit({ ...board, brief })}
               plan={plan}
+              error={planError}
               planning={busy === "Planning shots…"}
             />
             {proposal && (
               <PlanReview
+                reviewRef={reviewRef}
                 shots={proposal}
                 original={board.shots}
                 brief={board.brief}
                 apply={() => {
-                  setLibraryOpen(false);
-                  setPreview("shot");
-                  edit({ ...board, shots: proposal });
-                  navigate("Storyboard");
+                  flushSync(() => {
+                    setLibraryOpen(false);
+                    edit({ ...board, shots: proposal });
+                    setPreview("shot");
+                    navigate("Storyboard");
+                  });
+                  focusEditor();
                 }}
                 discard={() => {
                   setProposal(null);
