@@ -200,6 +200,7 @@ test("a failed source holds its continuation and independent shots can finish", 
       }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await page.getByRole("button", { name: "Job details" }).click();
     const shots = page
       .getByRole("region", { name: "Film job" })
       .getByRole("listitem");

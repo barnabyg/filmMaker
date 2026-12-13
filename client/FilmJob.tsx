@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import "./film-job.css";
 import type { Cut, FilmState } from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
 
@@ -24,12 +26,16 @@ function elapsed(ms: number) {
 export function FilmJob({
   cut,
   progress,
+  uncertain,
   pending,
   submit,
+  recheck,
 }: {
   cut: Cut;
+  uncertain: number;
   progress: NonNullable<FilmState["progress"]>;
   pending: boolean;
+  recheck: (takeId: string) => void;
   submit: (action: "pause" | "resume") => void;
 }) {
   const active = progress.findIndex((take) => take.status === "rendering");
@@ -42,55 +48,97 @@ export function FilmJob({
     0,
   );
   const running = cut.status === "rendering";
+  const details = useRef<HTMLDialogElement>(null);
+  const pausing = running && cut.pauseRequested && active >= 0;
+  const phase = {
+    rendering: cut.pauseRequested
+      ? pausing
+        ? "Pausing after the active shot"
+        : "Paused"
+      : "Rendering film",
+    assembling: "Assembling film",
+    ready: "Film complete",
+    review: "Retakes ready",
+    failed: uncertain >= 0 ? "Needs review" : "Needs attention",
+  }[cut.status];
   return (
-    <section aria-label="Film job">
-      <h3>Film job</h3>
-      {active >= 0 && (
-        <p>
-          Active shot {active + 1} · {cut.board.shots[active].prompt}
-        </p>
-      )}
-      <p>
-        {completed} of {progress.length} shots completed
-      </p>
-      <p>
-        Elapsed ·{" "}
-        {cut.startedAt
-          ? elapsed((cut.finishedAt ?? Date.now()) - cut.startedAt)
-          : "Unavailable"}
-      </p>
-      <p>
-        Last backend update ·{" "}
-        {lastUpdate > 0 && lastUpdate >= (cut.startedAt ?? 0) ? (
-          <time dateTime={new Date(lastUpdate).toISOString()}>
-            {new Date(lastUpdate).toLocaleString()}
-          </time>
-        ) : (
-          "No response recorded"
+    <section aria-label="Film job" className="film-job">
+      <div className="job-phase">
+        <div role="status">
+          <strong data-failed={cut.status === "failed"}>{phase}</strong> ·
+          storyboard revision {cut.board.revision}
+        </div>
+        {active >= 0 && (
+          <div className="job-shot">
+            Active shot {active + 1} · {cut.board.shots[active].prompt}
+          </div>
         )}
-      </p>
-      {running && cut.pauseRequested && (
-        <p role="status">
-          {active >= 0 ? "Pausing after the active shot" : "Paused"}
+      </div>
+      <div>
+        <p>
+          {completed} of {progress.length} shots completed
         </p>
-      )}
-      {running && queued && (
+        <p>
+          Elapsed ·{" "}
+          {cut.startedAt
+            ? elapsed((cut.finishedAt ?? Date.now()) - cut.startedAt)
+            : "Unavailable"}
+        </p>
+      </div>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => details.current?.showModal()}
+      >
+        Job details
+      </button>
+      {running && queued && !pausing && (
         <button
           type="button"
+          className={
+            cut.pauseRequested && uncertain < 0 ? "primary" : undefined
+          }
           disabled={pending}
           onClick={() => submit(cut.pauseRequested ? "resume" : "pause")}
         >
           {cut.pauseRequested ? "Resume film" : "Pause after active shot"}
         </button>
       )}
-      <ol>
-        {progress.map((take, index) => (
-          <li key={cut.board.shots[index].id}>
-            {cut.board.shots[index].prompt} · {labels[take.status]}
-            {take.error && ` · ${take.error}`}
-          </li>
-        ))}
-      </ol>
+      {uncertain >= 0 && (
+        <button
+          type="button"
+          className="primary"
+          disabled={pending}
+          onClick={() => recheck(cut.takeIds[uncertain])}
+        >
+          Recheck shot {uncertain + 1}
+        </button>
+      )}
+      {cut.status === "failed" && <p role="alert">Film failed · {cut.error}</p>}
+      <dialog aria-label="Job details" ref={details}>
+        <button type="button" onClick={() => details.current?.close()}>
+          Close job details
+        </button>
+        <h3>Film job · revision {cut.board.revision}</h3>
+        <p>
+          Last backend update ·{" "}
+          {lastUpdate > 0 && lastUpdate >= (cut.startedAt ?? 0) ? (
+            <time dateTime={new Date(lastUpdate).toISOString()}>
+              {new Date(lastUpdate).toLocaleString()}
+            </time>
+          ) : (
+            "No response recorded"
+          )}
+        </p>
+        <ol>
+          {progress.map((take, index) => (
+            <li key={cut.board.shots[index].id}>
+              {cut.board.shots[index].prompt} · {labels[take.status]}
+              {take.error && ` · ${take.error}`}
+            </li>
+          ))}
+        </ol>
+      </dialog>
     </section>
   );
 }

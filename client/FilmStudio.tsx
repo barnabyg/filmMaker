@@ -57,6 +57,8 @@ export function FilmStudio({
   const [pending, setPending] = useState(false);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
+    // Ignore any poll started before a pause, resume or other job change.
+    if (pending) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
@@ -77,8 +79,12 @@ export function FilmStudio({
       active = false;
       clearTimeout(timer);
     };
-  }, [endpoint]);
+  }, [endpoint, pending]);
   const { current, latest } = film;
+  const uncertain =
+    film.progress?.findIndex((take) => take.status === "review") ?? -1;
+  const jobAction =
+    uncertain >= 0 || (latest?.status === "rendering" && latest.pauseRequested);
   useEffect(() => setCutReady(!!current), [current, setCutReady]);
   const review =
     editReview ??
@@ -121,6 +127,11 @@ export function FilmStudio({
     setPending(true);
     setError("");
     try {
+      if (data.action === "recheck") {
+        await api(`/api/projects/${projectId}/takes`, data);
+        setFilm(await api<FilmState>(endpoint));
+        return;
+      }
       const result = await api<FilmState>(endpoint, data);
       if (result.affected?.length)
         setReview({ data, affected: result.affected });
@@ -263,7 +274,7 @@ export function FilmStudio({
               <button
                 type="button"
                 disabled={disabled}
-                className={dirty ? "primary" : undefined}
+                className={dirty && !jobAction ? "primary" : undefined}
                 onClick={save}
               >
                 Save storyboard
@@ -280,7 +291,7 @@ export function FilmStudio({
                 type="button"
                 aria-describedby={reason ? "generation-readiness" : undefined}
                 disabled={!!reason || disabled}
-                className={reason ? undefined : "primary"}
+                className={reason || jobAction ? undefined : "primary"}
                 onClick={() =>
                   submit({ revision, settings: output }, onGenerationFailure)
                 }
@@ -288,31 +299,20 @@ export function FilmStudio({
                 Generate film
               </button>
             </div>
+            {latest && film.progress && (
+              <FilmJob
+                cut={latest}
+                uncertain={uncertain}
+                progress={film.progress}
+                pending={pending}
+                submit={(action) => submit({ action, cutId: latest.id })}
+                recheck={(takeId) => submit({ action: "recheck", takeId })}
+              />
+            )}
+            {error && <p role="alert">{error}</p>}
           </>,
           bar,
         )}
-      {latest && film.progress && (
-        <FilmJob
-          cut={latest}
-          progress={film.progress}
-          pending={pending}
-          submit={(action) => submit({ action, cutId: latest.id })}
-        />
-      )}
-      {latest?.status === "rendering" && !latest.pauseRequested && (
-        <p role="status">
-          Rendering film · storyboard revision {latest.board.revision}
-        </p>
-      )}
-      {latest?.status === "assembling" && (
-        <p role="status">
-          Assembling film · storyboard revision {latest.board.revision}
-        </p>
-      )}
-      {latest?.status === "failed" && (
-        <p role="alert">Film failed · {latest.error}</p>
-      )}
-      {error && <p role="alert">{error}</p>}
     </section>
   );
 }

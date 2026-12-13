@@ -1,3 +1,4 @@
+import { checkJobLayout } from "./job-layout.ts";
 import { expect, test, type Browser, type TestInfo } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
@@ -47,18 +48,34 @@ async function exportWhileAway(
     await expect(page.getByText("Saved revision 2")).toBeVisible();
     const progress = page.getByRole("region", { name: "Film job" });
     if (pause) {
+      await page.getByRole("button", { name: "Brief", exact: true }).click();
+      await expect(
+        progress.getByText("Rendering film · storyboard revision 1"),
+      ).toBeInViewport({ ratio: 1 });
+      const pauseButton = progress.getByRole("button", {
+        name: "Pause after active shot",
+      });
+      await checkJobLayout(pauseButton, info);
+      await progress
+        .getByRole("button", { name: "Job details" })
+        .press("Enter");
       await expect(
         progress.getByText("Last backend update · No response recorded"),
       ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(
+        progress.getByRole("button", { name: "Job details" }),
+      ).toBeFocused();
       await expect(
         progress.getByText("Active shot 1 · Silent red light"),
       ).toBeVisible();
-      await page
-        .getByRole("button", { name: "Pause after active shot" })
-        .click();
+      await pauseButton.click();
       await expect(
         progress.getByText("Pausing after the active shot"),
       ).toBeVisible();
+      await expect(
+        progress.getByRole("button", { name: "Resume film" }),
+      ).toHaveCount(0);
     }
     const query = new URL(page.url()).search;
     const id = new URL(page.url()).searchParams.get("project");
@@ -84,6 +101,7 @@ async function exportWhileAway(
         await expect(job.getByText("Paused", { exact: true })).toBeVisible();
         await expect(job.getByText("1 of 2 shots completed")).toBeVisible();
         await expect(job.getByText(/Elapsed · \d/)).toBeVisible();
+        await job.getByRole("button", { name: "Job details" }).click();
         const update = job.locator("time");
         await expect(update).toHaveAttribute("datetime", /^\d{4}-/);
         const lastUpdate = await update.getAttribute("datetime");
@@ -120,6 +138,7 @@ async function exportWhileAway(
           "Independent green light",
         ]);
         expect(await update.getAttribute("datetime")).toBe(lastUpdate);
+        await reopened.keyboard.press("Escape");
         await reopened.getByRole("button", { name: "Resume film" }).click();
       }
       await reopened
@@ -280,6 +299,14 @@ test("a failed replacement leaves the last verified film playable", async ({
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
     await page.getByRole("button", { name: "Generate film" }).click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
+    const job = page.getByRole("region", { name: "Film job" });
+    await expect(job.getByRole("status")).toHaveText(
+      "Rendering film · storyboard revision 2",
+    );
+    await expect(player).toHaveAttribute("src", original);
     await expect(
       page.getByText("Film failed · Shot 1 is shorter than its cut duration."),
     ).toBeVisible({ timeout: 60000 });

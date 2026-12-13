@@ -1,3 +1,4 @@
+import { checkJobLayout } from "./job-layout.ts";
 import { watch } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
@@ -117,8 +118,12 @@ test("an unconfirmed submission can be checked again against history without dup
     expect(generator.submissions).toHaveLength(1);
     generator.faults.revealHistory = true;
     await page.reload();
-    await openStandaloneTestRender(page);
-    await recheck.click();
+    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    const job = page.getByRole("region", { name: "Film job" });
+    await expect(job.getByRole("alert")).toContainText("Film failed");
+    const recover = job.getByRole("button", { name: "Recheck shot 1" });
+    await checkJobLayout(recover, info);
+    await recover.click();
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();
@@ -127,6 +132,8 @@ test("an unconfirmed submission can be checked again against history without dup
     await expect
       .poll(() => player.evaluate((el: HTMLVideoElement) => el.videoWidth))
       .toBe(480);
+    await expect(job.getByRole("status")).toContainText("Film complete");
+    await expect(recover).toHaveCount(0);
     expect(generator.submissions).toHaveLength(1);
   } finally {
     await studio.stop();
@@ -166,6 +173,9 @@ test("interrupting assembly keeps the complete film playable and rebuilds the tr
       });
       await page.getByLabel("Trim start (frames)").fill("4");
       await page.getByRole("button", { name: "Apply trims" }).click();
+      await expect(
+        page.getByRole("region", { name: "Film job" }).getByRole("status"),
+      ).toContainText("Assembling film");
       await killed;
     } finally {
       watcher.close();

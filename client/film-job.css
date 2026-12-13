@@ -1,0 +1,53 @@
+.board-save .film-job {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: 1 1 100%;
+  min-width: 0;
+  gap: 8px 24px;
+  order: -1;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #394448;
+}
+.job-phase {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.job-phase strong {
+  color: #98e3cb;
+}
+.job-phase strong[data-failed="true"] {
+  color: #ffc3a8;
+}
+.film-job p {
+  color: #e1edee;
+}
+.film-job dialog {
+  width: min(36rem, 94vw);
+  max-height: 80dvh;
+  background: #1d2427;
+  color: inherit;
+  border: 1px solid #465960;
+  border-radius: 8px;
+  padding: 24px;
+}
+.film-job dialog::backdrop {
+  background: #0009;
+}
+.film-job dialog button {
+  float: right;
+}
+.film-job dialog h3 {
+  margin: 8px 0 16px;
+}
+.film-job ol {
+  padding-left: 24px;
+}
+.film-job li {
+  margin-top: 8px;
+}
+.job-shot {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
