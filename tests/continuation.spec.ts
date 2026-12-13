@@ -129,15 +129,13 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     await expect(
       page.getByRole("link", { name: "Download film" }),
     ).not.toHaveAttribute("href", download ?? "", { timeout: 60000 });
-    const replacement = await page
-      .getByRole("link", { name: "Download film" })
-      .getAttribute("href");
-    await writeFile(
-      file,
-      await (
-        await page.request.get(new URL(replacement ?? "", page.url()).href)
-      ).body(),
-    );
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
+    const ready = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Download film" }).click();
+    await (await ready).saveAs(file);
     const pinnedPixels = centerPixels(file);
     expect(pinnedPixels).toHaveLength(48);
     for (let frame = 0; frame < 16; frame++)

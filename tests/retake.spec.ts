@@ -154,6 +154,13 @@ test("a same-seed retake stays available for comparison without replacing the fi
     await expect
       .poll(() => preview.evaluate((el: HTMLVideoElement) => el.currentTime))
       .toBeCloseTo(0.375, 2);
+    const selected = await candidate.inputValue();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
+    await expect(candidate).toHaveValue(selected);
+    await expect(player).toHaveAttribute("src", original);
     await page.getByRole("button", { name: "Loop join" }).click();
     const redSource = await preview.getAttribute("src");
     await expect(preview).not.toHaveAttribute("src", redSource ?? "");
@@ -337,6 +344,16 @@ test("a failed automatic batch retains the playable cut and its successful candi
       "src",
       original,
     );
+    await page
+      .getByLabel("Film player")
+      .evaluate((v: HTMLVideoElement) => v.play());
+    await expect
+      .poll(() =>
+        page
+          .getByLabel("Film player")
+          .evaluate((v: HTMLVideoElement) => v.currentTime),
+      )
+      .toBeGreaterThan(0);
     expect(await (await page.request.get(media)).body()).toEqual(bytes);
     await expect(page.getByLabel("Review take").locator("option")).toHaveCount(
       2,
@@ -514,5 +531,109 @@ test("a standalone test take plays without changing the storyboard or current cu
   } finally {
     await studio.stop();
     await generator.stop();
+  }
+});
+
+test("shared export settings stay reachable before the first cut and focus invalid fields in review", async ({
+  page,
+}, info) => {
+  const gen = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), gen.url);
+  try {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(studio.url);
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await page.getByLabel("Project name").fill("Train");
+    await button("Create project").click();
+    await button("Add shot").click();
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("Train arrives");
+    const settings = page.getByText("Export settings", { exact: true });
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await settings.press("Enter");
+    const width = page.getByLabel("Export width");
+    await width.fill("640");
+    await button("Review & export").click();
+    await expect(page.getByText(/No cut yet/)).toBeInViewport({ ratio: 1 });
+    await expect(width).toHaveValue("640");
+    await width.fill("641");
+    await settings.press("Enter");
+    await button("Check storyboard").click();
+    await page
+      .getByRole("link", { name: /Use even export dimensions/ })
+      .press("Enter");
+    await expect(width).toBeFocused();
+    await expect(width).toBeInViewport({ ratio: 1 });
+    await expect(button("Review & export")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    await width.fill("320");
+    await button("Storyboard").click();
+    await expect(width).toHaveValue("320");
+    expect(gen.submissions).toHaveLength(0);
+  } finally {
+    await studio.stop();
+    await gen.stop();
+  }
+});
+
+test("keyboard review of a long list keeps the cut and marked-shot actions in reach", async ({
+  page,
+}, info) => {
+  const gen = await startGenerator(info.outputPath("backend"), false, true);
+  gen.release();
+  const studio = await startStudio(info.outputPath("library"), gen.url);
+  try {
+    await firstCut(
+      page,
+      studio.url,
+      Array.from(
+        { length: 8 },
+        (_, i) =>
+          `Scene ${i} ${"Train passing through the station. ".repeat(6)}`,
+      ),
+    );
+    const last = page.getByLabel("Retake shot 8", { exact: true });
+    for (const viewport of [
+      { width: 1366, height: 768 },
+      { width: 1920, height: 1080 },
+      { width: 390, height: 844 },
+      { width: 683, height: 384 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.getByLabel("Retake shot 1", { exact: true }).focus();
+      for (let i = 1; i < 8; i++) await page.keyboard.press("Tab");
+      await expect(last).toBeFocused();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Space");
+      await expect(last).toBeChecked();
+      await page.screenshot({
+        path: info.outputPath(`review-${viewport.width}.png`),
+      });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(viewport.width);
+      if (viewport.width >= 960) {
+        for (const control of [
+          page.getByLabel("Film player"),
+          page.getByRole("link", { name: "Download film" }),
+          page.getByLabel("Review take"),
+          page.getByRole("button", { name: "Apply trims" }),
+          page.getByRole("button", { name: "Render 1 marked shot" }),
+          page.getByText("Export settings", { exact: true }),
+        ])
+          await expect(control).toBeInViewport({ ratio: 1 });
+        expect(
+          await page.evaluate(() => document.documentElement.scrollHeight),
+        ).toBe(viewport.height);
+      }
+      await page.keyboard.press("Space");
+    }
+  } finally {
+    await studio.stop();
+    await gen.stop();
   }
 });

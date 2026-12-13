@@ -366,9 +366,7 @@ header:has(.project-title) :focus-visible {
   grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
   gap: 0.75rem;
 }
-.project-settings [aria-label="Film export"] video {
-  max-height: 32vh;
-}
+
 .rail-heading {
   display: flex;
   flex-wrap: wrap;

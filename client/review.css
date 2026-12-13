@@ -1,0 +1,192 @@
+.export-settings summary::after {
+  content: attr(data-output);
+  color: #bed0d9;
+  margin-inline-start: 8px;
+  font-weight: 400;
+}
+@media (min-width: 960px) and (min-height: 640px) {
+  [data-stage="Storyboard"] .project-settings {
+    padding-block: 12px;
+  }
+  [data-stage="Storyboard"] .production-tools:not(:has(.reference-library)) {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) fit-content(40%);
+  }
+  [data-stage="Storyboard"]
+    .production-tools:not(:has(.reference-library))
+    > fieldset {
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+[data-stage="Review & export"] .project-settings {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.review-grid,
+.cut-editor,
+.cut-tools,
+.cut-tools fieldset,
+.retake-options,
+.trim-fields {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.review-details,
+.review-grid video {
+  min-width: 0;
+}
+.current-cut h2,
+.cut-tools h3 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.current-cut h2 {
+  margin-bottom: 16px;
+}
+.current-cut .preview-message {
+  max-width: 30rem;
+  text-align: center;
+  margin: 32px auto;
+}
+.current-cut .export-settings {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #40525e;
+}
+.download-film {
+  display: inline-block;
+  background: #98e3cb;
+  color: #0f2020;
+  padding: 8px 16px;
+  font-weight: 600;
+  font-size: 0.875rem;
+  border-radius: 6px;
+  text-decoration: none;
+}
+.download-film:hover {
+  text-decoration: underline;
+}
+.cut-tools,
+.cut-tools fieldset {
+  gap: 12px;
+  align-content: start;
+}
+.cut-tools legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 8px;
+}
+.cut-tools form {
+  border-top: 1px solid #40525e;
+  padding-top: 12px;
+}
+.cut-tools .retake-shot {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px;
+  font-weight: 400;
+  border-bottom: 1px solid #394448;
+}
+.retake-shot:has(:checked) {
+  background: #213633;
+  color: #c5f7e7;
+}
+.retake-shot input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  accent-color: #98e3cb;
+}
+.retake-list {
+  overflow: auto;
+  scroll-padding: 8px;
+  max-height: 45vh;
+}
+.trim-fields,
+.retake-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.comparison button + button {
+  margin-left: 8px;
+}
+@media (min-width: 960px) and (min-height: 640px) {
+  [data-stage="Review & export"] .production-tools > fieldset,
+  [data-stage="Review & export"] [aria-label="Film export"],
+  .review-grid,
+  .cut-editor {
+    height: 100%;
+  }
+  [data-stage="Review & export"] .production-tools > fieldset,
+  .review-grid,
+  .cut-editor {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .review-grid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr);
+  }
+  .cut-editor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .comparison {
+    gap: 8px;
+    grid-template-rows: auto auto auto minmax(8rem, 1fr) auto auto;
+  }
+  .comparison > label {
+    grid-template-columns: 6rem minmax(0, 1fr);
+    align-items: center;
+  }
+  .comparison video {
+    min-height: 0;
+    height: 100%;
+  }
+  .retakes {
+    grid-template-rows: auto auto minmax(9rem, 1fr);
+  }
+  .cut-editor .retakes fieldset {
+    grid-template-rows: minmax(4rem, 1fr) auto auto;
+  }
+  .retake-list {
+    max-height: none;
+  }
+}
+
+.impact-link {
+  margin-bottom: 12px;
+  color: #ffda99;
+}
+.impacts {
+  display: grid;
+  grid-template-rows: auto minmax(6rem, 1fr) auto;
+  gap: 16px;
+}
+.impacts h3 {
+  margin: 0;
+  color: #ffda99;
+}
+.impacts ul {
+  max-height: 45vh;
+  overflow: auto;
+  margin: 0;
+}
+.impacts li {
+  margin: 0 0 16px;
+}
+.impact-actions {
+  display: grid;
+  gap: 8px;
+}
+.review-grid:has(.review-details[hidden]) {
+  grid-template-columns: minmax(0, 42rem);
+  justify-content: center;
+  align-content: center;
+  grid-template-rows: fit-content(100%);
+}

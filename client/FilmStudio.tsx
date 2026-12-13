@@ -1,3 +1,4 @@
+import "./review.css";
 import { createPortal } from "react-dom";
 import type { Navigation } from "./Stages.tsx";
 import { CheckField } from "./CheckField.tsx";
@@ -11,7 +12,7 @@ import { FilmJob } from "./FilmJob.tsx";
 import { CutEditor } from "./CutEditor.tsx";
 import { api } from "./api.ts";
 export function FilmStudio({
-  navigation: { stage, setCutReady },
+  navigation: { stage, setCutReady, navigate },
   projectId,
   check,
   checkSummary,
@@ -145,121 +146,152 @@ export function FilmStudio({
       setPending(false);
     }
   }
-  return (
-    <section aria-label="Film export">
-      <h2>{stage === "Review & export" ? "Review & export" : "Film export"}</h2>
-      <div hidden={stage !== "Review & export"}>
-        {loaded && !current && (
-          <p>
-            No cut yet. Generate a film from your saved storyboard to review it
-            here.
-          </p>
-        )}
-        {current && (
-          <>
-            <video
-              ref={player}
-              key={current.id}
-              aria-label="Film player"
-              src={`/api/films/${current.id}/media`}
-              controls
-              preload="metadata"
-            >
-              <track kind="captions" />
-            </video>
-            <p>
-              Cut {current.id} · storyboard revision {current.board.revision} ·{" "}
-              {current.settings.width} × {current.settings.height} ·{" "}
-              {current.settings.fps} fps
-            </p>
-            <a
-              href={`/api/films/${current.id}/media`}
-              download={`cut-${current.id}.mp4`}
-            >
-              Download film
-            </a>
-          </>
-        )}
-        {current && (
-          <CutEditor
-            key={current.id}
-            cut={current}
-            marked={marked.filter((id) =>
-              current.board.shots.some((s) => s.id === id),
-            )}
-            mark={mark}
-            playhead={() => player.current?.currentTime ?? 0}
-            candidates={film.candidates}
-            busy={busy || review?.data.cutId === current.id}
-            submit={(data) => submit({ ...data, cutId: current.id })}
-          />
-        )}
-        {review && current?.id === review.data.cutId && (
-          <section aria-label="Affected continuations">
-            <h3>Affected continuations</h3>
-            <ul>
-              {review.affected.map((item) => (
-                <li key={item.shot}>
-                  Shot {item.shot} · {item.title} used frame{" "}
-                  {item.consumed.frame} of take {item.consumed.takeId} from shot{" "}
-                  {item.source}.{" "}
-                  {item.downstream
-                    ? "Rebuilding the preceding continuation will change its source."
-                    : `The edited source supplies frame ${item.proposed.frame}.`}
-                </li>
-              ))}
-            </ul>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => submit({ ...review.data, continuations: "keep" })}
-            >
-              Keep existing continuations
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                submit({ ...review.data, continuations: "regenerate" })
-              }
-            >
-              Regenerate affected continuations
-            </button>
-            {editReview && (
-              <button type="button" onClick={() => setReview(null)}>
-                Cancel edit
-              </button>
-            )}
-          </section>
-        )}
-        {latest?.status === "review" && (
-          <p role="status">Retakes ready to compare</p>
+  const reviewing = stage === "Review & export";
+  const impacts = review && current?.id === review.data.cutId && (
+    <section
+      className="production-pane impacts"
+      aria-label="Affected continuations"
+    >
+      <h3>Affected continuations</h3>
+      <ul>
+        {review.affected.map((item) => (
+          <li key={item.shot}>
+            Shot {item.shot} · {item.title} used frame {item.consumed.frame} of
+            take {item.consumed.takeId} from shot {item.source}.{" "}
+            {item.downstream
+              ? "Rebuilding the preceding continuation will change its source."
+              : `The edited source supplies frame ${item.proposed.frame}.`}
+          </li>
+        ))}
+      </ul>
+      <div className="impact-actions">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => submit({ ...review.data, continuations: "keep" })}
+        >
+          Keep existing continuations
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            submit({ ...review.data, continuations: "regenerate" })
+          }
+        >
+          Regenerate affected continuations
+        </button>
+        {editReview && (
+          <button type="button" onClick={() => setReview(null)}>
+            Cancel edit
+          </button>
         )}
       </div>
-      <details className="export-settings">
-        <summary>Export settings</summary>
-        <fieldset disabled={busy} aria-label="Project export settings">
-          {(["width", "height", "fps"] as const).map((key) => (
-            <CheckField
-              key={key}
-              field={`export-${key}`}
-              label={key === "fps" ? "Export frame rate" : `Export ${key}`}
+    </section>
+  );
+  return (
+    <section aria-label="Film export">
+      <div className={reviewing ? "review-grid" : undefined}>
+        <div className={reviewing ? "production-pane current-cut" : undefined}>
+          <div hidden={!reviewing}>
+            {loaded && !current && (
+              <div className="preview-message">
+                <strong>No cut yet</strong>
+                <p>
+                  Save your storyboard and generate a film to compare takes,
+                  trim shots and download your MP4.
+                </p>
+                <button type="button" onClick={() => navigate("Storyboard")}>
+                  Go to storyboard
+                </button>
+              </div>
+            )}
+            {current && (
+              <>
+                <h2>Current cut</h2>
+                <video
+                  ref={player}
+                  key={current.id}
+                  aria-label="Film player"
+                  src={`/api/films/${current.id}/media`}
+                  controls
+                  preload="metadata"
+                >
+                  <track kind="captions" />
+                </video>
+                <p className="readout">
+                  Cut {current.id} · storyboard revision{" "}
+                  {current.board.revision} · {current.settings.width} ×{" "}
+                  {current.settings.height} · {current.settings.fps} fps
+                </p>
+                <a
+                  className="download-film"
+                  href={`/api/films/${current.id}/media`}
+                  download={`cut-${current.id}.mp4`}
+                >
+                  Download film
+                </a>
+              </>
+            )}
+            {latest?.status === "review" && (
+              <p role="status">Retakes ready to compare</p>
+            )}
+          </div>
+          {!reviewing && impacts && (
+            <button
+              className="impact-link"
+              type="button"
+              onClick={() => navigate("Review & export")}
             >
-              <input
-                type="number"
-                min={key === "fps" ? 1 : 2}
-                max={key === "fps" ? 120 : 4096}
-                step={key === "fps" ? 1 : 2}
-                value={output[key] || ""}
-                required
-                onChange={(e) =>
-                  change({ ...output, [key]: Number(e.target.value) })
-                }
-              />
-            </CheckField>
-          ))}
-        </fieldset>
-      </details>
+              Review affected continuations
+            </button>
+          )}
+          <details className="export-settings">
+            <summary data-output={`${width} × ${height} · ${fps} fps`}>
+              Export settings
+            </summary>
+            <fieldset disabled={busy} aria-label="Project export settings">
+              {(["width", "height", "fps"] as const).map((key) => (
+                <CheckField
+                  key={key}
+                  field={`export-${key}`}
+                  label={key === "fps" ? "Export frame rate" : `Export ${key}`}
+                >
+                  <input
+                    type="number"
+                    min={key === "fps" ? 1 : 2}
+                    max={key === "fps" ? 120 : 4096}
+                    step={key === "fps" ? 1 : 2}
+                    value={output[key] || ""}
+                    required
+                    onChange={(e) =>
+                      change({ ...output, [key]: Number(e.target.value) })
+                    }
+                  />
+                </CheckField>
+              ))}
+            </fieldset>
+          </details>
+        </div>
+        <div hidden={!reviewing || !current} className="review-details">
+          {current && (
+            <CutEditor
+              key={current.id}
+              impacts={impacts}
+              reviewing={reviewing}
+              cut={current}
+              marked={marked.filter((id) =>
+                current.board.shots.some((s) => s.id === id),
+              )}
+              mark={mark}
+              playhead={() => player.current?.currentTime ?? 0}
+              candidates={film.candidates}
+              busy={busy || review?.data.cutId === current.id}
+              submit={(data) => submit({ ...data, cutId: current.id })}
+            />
+          )}
+        </div>
+      </div>
       {bar &&
         createPortal(
           <>
@@ -291,7 +323,11 @@ export function FilmStudio({
                 type="button"
                 aria-describedby={reason ? "generation-readiness" : undefined}
                 disabled={!!reason || disabled}
-                className={reason || jobAction ? undefined : "primary"}
+                className={
+                  reason || jobAction || (reviewing && current)
+                    ? undefined
+                    : "primary"
+                }
                 onClick={() =>
                   submit({ revision, settings: output }, onGenerationFailure)
                 }

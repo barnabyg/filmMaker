@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cutTimeline, type Cut, type FilmState } from "../shared/film.ts";
 
 export function TakeComparison({
+  reviewing,
   cut,
   index,
   candidates,
@@ -9,6 +10,7 @@ export function TakeComparison({
   accept,
   initialTime,
 }: {
+  reviewing: boolean;
   cut: Cut;
   index: number;
   candidates: FilmState["candidates"];
@@ -19,6 +21,9 @@ export function TakeComparison({
   const current = cut.takeIds[index];
   const [candidate, choose] = useState(current);
   const [side, setSide] = useState<0 | 1 | null>(null);
+  useEffect(() => {
+    if (!reviewing) setSide(null);
+  }, [reviewing]);
   const player = useRef<HTMLVideoElement>(null);
   const seek = useRef(initialTime);
   const active = side === null ? index : Math.max(0, index - 1) + side;
@@ -55,8 +60,8 @@ export function TakeComparison({
         >
           {candidates?.[cut.board.shots[index].id]?.map((t, i) => (
             <option key={t.id} value={t.id}>
-              Take {i + 1} · seed {t.seed}
-              {t.id === current ? " · in cut" : ""}
+              {i + 1}
+              {t.id === current ? " · in cut" : ""} · seed {t.seed}
             </option>
           ))}
         </select>
@@ -74,7 +79,8 @@ export function TakeComparison({
             start,
             Math.min(seek.current, end, v.duration),
           );
-          if (side !== null) void v.play().catch(() => setSide(null));
+          if (reviewing && side !== null)
+            void v.play().catch(() => setSide(null));
         }}
         onTimeUpdate={(e) => {
           const video = e.currentTarget;

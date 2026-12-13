@@ -453,7 +453,8 @@ export function Storyboard({
       : undefined;
   function correct(target: CheckTarget) {
     flushSync(() => {
-      navigate(target.field === "runtime" ? "Brief" : "Storyboard");
+      if (!(stage === "Review & export" && target.field.startsWith("export-")))
+        navigate(target.field === "runtime" ? "Brief" : "Storyboard");
       setLibraryOpen(!!target.assetId);
       if (target.shotId) {
         select(target.shotId);
