@@ -383,6 +383,8 @@ for (const state of ["locked", "empty"]) {
     await page.getByRole("button", { name: "Register installed LoRA" }).click();
     await page.getByLabel("Strength", { exact: true }).fill("3");
     await page.getByLabel("Scene name").fill("Station");
+    if (state === "empty")
+      await page.getByRole("button", { name: "Shot options" }).click();
     await page
       .getByRole("button", {
         name: state === "locked" ? "Lock shot" : "Remove shot",

@@ -1,0 +1,118 @@
+.shot-heading,
+.preview-pane .monitor-title {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.shot-heading h2,
+.preview-pane h2 {
+  margin: 0;
+}
+.shot-heading h2 {
+  font-size: 1.125rem;
+  flex: 1;
+}
+.shot-options {
+  width: min(24rem, 90vw);
+  border-radius: 8px;
+  border: 1px solid #52616b;
+  background: #1d2427;
+  color: inherit;
+  padding: 24px;
+}
+.shot-options::backdrop {
+  background: #05090bc0;
+}
+.shot-options .board-actions {
+  justify-content: flex-end;
+  margin-bottom: 0;
+}
+.shot-options button[aria-describedby="remove-warning"],
+#remove-warning {
+  color: #ffb69e;
+}
+.shot-options button[aria-describedby="remove-warning"] {
+  border-color: #996353;
+}
+.preview-pane .monitor-title {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.monitor-title span,
+.shot-duration small,
+.preview-message {
+  font-size: 0.875rem;
+  color: #bed0d9;
+}
+.monitor-title button {
+  margin-left: auto;
+}
+.preview-message {
+  max-height: 100%;
+}
+.preview-message strong {
+  font-size: 1.125rem;
+  color: #e5eef2;
+}
+.preview-message p {
+  margin: 8px 0;
+}
+.preview-message::before {
+  content: "";
+  display: block;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 12px 0 12px 20px;
+  border-color: transparent transparent transparent #8fa6b1;
+  margin: 0 auto 16px;
+}
+.shot-rail li button {
+  padding: 8px;
+  height: auto;
+  min-height: 4rem;
+  font-weight: 400;
+}
+.shot-rail li button[aria-pressed="true"] {
+  box-shadow: none;
+  border-color: #95d6bc;
+  background: #213633;
+}
+.shot-rail li img {
+  width: 3rem;
+  height: 3rem;
+}
+.shot-rail .board-actions {
+  margin: 8px 0 0;
+  align-items: center;
+}
+.shot-rail .board-actions button {
+  padding: 6px 8px;
+}
+.shot-rail ol {
+  scrollbar-width: thin;
+}
+.shot-duration {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+.shot-duration input {
+  max-width: 7rem;
+}
+.shot-duration .field-error {
+  order: 1;
+  flex-basis: 100%;
+  color: #ffc1ae;
+}
+#duration-guidance {
+  flex: 1 1 10rem;
+}
+.shot-rail .rail-duration {
+  font-weight: 400;
+}
+.shot-rail .rail-copy {
+  flex: 1;
+}

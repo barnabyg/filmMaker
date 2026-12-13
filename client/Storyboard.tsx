@@ -13,6 +13,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -44,6 +45,7 @@ import {
 import "./storyboard.css";
 import "./production.css";
 import "./readiness.css";
+import "./shot-editor.css";
 import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
 function checkProblem(error: unknown, board: Board, output: ExportSettings) {
   return {
@@ -182,6 +184,21 @@ export function Storyboard({
       ),
     });
   }
+  const optionsRef = useRef<HTMLDialogElement>(null);
+  const firstShotRef = useRef<HTMLButtonElement>(null);
+  function removeShot() {
+    if (shot.locked) return;
+    optionsRef.current?.close();
+    const shots = board.shots.filter((s) => s.id !== shot.id);
+    flushSync(() => {
+      mark(shot.id, false);
+      select(shots[index]?.id ?? shots.at(-1)?.id ?? "");
+      setPreview("shot");
+      edit({ ...board, shots });
+    });
+    if (!shots.length) firstShotRef.current?.focus();
+  }
+  const player = useRef<HTMLVideoElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const briefRef = useRef<HTMLDetailsElement>(null);
   const scenarioRef = useRef<HTMLTextAreaElement>(null);
@@ -190,6 +207,18 @@ export function Storyboard({
     scenarioRef.current?.focus();
   }
   const activeCardRef = useRef<HTMLButtonElement>(null);
+  const railRef = useRef<HTMLOListElement>(null);
+  useLayoutEffect(() => {
+    const rail = railRef.current;
+    const card = rail?.children[index];
+    if (!rail || !card) return;
+    const frame = rail.getBoundingClientRect();
+    const item = card.getBoundingClientRect();
+    if (item.left < frame.left + 4)
+      rail.scrollLeft += item.left - frame.left - 4;
+    else if (item.right > frame.right - 4)
+      rail.scrollLeft += item.right - frame.right + 4;
+  }, [index]);
   const backRef = useRef<HTMLButtonElement>(null);
   function focusEditor() {
     const target = promptRef.current?.matches(":enabled")
@@ -203,6 +232,8 @@ export function Storyboard({
       select(id);
       setPreview("shot");
     });
+    const active = shotTakes.get(id);
+    if (active && unavailable.has(active.id)) player.current?.load();
     focusEditor();
   }
   function addShot() {
@@ -452,8 +483,27 @@ export function Storyboard({
   const pendingDraft = useRef<Board | null>(null);
   pendingDraft.current = dirty ? board : draft;
   const [preview, setPreview] = useState<"shot" | "reference">("shot");
-  const readyTake =
-    shot && takes.find((t) => t.shotId === shot.id && t.status === "ready");
+  const [unavailable, setUnavailable] = useState(new Set<string>());
+  function mediaState(id: string, failed: boolean) {
+    setUnavailable((previous) => {
+      const next = new Set(previous);
+      if (failed) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+  const shotTakes = useMemo(() => {
+    const byShot = new Map<string, Take>();
+    for (const take of takes) {
+      if (!take.shotId) continue;
+      const previous = byShot.get(take.shotId);
+      if (!previous || (previous.status !== "ready" && take.status === "ready"))
+        byShot.set(take.shotId, take);
+    }
+    return byShot;
+  }, [takes]);
+  const take = shot && shotTakes.get(shot.id);
+  const readyTake = take?.status === "ready" ? take : undefined;
   const picture =
     preview === "reference" && assetId
       ? assetId
@@ -517,7 +567,8 @@ export function Storyboard({
           <div className="production-pane preview-pane">
             <div className="monitor-title">
               <h2>Preview</h2>
-              {readyTake && (
+              {shot && <span>Shot {index + 1}</span>}
+              {readyTake && picture && (
                 <button
                   type="button"
                   onClick={() =>
@@ -528,17 +579,37 @@ export function Storyboard({
                 </button>
               )}
             </div>
-            <div className="preview-canvas">
+            <section
+              className="preview-canvas"
+              aria-label={
+                shot ? `Preview of shot ${index + 1}` : "Start a storyboard"
+              }
+            >
               {readyTake && preview === "shot" ? (
-                <video
-                  aria-label="Selected shot preview"
-                  key={readyTake.id}
-                  src={`/api/takes/${readyTake.id}/media`}
-                  controls
-                  preload="metadata"
-                >
-                  <track kind="captions" />
-                </video>
+                <>
+                  {unavailable.has(readyTake.id) && (
+                    <div className="preview-message">
+                      <strong>Media unavailable</strong>
+                      <p>
+                        Could not play this take. Select the shot again to
+                        retry.
+                      </p>
+                    </div>
+                  )}
+                  <video
+                    ref={player}
+                    hidden={unavailable.has(readyTake.id)}
+                    onError={() => mediaState(readyTake.id, true)}
+                    onLoadedMetadata={() => mediaState(readyTake.id, false)}
+                    aria-label="Selected shot preview"
+                    key={readyTake.id}
+                    src={`/api/takes/${readyTake.id}/media`}
+                    controls
+                    preload="metadata"
+                  >
+                    <track kind="captions" />
+                  </video>
+                </>
               ) : picture ? (
                 <figure>
                   <img
@@ -548,11 +619,21 @@ export function Storyboard({
                   <figcaption>{pictureName}</figcaption>
                 </figure>
               ) : shot ? (
-                <span>{shot.prompt || "Untitled shot"}</span>
+                <div className="preview-message">
+                  <strong>
+                    {take ? `Take ${take.status}` : "No take yet"}
+                  </strong>
+                  {!take && <p>Your shot will appear here after rendering.</p>}
+                </div>
               ) : null}
               {!shot && (
                 <div className="preview-start">
-                  <button className="primary" type="button" onClick={addShot}>
+                  <button
+                    ref={firstShotRef}
+                    className="primary"
+                    type="button"
+                    onClick={addShot}
+                  >
                     Add first shot
                   </button>
                   <button type="button" onClick={openBrief}>
@@ -560,7 +641,7 @@ export function Storyboard({
                   </button>
                 </div>
               )}
-            </div>
+            </section>
           </div>
           <section className="production-pane shot-rail">
             <div className="rail-heading">
@@ -578,8 +659,9 @@ export function Storyboard({
                 Add shot
               </button>
             </div>
-            <ol>
+            <ol ref={railRef}>
               {board.shots.map((s, i) => {
+                const shotTake = shotTakes.get(s.id);
                 const thumbnailId = effectiveInputs(board, s).references[0]
                   ?.imageId;
                 return (
@@ -601,7 +683,13 @@ export function Storyboard({
                           {i + 1}. {shotTitle(s)}
                         </span>
                         <span className="rail-duration">
-                          {s.duration} s{s.locked ? " · locked" : ""}
+                          <span>{s.duration} s</span>
+                          {s.locked ? " · locked" : ""} ·{" "}
+                          {!shotTake
+                            ? "No take"
+                            : unavailable.has(shotTake.id)
+                              ? "Unavailable"
+                              : `Take ${shotTake.status}`}
                         </span>
                       </span>
                       {thumbnailId && (
@@ -651,7 +739,7 @@ export function Storyboard({
               className="production-pane production-inspector"
               aria-label="Storyboard inspector"
             >
-              <h2>Shot inspector</h2>
+              {!shot && <h2>Shot inspector</h2>}
               {separateInspector && (
                 <InputInspector
                   sharedOnly
@@ -666,9 +754,46 @@ export function Storyboard({
               )}
               {shot && (
                 <div>
-                  <h3 className="active-shot-title">
-                    Shot {index + 1} · {shotTitle(shot)}
-                  </h3>
+                  <div className="shot-heading">
+                    <h2 className="active-shot-title">
+                      Shot {index + 1} · {shotTitle(shot)}
+                    </h2>
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => optionsRef.current?.showModal()}
+                    >
+                      Shot options
+                    </button>
+                    <dialog
+                      className="shot-options"
+                      ref={optionsRef}
+                      aria-labelledby="options-heading"
+                    >
+                      <h2 id="options-heading">Shot {index + 1} options</h2>
+                      <p id="remove-warning">
+                        {shot.locked
+                          ? "Unlock this shot before removing it."
+                          : `This removes shot ${index + 1} from the storyboard and discards its inputs.`}
+                      </p>
+                      <div className="board-actions">
+                        <button
+                          type="button"
+                          onClick={() => optionsRef.current?.close()}
+                        >
+                          Close
+                        </button>
+                        <button
+                          type="button"
+                          disabled={shot.locked}
+                          aria-describedby="remove-warning"
+                          onClick={removeShot}
+                        >
+                          Remove shot
+                        </button>
+                      </div>
+                    </dialog>
+                  </div>
                   <fieldset className="shot-fields" disabled={shot.locked}>
                     <CheckField field="prompt" label="Render prompt">
                       <textarea
@@ -680,31 +805,36 @@ export function Storyboard({
                         onChange={(e) => updateShot({ prompt: e.target.value })}
                       />
                     </CheckField>
-                    <CheckField field="duration" label="Cut duration (seconds)">
-                      <input
-                        type="number"
-                        step="any"
-                        aria-describedby={
-                          profile ? "duration-guidance" : undefined
-                        }
-                        value={shot.duration || ""}
-                        onChange={(e) =>
-                          updateShot({ duration: Number(e.target.value) })
-                        }
-                      />
-                    </CheckField>
-                    {profile && (
-                      <small id="duration-guidance">
-                        {minimumCutDuration(
-                          profile,
-                          timeline[index].startSeconds,
-                          output.fps,
-                        )}
-                        –{profile.max} s in 1/{profile.fps} s increments. At{" "}
-                        {output.fps} fps the shot must occupy at least one
-                        export frame.
-                      </small>
-                    )}
+                    <div className="shot-duration">
+                      <CheckField
+                        field="duration"
+                        label="Cut duration (seconds)"
+                      >
+                        <input
+                          type="number"
+                          step="any"
+                          aria-describedby={
+                            profile ? "duration-guidance" : undefined
+                          }
+                          value={shot.duration || ""}
+                          onChange={(e) =>
+                            updateShot({ duration: Number(e.target.value) })
+                          }
+                        />
+                      </CheckField>
+                      {profile && (
+                        <small id="duration-guidance">
+                          {minimumCutDuration(
+                            profile,
+                            timeline[index].startSeconds,
+                            output.fps,
+                          )}
+                          –{profile.max} s in 1/{profile.fps} s increments. At{" "}
+                          {output.fps} fps the shot must occupy at least one
+                          export frame.
+                        </small>
+                      )}
+                    </div>
                     <details className="advanced-inputs">
                       <summary>Advanced shot inputs</summary>
                       <div className="shot-fields">
@@ -777,18 +907,6 @@ export function Storyboard({
                       onClick={() => updateShot({ locked: !shot.locked })}
                     >
                       {shot.locked ? "Unlock shot" : "Lock shot"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={shot.locked}
-                      onClick={() =>
-                        edit({
-                          ...board,
-                          shots: board.shots.filter((s) => s.id !== shot.id),
-                        })
-                      }
-                    >
-                      Remove shot
                     </button>
                   </div>
                 </div>
