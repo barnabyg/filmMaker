@@ -76,7 +76,7 @@ export function Storyboard({
   takes: Take[];
   assets: ReturnType<typeof useProjectImages>;
 }) {
-  const { stage, navigate } = navigation;
+  const { stage, navigate, cut } = navigation;
   const editing = stage === "Storyboard";
   const endpoint = `/api/projects/${projectId}/storyboard`;
   const [board, setBoard] = useState<Board>(blankStoryboard);
@@ -577,14 +577,19 @@ export function Storyboard({
   }
   const shotTakes = useMemo(() => {
     const byShot = new Map<string, Take>();
+    const selected = new Set(cut?.takeIds);
     for (const take of takes) {
       if (!take.shotId) continue;
       const previous = byShot.get(take.shotId);
-      if (!previous || (previous.status !== "ready" && take.status === "ready"))
+      if (
+        selected.has(take.id) ||
+        !previous ||
+        (previous.status !== "ready" && take.status === "ready")
+      )
         byShot.set(take.shotId, take);
     }
     return byShot;
-  }, [takes]);
+  }, [takes, cut]);
   const take = shot && shotTakes.get(shot.id);
   const readyTake = take?.status === "ready" ? take : undefined;
   const picture =

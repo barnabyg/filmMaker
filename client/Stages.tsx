@@ -1,3 +1,4 @@
+import type { Cut } from "../shared/film.ts";
 import { useRef, useState } from "react";
 import "./stages.css";
 
@@ -6,7 +7,7 @@ type Stage = (typeof stages)[number];
 export function useStages() {
   const [selected, select] = useState<Stage>("Storyboard");
   const [testing, setTesting] = useState(false);
-  const [cutReady, setCutReady] = useState(false);
+  const [cut, setCut] = useState<Cut>();
   const trigger = useRef<HTMLButtonElement>(null);
   function navigate(next: Stage) {
     select(next);
@@ -19,7 +20,8 @@ export function useStages() {
   return {
     stage: testing ? ("Standalone test render" as const) : selected,
     navigate,
-    setCutReady,
+    cut,
+    setCut,
     header: (
       <>
         <nav aria-label="Project stages">
@@ -31,7 +33,7 @@ export function useStages() {
               onClick={() => navigate(name)}
             >
               {name}
-              {name === "Review & export" && cutReady && (
+              {name === "Review & export" && cut && (
                 <small aria-hidden="true">Cut ready</small>
               )}
             </button>
@@ -56,5 +58,5 @@ export function useStages() {
 }
 export type Navigation = Pick<
   ReturnType<typeof useStages>,
-  "stage" | "navigate" | "setCutReady"
+  "stage" | "navigate" | "cut" | "setCut"
 >;

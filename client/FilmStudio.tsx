@@ -12,7 +12,7 @@ import { FilmJob } from "./FilmJob.tsx";
 import { CutEditor, type ReorderCut } from "./CutEditor.tsx";
 import { api } from "./api.ts";
 export function FilmStudio({
-  navigation: { stage, setCutReady, navigate },
+  navigation: { stage, setCut, navigate },
   projectId,
   check,
   checkSummary,
@@ -88,7 +88,11 @@ export function FilmStudio({
     film.progress?.findIndex((take) => take.status === "review") ?? -1;
   const jobAction =
     uncertain >= 0 || (latest?.status === "rendering" && latest.pauseRequested);
-  useEffect(() => setCutReady(!!current), [current, setCutReady]);
+  useEffect(
+    () =>
+      setCut((previous) => (previous?.id === current?.id ? previous : current)),
+    [current, setCut],
+  );
   const review =
     editReview ??
     (film.boardEdit && current

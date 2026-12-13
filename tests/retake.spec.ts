@@ -150,12 +150,18 @@ test("a same-seed retake stays available for comparison without replacing the fi
     await preview.evaluate((el: HTMLVideoElement) => {
       el.currentTime = 0.375;
     });
+    const inCut = await candidate.inputValue();
     await candidate.selectOption({ index: 1 });
     await expect
       .poll(() => preview.evaluate((el: HTMLVideoElement) => el.currentTime))
       .toBeCloseTo(0.375, 2);
     const selected = await candidate.inputValue();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await page.getByRole("button", { name: /^2\. Blue bell rings/ }).click();
+    await expect(page.getByLabel("Selected shot preview")).toHaveAttribute(
+      "src",
+      `/api/takes/${inCut}/media`,
+    );
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();
