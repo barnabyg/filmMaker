@@ -207,16 +207,46 @@ header:has(.project-title) :focus-visible {
   width: 100%;
   border-color: #475359;
 }
+.reference-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 16px;
+}
+.reference-heading span {
+  flex-basis: 100%;
+  color: #bed0d9;
+}
+.reference-heading h2 {
+  margin: 0;
+}
+.reference-library .reference-heading {
+  margin-top: 0;
+}
 .library-import label:nth-of-type(2) {
   display: none;
 }
 .library-grid {
   display: grid;
+  max-height: 13rem;
+  overflow: auto;
+  padding: 4px;
+  scrollbar-color: #61727c transparent;
+  scroll-padding: 4px;
   grid-template-columns: repeat(auto-fill, minmax(min(8rem, 100%), 1fr));
   gap: 0.55rem;
   margin: 1rem 0;
 }
+.library-grid strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .library-grid button {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   width: 100%;
   padding: 0.4rem;
   display: grid;
@@ -228,7 +258,7 @@ header:has(.project-title) :focus-visible {
 }
 .library-grid img {
   width: 100%;
-  aspect-ratio: 4 / 3;
+  height: 5rem;
   object-fit: cover;
   border-radius: 3px;
   background: #111718;

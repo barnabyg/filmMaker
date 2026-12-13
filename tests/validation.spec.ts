@@ -308,6 +308,7 @@ test("a reference card correction opens the card with the overlong details", asy
   page,
   project,
 }) => {
+  await page.getByRole("button", { name: "Open library" }).click();
   await page
     .getByLabel("Import reference")
     .setInputFiles("examples/cyclist/rider.jpg");

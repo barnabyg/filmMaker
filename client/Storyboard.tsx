@@ -108,6 +108,16 @@ export function Storyboard({
     output: ExportSettings;
   }>();
   const [expanded, setExpanded] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const libraryTrigger = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  function closeLibrary() {
+    flushSync(() => {
+      setLibraryOpen(false);
+      setPreview("shot");
+    });
+    libraryTrigger.current?.focus();
+  }
   const [assetId, setAsset] = useState("");
   const [busy, setBusy] = useState("Loading storyboard…");
   const [saveError, setSaveError] = useState("");
@@ -244,6 +254,7 @@ export function Storyboard({
   }
   function openShot(id: string) {
     flushSync(() => {
+      setLibraryOpen(false);
       select(id);
       setPreview("shot");
     });
@@ -255,6 +266,7 @@ export function Storyboard({
     const added = blankShot();
     flushSync(() => {
       edit({ ...board, shots: [...board.shots, added] });
+      setLibraryOpen(false);
       select(added.id);
       setPreview("shot");
     });
@@ -438,6 +450,7 @@ export function Storyboard({
   function correct(target: CheckTarget) {
     flushSync(() => {
       navigate(target.field === "runtime" ? "Brief" : "Storyboard");
+      setLibraryOpen(!!target.assetId);
       if (target.shotId) {
         select(target.shotId);
         setPreview("shot");
@@ -521,9 +534,7 @@ export function Storyboard({
   const take = shot && shotTakes.get(shot.id);
   const readyTake = take?.status === "ready" ? take : undefined;
   const picture =
-    preview === "reference" && assetId
-      ? assetId
-      : resolved?.references[0]?.imageId || assetId;
+    libraryOpen && assetId ? assetId : (resolved?.references[0]?.imageId ?? "");
   function referenceName(id: string) {
     return (
       board.library?.[id]?.name ||
@@ -547,6 +558,30 @@ export function Storyboard({
   const disabled = !!busy || !saved || !!draft;
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const showDetails = correction && !disabled && !proposal;
+  const references = (
+    <div className="reference-heading">
+      <strong>References</strong>
+      <button
+        type="button"
+        ref={libraryTrigger}
+        onClick={() => {
+          flushSync(() => {
+            setAsset(resolved?.references[0]?.imageId ?? (shot ? "" : assetId));
+            setLibraryOpen(true);
+            setPreview("reference");
+          });
+          closeButton.current?.focus();
+        }}
+      >
+        Open library
+      </button>
+      {resolved?.references.map(({ role, imageId }) => (
+        <span key={role}>
+          {role} · {referenceName(imageId) || "Reference unavailable"}
+        </span>
+      ))}
+    </div>
+  );
   const content = (
     <section className="production storyboard">
       {draft && (
@@ -594,6 +629,8 @@ export function Storyboard({
                 original={board.shots}
                 brief={board.brief}
                 apply={() => {
+                  setLibraryOpen(false);
+                  setPreview("shot");
                   edit({ ...board, shots: proposal });
                   navigate("Storyboard");
                 }}
@@ -618,6 +655,9 @@ export function Storyboard({
             <div className="monitor-title">
               <h2>Preview</h2>
               {shot && <span>Shot {index + 1}</span>}
+              {shot && picture && !readyTake && (
+                <span>{take ? `Take ${take.status}` : "No take yet"}</span>
+              )}
               {readyTake && picture && (
                 <button
                   type="button"
@@ -635,7 +675,7 @@ export function Storyboard({
                 shot ? `Preview of shot ${index + 1}` : "Start a storyboard"
               }
             >
-              {readyTake && preview === "shot" ? (
+              {readyTake && (preview === "shot" || !picture) ? (
                 <>
                   {unavailable.has(readyTake.id) && (
                     <div className="preview-message">
@@ -661,11 +701,16 @@ export function Storyboard({
                   </video>
                 </>
               ) : picture ? (
-                <figure>
-                  <img
-                    src={`${assets.endpoint}/${picture}`}
-                    alt={pictureName || "Reference preview"}
-                  />
+                <figure key={picture}>
+                  {unavailable.has(picture) ? (
+                    <p role="status">Reference unavailable</p>
+                  ) : (
+                    <img
+                      onError={() => mediaState(picture, true)}
+                      src={`${assets.endpoint}/${picture}`}
+                      alt={pictureName || "Reference preview"}
+                    />
+                  )}
                   <figcaption>{pictureName}</figcaption>
                 </figure>
               ) : shot ? (
@@ -794,9 +839,15 @@ export function Storyboard({
           <fieldset hidden={!editing} disabled={disabled}>
             <aside
               className="production-pane production-inspector"
+              hidden={libraryOpen}
               aria-label="Storyboard inspector"
             >
-              {!shot && <h2>Shot inspector</h2>}
+              {!shot && (
+                <>
+                  <h2>Shot inspector</h2>
+                  {references}
+                </>
+              )}
               {separateInspector && (
                 <InputInspector
                   sharedOnly
@@ -892,6 +943,9 @@ export function Storyboard({
                         </small>
                       )}
                     </div>
+                  </fieldset>
+                  {references}
+                  <fieldset className="shot-fields" disabled={shot.locked}>
                     <details className="advanced-inputs">
                       <summary>Advanced shot inputs</summary>
                       <div className="shot-fields">
@@ -969,19 +1023,27 @@ export function Storyboard({
                 </div>
               )}
             </aside>
-            <ReferenceLibrary
-              board={board}
-              edit={edit}
-              assets={assets}
-              selected={assetId}
-              select={(id) => {
-                setAsset(id);
-                setPreview("reference");
-              }}
-              selectShot={openShot}
-              onError={setError}
-              scene={shot?.scene || ""}
-            />
+            {libraryOpen && (
+              <ReferenceLibrary
+                closeButton={closeButton}
+                close={closeLibrary}
+                board={board}
+                edit={edit}
+                assets={assets}
+                selected={assetId}
+                select={(id) => {
+                  setAsset(id);
+                  setPreview("reference");
+                }}
+                selectShot={openShot}
+                onError={setError}
+                shot={shot}
+                update={(changes) => {
+                  setScope("shot");
+                  updateShot(changes);
+                }}
+              />
+            )}
           </fieldset>
           <fieldset disabled={disabled}>
             <section className="production-pane project-settings">

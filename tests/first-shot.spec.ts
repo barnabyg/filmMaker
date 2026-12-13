@@ -128,6 +128,10 @@ test("on a phone, the storyboard follows the preview and card editing has a keyb
   const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
   await expect(duration).toBeFocused();
   await duration.fill("2");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Open library" }),
+  ).toBeFocused();
   const back = page.getByRole("button", { name: "Back to shot 1" });
   await page.keyboard.press("Tab");
   const advanced = page.getByText("Advanced shot inputs", { exact: true });

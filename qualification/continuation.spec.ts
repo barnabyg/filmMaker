@@ -25,7 +25,12 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
         await page.getByText("Advanced shot inputs", { exact: true }).click();
       await page.getByLabel("Planned workflow").selectOption("wan-opening@1");
       if (index === 0) {
+        await page.getByRole("button", { name: "Open library" }).click();
         await page.getByLabel("Import reference").setInputFiles(image);
+        await expect(page.getByLabel("Reference name")).toHaveValue(
+          path.basename(image),
+        );
+        await page.getByRole("button", { name: "Close library" }).click();
         await page.getByLabel("Reference overrides").selectOption("custom");
         await page
           .getByLabel("Opening image input")

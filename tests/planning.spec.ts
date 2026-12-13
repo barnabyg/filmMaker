@@ -94,6 +94,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Cyclist");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Open library" }).click();
     for (const name of ["rider.png", "station.png"]) {
       await page.getByLabel("Import reference").setInputFiles({
         name,
@@ -107,6 +108,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
         page.getByRole("button", { name, exact: true }),
       ).toBeVisible();
     }
+    await page.getByRole("button", { name: "Close library" }).click();
     await page.getByRole("button", { name: "Plan from a brief" }).click();
     await expect(page.getByLabel("Scenario")).toBeVisible();
     await page

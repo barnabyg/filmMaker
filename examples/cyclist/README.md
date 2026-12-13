@@ -14,7 +14,7 @@ Open [the studio](http://127.0.0.1:4173) in Chrome. Keep the terminal and ComfyU
 
 ## Make the first cut
 
-1. Create **The signal box**. Import `approach.jpg`, `rider.jpg` and `signal-box.jpg` from this folder using **Import reference**. Give the first and third images the **Location** category and the rider the **Character** category.
+1. Create **The signal box** and choose **Open library**. Import `approach.jpg`, `rider.jpg` and `signal-box.jpg` from this folder using **Import reference**. Give the first and third images the **Location** category and the rider the **Character** category.
 2. Enter the scenario below, set the runtime to **20** and choose **Plan shots**. Review the three proposed beats and choose **Apply proposal**. The planner receives the brief and reference catalog text. Image bytes stay in the project and pass to the local generator.
 3. Select each shot in the storyboard and check its inspector against the table below. Shot 2 should already show **Continue from a frame**, shot 1, **Take selected for this cut** and **Last frame of source cut**.
 4. Check the third render prompt identifies the cyclist and workshop with the two picture labels and includes the interior sounds. Choose **Check storyboard**, expect **3 shots ready**, then **Save storyboard**.

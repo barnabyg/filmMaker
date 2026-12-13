@@ -8,6 +8,7 @@ export async function planCyclist(page: Page, url: string) {
   await page.goto(url);
   await page.getByLabel("Project name").fill("The signal box");
   await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Open library" }).click();
   for (const [name, category, details] of [
     [
       "approach.jpg",
@@ -28,6 +29,7 @@ export async function planCyclist(page: Page, url: string) {
     await page.getByLabel("Reference category").selectOption(category);
     await page.getByLabel("Persistent details").fill(details);
   }
+  await page.getByRole("button", { name: "Close library" }).click();
   await page.getByRole("button", { name: "Plan from a brief" }).click();
   await page.getByLabel("Scenario").fill(scenario);
   await page.getByLabel("Target runtime").fill("20");
