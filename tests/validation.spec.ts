@@ -156,11 +156,10 @@ test("a project-wide check reveals the film brief and focuses the invalid runtim
   page,
   project,
 }) => {
-  const brief = page.getByText("Film brief", { exact: true });
-  await brief.click();
+  await page.getByRole("button", { name: "Brief", exact: true }).click();
   const runtime = page.getByLabel("Target runtime (seconds)");
   await runtime.fill("0");
-  await brief.click();
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await page.getByRole("button", { name: "Check storyboard" }).click();
   await page.getByRole("link", { name: /Target runtime must/ }).press("Enter");
   await expect(runtime).toBeFocused();

@@ -32,6 +32,7 @@ test("a reference-free take plays the same retrieved video after restarting the 
     expect(rejected.status()).toBe(400);
     expect(await rejected.text()).toContain("native resolution preset");
     generator.faults.missingNode = "UNETLoader";
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     await page
       .getByLabel("Render prompt", { exact: true })
@@ -41,6 +42,7 @@ test("a reference-free take plays the same retrieved video after restarting the 
     await expect(
       page.getByRole("status", { name: "Workflow check" }),
     ).toContainText("ComfyUI node unavailable: UNETLoader");
+    await openStandaloneTestRender(page);
     await page.getByRole("button", { name: "Render test take" }).click();
     await expect(page.getByRole("alert")).toContainText(
       "ComfyUI node unavailable: UNETLoader",
@@ -129,6 +131,12 @@ test("an empty storyboard keeps standalone footage in the take monitor", async (
         .getByRole("region", { name: "Take monitor" })
         .getByLabel("Take player"),
     ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Back to Storyboard" })
+      .press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Standalone test render" }),
+    ).toBeFocused();
     await expect(page.getByLabel("Selected shot preview")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Add first shot" }),

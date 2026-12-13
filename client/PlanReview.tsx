@@ -8,14 +8,12 @@ import {
 } from "../shared/storyboard.ts";
 import type { Ref } from "react";
 export function FilmBrief({
-  briefRef,
   scenarioRef,
   brief,
   change,
   plan,
   planning,
 }: {
-  briefRef: Ref<HTMLDetailsElement>;
   scenarioRef: Ref<HTMLTextAreaElement>;
   brief: Brief;
   change: (next: Brief) => void;
@@ -23,8 +21,8 @@ export function FilmBrief({
   planning: boolean;
 }) {
   return (
-    <details ref={briefRef} className="brief">
-      <summary>Film brief</summary>
+    <section className="brief">
+      <h2>Film brief</h2>
       <div className="shot-fields">
         <label>
           Scenario
@@ -67,10 +65,15 @@ export function FilmBrief({
           />
         </label>
       </div>
-      <button type="button" disabled={!brief.scenario.trim()} onClick={plan}>
+      <button
+        type="button"
+        className="primary"
+        disabled={!brief.scenario.trim()}
+        onClick={plan}
+      >
         {planning ? "Planning shots…" : "Plan shots"}
       </button>
-    </details>
+    </section>
   );
 }
 export function dialogueNotes(shots: Shot[], brief: Brief) {
@@ -180,7 +183,7 @@ export function PlanReview({
         </p>
       ))}
       <div className="board-actions">
-        <button type="button" onClick={apply}>
+        <button type="button" className="primary" onClick={apply}>
           Apply proposal
         </button>
         <button type="button" onClick={discard}>

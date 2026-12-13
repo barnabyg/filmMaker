@@ -269,7 +269,7 @@ export function ShotStudio({
             <label>
               {opening ? "Motion prompt" : "Shot prompt"}
               <textarea
-                rows={6}
+                rows={4}
                 required
                 maxLength={12000}
                 value={prompt}

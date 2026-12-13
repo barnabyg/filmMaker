@@ -25,11 +25,13 @@ pwsh -File ./scripts/start-studio.ps1
 
 Open [the local studio](http://127.0.0.1:4173), create a project named **Signal box**, open **Standalone test render**, and select **Wan 2.2 · Text to video**. Enter “A yellow bicycle stands beside a red brick signal box at dusk. A leaf drifts past the camera.” Set the seed to 3417 and click **Render test take**. The monitor shows the retrieved take after FFmpeg verifies the video. Reopen **Standalone test render** on a later visit to play the saved MP4. The service keeps working if you close the browser.
 
-To try this on a completed film, open one storyboard shot and mark another for a retake. Render a distinct prompt in **Standalone test render** and play it in **Take monitor**. Close the disclosure and check the active shot, batch marks, saved revision and film playback against the original cut.
+To try this on a completed film, open one storyboard shot and mark another for a retake. Render a distinct prompt in **Standalone test render** and play it in **Take monitor**. Choose **Back to Storyboard** and check the active shot, batch marks and saved revision. Open **Review & export** to play the original cut.
 
 The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the default port, `FILMMAKER_LIBRARY` to choose the project library (default `projects` in the project root), and `COMFYUI_URL` to change the default generator address of `http://127.0.0.1:8189`. The library contains the SQLite catalogue and project folders with original take media. Stop the service before copying an entire library for backup.
 
 ## Plan and edit a storyboard
+
+Projects open on **Storyboard**. Use the header to switch to **Brief** for planning or **Review & export** for playback, retakes, trims and downloads. The header shows **Cut ready** when a playable cut is available. Switching stages preserves your edits, selection, batch marks and proposal. Applying a proposal returns you to **Storyboard**. Choose **Save storyboard** to keep the changes as a revision.
 
 From the repository root in PowerShell 7, launch the studio with the dedicated generator selected.
 
@@ -40,7 +42,7 @@ pwsh -File ./scripts/start-studio.ps1
 
 Open [the local studio](http://127.0.0.1:4173) and create a project. In the preview, activate **Add first shot** with Enter and type directly into **Render prompt**. Set the cut duration, then use **Add shot** to describe another shot or **Save storyboard** to keep the revision. On a separate empty project, choose **Plan from a brief** and type into **Scenario**. Planning begins when you choose **Plan shots**.
 
-At 390 × 844, the shot cards follow the preview. Use Enter on a card to focus its **Render prompt**, then Tab to **Cut duration (seconds)**. Open **Advanced shot inputs** to edit references, workflow, scene settings or action. Close the section and Tab to **Back to shot** to return to the same card. On a laptop, the inspector shows the shot title, save status and **Save storyboard** together. Open **Film brief** or **Export settings** below the editor to adjust the scenario, dimensions or frame rate.
+At 390 × 844, the shot cards follow the preview. Use Enter on a card to focus its **Render prompt**, then Tab to **Cut duration (seconds)**. Open **Advanced shot inputs** to edit references, workflow, scene settings or action. Close the section and Tab to **Back to shot** to return to the same card. On a laptop, the inspector shows the shot title, save status and **Save storyboard** together. Edit the scenario in **Brief**. **Export settings** in **Storyboard** and **Review & export** share the same dimensions and frame rate.
 
 Use **Advanced shot inputs → Native resolution & aspect ratio** to set the frame ComfyUI generates. Under **Edit settings for**, set a project default or override it for a scene or shot. **Inherit** follows the parent preset, while **Model default** restores the original workflow size. **Standalone test render** has its own selector.
 

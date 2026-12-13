@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import type { Navigation } from "./Stages.tsx";
 import { CheckField } from "./CheckField.tsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -10,6 +11,7 @@ import { FilmJob } from "./FilmJob.tsx";
 import { CutEditor } from "./CutEditor.tsx";
 import { api } from "./api.ts";
 export function FilmStudio({
+  navigation: { stage, setCutReady },
   projectId,
   check,
   checkSummary,
@@ -26,6 +28,7 @@ export function FilmStudio({
   saveMessage,
   save,
 }: {
+  navigation: Navigation;
   projectId: string;
   onOutput: (settings: ExportSettings) => void;
   marked: string[];
@@ -76,6 +79,7 @@ export function FilmStudio({
     };
   }, [endpoint]);
   const { current, latest } = film;
+  useEffect(() => setCutReady(!!current), [current, setCutReady]);
   const review =
     editReview ??
     (film.boardEdit && current
@@ -132,86 +136,95 @@ export function FilmStudio({
   }
   return (
     <section aria-label="Film export">
-      <h2>Film export</h2>
-      {current && (
-        <>
-          <video
-            ref={player}
-            key={current.id}
-            aria-label="Film player"
-            src={`/api/films/${current.id}/media`}
-            controls
-            preload="metadata"
-          >
-            <track kind="captions" />
-          </video>
+      <h2>{stage === "Review & export" ? "Review & export" : "Film export"}</h2>
+      <div hidden={stage !== "Review & export"}>
+        {loaded && !current && (
           <p>
-            Cut {current.id} · storyboard revision {current.board.revision} ·{" "}
-            {current.settings.width} × {current.settings.height} ·{" "}
-            {current.settings.fps} fps
+            No cut yet. Generate a film from your saved storyboard to review it
+            here.
           </p>
-          <a
-            href={`/api/films/${current.id}/media`}
-            download={`cut-${current.id}.mp4`}
-          >
-            Download film
-          </a>
-        </>
-      )}
-      {current && (
-        <CutEditor
-          key={current.id}
-          cut={current}
-          marked={marked.filter((id) =>
-            current.board.shots.some((s) => s.id === id),
-          )}
-          mark={mark}
-          playhead={() => player.current?.currentTime ?? 0}
-          candidates={film.candidates}
-          busy={busy || review?.data.cutId === current.id}
-          submit={(data) => submit({ ...data, cutId: current.id })}
-        />
-      )}
-      {review && current?.id === review.data.cutId && (
-        <section aria-label="Affected continuations">
-          <h3>Affected continuations</h3>
-          <ul>
-            {review.affected.map((item) => (
-              <li key={item.shot}>
-                Shot {item.shot} · {item.title} used frame {item.consumed.frame}{" "}
-                of take {item.consumed.takeId} from shot {item.source}.{" "}
-                {item.downstream
-                  ? "Rebuilding the preceding continuation will change its source."
-                  : `The edited source supplies frame ${item.proposed.frame}.`}
-              </li>
-            ))}
-          </ul>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => submit({ ...review.data, continuations: "keep" })}
-          >
-            Keep existing continuations
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              submit({ ...review.data, continuations: "regenerate" })
-            }
-          >
-            Regenerate affected continuations
-          </button>
-          {editReview && (
-            <button type="button" onClick={() => setReview(null)}>
-              Cancel edit
+        )}
+        {current && (
+          <>
+            <video
+              ref={player}
+              key={current.id}
+              aria-label="Film player"
+              src={`/api/films/${current.id}/media`}
+              controls
+              preload="metadata"
+            >
+              <track kind="captions" />
+            </video>
+            <p>
+              Cut {current.id} · storyboard revision {current.board.revision} ·{" "}
+              {current.settings.width} × {current.settings.height} ·{" "}
+              {current.settings.fps} fps
+            </p>
+            <a
+              href={`/api/films/${current.id}/media`}
+              download={`cut-${current.id}.mp4`}
+            >
+              Download film
+            </a>
+          </>
+        )}
+        {current && (
+          <CutEditor
+            key={current.id}
+            cut={current}
+            marked={marked.filter((id) =>
+              current.board.shots.some((s) => s.id === id),
+            )}
+            mark={mark}
+            playhead={() => player.current?.currentTime ?? 0}
+            candidates={film.candidates}
+            busy={busy || review?.data.cutId === current.id}
+            submit={(data) => submit({ ...data, cutId: current.id })}
+          />
+        )}
+        {review && current?.id === review.data.cutId && (
+          <section aria-label="Affected continuations">
+            <h3>Affected continuations</h3>
+            <ul>
+              {review.affected.map((item) => (
+                <li key={item.shot}>
+                  Shot {item.shot} · {item.title} used frame{" "}
+                  {item.consumed.frame} of take {item.consumed.takeId} from shot{" "}
+                  {item.source}.{" "}
+                  {item.downstream
+                    ? "Rebuilding the preceding continuation will change its source."
+                    : `The edited source supplies frame ${item.proposed.frame}.`}
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => submit({ ...review.data, continuations: "keep" })}
+            >
+              Keep existing continuations
             </button>
-          )}
-        </section>
-      )}
-      {latest?.status === "review" && (
-        <p role="status">Retakes ready to compare</p>
-      )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                submit({ ...review.data, continuations: "regenerate" })
+              }
+            >
+              Regenerate affected continuations
+            </button>
+            {editReview && (
+              <button type="button" onClick={() => setReview(null)}>
+                Cancel edit
+              </button>
+            )}
+          </section>
+        )}
+        {latest?.status === "review" && (
+          <p role="status">Retakes ready to compare</p>
+        )}
+      </div>
       <details className="export-settings">
         <summary>Export settings</summary>
         <fieldset disabled={busy} aria-label="Project export settings">

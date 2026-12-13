@@ -112,6 +112,9 @@ export async function selectTake(page: Page, id: string) {
 }
 
 export async function playFilm(page: Page) {
+  await page
+    .getByRole("button", { name: "Review & export", exact: true })
+    .click();
   const player = page.getByLabel("Film player");
   await expect(player).toBeVisible();
   const metadata = await player.evaluate(async (video: HTMLVideoElement) => {

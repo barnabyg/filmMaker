@@ -20,6 +20,9 @@ async function firstCut(
     .getByRole("button", { name: "Save storyboard", exact: true })
     .click();
   await page.getByRole("button", { name: "Generate film" }).click();
+  await page
+    .getByRole("button", { name: "Review & export", exact: true })
+    .click();
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
 }
 
@@ -43,27 +46,39 @@ test("a filmmaker editing shot 1 can compare retakes of only the marked shots in
     const original = await player.getAttribute("src");
     if (!original) throw Error("Missing first cut");
 
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Train departs");
     await page.getByLabel("Include shot 4 in batch").check();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(
       page.getByRole("button", { name: "Render 0 marked shots" }),
     ).toBeDisabled();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByRole("button", { name: /^1\. Silent red light/ }).click();
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Signal turns green");
     const shotTwo = page.getByLabel("Include shot 2 in batch");
     await shotTwo.check();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await page.getByLabel("Retake shot 2", { exact: true }).uncheck();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(shotTwo).not.toBeChecked();
     await shotTwo.check();
     await page.getByLabel("Include shot 3 in batch").check();
     await expect(
       page.getByRole("heading", { name: "Shot 1 · Signal turns green" }),
     ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await page
       .getByLabel("After batch succeeds")
       .selectOption({ label: "Compare first" });
@@ -121,6 +136,9 @@ test("a same-seed retake stays available for comparison without replacing the fi
     );
     await expect(player).toHaveAttribute("src", original);
     await page.reload();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(page.getByText("Retakes ready to compare")).toBeVisible();
     await page
       .getByLabel("Review shot")
@@ -244,7 +262,11 @@ test("an automatically accepted batch can be trimmed, reordered and restored wit
           .evaluate((el: HTMLVideoElement) => el.currentTime),
       )
       .toBeCloseTo(0.25, 2);
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Include shot 1 in batch", { exact: true }).check();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await page.getByLabel("Retake seed").selectOption("fresh");
     await page.getByLabel("After batch succeeds").selectOption("automatic");
     generator.outputOverrides.set(4, generator.media);
@@ -270,9 +292,13 @@ test("an automatically accepted batch can be trimmed, reordered and restored wit
     await page.getByRole("button", { name: "Apply trims" }).click();
     await nextCut();
     expect(await frameColors()).toBe("R".repeat(16) + "B".repeat(15));
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByRole("button", { name: "Move up", exact: true }).click();
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
       .click();
     await nextCut();
     expect(await frameColors()).toBe("B".repeat(15) + "R".repeat(16));
@@ -347,15 +373,23 @@ test("a saved lock and reorder survives an ambiguous replacement and rechecking 
     const initial = await state();
     generator.faults.dropResponse = true;
     generator.faults.unavailableQueue = true;
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Include shot 1 in batch", { exact: true }).check();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await page.getByLabel("After batch succeeds").selectOption("automatic");
     await page.getByRole("button", { name: "Render 1 marked shot" }).click();
     await expect.poll(() => generator.submissions.length).toBe(3);
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByRole("button", { name: /^2\. Blue bell rings/ }).click();
     await page.getByRole("button", { name: "Move up" }).click();
     await page.getByRole("button", { name: "Lock shot", exact: true }).click();
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
       .click();
     await expect(page.getByText(/Cut \d+ · storyboard revision 2/)).toBeVisible(
       { timeout: 30000 },
@@ -382,6 +416,9 @@ test("a saved lock and reorder survives an ambiguous replacement and rechecking 
         { timeout: 30000 },
       )
       .toBeTruthy();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(page.getByLabel("Film player")).toBeVisible();
     expect(generator.submissions).toHaveLength(3);
   } finally {
@@ -408,7 +445,11 @@ test("a standalone test take plays without changing the storyboard or current cu
     const secondShot = page.getByRole("button", {
       name: /^2\. Blue bell rings/,
     });
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await firstShot.click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const marked = page.getByLabel("Retake shot 2", { exact: true });
     await marked.check();
     const film = page.getByLabel("Film player");
@@ -445,12 +486,23 @@ test("a standalone test take plays without changing the storyboard or current cu
       .toBeGreaterThan(0);
     await workbench.press("Space");
     await expect(monitor).toBeHidden();
+    expect(
+      await page
+        .getByLabel("Take player", { exact: true })
+        .evaluate((el: HTMLVideoElement) => el.paused),
+    ).toBe(true);
+    await expect(workbench).toBeFocused();
+    await expect(film).toBeVisible();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
       "Silent red light",
     );
     await expect(firstShot).toHaveAttribute("aria-pressed", "true");
     await expect(secondShot).toBeVisible();
     await expect(page.getByRole("button", { name: /^\d+\. / })).toHaveCount(2);
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(marked).toBeChecked();
     await expect(
       page.getByLabel("Retake shot 1", { exact: true }),
