@@ -32,6 +32,7 @@ import { api, ApiError } from "./api.ts";
 import {
   clearDraft,
   readDraft,
+  projectDraftKey,
   writeDraft,
   type StoredDraft,
 } from "./storyboard-draft.ts";
@@ -133,7 +134,7 @@ export function Storyboard({
   const [planError, setPlanError] = useState("");
   const [proposal, setProposal] = useState<Shot[] | null>(null);
   const [dirty, setDirty] = useState(false);
-  const draftKey = `filmMaker.storyboard.draft:${projectId}`;
+  const draftKey = projectDraftKey(projectId);
   const [saved, setSaved] = useState<Board>();
   const savedSnapshot = useMemo(() => JSON.stringify(saved), [saved]);
   const replacesRevision = dirty && saved && board.revision !== saved.revision;

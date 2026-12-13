@@ -10,7 +10,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { readFile } from "node:fs/promises";
-import { createProject, projects } from "./store.ts";
+import { createProject, projects, deleteProject } from "./store.ts";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
@@ -97,6 +97,7 @@ async function serveMedia(
   });
   await pipeline(createReadStream(file, { start, end }), res);
 }
+const writes = new Map<string, number>();
 async function route(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", "http://localhost");
   if (req.method === "GET" && url.pathname === "/api/gpu-activity") {
@@ -152,6 +153,44 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       res,
       installedFiles(await inventory(), "LoraLoaderModelOnly", "lora_name"),
     );
+  const projectPath = /^\/api\/projects\/([\w-]+)\/(.+)$/.exec(url.pathname);
+  if (req.method === "POST" && projectPath) {
+    const [, id, action] = projectPath;
+    if (action === "delete") {
+      if ((await body(req)).id !== id)
+        throw new InputError("Confirm the project ID");
+      const result = writes.has(id) ? "busy" : await deleteProject(id);
+      if (result === "missing")
+        return json(res, { error: "Project not found" }, 404);
+      if (result === "busy")
+        return json(
+          res,
+          {
+            error:
+              "This project is busy. Let saves and renders finish, resuming any paused film, then try again.",
+          },
+          409,
+        );
+      return json(res, { pending: result === "pending" });
+    }
+    // Cover asynchronous uploads and render preparation before jobs reach SQLite.
+    writes.set(id, (writes.get(id) ?? 0) + 1);
+    try {
+      return await projectRoute(req, res, url, images);
+    } finally {
+      const remaining = (writes.get(id) ?? 1) - 1;
+      if (remaining) writes.set(id, remaining);
+      else writes.delete(id);
+    }
+  }
+  return projectRoute(req, res, url, images);
+}
+async function projectRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  images: RegExpExecArray | null,
+) {
   if (images) return serveImages(images, url, req, res);
   if (url.pathname === "/api/projects") {
     if (req.method === "GET") {

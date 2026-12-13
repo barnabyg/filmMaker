@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 import type { Project } from "../shared/types.ts";
 import { api } from "./api.ts";
+import { clearProjectDrafts } from "./storyboard-draft.ts";
 import "./style.css";
 import { useProjectTakes } from "./useProjectTakes.ts";
 import { useProjectImages } from "./ImagePicker.tsx";
@@ -14,7 +15,34 @@ import { useStages } from "./Stages.tsx";
 function App() {
   const [projects, setProjects] = useState<Project[]>([]),
     [name, setName] = useState(""),
+    [deleting, setDeleting] = useState(false),
     [error, setError] = useState("");
+  async function removeProject({ id, name }: Project) {
+    if (
+      !window.confirm(
+        `Permanently delete “${name}” and its storyboard, images, takes and exported films from this library? This cannot be undone.`,
+      )
+    )
+      return;
+    setDeleting(true);
+    setError("");
+    try {
+      const { pending } = await api<{ pending: boolean }>(
+        `/api/projects/${id}/delete`,
+        { id },
+      );
+      setProjects((current) => current.filter((p) => p.id !== id));
+      if (pending)
+        setError(
+          "Project deleted. Close any open media files and restart the studio to retry removing the remaining files.",
+        );
+      clearProjectDrafts(id);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setDeleting(false);
+    }
+  }
   useEffect(() => {
     api<Project[]>("/api/projects")
       .then(setProjects)
@@ -104,10 +132,18 @@ function App() {
               </label>
               <button type="submit">Create project</button>
             </form>
-            <ul>
+            <ul className="project-list">
               {projects.map((p) => (
                 <li key={p.id}>
                   <a href={`?project=${p.id}`}>{p.name}</a>
+                  <button
+                    type="button"
+                    aria-label={`Delete project ${p.name}`}
+                    disabled={deleting}
+                    onClick={() => removeProject(p)}
+                  >
+                    Delete
+                  </button>
                 </li>
               ))}
             </ul>

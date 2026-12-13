@@ -138,3 +138,25 @@ ul {
 li {
   margin: 1rem 0;
 }
+.project-list {
+  max-width: 500px;
+}
+.project-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-top: 1px solid #3b4447;
+  padding-top: 1rem;
+}
+.project-list a {
+  overflow-wrap: anywhere;
+}
+.project-list button {
+  color: #ffb4ad;
+  background: transparent;
+  padding: 0.4rem 0.75rem;
+}
+.project-list button:hover {
+  background: #49292a;
+}
