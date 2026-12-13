@@ -117,3 +117,18 @@ textarea {
 .lora-files {
   overflow-wrap: anywhere;
 }
+
+.native-controls {
+  min-width: 0;
+}
+.native-controls p {
+  margin: 0.35rem 0 0;
+  font-size: 0.875rem;
+  color: #afbdc0;
+}
+.native-controls .memory-warning {
+  border-left: 3px solid #ffc471;
+  padding: 0.5rem 0.75rem;
+  background: #392e20;
+  color: #ffdcaa;
+}

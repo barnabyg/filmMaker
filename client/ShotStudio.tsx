@@ -1,3 +1,5 @@
+import { NativeControls } from "./NativeControls.tsx";
+import { nativeSize, type NativePreset } from "../shared/native.ts";
 import { Fragment } from "react";
 import {
   h3Profile,
@@ -31,6 +33,7 @@ export function ShotStudio({
       String(crypto.getRandomValues(new Uint32Array(1))[0]),
     ),
     [workflowId, setWorkflowId] = useState<string>(textProfile.id),
+    [preset, setPreset] = useState<NativePreset>("default"),
     [h3Length, setH3Length] = useState(10),
     [pictures, setPictures] = useState<PictureAssignment[]>(() =>
       h3Profile.roles.map((role) => ({ role, imageId: "" })),
@@ -46,11 +49,14 @@ export function ShotStudio({
     opening = workflowId === openingProfile.id,
     h3 = workflowId === h3Profile.id,
     issue = h3 ? pictureIssue(pictures, prompt) : "",
-    settings = h3
-      ? h3SettingsForDuration(h3Length)
-      : opening
-        ? openingProfile.settings
-        : textProfile.settings;
+    settings = {
+      ...(h3
+        ? h3SettingsForDuration(h3Length)
+        : opening
+          ? openingProfile.settings
+          : textProfile.settings),
+      ...nativeSize(workflowId, preset),
+    };
   return (
     <>
       <div className="workspace">
@@ -183,6 +189,7 @@ export function ShotStudio({
         <section className="inspector">
           <h2>Test take settings</h2>
           <form
+            aria-label="Test take settings"
             onSubmit={async (e) => {
               e.preventDefault();
               setError("");
@@ -225,6 +232,11 @@ export function ShotStudio({
                 <option value={openingProfile.id}>{openingProfile.name}</option>
               </select>
             </label>
+            <NativeControls
+              profile={workflowId}
+              value={preset}
+              onChange={(p) => setPreset(p ?? "default")}
+            />
             {h3 && (
               <H3Controls
                 assets={assets}

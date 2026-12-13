@@ -1,3 +1,4 @@
+import { NativeControls } from "./NativeControls.tsx";
 import { CheckField } from "./CheckField.tsx";
 import { useState } from "react";
 import {
@@ -160,6 +161,18 @@ export function InputInspector({
           ))}
         </select>
       </CheckField>
+      <NativeControls
+        profile={selectedProfile}
+        value={
+          active === "project"
+            ? (settings.nativePreset ?? "default")
+            : settings.nativePreset
+        }
+        inherited={
+          active === "project" ? undefined : inheritedSettings.nativePreset
+        }
+        onChange={(nativePreset) => change({ nativePreset })}
+      />
       <CheckField field="references" label="Reference overrides">
         <select
           value={settings.references === undefined ? "inherit" : "custom"}

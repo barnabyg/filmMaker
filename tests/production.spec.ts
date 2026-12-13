@@ -27,6 +27,8 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page.getByText("Advanced shot inputs", { exact: true }).click();
     await page.getByLabel("Scene name").fill("Station");
     await page.getByLabel("Edit settings for").selectOption("project");
+    const size = page.getByRole("combobox", { name: /Native resolution/ });
+    await size.selectOption("portrait");
     await page.getByLabel("Reference overrides").selectOption("custom");
     await page
       .getByLabel("Opening image input")
@@ -34,6 +36,12 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page.getByLabel("Edit settings for").selectOption("scene");
     await page.getByLabel("Scene workflow").selectOption("wan-opening@1");
     await page.getByLabel("Edit settings for").selectOption("shot");
+    await expect(size.locator("option:checked")).toHaveText(
+      "Inherit · 9:16 · 432 × 768",
+    );
+    await size.selectOption("wide-large");
+    await expect(size).toHaveAccessibleDescription(/High GPU memory risk/);
+    await size.selectOption("");
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Rider waits under the station clock.");
@@ -62,6 +70,10 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page.getByRole("button", { name: "Generate film" }).click();
     await expect.poll(() => generator.submissions.length).toBe(1);
     expect(generator.submissions[0]["7"].class_type).toBe("WanImageToVideo");
+    expect(generator.submissions[0]["7"].inputs).toMatchObject({
+      width: 432,
+      height: 768,
+    });
     expect(generator.submissions[0]["5"].inputs.text).toBe(
       "Rider waits under the station clock.",
     );
@@ -100,6 +112,9 @@ test("preflight checks the final shot before GPU submission and freezes register
     await page.getByLabel("Export frame rate").fill("16");
     await page.getByText("Advanced shot inputs", { exact: true }).click();
     await page.getByLabel("LoRA overrides").selectOption("custom");
+    await page
+      .getByRole("combobox", { name: /Native resolution/ })
+      .selectOption("square");
     await page.getByRole("button", { name: "Register installed LoRA" }).click();
     await page.getByLabel("Installed LoRA file").fill("missing.safetensors");
     await page.getByLabel("Compatible workflow").selectOption("wan-text@1");
@@ -149,6 +164,14 @@ test("preflight checks the final shot before GPU submission and freezes register
     await expect.poll(() => gen.submissions.length, { timeout: 30000 }).toBe(2);
     expect(gen.submissions[1]["5"].inputs.text).toBe("Follow rider NIGHTRIDER");
     expect(gen.submissions[1]["7"].inputs.length).toBe(81);
+    expect(gen.submissions[0]["7"].inputs).toMatchObject({
+      width: 480,
+      height: 320,
+    });
+    expect(gen.submissions[1]["7"].inputs).toMatchObject({
+      width: 384,
+      height: 384,
+    });
     expect(gen.submissions[1]["16"].inputs).toMatchObject({
       model: ["2", 0],
       lora_name: "night-rider.safetensors",

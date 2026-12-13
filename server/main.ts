@@ -1,3 +1,4 @@
+import { nativePresets, nativeSize } from "../shared/native.ts";
 import { configuration, saveConfiguration } from "./configuration.ts";
 import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
 import { prepareShots } from "./film-shot.ts";
@@ -247,16 +248,23 @@ async function route(req: IncomingMessage, res: ServerResponse) {
         workflow.id === h3Profile.id
           ? h3Profile.cutLengths.map(h3SettingsForDuration)
           : [workflow.settings];
-      const resolvedSettings = supported.find(
-        (option) =>
-          s &&
-          Object.entries(option).every(
-            ([key, value]) => s[key as keyof RenderSettings] === value,
-          ),
-      );
+      const resolvedSettings = supported
+        .flatMap((timing) =>
+          nativePresets.map((preset) => ({
+            ...timing,
+            ...nativeSize(workflow.id, preset),
+          })),
+        )
+        .find(
+          (option) =>
+            s &&
+            Object.entries(option).every(
+              ([key, value]) => s[key as keyof RenderSettings] === value,
+            ),
+        );
       if (!resolvedSettings)
         throw new InputError(
-          `Choose the workflow's qualified frame settings: ${supported.map((option) => option.frames).join(" or ")} frames at ${workflow.settings.fps} fps, ${workflow.settings.width} × ${workflow.settings.height}.`,
+          `Choose the workflow's native resolution preset and frame settings: ${supported.map((option) => option.frames).join(" or ")} frames at ${workflow.settings.fps} fps.`,
         );
       const assigned =
         workflow.id === h3Profile.id
