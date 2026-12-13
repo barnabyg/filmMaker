@@ -1,3 +1,4 @@
+import { configuration, saveConfiguration } from "./configuration.ts";
 import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
 import { prepareShots } from "./film-shot.ts";
 import { inventory, installedFiles, checkTake } from "./capabilities.ts";
@@ -111,6 +112,13 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       403,
     );
     return;
+  }
+  if (url.pathname === "/api/configuration") {
+    if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? ""))
+      return json(res, { error: "Local access required" }, 403);
+    if (req.method === "GET") return json(res, await configuration());
+    if (req.method === "POST")
+      return json(res, await saveConfiguration((await body(req)).portable));
   }
   if (url.pathname === "/api/installed-loras" && req.method === "GET")
     return json(
@@ -333,6 +341,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     return;
   }
   const staticFiles: Record<string, [string, string]> = {
+    "/configuration": ["client/index.html", "text/html"],
     "/": ["client/index.html", "text/html"],
     "/app.js": ["dist/app.js", "text/javascript"],
     "/app.css": ["dist/app.css", "text/css"],

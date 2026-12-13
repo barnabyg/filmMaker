@@ -2,8 +2,8 @@
 param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser)
 
 $ErrorActionPreference = 'Stop'
-$portable = 'D:\ComfyUI_windows_portable_filmMaker'
-$python = (Get-Item -LiteralPath "$portable/python_embeded/python.exe").FullName
+$portable = & $NodePath "$PSScriptRoot/../server/configuration.ts"
+if ($LASTEXITCODE -ne 0) { throw 'Could not read the ComfyUI configuration.' }
 $env:COMFYUI_URL = 'http://127.0.0.1:8189'
 $studioUrl = "http://127.0.0.1:$StudioPort"
 
@@ -40,23 +40,30 @@ $ownedGenerator = $null
 $studio = $null
 try {
     $generator = Get-ListenerProcess 8189
-    if ($generator) {
-        if ($generator.Path -ne $python) { throw "Port 8189 belongs to another program. Expected $python." }
-        Write-Host 'Using the already-running dedicated ComfyUI.'
-    } else {
-        Write-Host 'Starting the dedicated ComfyUI on port 8189...'
-        $ownedGenerator = Start-ConsoleChild $python $portable @(
-            '-s', 'ComfyUI/main.py', '--windows-standalone-build', '--listen', '127.0.0.1',
-            '--port', '8189', '--disable-auto-launch'
-        )
-        $generator = $ownedGenerator
+    if (!$portable -and $generator) {
+        throw 'Stop the existing service on port 8189 before configuring ComfyUI.'
     }
-    Wait-ForService $generator "$env:COMFYUI_URL/system_stats"
-    if ((Get-ListenerProcess 8189).Id -ne $generator.Id) { throw 'The ComfyUI listener changed during startup.' }
+    if ($portable) {
+        $python = (Get-Item -LiteralPath "$portable/python_embeded/python.exe").FullName
+        if ($generator) {
+            if ($generator.Path -ne $python) { throw "Port 8189 belongs to another program. Expected $python." }
+            Write-Host 'Using the already-running dedicated ComfyUI.'
+        } else {
+            Write-Host 'Starting the dedicated ComfyUI on port 8189...'
+            $ownedGenerator = Start-ConsoleChild $python $portable @(
+                '-s', 'ComfyUI/main.py', '--windows-standalone-build', '--listen', '127.0.0.1',
+                '--port', '8189', '--disable-auto-launch'
+            )
+            $generator = $ownedGenerator
+        }
+        Wait-ForService $generator "$env:COMFYUI_URL/system_stats"
+        if ((Get-ListenerProcess 8189).Id -ne $generator.Id) { throw 'The ComfyUI listener changed during startup.' }
+    }
 
     $studio = Start-ConsoleChild $NodePath (Split-Path $PSScriptRoot -Parent) @('server/main.ts')
     Wait-ForService $studio "$studioUrl/api/projects"
     if ((Get-ListenerProcess $StudioPort).Id -ne $studio.Id) { throw "Another process is using $studioUrl." }
+    if (!$portable) { $studioUrl += '/configuration' }
     Write-Host "Studio ready at $studioUrl"
     if (!$NoBrowser) {
         try { Start-Process $studioUrl -ErrorAction Stop }

@@ -6,6 +6,14 @@ For the complete 20-second mixed-model example, follow [The signal box](examples
 
 On the configured Windows PC, double-click **run.bat** in the project folder. It starts the dedicated ComfyUI, starts filmMaker and opens the studio in your browser. Leave the launcher window open during renders. When finished, press **Enter** in that window to stop both apps. If the dedicated ComfyUI was already running, the launcher leaves it running. [Windows setup](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio)
 
+## Set up a new Windows PC
+
+Install PowerShell 7, Node.js 24.24 or later, npm, FFmpeg and FFprobe. Run `./run.bat` from the repository root. If filmMaker cannot find its dedicated ComfyUI installation, it opens **Configuration** automatically. You can also open it from the studio header.
+
+Paste the full path to a trusted Windows portable installation containing `ComfyUI/main.py` and `python_embeded/python.exe`. Choose **Save and check models**. Copy any [missing weights](docs/dedicated-comfyui.md#copy-the-weights) into the listed folders under `ComfyUI/models` and choose **Check again**. This checks for non-empty files on disk, without checking their contents or external model paths.
+
+The folder is saved for your Windows account in `%LOCALAPPDATA%/filmMaker/portable.txt`, separately from your projects. After renders finish, stop the launcher with Enter and run it again to start the selected copy on port 8189. Stop any separately started copy on that port before switching. Starting the studio alone still uses `COMFYUI_URL` or the default address.
+
 ## Render a standalone test take
 
 Install Node.js 24.24 or later and make FFmpeg and FFprobe available on PATH. Start the [dedicated ComfyUI installation](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio) on port 8189 with the model files described below. From the repository root, run this command in PowerShell 7.
