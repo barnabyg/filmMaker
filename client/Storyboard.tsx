@@ -1,17 +1,9 @@
 import type { Navigation } from "./Stages.tsx";
 import { CheckField, FieldIssue } from "./CheckField.tsx";
 import { FilmStudio } from "./FilmStudio.tsx";
-import {
-  cutTimeline,
-  minimumCutDuration,
-  defaultExport,
-  exportSettingsMessage,
-  invalidExportField,
-  type ExportSettings,
-} from "../shared/film.ts";
+import { minimumCutDuration, exportSettingsMessage } from "../shared/film.ts";
 import {
   type ReactNode,
-  useCallback,
   useEffect,
   useMemo,
   useLayoutEffect,
@@ -48,15 +40,7 @@ import "./production.css";
 import "./readiness.css";
 import "./shot-editor.css";
 import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
-function checkProblem(error: unknown, board: Board, output: ExportSettings) {
-  return {
-    target: (error instanceof ApiError && error.target) || { field: "check" },
-    message: error instanceof Error ? error.message : String(error),
-    board,
-    output,
-  };
-}
-
+import { useStoryboardChecks } from "./useStoryboardChecks.ts";
 const operationLabels = {
   loading: "Loading storyboard…",
   planning: "Planning shots…",
@@ -110,13 +94,20 @@ export function Storyboard({
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [scope, setScope] = useState<EditorScope>("shot");
-  const [checkError, setCheckError] = useState<{
-    target: CheckTarget;
-    message: string;
-    board: Board;
-    output: ExportSettings;
-  }>();
-  const [expanded, setExpanded] = useState(false);
+  const {
+    output,
+    onOutput,
+    workflowCheck,
+    checked,
+    correction,
+    timeline,
+    invalidExport,
+    expanded,
+    setExpanded,
+    check,
+    invalidate,
+    report,
+  } = useStoryboardChecks(endpoint, board);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const libraryTrigger = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -188,11 +179,9 @@ export function Storyboard({
     board.shots.findIndex((s) => s.id === selection),
   );
   const shot = board.shots[index];
-  const checkEpoch = useRef(0);
   function edit(next: Board) {
-    checkEpoch.current++;
+    invalidate();
     setSaveError("");
-    setExpanded(false);
     setBoard(next);
     const serialized = JSON.stringify(next);
     const changed = serialized !== savedSnapshot;
@@ -364,21 +353,14 @@ export function Storyboard({
   }
   async function preflight() {
     setSubmissionFailure("");
-    checkEpoch.current++;
     setOperation("checking");
-    setCheckError(undefined);
     setError("");
     try {
-      const result = await checkBoard();
-      setCheckError(undefined);
-      setWorkflowCheck("Workflow ready");
-      setStatus(
-        `${result.shots} shots ready · ${dirty ? "Unsaved changes" : `Saved revision ${board.revision}`}`,
-      );
-    } catch (e) {
-      setWorkflowCheck("");
-      setExpanded(true);
-      setCheckError(checkProblem(e, board, output));
+      const result = await check();
+      if (result)
+        setStatus(
+          `${result.shots} shots ready · ${dirty ? "Unsaved changes" : `Saved revision ${board.revision}`}`,
+        );
     } finally {
       setOperation("idle");
     }
@@ -387,8 +369,7 @@ export function Storyboard({
     try {
       const latest = await api<Board>(endpoint);
       if (latest.revision === saved?.revision) return true;
-      checkEpoch.current++;
-      setCheckError(undefined);
+      invalidate();
       setSaved(latest);
       setBoard(latest);
       setDraft(localDraft);
@@ -411,8 +392,7 @@ export function Storyboard({
       if (!(await checkSavedRevision(draft))) return;
       setSaveError("");
       if (restore) {
-        checkEpoch.current++;
-        setCheckError(undefined);
+        invalidate();
         setBoard(draft);
         setDirty(true);
         setStatus("Unsaved changes");
@@ -439,6 +419,7 @@ export function Storyboard({
         ...board,
         revision: saved.revision,
       });
+      invalidate();
       clearMatchingDraft();
       setSaved(result);
       setDirty(false);
@@ -448,8 +429,7 @@ export function Storyboard({
     } catch (e) {
       if (e instanceof ApiError && e.target) {
         setError("");
-        setExpanded(true);
-        setCheckError({ target: e.target, message: e.message, board, output });
+        report(e);
       } else setError(String(e));
       setSaveError(`${e} Retry with Save storyboard.`);
       if (e instanceof ApiError && e.status === 409) {
@@ -459,63 +439,14 @@ export function Storyboard({
       setOperation("idle");
     }
   }
-  const [output, setOutput] = useState(defaultExport);
-  const onOutput = useCallback((settings: ExportSettings) => {
-    checkEpoch.current++;
-    setExpanded(false);
-    setOutput(settings);
-  }, []);
-  const [workflowCheck, setWorkflowCheck] = useState("");
-  const checkBoard = useMemo(() => {
-    let pending: Promise<{ shots: number }> | undefined;
-    return () => {
-      pending ??= api<{ shots: number }>(`${endpoint}/preflight`, {
-        ...board,
-        settings: output,
-      }).finally(() => {
-        pending = undefined;
-      });
-      return pending;
-    };
-  }, [board, endpoint, output]);
-  useEffect(() => {
-    setWorkflowCheck("");
-    setCheckError(undefined);
-    if (!board.shots.length) return;
-    const epoch = checkEpoch.current;
-    let current = true;
-    const timer = setTimeout(async () => {
-      if (epoch !== checkEpoch.current) return;
-      try {
-        await checkBoard();
-        if (current && epoch === checkEpoch.current)
-          setWorkflowCheck("Workflow ready");
-      } catch (e) {
-        if (current && epoch === checkEpoch.current) {
-          setCheckError(checkProblem(e, board, output));
-          setWorkflowCheck("");
-        }
-      }
-    }, 400);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [board, output, checkBoard]);
   const resolved = shot && effectiveInputs(board, shot);
   const profile = planningProfiles.find((p) => p.id === resolved?.profile);
-  const timeline = cutTimeline({ board, settings: output });
-  const invalidExport = invalidExportField(output);
   const issue =
     shot &&
     shotValidation(
       { ...shot, profile: resolved.profile },
       invalidExport === "fps" ? undefined : timeline[index].frames,
     );
-  const checked =
-    checkError?.board === board && checkError.output === output
-      ? checkError
-      : undefined;
   function correct(target: CheckTarget) {
     flushSync(() => {
       if (!(stage === "Review & export" && target.field.startsWith("export-")))
@@ -545,27 +476,6 @@ export function Storyboard({
     field?.focus();
     field?.scrollIntoView({ block: "center", inline: "nearest" });
   }
-  function localProblem():
-    | { target: CheckTarget; message: string }
-    | undefined {
-    if (invalidExport)
-      return {
-        target: { field: `export-${invalidExport}` },
-        message: exportSettingsMessage,
-      };
-    for (const [i, candidate] of board.shots.entries()) {
-      const issue = shotValidation(
-        { ...candidate, profile: effectiveInputs(board, candidate).profile },
-        timeline[i].frames,
-      );
-      if (issue)
-        return {
-          target: { field: issue.field, shotId: candidate.id },
-          message: `Shot ${i + 1}: ${issue.message}`,
-        };
-    }
-  }
-  const correction = checked ?? localProblem();
   function generationBlocker() {
     if (busy) return busy;
     if (!savedSnapshot) return error || "Loading storyboard.";
@@ -577,7 +487,6 @@ export function Storyboard({
     if (correction) return correction.message;
     return workflowCheck ? "" : "Checking storyboard workflows…";
   }
-  const generationEpoch = checkEpoch.current;
   const pendingDraft = useRef<Board | null>(null);
   pendingDraft.current = dirty ? board : draft;
   const [preview, setPreview] = useState<"shot" | "reference">("shot");
@@ -1151,10 +1060,7 @@ export function Storyboard({
                     } finally {
                       setOperation("idle");
                     }
-                  } else if (checkEpoch.current === generationEpoch) {
-                    setCheckError(checkProblem(error, board, output));
-                    setExpanded(true);
-                  } else {
+                  } else if (!report(error)) {
                     setSubmissionFailure(
                       `Generation failed for revision ${board.revision} · ${error instanceof Error ? error.message : String(error)}. Run Check storyboard on your current edits before retrying.`,
                     );
