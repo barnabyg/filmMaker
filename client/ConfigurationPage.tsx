@@ -1,7 +1,113 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Configuration } from "../shared/configuration.ts";
+import type {
+  Configuration,
+  PlannerConfiguration,
+  PlannerProvider,
+} from "../shared/configuration.ts";
 import { api } from "./api.ts";
 import "./configuration.css";
+
+function PlannerSettings() {
+  const [current, setCurrent] = useState<PlannerConfiguration>();
+  const [choice, setChoice] = useState<PlannerProvider>();
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const load = useCallback(async (provider?: PlannerProvider) => {
+    setBusy(true);
+    setError("");
+    try {
+      const data = await api<PlannerConfiguration>(
+        "/api/configuration/planner",
+        provider ? { provider } : undefined,
+      );
+      setCurrent(data);
+      setChoice(data.provider);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const changed = choice !== current?.provider;
+  return (
+    <>
+      <h2>Storyboard planner</h2>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void load(changed ? choice : undefined);
+        }}
+      >
+        {current && (
+          <>
+            <label>
+              LLM provider
+              <select
+                disabled={busy}
+                value={choice}
+                onChange={(event) =>
+                  setChoice(event.target.value as PlannerProvider)
+                }
+              >
+                <option value="local">Local LLM (KoboldCpp)</option>
+                <option value="openai">OpenAI API</option>
+                {(current.customAvailable || current.provider === "custom") && (
+                  <option value="custom" disabled={!current.customAvailable}>
+                    Custom server
+                  </option>
+                )}
+              </select>
+            </label>
+            <span>
+              {choice === "local"
+                ? `Plan shots uses the model loaded at 127.0.0.1:${current.localPort}. Film data stays on this computer.`
+                : choice === "openai"
+                  ? `Plan shots sends your brief, storyboard and reference descriptions to OpenAI (${current.openAIModel}).`
+                  : "Plan shots uses the server configured by FILMMAKER_PLANNER_BASE_URL."}
+            </span>
+            {current.managedQwen && (
+              <span>
+                Before rendering, filmMaker closes idle Qwen4 and clears its
+                in-memory session. The next local Plan shots request reloads
+                your preset.
+              </span>
+            )}
+            {!busy && (
+              <span role="status">
+                {changed
+                  ? "Save to use this provider for all projects."
+                  : choice === "local"
+                    ? current.localModel
+                      ? `Active model · ${current.localModel}`
+                      : current.managedQwen
+                        ? "Local selected. Plan shots will start Qwen4."
+                        : "Local selected. Start KoboldCpp with a model loaded, then check again."
+                    : choice === "openai"
+                      ? current.openAIReady
+                        ? "OpenAI selected · API key configured"
+                        : "OpenAI selected. Set OPENAI_API_KEY and restart the studio."
+                      : current.customAvailable
+                        ? "Custom server selected"
+                        : "Custom server unavailable. Choose another provider."}
+              </span>
+            )}
+          </>
+        )}
+        <button disabled={busy} type="submit">
+          {busy
+            ? "Checking planner…"
+            : changed
+              ? "Save planner"
+              : "Check planner"}
+        </button>
+        {error && <span role="alert">{error}</span>}
+      </form>
+    </>
+  );
+}
 
 export function ConfigurationPage() {
   const [folder, setFolder] = useState("");
@@ -38,6 +144,8 @@ export function ConfigurationPage() {
     <section className="configuration">
       <a href="/">← Projects</a>
       <h1>Configuration</h1>
+      <PlannerSettings />
+      <h2>ComfyUI</h2>
       <form
         onSubmit={(event) => {
           event.preventDefault();

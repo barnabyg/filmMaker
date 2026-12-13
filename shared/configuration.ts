@@ -1,3 +1,21 @@
+export type GpuActivity =
+  | { phase: "idle" }
+  | { phase: "releasing" | "loading" }
+  | { phase: "unloading"; takeId: string };
+
+export type PlannerProvider = "local" | "openai" | "custom";
+export interface PlannerConfiguration {
+  provider: PlannerProvider;
+  customAvailable: boolean;
+  openAIReady: boolean;
+  openAIModel: string;
+  customModel?: string;
+  qwenState: "loaded" | "unloaded" | "unknown";
+  localPort: number;
+  managedQwen: boolean;
+  localModel?: string;
+}
+
 export interface Configuration {
   portable: string;
   problem: string;

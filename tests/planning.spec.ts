@@ -160,3 +160,155 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await studio.stop();
   }
 });
+
+test("switch planners across restarts without sharing credentials or falling back", async ({
+  page,
+}, info) => {
+  const requests: { url?: string; auth?: string; model?: string }[] = [];
+  let promptTokens = 6000;
+  let replyLimit = 0;
+  let truncated = false;
+  const local = createServer(async (req, res) => {
+    let data = "";
+    for await (const chunk of req) data += chunk;
+    requests.push({
+      url: req.url,
+      auth: req.headers.authorization,
+      model: data ? JSON.parse(data).model : undefined,
+    });
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/v1/models")
+      return res.end(JSON.stringify({ data: [{ id: "koboldcpp/Qwen4-35B" }] }));
+    if (req.url === "/api/v1/config/max_context_length")
+      return res.end(JSON.stringify({ value: 8192 }));
+    if (req.url === "/api/extra/tokencount")
+      return res.end(
+        JSON.stringify({
+          value: JSON.parse(data).messages?.length === 2 ? promptTokens : 0,
+        }),
+      );
+    replyLimit = JSON.parse(data).max_tokens;
+    if (truncated)
+      return res.end(
+        JSON.stringify({
+          choices: [{ finish_reason: "length", message: { content: "{" } }],
+        }),
+      );
+    const content = JSON.stringify({
+      shots: [
+        {
+          ...shots[0],
+          profile: "wan-text@1",
+          continuity: null,
+          dialogue: "",
+          inputs: { references: [] },
+          continuation: null,
+        },
+      ],
+    });
+    res.end(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: `<think></think>\n\`\`\`json\n${content}\n\`\`\``,
+            },
+          },
+        ],
+      }),
+    );
+  });
+  local.listen(0, "127.0.0.1");
+  await once(local, "listening");
+  const addr = local.address();
+  if (!addr || typeof addr === "string") throw Error("Missing local address");
+  const start = () =>
+    startStudio(info.outputPath("library"), undefined, {
+      KOBOLDCPP_PORT: String(addr.port),
+      OPENAI_API_KEY: "",
+      FILMMAKER_PLANNER_API_KEY: "fixture",
+      FILMMAKER_PLANNER_BASE_URL: "http://127.0.0.1:1/v1",
+    });
+  let studio = await start();
+  try {
+    const select = page.getByLabel("LLM provider");
+    const save = page.getByRole("button", { name: "Save planner" });
+    await page.goto(`${studio.url}/configuration`);
+    await expect(select).toHaveValue("custom");
+    await select.selectOption("local");
+    await save.click();
+    await expect(
+      page.getByText(/Active model · koboldcpp\/Qwen4/),
+    ).toBeVisible();
+    await studio.stop();
+    studio = await start();
+    await page.goto(studio.url);
+    const header = page.getByRole("status", { name: "Planner and Qwen4" });
+    await expect(header).toContainText("Local · Qwen4 35B");
+    await expect(header).toContainText("Qwen4 loaded");
+    await page.getByLabel("Project name").fill("Local film");
+    await page.getByRole("button", { name: "Create project" }).click();
+    const plan = page.getByRole("button", { name: "Plan shots" });
+    await page.getByRole("button", { name: "Plan from a brief" }).click();
+    await page.getByLabel("Scenario").fill("A cyclist.");
+    await plan.click();
+    await expect(
+      page.getByRole("region", { name: "Proposed changes" }),
+    ).toContainText("Pedal past the gate");
+    expect(
+      requests
+        .filter((r) => r.url !== "/v1/models")
+        .map((r) => r.url)
+        .sort(),
+    ).toEqual([
+      "/api/extra/tokencount",
+      "/api/v1/config/max_context_length",
+      "/v1/chat/completions",
+    ]);
+    expect(replyLimit).toBe(2160);
+    expect(requests.every((r) => !r.auth)).toBe(true);
+    expect(requests.find((r) => r.url === "/v1/chat/completions")?.model).toBe(
+      "koboldcpp/Qwen4-35B",
+    );
+    await page.request.post(`${studio.url}/api/configuration/planner`, {
+      data: { provider: "openai" },
+    });
+    await expect(header).toContainText("OpenAI · gpt-4.1-mini", {
+      timeout: 20000,
+    });
+    await expect(header).toContainText("Qwen4 loaded");
+    await page.request.post(`${studio.url}/api/configuration/planner`, {
+      data: { provider: "local" },
+    });
+    await page.getByRole("button", { name: "Discard proposal" }).click();
+    truncated = true;
+    await plan.click();
+    await expect(page.getByText(/reached the reply limit/)).toBeVisible();
+    promptTokens = 8200;
+    await plan.click();
+    await expect(page.getByText(/8192-token context/)).toBeVisible();
+    expect(
+      requests.filter((r) => r.url === "/v1/chat/completions"),
+    ).toHaveLength(2);
+    local.close();
+    await once(local, "close");
+    await plan.click();
+    await expect(page.getByText(/Start KoboldCpp/)).toBeVisible();
+    const settings = await page.context().newPage();
+    await settings.goto(`${studio.url}/configuration`);
+    await expect(settings.getByLabel("LLM provider")).toHaveValue("local");
+    await settings.getByLabel("LLM provider").selectOption("openai");
+    await settings.getByRole("button", { name: "Save planner" }).click();
+    await expect(settings.getByText(/OpenAI selected/)).toBeVisible();
+    await settings.close();
+    await expect(header).toContainText("OpenAI · gpt-4.1-mini", {
+      timeout: 20000,
+    });
+    await expect(header).toContainText("Qwen4 unloaded");
+    await plan.click();
+    await expect(page.getByText(/Set OPENAI_API_KEY/)).toBeVisible();
+  } finally {
+    local.close();
+    await studio.stop();
+  }
+});

@@ -15,8 +15,71 @@ body {
   margin: 0;
 }
 header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.5rem;
   padding: 16px 3vw;
   border-bottom: 1px solid #3b4447;
+}
+.planner-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  flex-wrap: wrap;
+  margin-left: auto;
+  font-size: 0.875rem;
+  min-width: 0;
+}
+.planner-status + .settings-link {
+  margin-left: 0;
+}
+.planner-choice {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.planner-choice span {
+  color: #afbdc0;
+  margin-right: 0.35rem;
+  font-weight: 400;
+}
+.qwen-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.18rem 0.62rem;
+  border-radius: 1rem;
+  background: #293134;
+  color: #c1cacc;
+}
+.qwen-state::before {
+  content: "";
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.qwen-state[data-state="loaded"] {
+  color: #bce8d1;
+  background: #18332e;
+}
+.qwen-state:is(
+  [data-state="loading"],
+  [data-state="unloading"],
+  [data-state="unknown"]
+) {
+  color: #ffda99;
+  background: #3a3022;
+}
+@media (max-width: 800px) {
+  .planner-status {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .planner-status + .settings-link {
+    margin-left: auto;
+  }
 }
 a {
   color: inherit;

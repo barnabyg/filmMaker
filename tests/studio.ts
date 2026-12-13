@@ -14,6 +14,9 @@ export async function startStudio(
   const child = fork("server/main.ts", [], {
     env: {
       ...process.env,
+      LOCALAPPDATA: library,
+      KOBOLDCPP_PORT:
+        backend === "http://127.0.0.1:8189" ? process.env.KOBOLDCPP_PORT : "1",
       ...env,
       FILMMAKER_LIBRARY: library,
       FILMMAKER_PORT: "0",

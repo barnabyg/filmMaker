@@ -1,5 +1,6 @@
 import { retryTransfer, NeedsReview, temporary } from "./retry.ts";
 import { existsSync } from "node:fs";
+import { qwen } from "./qwen.ts";
 import { h3Profile } from "../shared/h3.ts";
 import { h3Loaders } from "./h3.ts";
 import { mkdir, rename, rm } from "node:fs/promises";
@@ -83,6 +84,9 @@ export function saveTake(take: Take) {
   ).run(JSON.stringify(take), take.submission?.promptId ?? null, take.id);
 }
 let running = false;
+export function rendering() {
+  return running;
+}
 async function work() {
   while (true) {
     const waiting = db
@@ -190,6 +194,7 @@ async function work() {
             take.id,
           );
         }
+        await qwen?.beforeSubmit(take.id);
         submission.sentAt = Date.now();
         saveTake(take);
         try {
