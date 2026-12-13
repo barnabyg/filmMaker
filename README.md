@@ -2,6 +2,8 @@
 
 filmMaker saves projects and renders takes through a local ComfyUI instance. A take keeps the submitted prompt, seed, workflow version, resolved graph, and the retrieved MP4.
 
+To permanently remove a project, return to **Projects**, select **Delete** beside its name and confirm. This removes the storyboard, imported copies, takes and exports from the studio library and clears drafts in this browser. Original files outside the library and ComfyUI files are untouched. Finish saves and renders first, including paused films. Copy any exports you want to keep before deleting.
+
 For the complete 20-second mixed-model example, follow [The signal box](examples/cyclist/README.md). The example includes the three reference images, a Windows launcher, and the selective retake and restore procedure.
 
 On the configured Windows PC, double-click **run.bat** in the project folder. It starts the dedicated ComfyUI, starts filmMaker and opens the studio in your browser. Leave the launcher window open during renders. When finished, press **Enter** in that window to stop both apps. If the dedicated ComfyUI was already running, the launcher leaves it running. [Windows setup](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio)

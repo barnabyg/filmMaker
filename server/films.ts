@@ -173,7 +173,9 @@ export function startCut(
 }
 function insertCut(cut: Omit<Cut, "id">) {
   const record = { ...cut, id: undefined, startedAt: Date.now() };
-  db.prepare("INSERT INTO cuts(project_id,status,record) VALUES(?,?,?)").run(
+  db.prepare(`INSERT INTO cuts(id,project_id,status,record)
+    SELECT MAX(COALESCE((SELECT MAX(id) FROM cuts),0),
+               COALESCE((SELECT MAX(last_cut) FROM deleted_projects),0))+1, ?, ?, ?`).run(
     cut.projectId,
     cut.status,
     JSON.stringify(record),

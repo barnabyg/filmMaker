@@ -2,6 +2,17 @@ import type { Storyboard } from "../shared/storyboard.ts";
 
 export type StoredDraft = { key: string; content: string };
 
+export const projectDraftKey = (id: string) =>
+  `filmMaker.storyboard.draft:${id}`;
+
+export function clearProjectDrafts(id: string) {
+  const prefix = projectDraftKey(id);
+  sessionStorage.removeItem(prefix);
+  for (const key of Object.keys(localStorage))
+    if (key === prefix || key.startsWith(`${prefix}:`))
+      localStorage.removeItem(key);
+}
+
 // Save validation rebuilds JSON objects in schema order. Shot order and other
 // arrays stay significant, while property order and the revision do not.
 function boardContent(board: Storyboard) {

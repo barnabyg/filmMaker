@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Project } from "../shared/types.ts";
@@ -38,4 +39,63 @@ export function createProject(name: string) {
     project.name,
   );
   return project;
+}
+
+// Keep deleted film URLs retired even when SQLite would reuse the highest rowid.
+db.exec(
+  "CREATE TABLE IF NOT EXISTS deleted_projects(id TEXT PRIMARY KEY, last_cut INTEGER, pending INTEGER NOT NULL)",
+);
+async function removeMedia(id: string) {
+  if (!/^[\w-]+$/.test(id)) throw new Error("Invalid project folder");
+  try {
+    await rm(path.join(library, id), {
+      recursive: true,
+      force: true,
+      maxRetries: 3,
+    });
+    db.prepare("UPDATE deleted_projects SET pending=0 WHERE id=?").run(id);
+    return true;
+  } catch (error) {
+    console.error("Could not remove deleted project media", id, error);
+    return false;
+  }
+}
+for (const row of db
+  .prepare("SELECT id FROM deleted_projects WHERE pending=1")
+  .all())
+  void removeMedia(String(row.id));
+
+export async function deleteProject(id: string) {
+  if (!db.prepare("SELECT 1 FROM projects WHERE id=?").get(id))
+    return "missing";
+  if (
+    db
+      .prepare(
+        "SELECT 1 FROM cuts WHERE project_id=? AND status IN ('rendering','assembling')",
+      )
+      .get(id) ||
+    db
+      .prepare(
+        "SELECT 1 FROM takes WHERE project_id=? AND json_extract(record,'$.status') IN ('waiting','queued','rendering')",
+      )
+      .get(id)
+  )
+    return "busy";
+
+  // Commit the cleanup request with the catalogue changes so a restart can
+  // finish an interrupted deletion without losing files on rollback.
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare(
+      "INSERT INTO deleted_projects SELECT ?, MAX(id), 1 FROM cuts WHERE project_id=?",
+    ).run(id, id);
+    for (const table of ["cuts", "takes", "storyboards", "image_assets"])
+      db.prepare(`DELETE FROM ${table} WHERE project_id=?`).run(id);
+    db.prepare("DELETE FROM projects WHERE id=?").run(id);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  return (await removeMedia(id)) ? "deleted" : "pending";
 }
