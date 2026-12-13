@@ -24,6 +24,7 @@ function elapsed(ms: number) {
 }
 
 export function FilmJob({
+  primary,
   cut,
   progress,
   uncertain,
@@ -31,6 +32,7 @@ export function FilmJob({
   submit,
   recheck,
 }: {
+  primary?: string;
   cut: Cut;
   uncertain: number;
   progress: NonNullable<FilmState["progress"]>;
@@ -95,9 +97,7 @@ export function FilmJob({
       {running && queued && !pausing && (
         <button
           type="button"
-          className={
-            cut.pauseRequested && uncertain < 0 ? "primary" : undefined
-          }
+          className={cut.pauseRequested && uncertain < 0 ? primary : undefined}
           disabled={pending}
           onClick={() => submit(cut.pauseRequested ? "resume" : "pause")}
         >
@@ -107,7 +107,7 @@ export function FilmJob({
       {uncertain >= 0 && (
         <button
           type="button"
-          className="primary"
+          className={primary}
           disabled={pending}
           onClick={() => recheck(cut.takeIds[uncertain])}
         >

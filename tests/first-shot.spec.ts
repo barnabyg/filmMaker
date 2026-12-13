@@ -49,6 +49,13 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
   await expect(scenario).toBeInViewport({ ratio: 1 });
   await page.keyboard.type("A passenger boards the night train.");
   await expect(page.getByRole("button", { name: "Plan shots" })).toBeEnabled();
+  const emphasis = await stage("Plan shots").evaluate(
+    (button) => getComputedStyle(button).backgroundColor,
+  );
+  await expect(stage("Save storyboard")).not.toHaveCSS(
+    "background-color",
+    emphasis,
+  );
   await stage("Review & export").press("Enter");
   await expect(scenario).toBeHidden();
   await expect(stage("Review & export")).toHaveAttribute(

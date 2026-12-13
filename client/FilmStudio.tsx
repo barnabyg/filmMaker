@@ -154,6 +154,7 @@ export function FilmStudio({
       setPending(false);
     }
   }
+  const primary = stage === "Brief" ? undefined : "primary";
   const reviewing = stage === "Review & export";
   const impacts = review && current?.id === review.data.cutId && (
     <section
@@ -315,7 +316,7 @@ export function FilmStudio({
               <button
                 type="button"
                 disabled={disabled}
-                className={dirty && !jobAction ? "primary" : undefined}
+                className={dirty && !jobAction ? primary : undefined}
                 onClick={save}
               >
                 Save storyboard
@@ -335,7 +336,7 @@ export function FilmStudio({
                 className={
                   reason || jobAction || (reviewing && current)
                     ? undefined
-                    : "primary"
+                    : primary
                 }
                 onClick={() => {
                   onGenerationStart();
@@ -350,6 +351,7 @@ export function FilmStudio({
             </div>
             {latest && film.progress && (
               <FilmJob
+                primary={primary}
                 cut={latest}
                 uncertain={uncertain}
                 progress={film.progress}
