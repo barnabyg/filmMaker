@@ -107,14 +107,9 @@ header:has(.project-title) :focus-visible {
   min-width: 0;
   scroll-padding: 16px;
 }
-.take-workbench .workspace {
-  grid-template-columns: minmax(0, 1fr);
-}
+
 .production-tools :is(form, label, .monitor, .inspector, .workspace, dd) {
   min-width: 0;
-}
-.production-tools .take-workbench dl {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 @media (min-width: 960px) and (min-height: 640px) {
@@ -167,14 +162,11 @@ header:has(.project-title) :focus-visible {
   overflow: auto;
   scrollbar-color: #4b585c transparent;
 }
-.production-pane h2,
-.take-workbench > summary {
+.production-pane h2 {
   font-size: 1rem;
   letter-spacing: -0.025em;
 }
-.take-workbench > summary {
-  cursor: pointer;
-}
+
 .production-pane h3 {
   font-size: 1.125rem;
 }
@@ -297,14 +289,12 @@ header:has(.project-title) :focus-visible {
   grid-template-rows: minmax(0, 1fr) auto;
 }
 .export-settings summary,
-.advanced-inputs summary,
-.brief summary {
+.advanced-inputs summary {
   cursor: pointer;
   font-weight: 600;
 }
 .export-settings[open] > summary,
-.advanced-inputs[open] > summary,
-.brief[open] summary {
+.advanced-inputs[open] > summary {
   margin-bottom: 0.75rem;
 }
 .monitor-title {
@@ -337,15 +327,6 @@ header:has(.project-title) :focus-visible {
   background: #161e21db;
   padding: 0.15rem 0.6rem;
   border-radius: 4px;
-}
-.project-settings .brief {
-  margin: 0.9rem 0;
-  padding: 0.85rem;
-  background: #263135;
-}
-
-.project-settings .brief textarea {
-  height: 3.6rem;
 }
 .project-settings [aria-label="Film export"] > form {
   max-width: none;
@@ -405,11 +386,6 @@ header:has(.project-title) :focus-visible {
   color: #deebea;
 }
 
-.take-workbench {
-  margin: 2rem 0;
-  border-top: 1px solid #46565b;
-  padding-top: 1.3rem;
-}
 @media (max-width: 959px) {
   .project-title {
     max-width: 100%;

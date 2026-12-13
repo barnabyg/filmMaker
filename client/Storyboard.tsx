@@ -1,3 +1,4 @@
+import type { Navigation } from "./Stages.tsx";
 import { CheckField, FieldIssue } from "./CheckField.tsx";
 import { FilmStudio } from "./FilmStudio.tsx";
 import {
@@ -61,18 +62,22 @@ function shotTitle(shot: Shot) {
 }
 
 export function Storyboard({
+  navigation,
   projectId,
   takes,
   assets,
   children,
   gpu,
 }: {
+  navigation: Navigation;
   children: ReactNode;
   gpu: ReactNode;
   projectId: string;
   takes: Take[];
   assets: ReturnType<typeof useProjectImages>;
 }) {
+  const { stage, navigate } = navigation;
+  const editing = stage === "Storyboard";
   const endpoint = `/api/projects/${projectId}/storyboard`;
   const [board, setBoard] = useState<Board>(blankStoryboard);
   const [selection, select] = useState("");
@@ -200,10 +205,20 @@ export function Storyboard({
   }
   const player = useRef<HTMLVideoElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
-  const briefRef = useRef<HTMLDetailsElement>(null);
+  const layout = useRef<HTMLDivElement>(null);
+  const tools = useRef<HTMLDivElement>(null);
+  const scroll = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    // The inspector and cut editor share a scroll container but have independent positions.
+    if (tools.current) tools.current.scrollTop = scroll.current.get(stage) ?? 0;
+    for (const video of layout.current?.querySelectorAll<HTMLVideoElement>(
+      "[hidden] video",
+    ) ?? [])
+      video.pause();
+  }, [stage]);
   const scenarioRef = useRef<HTMLTextAreaElement>(null);
   function openBrief() {
-    if (briefRef.current) briefRef.current.open = true;
+    flushSync(() => navigate("Brief"));
     scenarioRef.current?.focus();
   }
   const activeCardRef = useRef<HTMLButtonElement>(null);
@@ -422,6 +437,7 @@ export function Storyboard({
       : undefined;
   function correct(target: CheckTarget) {
     flushSync(() => {
+      navigate(target.field === "runtime" ? "Brief" : "Storyboard");
       if (target.shotId) {
         select(target.shotId);
         setPreview("shot");
@@ -562,8 +578,42 @@ export function Storyboard({
           </button>
         </section>
       )}
-      <div className="production-layout">
-        <fieldset disabled={disabled} className="storyboard-overview">
+      <div ref={layout} className="production-layout" data-stage={stage}>
+        <div hidden={stage !== "Brief"} className="planning-stage">
+          <fieldset disabled={disabled}>
+            <FilmBrief
+              scenarioRef={scenarioRef}
+              brief={board.brief}
+              change={(brief) => edit({ ...board, brief })}
+              plan={plan}
+              planning={busy === "Planning shots…"}
+            />
+            {proposal && (
+              <PlanReview
+                shots={proposal}
+                original={board.shots}
+                brief={board.brief}
+                apply={() => {
+                  edit({ ...board, shots: proposal });
+                  navigate("Storyboard");
+                }}
+                discard={() => {
+                  setProposal(null);
+                  setStatus(
+                    dirty
+                      ? "Unsaved changes"
+                      : `Saved revision ${board.revision}`,
+                  );
+                }}
+              />
+            )}
+          </fieldset>
+        </div>
+        <fieldset
+          disabled={disabled}
+          hidden={!editing}
+          className="storyboard-overview"
+        >
           <div className="production-pane preview-pane">
             <div className="monitor-title">
               <h2>Preview</h2>
@@ -733,8 +783,15 @@ export function Storyboard({
             ))}
           </section>
         </fieldset>
-        <div className="production-tools">
-          <fieldset disabled={disabled}>
+        <div
+          hidden={!editing && stage !== "Review & export"}
+          ref={tools}
+          onScroll={(event) =>
+            scroll.current.set(stage, event.currentTarget.scrollTop)
+          }
+          className="production-tools"
+        >
+          <fieldset hidden={!editing} disabled={disabled}>
             <aside
               className="production-pane production-inspector"
               aria-label="Storyboard inspector"
@@ -925,45 +982,29 @@ export function Storyboard({
               onError={setError}
               scene={shot?.scene || ""}
             />
+          </fieldset>
+          <fieldset disabled={disabled}>
             <section className="production-pane project-settings">
-              <FilmBrief
-                briefRef={briefRef}
-                scenarioRef={scenarioRef}
-                brief={board.brief}
-                change={(brief) => edit({ ...board, brief })}
-                plan={plan}
-                planning={busy === "Planning shots…"}
-              />
-              {proposal && (
-                <PlanReview
-                  shots={proposal}
-                  original={board.shots}
-                  brief={board.brief}
-                  apply={() => edit({ ...board, shots: proposal })}
-                  discard={() => {
-                    setProposal(null);
-                    setStatus(
-                      dirty
-                        ? "Unsaved changes"
-                        : `Saved revision ${board.revision}`,
-                    );
-                  }}
-                />
-              )}
-
               <FilmStudio
                 bar={bar}
                 disabled={disabled || !!proposal}
                 workflow={workflowCheck}
+                navigation={navigation}
                 checkSummary={
-                  showDetails && (
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      onClick={() => setExpanded(!expanded)}
-                    >
-                      Generation details
+                  proposal && stage !== "Brief" ? (
+                    <button type="button" onClick={openBrief}>
+                      Review proposal
                     </button>
+                  ) : (
+                    showDetails && (
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => setExpanded(!expanded)}
+                      >
+                        Generation details
+                      </button>
+                    )
                   )
                 }
                 onOutput={onOutput}
@@ -999,8 +1040,8 @@ export function Storyboard({
               />
             </section>
           </fieldset>
-          {children}
         </div>
+        {children}
       </div>
       <section className="board-save" aria-label="Storyboard controls">
         <div className="revision-state">

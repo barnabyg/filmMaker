@@ -23,12 +23,13 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
     await page.getByLabel("Project name").fill("Qwen4 GPU handoff");
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Plan from a brief" }).click();
-    await openStandaloneTestRender(page);
+
     const alert = page.getByRole("alert");
     const activity = page.getByRole("status", { name: "GPU activity" });
     const header = page.getByRole("status", { name: "Planner and Qwen4" });
     await expect(header).toContainText("Local · Qwen4 35B");
     const plan = async () => {
+      await page.getByRole("button", { name: "Brief", exact: true }).click();
       await page
         .getByLabel("Scenario")
         .fill(
@@ -55,6 +56,7 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
       await page.getByRole("button", { name: "Discard proposal" }).click();
     }
     expect((await settings()).localModel).toContain("koboldcpp/Qwen4");
+    await openStandaloneTestRender(page);
     await page
       .getByLabel("Shot prompt")
       .fill(

@@ -106,6 +106,9 @@ async function exportWhileAway(
             .getByRole("button", { name: "Save storyboard", exact: true })
             .click();
           await other.getByRole("button", { name: "Generate film" }).click();
+          await other
+            .getByRole("button", { name: "Review & export", exact: true })
+            .click();
           await expect(other.getByLabel("Film player")).toBeVisible({
             timeout: 60000,
           });
@@ -119,6 +122,9 @@ async function exportWhileAway(
         expect(await update.getAttribute("datetime")).toBe(lastUpdate);
         await reopened.getByRole("button", { name: "Resume film" }).click();
       }
+      await reopened
+        .getByRole("button", { name: "Review & export", exact: true })
+        .click();
       const player = reopened.getByLabel("Film player");
       await expect(player).toBeVisible({ timeout: 60000 });
       await expect
@@ -259,12 +265,16 @@ test("a failed replacement leaves the last verified film playable", async ({
     await page.getByLabel("Export width").fill("320");
     await page.getByLabel("Export frame rate").fill("24");
     await page.getByRole("button", { name: "Generate film" }).click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const player = page.getByLabel("Film player");
     await expect(player).toBeVisible({ timeout: 60000 });
     const original = await player.getAttribute("src");
     if (!original) throw Error("Missing playable film");
     const mediaUrl = new URL(original, page.url()).href;
     const before = await (await page.request.get(mediaUrl)).body();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await prompt.fill("Short fragment");
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
@@ -274,6 +284,9 @@ test("a failed replacement leaves the last verified film playable", async ({
       page.getByText("Film failed · Shot 1 is shorter than its cut duration."),
     ).toBeVisible({ timeout: 60000 });
     await page.reload();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(player).toHaveAttribute("src", original);
     await expect
       .poll(() => player.evaluate((e: HTMLVideoElement) => e.videoWidth))

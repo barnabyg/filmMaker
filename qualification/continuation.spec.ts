@@ -47,6 +47,9 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
     await page.getByLabel("Export width").fill("640");
     await page.getByLabel("Export height").fill("368");
     await page.getByRole("button", { name: "Generate film" }).click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const player = page.getByLabel("Film player");
     await expect(player.or(page.getByRole("alert").first())).toBeVisible({
       timeout: 5 * 60 * 60 * 1000,
@@ -55,6 +58,9 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
       throw Error(await page.getByRole("alert").first().innerText());
     await openStandaloneTestRender(page);
     await expect(page.getByText(/Source frame 79 of take/)).toBeVisible();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const duration = await player.evaluate(async (el: HTMLVideoElement) => {
       el.muted = true;
       await el.play();

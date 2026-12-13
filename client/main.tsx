@@ -10,6 +10,7 @@ import { ShotStudio } from "./ShotStudio.tsx";
 import { Storyboard } from "./Storyboard.tsx";
 import { GpuNotice, useGpuActivity } from "./GpuActivity.tsx";
 import { PlannerStatus } from "./PlannerStatus.tsx";
+import { useStages } from "./Stages.tsx";
 function App() {
   const [projects, setProjects] = useState<Project[]>([]),
     [name, setName] = useState(""),
@@ -24,6 +25,7 @@ function App() {
   );
   const inProject = project && location.pathname !== "/configuration";
   const takeState = useProjectTakes(project?.id, setError);
+  const { header, back, ...navigation } = useStages();
   const activity = useGpuActivity();
   const assets = useProjectImages(project?.id, setError, takeState.takes);
   return (
@@ -35,6 +37,7 @@ function App() {
             {project.name}
           </h1>
         )}
+        {inProject && header}
         {!inProject && location.pathname !== "/configuration" && (
           <PlannerStatus phase={activity.phase} />
         )}
@@ -47,6 +50,7 @@ function App() {
           <ConfigurationPage />
         ) : project ? (
           <Storyboard
+            navigation={navigation}
             gpu={
               <>
                 <GpuNotice activity={activity} />
@@ -57,8 +61,11 @@ function App() {
             takes={takeState.takes}
             assets={assets}
           >
-            <details className="take-workbench">
-              <summary>Standalone test render</summary>
+            <section
+              hidden={navigation.stage !== "Standalone test render"}
+              className="take-workbench"
+            >
+              {back}
               <p>
                 Try a prompt and save the result as a separate project take.
               </p>
@@ -70,7 +77,7 @@ function App() {
                   activity.phase === "unloading" ? activity.takeId : undefined
                 }
               />
-            </details>
+            </section>
           </Storyboard>
         ) : (
           <>
