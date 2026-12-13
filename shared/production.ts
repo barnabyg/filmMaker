@@ -1,3 +1,4 @@
+import type { NativePreset } from "./native.ts";
 import type {
   CheckTarget,
   InputScope,
@@ -29,6 +30,7 @@ export interface Binding {
 }
 export interface ProductionSettings {
   profile?: string;
+  nativePreset?: NativePreset;
   references?: Binding[];
   loras?: TakeLora[];
 }
@@ -87,6 +89,11 @@ export function effectiveInputs(board: Storyboard, shot: Shot) {
       : [];
   return {
     profile,
+    nativePreset:
+      shot.inputs?.nativePreset ??
+      scene.nativePreset ??
+      defaults.nativePreset ??
+      "default",
     references:
       shot.inputs?.references ??
       (shot.openingImageId

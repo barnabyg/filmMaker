@@ -36,6 +36,10 @@ export function buildGraph(take: Take): WorkflowGraph {
       // Both sampling passes use the opening workflow's prompt, encoder and VAE.
       Object.assign(nodes, structuredClone(stillGraph));
       delete nodes["15"];
+      Object.assign(nodes["107"].inputs, {
+        width: take.settings.width,
+        height: take.settings.height,
+      });
       nodes["110"].inputs.noise_seed = take.seed;
       nodes["111"].inputs.noise_seed = take.seed;
       nodes["113"].inputs.filename_prefix = `filmMaker/${take.id}-opening`;

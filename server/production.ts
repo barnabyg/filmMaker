@@ -1,3 +1,4 @@
+import { nativePresets, nativeSize } from "../shared/native.ts";
 import { readFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -133,6 +134,11 @@ function readSettings(value: unknown): ProductionSettings | undefined {
   const p = object(value);
   const result: ProductionSettings = {};
   if (p.profile !== undefined) result.profile = string(p.profile);
+  if (p.nativePreset !== undefined) {
+    const preset = nativePresets.find((id) => id === p.nativePreset);
+    if (!preset) throw new InputError("Choose a native resolution preset");
+    result.nativePreset = preset;
+  }
   if (p.references !== undefined) {
     if (!Array.isArray(p.references) || p.references.length > 3)
       throw new InputError("Choose ordered reference inputs", {
@@ -181,6 +187,15 @@ export function shotTake(
         },
       );
   }
+  const timing =
+    profile === h3Profile.id
+      ? h3SettingsForDuration(shot.duration)
+      : profile === openingProfile.id
+        ? openingProfile.settings
+        : {
+            ...textProfile.settings,
+            frames: shot.duration <= 17 / 16 ? 17 : 81,
+          };
   const take: Take = {
     id: randomUUID(),
     shotId: shot.id,
@@ -190,16 +205,11 @@ export function shotTake(
     prompt: shot.prompt,
     seed,
     loras,
-    settings: {
-      ...textProfile.settings,
-      frames: shot.duration <= 17 / 16 ? 17 : 81,
-    },
+    settings: { ...timing, ...nativeSize(profile, inputs.nativePreset) },
   };
   if (profile === h3Profile.id) {
     take.references = resolveReferences(references, images, shot.prompt);
-    take.settings = h3SettingsForDuration(shot.duration);
   } else if (profile === openingProfile.id) {
-    take.settings = { ...openingProfile.settings };
     if (shot.continuation || references.length === 0) return take;
     if (references.length !== 1 || references[0].role !== "Opening image")
       throw new InputError(

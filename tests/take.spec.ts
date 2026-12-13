@@ -17,6 +17,20 @@ test("a reference-free take plays the same retrieved video after restarting the 
       .getByLabel("Workflow", { exact: true })
       .selectOption({ label: "Wan 2.2 · Text to video" });
     await page.getByLabel("Seed", { exact: true }).fill("103");
+    const id = new URL(page.url()).searchParams.get("project");
+    const rejected = await page.request.post(
+      `${studio.url}/api/projects/${id}/takes`,
+      {
+        data: {
+          profile: "wan-text@1",
+          seed: 103,
+          prompt: "A red door",
+          settings: { width: 768, height: 432, frames: 17, fps: 16 },
+        },
+      },
+    );
+    expect(rejected.status()).toBe(400);
+    expect(await rejected.text()).toContain("native resolution preset");
     generator.faults.missingNode = "UNETLoader";
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     await page

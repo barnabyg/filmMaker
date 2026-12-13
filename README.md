@@ -42,6 +42,18 @@ Open [the local studio](http://127.0.0.1:4173) and create a project. In the prev
 
 At 390 × 844, the shot cards follow the preview. Use Enter on a card to focus its **Render prompt**, then Tab to **Cut duration (seconds)**. Open **Advanced shot inputs** to edit references, workflow, scene settings or action. Close the section and Tab to **Back to shot** to return to the same card. On a laptop, the inspector shows the shot title, save status and **Save storyboard** together. Open **Film brief** or **Export settings** below the editor to adjust the scenario, dimensions or frame rate.
 
+Use **Advanced shot inputs → Native resolution & aspect ratio** to set the frame ComfyUI generates. Under **Edit settings for**, set a project default or override it for a scene or shot. **Inherit** follows the parent preset, while **Model default** restores the original workflow size. **Standalone test render** has its own selector.
+
+| Workflow    | Model default | Landscape (16:9)        | Portrait (9:16)         | Square (1:1)  |
+| ----------- | ------------- | ----------------------- | ----------------------- | ------------- |
+| Wan text    | 480 × 320     | 512 × 288 or 1280 × 720 | 288 × 512 or 720 × 1280 | 384 or 640 px |
+| Wan opening | 640 × 368     | 768 × 432 or 1280 × 720 | 432 × 768 or 720 × 1280 | 480 or 640 px |
+| MiniMax H3  | 640 × 352     | 512 × 288 or 1024 × 576 | 288 × 512 or 576 × 1024 | 480 or 640 px |
+
+Switching workflows preserves the preset and adapts its dimensions to the new model. Generated opening stills use the same size as the video. Match the aspect ratio in **Export settings** to avoid black bars.
+
+The GPU memory warning compares pixels per frame with the model default and flags high risk at twice the pixel count. Actual VRAM use also depends on the model, frame count and references. Only the default sizes have been hardware-qualified. Try a standalone take before generating a whole film at a larger size.
+
 Each running studio owns one library exclusively. To start a second studio, choose a different `FILMMAKER_LIBRARY` and port. After a crash, the operating system releases ownership so the studio can recover its jobs.
 
 Choose **Configuration → Storyboard planner → LLM provider**, then **Save planner**. The selection applies to the next **Plan shots** request in every project and persists in `%LOCALAPPDATA%/filmMaker/planner.txt`. The planner receives the brief, storyboard and reference metadata, including descriptions. Images stay in the library.
@@ -101,7 +113,7 @@ $env:COMFYUI_URL = 'http://127.0.0.1:8189'
 pwsh -File ./scripts/start-studio.ps1
 ```
 
-Create a project and open **Standalone test render**, then select **Wan 2.2 · Opening image**. Leave **Opening frame** set to **Generate from motion prompt**. Enter “A yellow bicycle leans against a red brick station at dusk. Leaves blow across the platform.” Set the seed to 3417 and select **Render test take**. ComfyUI uses the Wan text weights to generate a single 640 × 368 still from that prompt and seed, then animates it with the Wan opening workflow. The finished take plays in the monitor. Its PNG appears in the reference library and the opening-frame picker for reuse.
+Create a project and open **Standalone test render**, then select **Wan 2.2 · Opening image**. Leave **Opening frame** set to **Generate from motion prompt**. Enter “A yellow bicycle leans against a red brick station at dusk. Leaves blow across the platform.” Set the seed to 3417 and select **Render test take**. ComfyUI uses the Wan text weights to generate a single still at the default 640 × 368 from that prompt and seed, then animates it with the Wan opening workflow. The finished take plays in the monitor. Its PNG appears in the reference library and the opening-frame picker for reuse.
 
 In a storyboard, an independent Wan opening shot generates its still when it has no assigned or inherited reference. To override a project or scene reference, choose custom references on the shot and clear the opening image input. Frame-linked shots use their selected source frame.
 
@@ -124,7 +136,7 @@ Start ComfyUI with the four model files below. From the filmMaker repository roo
 
 Enter “The cyclist in <Picture 1> opens the door and steps into the workshop in <Picture 2>. A hinge creaks and rain falls outside.” Choose **Swap picture order**. The room becomes picture 1 and the cyclist picture 2, including in the prompt. Render the shot and play the take with sound. The monitor shows the saved prompt, ordered roles and hashes after reopening the project.
 
-The [H3 workflow](profiles/h3-ref2va-v1.json) uses two image references, native audio synthesis, 20 `res_multistep` steps with simple scheduling and no LoRA. The first and second references bind to LoadImage nodes 137 and 139. Node 136 receives the references in that order, the prompt, dimensions and frame count. Node 129 receives the seed. Node 130 combines the decoded video and audio at 24 fps and node 92 saves the MP4. Plan cuts of 4–15 s on 24 fps boundaries. Cuts up to 10 s use 243 source frames, and longer cuts use 362. Both use 640 × 352. The 15 s hardware run decoded 362 H.264 frames at 24 fps (15.083333 s of video) and 15.075 s of AAC audio.
+The [H3 workflow](profiles/h3-ref2va-v1.json) uses two image references, native audio synthesis, 20 `res_multistep` steps with simple scheduling and no LoRA. The first and second references bind to LoadImage nodes 137 and 139. Node 136 receives the references in that order, the prompt, dimensions and frame count. Node 129 receives the seed. Node 130 combines the decoded video and audio at 24 fps and node 92 saves the MP4. Plan cuts of 4–15 s on 24 fps boundaries. Cuts up to 10 s use 243 source frames, and longer cuts use 362. Both default to 640 × 352. The 15 s hardware run decoded 362 H.264 frames at 24 fps (15.083333 s of video) and 15.075 s of AAC audio.
 
 | ComfyUI directory | File                                              |
 | ----------------- | ------------------------------------------------- |

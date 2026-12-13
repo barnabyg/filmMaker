@@ -16,6 +16,10 @@ test("a blank opening frame generates a reusable project image from the prompt a
     await openStandaloneTestRender(page);
     const workflow = page.getByLabel("Workflow", { exact: true });
     await workflow.selectOption("wan-opening@1");
+    await page
+      .getByRole("form", { name: "Test take settings" })
+      .getByRole("combobox", { name: /Native resolution/ })
+      .selectOption("square-large");
     const prompt = "A yellow bicycle outside a station. Leaves blow past.";
     await page.getByLabel("Motion prompt").fill(prompt);
     await page.getByLabel("Seed", { exact: true }).fill("314");
@@ -34,6 +38,8 @@ test("a blank opening frame generates a reusable project image from the prompt a
     expect(graph["5"].inputs.text).toBe(prompt);
     expect(graph["110"].inputs.noise_seed).toBe(314);
     expect(graph["107"].inputs.length).toBe(1);
+    for (const node of ["107", "7"])
+      expect(graph[node].inputs).toMatchObject({ width: 640, height: 640 });
     expect(graph["7"].inputs.start_image).toEqual(graph["113"].inputs.images);
     expect(generator.uploads).toHaveLength(0);
     const picker = page.getByLabel("Opening frame", { exact: true });

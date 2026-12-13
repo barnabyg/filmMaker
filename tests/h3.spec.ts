@@ -92,11 +92,20 @@ test("reordering same-named character and setting images preserves prompt meanin
     await page
       .getByLabel("Generated length", { exact: true })
       .selectOption("15");
+    const size = page
+      .getByRole("form", { name: "Test take settings" })
+      .getByRole("combobox", { name: /Native resolution/ });
+    await size.selectOption("portrait-large");
+    await expect(size).toHaveAccessibleDescription(/High GPU memory risk/);
     await render.click();
     await expect(
       page.getByRole("button", { name: "Take 2 · ready" }),
     ).toBeVisible({ timeout: 20000 });
     expect(generator.submissions[1]["136"].inputs.length).toBe(362);
+    expect(generator.submissions[1]["136"].inputs).toMatchObject({
+      width: 576,
+      height: 1024,
+    });
     await page.reload();
     await openStandaloneTestRender(page);
     await expect(page.getByText(/<Picture 1> · Setting/)).toBeVisible();
