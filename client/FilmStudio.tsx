@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { CheckField } from "./CheckField.tsx";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   defaultExport,
   type FilmState,
@@ -10,19 +11,29 @@ import { api } from "./api.ts";
 export function FilmStudio({
   projectId,
   check,
+  checkSummary,
   onOutput,
   marked,
   mark,
   revision,
   dirty,
+  generationBlocker,
+  onGenerationFailure,
+  saveMessage,
+  save,
 }: {
   projectId: string;
   onOutput: (settings: ExportSettings) => void;
   marked: string[];
   mark: (id: string, checked: boolean) => void;
+  checkSummary?: ReactNode;
   check?: (settings: ExportSettings) => Promise<void>;
   revision: number;
   dirty: boolean;
+  generationBlocker: string;
+  onGenerationFailure: (error: unknown) => Promise<void>;
+  saveMessage: string;
+  save: () => Promise<void>;
 }) {
   const player = useRef<HTMLVideoElement>(null);
   const endpoint = `/api/projects/${projectId}/films`;
@@ -80,7 +91,22 @@ export function FilmStudio({
     pending ||
     latest?.status === "rendering" ||
     latest?.status === "assembling";
-  async function submit(data: Record<string, unknown>) {
+  const blocker = !loaded
+    ? error || "Loading film export."
+    : busy
+      ? "Wait for the current film job to finish."
+      : generationBlocker;
+  const needsSave = !blocker && (dirty || revision < 1);
+  const reason =
+    blocker ||
+    (needsSave
+      ? saveMessage || "Save the storyboard before generating this film."
+      : "");
+  async function submit(
+    data: Record<string, unknown>,
+    onFailure: (error: unknown) => void | Promise<void> = (error) =>
+      setError(String(error)),
+  ) {
     setPending(true);
     setError("");
     try {
@@ -92,7 +118,7 @@ export function FilmStudio({
         setFilm(result);
       }
     } catch (e) {
-      setError(String(e));
+      await onFailure(e);
     } finally {
       setPending(false);
     }
@@ -182,38 +208,53 @@ export function FilmStudio({
       <form
         onSubmit={async (event) => {
           event.preventDefault();
-          await submit({ revision, settings: output });
+          if (!reason)
+            await submit({ revision, settings: output }, onGenerationFailure);
         }}
       >
-        <fieldset disabled={busy}>
-          <legend>Project export settings</legend>
-          {(["width", "height", "fps"] as const).map((key) => (
-            <label key={key}>
-              {key === "fps" ? "Export frame rate" : `Export ${key}`}
-              <input
-                type="number"
-                min={key === "fps" ? 1 : 2}
-                max={key === "fps" ? 120 : 4096}
-                step={key === "fps" ? 1 : 2}
-                value={output[key] || ""}
-                required
-                onChange={(e) =>
-                  change({ ...output, [key]: Number(e.target.value) })
-                }
-              />
-            </label>
-          ))}
-        </fieldset>
+        <details className="export-settings">
+          <summary>Export settings</summary>
+          <fieldset disabled={busy} aria-label="Project export settings">
+            {(["width", "height", "fps"] as const).map((key) => (
+              <CheckField
+                key={key}
+                field={`export-${key}`}
+                label={key === "fps" ? "Export frame rate" : `Export ${key}`}
+              >
+                <input
+                  type="number"
+                  min={key === "fps" ? 1 : 2}
+                  max={key === "fps" ? 120 : 4096}
+                  step={key === "fps" ? 1 : 2}
+                  value={output[key] || ""}
+                  required
+                  onChange={(e) =>
+                    change({ ...output, [key]: Number(e.target.value) })
+                  }
+                />
+              </CheckField>
+            ))}
+          </fieldset>
+        </details>
         <button
           type="button"
+          id="board-check"
           disabled={!loaded || !check}
           onClick={() => check?.(output)}
         >
           Check storyboard
         </button>
+        {checkSummary}
+        {reason && <p id="generation-readiness">{reason}</p>}
+        {needsSave && (
+          <button type="button" onClick={save}>
+            Save storyboard to generate
+          </button>
+        )}
         <button
           type="submit"
-          disabled={!loaded || busy || dirty || revision < 1}
+          aria-describedby={reason ? "generation-readiness" : undefined}
+          disabled={!!reason}
         >
           Generate film
         </button>

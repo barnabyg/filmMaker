@@ -2,20 +2,97 @@ import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { writeFile, readFile } from "node:fs/promises";
 import { startGenerator } from "./generator.ts";
-import { startStudio } from "./studio.ts";
+import { openStandaloneTestRender, startStudio } from "./studio.ts";
 
-async function firstCut(page: Page, url: string) {
+async function firstCut(
+  page: Page,
+  url: string,
+  prompts = ["Silent red light", "Blue bell rings"],
+) {
   await page.goto(url);
   await page.getByLabel("Project name").fill("Take comparisons");
   await page.getByRole("button", { name: "Create project" }).click();
-  for (const prompt of ["Silent red light", "Blue bell rings"]) {
+  for (const prompt of prompts) {
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     await page.getByLabel("Render prompt", { exact: true }).fill(prompt);
   }
-  await page.getByRole("button", { name: "Save storyboard" }).click();
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
   await page.getByRole("button", { name: "Generate film" }).click();
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
 }
+
+test("a filmmaker editing shot 1 can compare retakes of only the marked shots in the current cut", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(
+    info.outputPath("backend"),
+    false,
+    true,
+  );
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await firstCut(page, studio.url, [
+      "Silent red light",
+      "Blue bell rings",
+      "Train arrives",
+    ]);
+    const player = page.getByLabel("Film player");
+    const original = await player.getAttribute("src");
+    if (!original) throw Error("Missing first cut");
+
+    await page.getByRole("button", { name: "Add shot", exact: true }).click();
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("Train departs");
+    await page.getByLabel("Include shot 4 in batch").check();
+    await expect(
+      page.getByRole("button", { name: "Render 0 marked shots" }),
+    ).toBeDisabled();
+    await page.getByRole("button", { name: /^1\. Silent red light/ }).click();
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("Signal turns green");
+    const shotTwo = page.getByLabel("Include shot 2 in batch");
+    await shotTwo.check();
+    await page.getByLabel("Retake shot 2", { exact: true }).uncheck();
+    await expect(shotTwo).not.toBeChecked();
+    await shotTwo.check();
+    await page.getByLabel("Include shot 3 in batch").check();
+    await expect(
+      page.getByRole("heading", { name: "Shot 1 · Signal turns green" }),
+    ).toBeVisible();
+    await page
+      .getByLabel("After batch succeeds")
+      .selectOption({ label: "Compare first" });
+    await page.getByRole("button", { name: "Render 2 marked shots" }).click();
+    await expect(page.getByText("Retakes ready to compare")).toBeVisible({
+      timeout: 60000,
+    });
+
+    const review = page.getByLabel("Review shot");
+    const takes = page.getByLabel("Review take").getByRole("option");
+    await review.selectOption({ label: "1. Silent red light" });
+    await expect(takes).toHaveCount(1);
+    await review.selectOption({ label: "2. Blue bell rings" });
+    await expect(takes).toHaveCount(2);
+    await review.selectOption({ label: "3. Train arrives" });
+    await expect(takes).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "Loop join" })).toBeEnabled();
+    await expect(player).toHaveAttribute("src", original);
+    await player.evaluate((video: HTMLVideoElement) => video.play());
+    await expect
+      .poll(() =>
+        player.evaluate((video: HTMLVideoElement) => video.currentTime),
+      )
+      .toBeGreaterThan(0.1);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
 
 test("a same-seed retake stays available for comparison without replacing the film", async ({
   page,
@@ -33,7 +110,7 @@ test("a same-seed retake stays available for comparison without replacing the fi
     const original = await player.getAttribute("src");
     if (!original) throw Error("Missing first cut");
     await page.getByLabel("Retake shot 2", { exact: true }).check();
-    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await page.getByRole("button", { name: "Render 1 marked shot" }).click();
     await expect(page.getByText("Retakes ready to compare")).toBeVisible({
       timeout: 60000,
     });
@@ -167,11 +244,11 @@ test("an automatically accepted batch can be trimmed, reordered and restored wit
           .evaluate((el: HTMLVideoElement) => el.currentTime),
       )
       .toBeCloseTo(0.25, 2);
-    await page.getByLabel("Select storyboard shot 1", { exact: true }).check();
+    await page.getByLabel("Include shot 1 in batch", { exact: true }).check();
     await page.getByLabel("Retake seed").selectOption("fresh");
     await page.getByLabel("After batch succeeds").selectOption("automatic");
     generator.outputOverrides.set(4, generator.media);
-    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await page.getByRole("button", { name: "Render 2 marked shots" }).click();
     await nextCut();
     expect(await frameColors()).toBe("R".repeat(32));
     expect(generator.submissions).toHaveLength(4);
@@ -194,7 +271,9 @@ test("an automatically accepted batch can be trimmed, reordered and restored wit
     await nextCut();
     expect(await frameColors()).toBe("R".repeat(16) + "B".repeat(15));
     await page.getByRole("button", { name: "Move up", exact: true }).click();
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await nextCut();
     expect(await frameColors()).toBe("B".repeat(15) + "R".repeat(16));
     expect(generator.submissions).toHaveLength(4);
@@ -224,7 +303,7 @@ test("a failed automatic batch retains the playable cut and its successful candi
     for (const n of [1, 2])
       await page.getByLabel(`Retake shot ${n}`, { exact: true }).check();
     await page.getByLabel("After batch succeeds").selectOption("automatic");
-    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await page.getByRole("button", { name: "Render 2 marked shots" }).click();
     await expect(page.getByText(/Film failed · Shot 2/)).toBeVisible({
       timeout: 60000,
     });
@@ -268,19 +347,22 @@ test("a saved lock and reorder survives an ambiguous replacement and rechecking 
     const initial = await state();
     generator.faults.dropResponse = true;
     generator.faults.unavailableQueue = true;
-    await page.getByLabel("Select storyboard shot 1", { exact: true }).check();
+    await page.getByLabel("Include shot 1 in batch", { exact: true }).check();
     await page.getByLabel("After batch succeeds").selectOption("automatic");
-    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await page.getByRole("button", { name: "Render 1 marked shot" }).click();
     await expect.poll(() => generator.submissions.length).toBe(3);
     await page.getByRole("button", { name: /^2\. Blue bell rings/ }).click();
     await page.getByRole("button", { name: "Move up" }).click();
     await page.getByRole("button", { name: "Lock shot", exact: true }).click();
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await expect(page.getByText(/Cut \d+ · storyboard revision 2/)).toBeVisible(
       { timeout: 30000 },
     );
     const edited = await state();
     expect(edited.takeIds).toEqual([...initial.takeIds].reverse());
+    await openStandaloneTestRender(page);
     await page
       .getByRole("button", { name: "Take 3 · review", exact: true })
       .click();
@@ -302,6 +384,81 @@ test("a saved lock and reorder survives an ambiguous replacement and rechecking 
       .toBeTruthy();
     await expect(page.getByLabel("Film player")).toBeVisible();
     expect(generator.submissions).toHaveLength(3);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
+test("a standalone test take plays without changing the storyboard or current cut", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(
+    info.outputPath("backend"),
+    false,
+    true,
+  );
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await firstCut(page, studio.url);
+    const firstShot = page.getByRole("button", {
+      name: /^1\. Silent red light/,
+    });
+    const secondShot = page.getByRole("button", {
+      name: /^2\. Blue bell rings/,
+    });
+    await firstShot.click();
+    const marked = page.getByLabel("Retake shot 2", { exact: true });
+    await marked.check();
+    const film = page.getByLabel("Film player");
+    const original = await film.getAttribute("src");
+    if (!original) throw Error("Missing completed cut");
+    const workbench = page.getByText("Standalone test render", { exact: true });
+    await expect(workbench).toBeVisible();
+    await workbench.focus();
+    await page.keyboard.press("Enter");
+    await page
+      .getByLabel("Workflow", { exact: true })
+      .selectOption("wan-text@1");
+    await page
+      .getByLabel("Shot prompt", { exact: true })
+      .fill("A kite over the sea");
+    await page.getByLabel("Seed", { exact: true }).fill("877");
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("button", { name: "Render test take" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    const monitor = page.getByRole("region", { name: "Take monitor" });
+    await expect(
+      monitor.getByText("A kite over the sea", { exact: true }),
+    ).toBeVisible();
+    await expect(monitor.getByText("877", { exact: true })).toBeVisible();
+    const player = monitor.getByLabel("Take player");
+    await player.evaluate(async (el: HTMLVideoElement) => {
+      el.muted = true;
+      await el.play();
+    });
+    await expect
+      .poll(() => player.evaluate((el: HTMLVideoElement) => el.currentTime))
+      .toBeGreaterThan(0);
+    await workbench.press("Space");
+    await expect(monitor).toBeHidden();
+    await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
+      "Silent red light",
+    );
+    await expect(firstShot).toHaveAttribute("aria-pressed", "true");
+    await expect(secondShot).toBeVisible();
+    await expect(page.getByRole("button", { name: /^\d+\. / })).toHaveCount(2);
+    await expect(marked).toBeChecked();
+    await expect(
+      page.getByLabel("Retake shot 1", { exact: true }),
+    ).not.toBeChecked();
+    await expect(
+      page.getByRole("status", { name: "Storyboard status" }),
+    ).toHaveText("Saved revision 1");
+    await expect(film).toHaveAttribute("src", original);
   } finally {
     await studio.stop();
     await generator.stop();

@@ -11,6 +11,9 @@ import openingGraph from "../profiles/wan-opening-v1.json" with {
 };
 import { openingProfile } from "../shared/opening.ts";
 import graph from "../profiles/wan-text-v1.json" with { type: "json" };
+import stillGraph from "../profiles/wan-opening-still-v1.json" with {
+  type: "json",
+};
 import { setTimeout as sleep } from "node:timers/promises";
 import { createWriteStream } from "node:fs";
 
@@ -27,9 +30,17 @@ export function buildGraph(take: Take): WorkflowGraph {
   const opening = take.profile === openingProfile.id;
   const nodes: WorkflowGraph = structuredClone(opening ? openingGraph : graph);
   if (opening) {
-    if (!take.openingImage && !take.continuation)
-      throw Error("Missing opening image");
-    nodes["15"].inputs.image = take.openingImage?.sha256 ?? "";
+    if (take.openingImage || take.continuation) {
+      nodes["15"].inputs.image = take.openingImage?.sha256 ?? "";
+    } else {
+      // Both sampling passes use the opening workflow's prompt, encoder and VAE.
+      Object.assign(nodes, structuredClone(stillGraph));
+      delete nodes["15"];
+      nodes["110"].inputs.noise_seed = take.seed;
+      nodes["111"].inputs.noise_seed = take.seed;
+      nodes["113"].inputs.filename_prefix = `filmMaker/${take.id}-opening`;
+      nodes["7"].inputs.start_image = nodes["113"].inputs.images;
+    }
     const accelerated = openingProfile.loras.every((expected) =>
       take.loras?.some(
         (l) => l.stage === expected.stage && l.file === expected.file,
@@ -161,9 +172,24 @@ interface History {
   };
   outputs?: Record<string, Record<string, Output[]>>;
 }
-export async function locateOutput(
+function savedOutput(job: History, node: string, extension: ".mp4" | ".png") {
+  const output = Object.values(job.outputs?.[node] ?? {})
+    .flat()
+    .find(
+      (item) =>
+        item.type === "output" &&
+        item.filename?.toLowerCase().endsWith(extension),
+    );
+  if (!output)
+    throw Error(
+      `ComfyUI output node ${node} returned no saved ${extension.slice(1).toUpperCase()}`,
+    );
+  return { filename: output.filename, subfolder: output.subfolder ?? "" };
+}
+export async function locateOutputs(
   id: string,
   outputNode: string,
+  generatedOpening: boolean,
   onResponse: () => void,
 ) {
   const deadline = Date.now() + 6 * 60 * 60 * 1000;
@@ -194,19 +220,29 @@ export async function locateOutput(
           .exception_message ?? "ComfyUI execution failed",
       );
     }
-    const outputs = job.outputs?.[outputNode];
-    const video = Object.values(outputs ?? {})
-      .flat()
-      .find(
-        (item) =>
-          item.type === "output" &&
-          item.filename?.toLowerCase().endsWith(".mp4"),
-      );
-    if (!video)
-      throw Error(`ComfyUI output node ${outputNode} returned no saved MP4`);
-    return { filename: video.filename, subfolder: video.subfolder ?? "" };
+    return {
+      output: savedOutput(job, outputNode, ".mp4"),
+      stillOutput: generatedOpening
+        ? savedOutput(job, "113", ".png")
+        : undefined,
+    };
   }
   throw new NeedsReview("ComfyUI did not finish the render within six hours");
+}
+function requestOutput(
+  output: { filename: string; subfolder: string },
+  onResponse: () => void,
+) {
+  const query = new URLSearchParams({ ...output, type: "output" });
+  return request(`/view?${query}`, onResponse, undefined, collectTimeoutMs);
+}
+export function downloadImage(
+  output: { filename: string; subfolder: string },
+  onResponse: () => void,
+) {
+  return retryTransfer(async () =>
+    Buffer.from(await (await requestOutput(output, onResponse)).arrayBuffer()),
+  );
 }
 export async function downloadOutput(
   video: { filename: string; subfolder: string },
@@ -214,17 +250,7 @@ export async function downloadOutput(
   onResponse: () => void,
 ) {
   await retryTransfer(async () => {
-    const query = new URLSearchParams({
-      filename: video.filename,
-      subfolder: video.subfolder ?? "",
-      type: "output",
-    });
-    const media = await request(
-      `/view?${query}`,
-      onResponse,
-      undefined,
-      collectTimeoutMs,
-    );
+    const media = await requestOutput(video, onResponse);
     if (!media.body) throw Error("ComfyUI returned empty media");
     await pipeline(media.body, createWriteStream(file, { flags: "w" }));
   });

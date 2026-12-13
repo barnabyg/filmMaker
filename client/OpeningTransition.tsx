@@ -1,3 +1,4 @@
+import { CheckField } from "./CheckField.tsx";
 import { useState, useEffect, useCallback } from "react";
 import type { Shot } from "../shared/storyboard.ts";
 import type { Take } from "../shared/types.ts";
@@ -54,8 +55,7 @@ export function OpeningTransition({
       </label>
       {link && (
         <>
-          <label>
-            Source shot
+          <CheckField field="source-shot" label="Source shot">
             <select
               value={link.shotId}
               onChange={(e) =>
@@ -75,9 +75,8 @@ export function OpeningTransition({
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            Source take
+          </CheckField>
+          <CheckField field="source-take" label="Source take">
             <select
               value={link.takeId ?? ""}
               onFocus={refreshTakes}
@@ -99,9 +98,8 @@ export function OpeningTransition({
                   </option>
                 ))}
             </select>
-          </label>
-          <label>
-            Source frame
+          </CheckField>
+          <CheckField field="source-frame" label="Source frame">
             <select
               value={link.frame === "cut-end" ? "cut-end" : "exact"}
               onChange={(e) =>
@@ -116,10 +114,12 @@ export function OpeningTransition({
               <option value="cut-end">Last frame of source cut</option>
               <option value="exact">Exact source frame</option>
             </select>
-          </label>
+          </CheckField>
           {typeof link.frame === "number" && (
-            <label>
-              Source frame number (from 0)
+            <CheckField
+              field="source-frame-number"
+              label="Source frame number (from 0)"
+            >
               <input
                 type="number"
                 min={0}
@@ -131,7 +131,7 @@ export function OpeningTransition({
                   })
                 }
               />
-            </label>
+            </CheckField>
           )}
         </>
       )}

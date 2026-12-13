@@ -1,3 +1,4 @@
+import { CheckField } from "./CheckField.tsx";
 import {
   planningProfiles,
   shotFields,
@@ -5,30 +6,35 @@ import {
   type Brief,
   type Shot,
 } from "../shared/storyboard.ts";
+import type { Ref } from "react";
 export function FilmBrief({
+  briefRef,
+  scenarioRef,
   brief,
   change,
   plan,
 }: {
+  briefRef: Ref<HTMLDetailsElement>;
+  scenarioRef: Ref<HTMLTextAreaElement>;
   brief: Brief;
   change: (next: Brief) => void;
   plan: () => void;
 }) {
   return (
-    <div className="brief">
-      <h3>Film brief</h3>
+    <details ref={briefRef} className="brief">
+      <summary>Film brief</summary>
       <div className="shot-fields">
         <label>
           Scenario
           <textarea
+            ref={scenarioRef}
             value={brief.scenario}
             maxLength={12000}
             rows={3}
             onChange={(e) => change({ ...brief, scenario: e.target.value })}
           />
         </label>
-        <label>
-          Target runtime (seconds)
+        <CheckField field="runtime" label="Target runtime (seconds)">
           <input
             type="number"
             step="any"
@@ -39,7 +45,7 @@ export function FilmBrief({
               change({ ...brief, runtime: Number(e.target.value) })
             }
           />
-        </label>
+        </CheckField>
         <label>
           Visual style
           <textarea
@@ -62,7 +68,7 @@ export function FilmBrief({
       <button type="button" disabled={!brief.scenario.trim()} onClick={plan}>
         Plan shots
       </button>
-    </div>
+    </details>
   );
 }
 export function dialogueNotes(shots: Shot[], brief: Brief) {

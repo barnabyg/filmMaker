@@ -85,15 +85,35 @@ export const planningProfiles = [
     fps: h3Profile.settings.fps,
   },
 ];
-export function shotIssue(shot: Shot): string {
+export type InputScope = "shot" | "scene" | "project";
+export type CheckTarget = {
+  field: string;
+  shotId?: string;
+  scope?: InputScope;
+  assetId?: string;
+  scene?: string;
+};
+export function shotValidation(shot: Shot, exportFrames?: number) {
+  if (exportFrames !== undefined && exportFrames < 1)
+    return {
+      field: "duration",
+      message: "Duration is less than one export frame.",
+    };
   const profile = planningProfiles.find((p) => p.id === shot.profile);
-  if (!profile) return "Unknown planning workflow";
+  if (!profile)
+    return { field: "profile", message: "Unknown planning workflow" };
   if (
     !(shot.duration >= profile.min && shot.duration <= profile.max) ||
     (profile.fps && !Number.isInteger(shot.duration * profile.fps))
   ) {
-    return `Duration must be ${profile.min}–${profile.max} s for ${profile.name}${profile.fps ? ` on a ${profile.fps} fps frame boundary` : ""}`;
+    return {
+      field: "duration",
+      message: `Duration must be ${profile.min}–${profile.max} s for ${profile.name}${profile.fps ? ` on a ${profile.fps} fps frame boundary` : ""}`,
+    };
   }
-  if (!shot.prompt.trim()) return "Enter a render prompt";
-  return "";
+  if (!shot.prompt.trim())
+    return { field: "prompt", message: "Enter a render prompt" };
+}
+export function shotIssue(shot: Shot): string {
+  return shotValidation(shot)?.message ?? "";
 }

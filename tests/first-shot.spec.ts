@@ -1,0 +1,178 @@
+import { expect, test as base, type Page } from "@playwright/test";
+import { startGenerator } from "./generator.ts";
+import { startStudio } from "./studio.ts";
+
+const test = base.extend<{ project: Page }>({
+  project: async ({ page }, use, info) => {
+    const generator = await startGenerator(info.outputPath("generator"));
+    try {
+      const studio = await startStudio(
+        info.outputPath("library"),
+        generator.url,
+      );
+      try {
+        await page.goto(studio.url);
+        await page.getByLabel("Project name").fill("Night train");
+        await page.getByRole("button", { name: "Create project" }).click();
+        await expect(
+          page.getByRole("status", { name: "Storyboard status" }),
+        ).toContainText("Saved revision 0");
+        await use(page);
+      } finally {
+        await studio.stop();
+      }
+    } finally {
+      await generator.stop();
+    }
+  },
+});
+
+test("opening the brief focuses Scenario and waits for an explicit plan request", async ({
+  project: page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/storyboard/plan"))
+      requests.push(request.url());
+  });
+  const scenario = page.getByRole("textbox", { name: "Scenario" });
+  await expect(scenario).toBeHidden();
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await expect(scenario).toBeFocused();
+  await expect(scenario).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type("A passenger boards the night train.");
+  await expect(page.getByRole("button", { name: "Plan shots" })).toBeEnabled();
+  expect(requests).toHaveLength(0);
+});
+
+for (const viewport of [
+  { width: 1366, height: 768 },
+  { width: 390, height: 844 },
+]) {
+  test.describe(`${viewport.width} × ${viewport.height}`, () => {
+    test.use({ viewport });
+    test("start a storyboard and type into each new shot", async ({
+      project: page,
+    }) => {
+      const first = page.getByRole("button", { name: "Add first shot" });
+      await expect(first).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByRole("button", { name: "Plan from a brief" }),
+      ).toBeInViewport({ ratio: 1 });
+      await first.focus();
+      await page.keyboard.press("Enter");
+      const prompt = page.getByRole("textbox", {
+        name: "Render prompt",
+        exact: true,
+      });
+      await expect(prompt).toBeFocused();
+      await expect(prompt).toBeInViewport({ ratio: 1 });
+      await page.keyboard.type("Train at dusk");
+      await expect(
+        page.getByRole("button", { name: /^1\. Train at dusk/, pressed: true }),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: /^2\./ })).toHaveCount(0);
+      await page.getByRole("button", { name: "Add shot", exact: true }).click();
+      await expect(prompt).toBeFocused();
+      await expect(prompt).toBeInViewport({ ratio: 1 });
+      await page.keyboard.type("Train at dawn");
+      await expect(
+        page.getByRole("button", { name: /^2\. Train at dawn/, pressed: true }),
+      ).toBeVisible();
+    });
+  });
+}
+
+test("on a phone, the storyboard follows the preview and card editing has a keyboard round trip", async ({
+  project: page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  const prompt = page.getByLabel("Render prompt", { exact: true });
+  await prompt.fill("Station clock");
+  await page.getByRole("button", { name: "Add shot", exact: true }).click();
+  await prompt.fill("Departing train");
+
+  const preview = page.getByRole("heading", { name: "Preview", exact: true });
+  const rail = page.getByRole("heading", { name: "Storyboard", exact: true });
+  const brief = page.getByText("Film brief", { exact: true });
+  const [previewTop, railTop, briefTop] = await Promise.all(
+    [preview, rail, brief].map((heading) =>
+      heading.evaluate((element) => element.getBoundingClientRect().top),
+    ),
+  );
+  expect(previewTop).toBeLessThan(railTop);
+  expect(railTop).toBeLessThan(briefTop);
+
+  const card = page.getByRole("button", { name: /^1\. Station clock/ });
+  await card.focus();
+  await page.keyboard.press("Enter");
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toBeInViewport({ ratio: 1 });
+  await prompt.fill("Station clock strikes");
+  await page.keyboard.press("Tab");
+  const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
+  await expect(duration).toBeFocused();
+  await duration.fill("2");
+  const back = page.getByRole("button", { name: "Back to shot 1" });
+  await page.keyboard.press("Tab");
+  const advanced = page.getByText("Advanced shot inputs", { exact: true });
+  await expect(advanced).toBeFocused();
+  const scene = page.getByLabel("Scene name");
+  await expect(scene).toBeHidden();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(scene).toBeFocused();
+  await scene.fill("Platform");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(scene).toBeHidden();
+  await page.keyboard.press("Enter");
+  await expect(scene).toHaveValue("Platform");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(card).toBeFocused();
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect(card).toContainText("2 s");
+});
+
+test("on a laptop the prompt, duration and save action stay together while settings retain their values", async ({
+  project: page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  await page
+    .getByLabel("Render prompt", { exact: true })
+    .fill("Board the train");
+  await expect(
+    page.getByRole("heading", { name: "Shot 1 · Board the train" }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("Storyboard status")).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(
+    page.getByRole("button", { name: "Save storyboard", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByLabel("Cut duration (seconds)", { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  const brief = page.getByText("Film brief", { exact: true });
+  const scenario = page.getByLabel("Scenario");
+  await brief.click();
+  await scenario.fill("Steam rises above the platform.");
+  await brief.click();
+  await expect(scenario).toBeHidden();
+  await brief.click();
+  await expect(scenario).toHaveValue("Steam rises above the platform.");
+  const settings = page.getByText("Export settings", { exact: true });
+  const rate = page.getByLabel("Export frame rate");
+  await expect(rate).toBeHidden();
+  await settings.click();
+  await rate.fill("24");
+  await settings.click();
+  await expect(rate).toBeHidden();
+  await settings.click();
+  await expect(rate).toHaveValue("24");
+});

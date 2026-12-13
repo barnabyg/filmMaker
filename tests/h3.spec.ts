@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { startStudio } from "./studio.ts";
+import { openStandaloneTestRender, startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
 test("reordering same-named character and setting images preserves prompt meaning and binds both originals", async ({
@@ -12,12 +12,13 @@ test("reordering same-named character and setting images preserves prompt meanin
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Workshop");
     await page.getByRole("button", { name: "Create project" }).click();
+    await openStandaloneTestRender(page);
     const workflow = page.getByLabel("Workflow", { exact: true });
     await expect(workflow.locator('option[value="h3-ref2va@1"]')).toHaveCount(
       1,
     );
     await workflow.selectOption("h3-ref2va@1");
-    const render = page.getByRole("button", { name: "Render shot" });
+    const render = page.getByRole("button", { name: "Render test take" });
     await expect(render).toBeDisabled();
     const bytes = (color: string) =>
       execFileSync(
@@ -97,6 +98,7 @@ test("reordering same-named character and setting images preserves prompt meanin
     ).toBeVisible({ timeout: 20000 });
     expect(generator.submissions[1]["136"].inputs.length).toBe(362);
     await page.reload();
+    await openStandaloneTestRender(page);
     await expect(page.getByText(/<Picture 1> · Setting/)).toBeVisible();
     await expect(page.getByText(/<Picture 2> · Character/)).toBeVisible();
   } finally {

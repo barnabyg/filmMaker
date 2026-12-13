@@ -1,7 +1,7 @@
 import { backend } from "../server/generator.ts";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { startStudio } from "../tests/studio.ts";
+import { openStandaloneTestRender, startStudio } from "../tests/studio.ts";
 
 test("two adjacent Wan shots show the cyclist stopping and dismounting at the station", async ({
   page,
@@ -21,6 +21,8 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
     ];
     for (const [index, prompt] of prompts.entries()) {
       await page.getByRole("button", { name: "Add shot", exact: true }).click();
+      if (index === 0)
+        await page.getByText("Advanced shot inputs", { exact: true }).click();
       await page.getByLabel("Planned workflow").selectOption("wan-opening@1");
       if (index === 0) {
         await page.getByLabel("Import reference").setInputFiles(image);
@@ -38,7 +40,10 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
         .getByLabel("Cut duration (seconds)", { exact: true })
         .fill("5");
     }
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    await page.getByText("Export settings", { exact: true }).click();
     await page.getByLabel("Export width").fill("640");
     await page.getByLabel("Export height").fill("368");
     await page.getByRole("button", { name: "Generate film" }).click();
@@ -48,6 +53,7 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
     });
     if (await page.getByRole("alert").count())
       throw Error(await page.getByRole("alert").first().innerText());
+    await openStandaloneTestRender(page);
     await expect(page.getByText(/Source frame 79 of take/)).toBeVisible();
     const duration = await player.evaluate(async (el: HTMLVideoElement) => {
       el.muted = true;

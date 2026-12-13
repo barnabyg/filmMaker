@@ -1,23 +1,22 @@
-import { ImagePicker, useProjectImages } from "./ImagePicker.tsx";
+import { ImagePicker, type useProjectImages } from "./ImagePicker.tsx";
 import {
   pictureLabel,
   type PictureAssignment,
   type ReferenceRole,
 } from "../shared/h3.ts";
 export function H3Controls({
-  projectId,
+  assets,
   pictures,
   onSelect,
   onSwap,
   onError,
 }: {
-  projectId: string;
+  assets: ReturnType<typeof useProjectImages>;
   pictures: PictureAssignment[];
   onSelect: (role: ReferenceRole, id: string) => void;
   onSwap: () => void;
   onError: (error: string) => void;
 }) {
-  const library = useProjectImages(projectId, onError);
   return (
     <>
       <h3>Picture references</h3>
@@ -27,7 +26,7 @@ export function H3Controls({
             {pictureLabel(i)} · {role}
           </legend>
           <ImagePicker
-            {...library}
+            {...assets}
             selected={imageId}
             onSelect={(id) => onSelect(role, id)}
             onError={onError}

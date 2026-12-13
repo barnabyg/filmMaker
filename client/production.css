@@ -12,12 +12,9 @@ main:has(.production) {
 }
 .production-layout {
   display: grid;
-  grid-template-columns: minmax(18rem, 0.8fr) minmax(32rem, 2.65fr) minmax(
-      23rem,
-      1fr
-    );
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.8rem;
-  align-items: stretch;
+  align-items: start;
 }
 .production-pane {
   min-width: 0;
@@ -29,18 +26,44 @@ main:has(.production) {
   scrollbar-color: #4b585c transparent;
 }
 .production-pane h2,
-.take-workbench > h2 {
+.take-workbench > summary {
   font-size: 1.12rem;
   letter-spacing: -0.025em;
+}
+.take-workbench > summary {
+  cursor: pointer;
+  font-weight: 650;
 }
 .production-pane h3 {
   font-weight: 600;
   font-size: 0.95rem;
 }
+.active-shot-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .reference-library,
-.preview-pane,
 .production-inspector {
-  height: clamp(34rem, calc(100dvh - 24rem), 70rem);
+  grid-column: span 2;
+}
+.project-settings,
+.storyboard-overview {
+  grid-column: span 3;
+}
+.storyboard-overview {
+  min-width: 0;
+  display: grid;
+  gap: 0.8rem;
+}
+.board-save {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+}
+.board-save p {
+  margin: 0;
 }
 .production-pane label {
   font-size: 0.88rem;
@@ -85,7 +108,7 @@ main:has(.production) {
 }
 .library-grid small,
 .muted,
-.rail-heading p {
+.board-save p {
   color: #a9b9bc;
 }
 .library-grid button[aria-pressed="true"],
@@ -122,6 +145,31 @@ main:has(.production) {
   overflow: hidden;
   text-align: center;
 }
+.preview-start {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.75rem;
+}
+.preview-start :where(button + button) {
+  background: #2a373a;
+  color: #deebea;
+}
+.preview-canvas:has(figure):has(.preview-start) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.export-settings summary,
+.advanced-inputs summary,
+.brief summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.export-settings[open] > summary,
+.advanced-inputs[open] > summary,
+.brief[open] summary {
+  margin-bottom: 0.75rem;
+}
 .monitor-title {
   display: flex;
   align-items: baseline;
@@ -152,41 +200,29 @@ main:has(.production) {
   padding: 0.15rem 0.6rem;
   border-radius: 4px;
 }
-.preview-pane .brief {
+.project-settings .brief {
   margin: 0.9rem 0;
   padding: 0.85rem;
   background: #263135;
 }
-.preview-pane .brief .shot-fields {
+.project-settings .brief .shot-fields {
   grid-template-columns: 2fr 1fr;
 }
-.preview-pane .brief textarea {
+.project-settings .brief textarea {
   height: 3.6rem;
 }
-.preview-pane [aria-label="Film export"] > form {
+.project-settings [aria-label="Film export"] > form {
   max-width: none;
 }
-.preview-pane [aria-label="Film export"] > form fieldset {
-  display: flex;
+.export-settings fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
   gap: 0.75rem;
 }
-.preview-pane [aria-label="Film export"] form legend {
-  font-size: 0.86rem;
-  color: #adbdbf;
-}
-.preview-pane [aria-label="Film export"] video {
+.project-settings [aria-label="Film export"] video {
   max-height: 32vh;
 }
-.shot-rail {
-  grid-column: 1 / -1;
-}
-.rail-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-.rail-heading h2,
-.rail-heading p,
+.shot-rail h2,
 .shot-rail > p {
   margin: 0;
 }
@@ -230,34 +266,15 @@ main:has(.production) {
   border-top: 1px solid #46565b;
   padding-top: 1.3rem;
 }
-@media (max-width: 1200px) {
-  .production-layout {
-    grid-template-columns: minmax(11rem, 0.75fr) minmax(18rem, 1.6fr) minmax(
-        17rem,
-        1fr
-      );
-  }
-}
 @media (max-width: 850px) {
   .production-layout {
-    display: flex;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
   }
-  .production-pane {
-    height: auto;
-    max-height: none;
+  .production-layout > * {
+    grid-column: 1;
   }
-  .preview-pane {
-    order: 0;
-  }
-  .shot-rail {
-    order: 1;
-  }
-  .reference-library {
-    order: 2;
-  }
-  .production-inspector {
-    order: 3;
+  .project-settings .brief .shot-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .shot-rail li button {
@@ -266,6 +283,7 @@ main:has(.production) {
   gap: 0.65rem;
 }
 .shot-rail li img {
+  order: -1;
   width: 3.8rem;
   height: 100%;
   object-fit: cover;
@@ -282,6 +300,13 @@ main:has(.production) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.storyboard [aria-invalid="true"] {
+  border-color: #f4a692;
+}
+.storyboard .field-error {
+  color: #ffc1ae;
+}
+
 .rail-duration {
   color: #adcfbf;
   font-variant-numeric: tabular-nums;

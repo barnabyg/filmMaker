@@ -33,13 +33,17 @@ async function exportWhileAway(
         .last()
         .fill("1");
     }
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await page.getByRole("button", { name: "Generate film" }).click();
     await expect(
       page.getByText("Rendering film", { exact: false }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Move up" }).click();
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await expect(page.getByText("Saved revision 2")).toBeVisible();
     const progress = page.getByRole("region", { name: "Film job" });
     if (pause) {
@@ -98,7 +102,9 @@ async function exportWhileAway(
           await other
             .getByRole("textbox", { name: "Render prompt", exact: true })
             .fill("Independent green light");
-          await other.getByRole("button", { name: "Save storyboard" }).click();
+          await other
+            .getByRole("button", { name: "Save storyboard", exact: true })
+            .click();
           await other.getByRole("button", { name: "Generate film" }).click();
           await expect(other.getByLabel("Film player")).toBeVisible({
             timeout: 60000,
@@ -246,7 +252,10 @@ test("a failed replacement leaves the last verified film playable", async ({
       exact: true,
     });
     await prompt.fill("Silent red light");
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    await page.getByText("Export settings", { exact: true }).click();
     await page.getByLabel("Export width").fill("320");
     await page.getByLabel("Export frame rate").fill("24");
     await page.getByRole("button", { name: "Generate film" }).click();
@@ -257,7 +266,9 @@ test("a failed replacement leaves the last verified film playable", async ({
     const mediaUrl = new URL(original, page.url()).href;
     const before = await (await page.request.get(mediaUrl)).body();
     await prompt.fill("Short fragment");
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await page.getByRole("button", { name: "Generate film" }).click();
     await expect(
       page.getByText("Film failed · Shot 1 is shorter than its cut duration."),

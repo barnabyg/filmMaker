@@ -107,6 +107,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
         page.getByRole("button", { name, exact: true }),
       ).toBeVisible();
     }
+    await page.getByRole("button", { name: "Plan from a brief" }).click();
     await expect(page.getByLabel("Scenario")).toBeVisible();
     await page
       .getByLabel("Scenario")
@@ -126,9 +127,12 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(review).toContainText("Shot 1 dialogue");
     await page.getByRole("button", { name: "Apply proposal" }).click();
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
     await expect(page.getByLabel("Shot dialogue")).toHaveValue(line);
     await page.getByRole("button", { name: "Lock shot", exact: true }).click();
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await expect(
       page.getByRole("status", { name: "Storyboard status" }),
     ).toHaveText(/Saved revision 1/);
@@ -147,6 +151,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(
       page.getByRole("button", { name: /2\. Brake beside the station/ }),
     ).toBeVisible();
+    await page.getByText("Film brief", { exact: true }).click();
     await expect(page.getByLabel("Supplied dialogue")).toHaveValue(line);
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
     expect(calls).toBe(3);

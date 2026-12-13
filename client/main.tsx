@@ -4,6 +4,7 @@ import type { Project } from "../shared/types.ts";
 import { api } from "./api.ts";
 import "./style.css";
 import { useProjectTakes } from "./useProjectTakes.ts";
+import { useProjectImages } from "./ImagePicker.tsx";
 import { ShotStudio } from "./ShotStudio.tsx";
 import { Storyboard } from "./Storyboard.tsx";
 function App() {
@@ -19,6 +20,7 @@ function App() {
     (p) => p.id === new URLSearchParams(location.search).get("project"),
   );
   const takeState = useProjectTakes(project?.id, setError);
+  const assets = useProjectImages(project?.id, setError, takeState.takes);
   return (
     <>
       <header>
@@ -28,11 +30,18 @@ function App() {
         {project ? (
           <>
             <h1 className="project-title">{project.name}</h1>
-            <Storyboard projectId={project.id} takes={takeState.takes} />
-            <section className="take-workbench">
-              <h2>Take workbench</h2>
-              <ShotStudio project={project} {...takeState} />
-            </section>
+            <Storyboard
+              projectId={project.id}
+              takes={takeState.takes}
+              assets={assets}
+            />
+            <details className="take-workbench">
+              <summary>Standalone test render</summary>
+              <p>
+                Try a prompt and save the result as a separate project take.
+              </p>
+              <ShotStudio project={project} assets={assets} {...takeState} />
+            </details>
           </>
         ) : (
           <>

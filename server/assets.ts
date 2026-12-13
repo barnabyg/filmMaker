@@ -28,7 +28,15 @@ export async function importImage(
   projectId: string,
   name: string,
   bytes: Buffer,
+  generatedForTake?: string,
 ): Promise<ImageAsset> {
+  // A restarted worker may have already imported this take's generated still.
+  if (generatedForTake) {
+    const existing = db
+      .prepare("SELECT record FROM image_assets WHERE project_id=? AND id=?")
+      .get(projectId, generatedForTake);
+    if (existing) return JSON.parse(String(existing.record));
+  }
   const mime = bytes
     .subarray(0, 8)
     .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
@@ -38,14 +46,14 @@ export async function importImage(
       : undefined;
   if (!mime) throw new InputError("Choose a PNG or JPEG image");
   const asset: ImageAsset = {
-    id: randomUUID(),
+    id: generatedForTake ?? randomUUID(),
     name,
     mime,
     sha256: createHash("sha256").update(bytes).digest("hex"),
   };
   const file = imagePath(projectId, asset);
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, bytes, { flag: "wx" });
+  await writeFile(file, bytes, { flag: generatedForTake ? "w" : "wx" });
   try {
     db.prepare(
       "INSERT INTO image_assets(id,project_id,record) VALUES(?,?,?)",

@@ -39,6 +39,7 @@ import {
   parseBoard,
   readStoryboard,
   saveStoryboard,
+  StoryboardConflict,
   StoryboardError,
 } from "./storyboard.ts";
 import { InputError, json } from "./http.ts";
@@ -242,7 +243,11 @@ async function route(req: IncomingMessage, res: ServerResponse) {
         workflow.id === openingProfile.id
           ? projectImages(project.id).find((a) => a.id === openingImageId)
           : undefined;
-      if (workflow.id === openingProfile.id && !openingImage)
+      if (
+        workflow.id === openingProfile.id &&
+        openingImageId != null &&
+        !openingImage
+      )
         throw new InputError("Choose a project opening image");
       if (
         workflow.id === textProfile.id &&
@@ -348,9 +353,16 @@ const server = createServer((req, res) => {
       res.destroy();
       return;
     }
+    if (error instanceof StoryboardConflict) {
+      json(res, { error: error.message }, 409);
+      return;
+    }
     json(
       res,
-      { error: error.message },
+      {
+        error: error.message,
+        target: error instanceof InputError ? error.target : undefined,
+      },
       error instanceof InputError ||
         error instanceof StoryboardError ||
         error instanceof FilmError
