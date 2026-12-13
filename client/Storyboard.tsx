@@ -273,8 +273,10 @@ export function Storyboard({
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "center", inline: "nearest" });
   }
-  function openShot(id: string) {
+  function openShot(id: string, shots?: Shot[]) {
     flushSync(() => {
+      if (shots) edit({ ...board, shots });
+      if (!editing) navigate("Storyboard");
       setLibraryOpen(false);
       select(id);
       setFailedReference("");
@@ -286,13 +288,7 @@ export function Storyboard({
   }
   function addShot() {
     const added = blankShot();
-    flushSync(() => {
-      edit({ ...board, shots: [...board.shots, added] });
-      setLibraryOpen(false);
-      select(added.id);
-      setPreview("shot");
-    });
-    focusEditor();
+    openShot(added.id, [...board.shots, added]);
   }
   function moveControls(position: number) {
     return (
@@ -710,15 +706,14 @@ export function Storyboard({
                 shots={proposal}
                 original={board.shots}
                 brief={board.brief}
-                apply={() => {
-                  flushSync(() => {
-                    setLibraryOpen(false);
-                    edit({ ...board, shots: proposal });
-                    setPreview("shot");
-                    navigate("Storyboard");
-                  });
-                  focusEditor();
-                }}
+                apply={() =>
+                  openShot(
+                    proposal.some((s) => s.id === selection)
+                      ? selection
+                      : proposal[0].id,
+                    proposal,
+                  )
+                }
                 discard={() => {
                   setProposal(null);
                   setStatus(
