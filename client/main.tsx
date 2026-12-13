@@ -1,3 +1,4 @@
+import { ConfigurationPage } from "./ConfigurationPage.tsx";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 import type { Project } from "../shared/types.ts";
@@ -25,9 +26,14 @@ function App() {
     <>
       <header>
         <a href="/">filmMaker</a>
+        <a className="settings-link" href="/configuration">
+          Configuration
+        </a>
       </header>
       <main>
-        {project ? (
+        {location.pathname === "/configuration" ? (
+          <ConfigurationPage />
+        ) : project ? (
           <>
             <h1 className="project-title">{project.name}</h1>
             <Storyboard

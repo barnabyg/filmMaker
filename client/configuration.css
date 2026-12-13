@@ -1,0 +1,38 @@
+header .settings-link {
+  float: right;
+  font-size: 1rem;
+  letter-spacing: normal;
+  padding-top: 4px;
+}
+.configuration {
+  max-width: 52rem;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.configuration form {
+  max-width: none;
+  padding: 1.25rem;
+  background: #202729;
+  border: 1px solid #3b4447;
+  border-radius: 8px;
+}
+.configuration input {
+  min-width: 0;
+  width: 100%;
+}
+.configuration li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-top: 1px solid #3b4447;
+  margin: 0;
+  padding: 0.75rem 0;
+}
+.configuration .present {
+  color: #bce8d1;
+}
+.configuration .missing,
+.configuration [role="alert"] {
+  color: #ffb490;
+}
