@@ -30,7 +30,7 @@ Open [the studio](http://127.0.0.1:4173) in Chrome. Keep the terminal and ComfyU
 
 ## Replace and restore
 
-Select **Retake shot 1**, **Fresh seed**, **Compare first** and **Render selected shots**. In **Review shot** select shot 1 and in **Review take** select take 2. Compare the action, then choose **Use this take**. **Affected continuations** should list only shot 2 and identify frame 79 of the first approach. Choose **Regenerate affected continuations**. The new cut should use two fresh Wan takes with the original H3 take.
+Select **Retake shot 1**, **Fresh seed**, **Compare first** and **Render 1 marked shot**. In **Review shot** select shot 1 and in **Review take** select take 2. Compare the action, then choose **Use this take**. **Affected continuations** should list only shot 2 and identify frame 79 of the first approach. Choose **Regenerate affected continuations**. The new cut should use two fresh Wan takes with the original H3 take.
 
 To restore the whole original cut, choose the first approach take and **Use this take**, then **Keep existing continuations**. After assembly finishes, select shot 2 under **Review shot**, choose its first take, and select **Use this take**. The new MP4 uses the three original takes. The five generator jobs remain the initial three plus the two replacements.
 

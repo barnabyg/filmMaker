@@ -1,0 +1,419 @@
+import { expect, test as base, type Page } from "@playwright/test";
+import type { Storyboard } from "../shared/storyboard.ts";
+import { startGenerator } from "./generator.ts";
+import { startStudio } from "./studio.ts";
+
+const test = base.extend<{
+  project: Awaited<ReturnType<typeof startGenerator>>;
+}>({
+  project: async ({ page }, use, info) => {
+    const generator = await startGenerator(info.outputPath("backend"));
+    const studio = await startStudio(info.outputPath("library"), generator.url);
+    try {
+      await page.goto(studio.url);
+      await page.getByLabel("Project name").fill("Moonrise");
+      await page.getByRole("button", { name: "Create project" }).click();
+      await page.getByRole("button", { name: "Add first shot" }).click();
+      await page.getByLabel("Render prompt").fill("Moon above the lake");
+      await use(generator);
+    } finally {
+      await studio.stop();
+      await generator.stop();
+    }
+  },
+});
+
+test("a duration correction opens the failing shot and checks without rendering", async ({
+  page,
+  project,
+}) => {
+  const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
+  await duration.fill("99");
+  await page.getByRole("button", { name: "Add shot", exact: true }).click();
+  await page.getByLabel("Render prompt").fill("The water ripples");
+  const check = page.getByRole("button", { name: "Check storyboard" });
+  await check.click();
+  const correction = page.getByRole("link", { name: /Shot 1.*Duration/i });
+  await expect(correction).toBeVisible();
+  await correction.press("Enter");
+  await expect(duration).toBeFocused();
+  await expect(page.getByLabel("Render prompt")).toHaveValue(
+    "Moon above the lake",
+  );
+  await expect(duration).toHaveAttribute("aria-invalid", "true");
+  await expect(duration).toHaveAccessibleDescription(
+    /0.0625–5 s.*1\/16 s.*16 fps.*Duration must/,
+  );
+  await duration.fill("1");
+  await check.click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "2 shots ready",
+  );
+  await expect(correction).toHaveCount(0);
+  await expect(duration).not.toHaveAttribute("aria-invalid", "true");
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("a failed LoRA check opens its inherited setting inside advanced inputs", async ({
+  page,
+  project,
+}) => {
+  const check = page.getByRole("button", { name: "Check storyboard" });
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await page.getByLabel("Edit settings for").selectOption("project");
+  await page.getByLabel("LoRA overrides").selectOption("custom");
+  await page.getByRole("button", { name: "Register installed LoRA" }).click();
+  await page.getByLabel("Installed LoRA file").fill("missing.safetensors");
+  await page.getByLabel("Compatible workflow").selectOption("wan-text@1");
+  await page.getByLabel("Edit settings for").selectOption("shot");
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await check.click();
+  const loraError = page.getByRole("link", {
+    name: /Shot 1.*missing.safetensors/,
+  });
+  await expect(loraError).toBeVisible();
+  await loraError.press("Enter");
+  await expect(page.getByLabel("Installed LoRA file")).toBeFocused();
+  await expect(
+    page.getByLabel("Installed LoRA file"),
+  ).toHaveAccessibleDescription(/missing.safetensors/);
+  const strength = page.getByLabel("Strength", { exact: true });
+  await strength.fill("3");
+  await page.getByLabel("Edit settings for").selectOption("shot");
+  await check.click();
+  const strengthError = page.getByRole("link", {
+    name: /strength between 0 and 2/,
+  });
+  await strengthError.press("Enter");
+  await expect(strength).toBeFocused();
+  await expect(strength).toHaveAccessibleDescription(
+    /strength between 0 and 2/,
+  );
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("a locked shot correction focuses the unlock action", async ({
+  page,
+  project,
+}) => {
+  await page.getByLabel("Cut duration (seconds)", { exact: true }).fill("99");
+  await page.getByRole("button", { name: "Lock shot", exact: true }).click();
+  await page.getByRole("button", { name: "Add shot", exact: true }).click();
+  await page.getByLabel("Render prompt").fill("River crossing");
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page.getByRole("link", { name: /Shot 1.*Unlock shot/ }).press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Unlock shot", exact: true }),
+  ).toBeFocused();
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("an incomplete H3 shot reopens the missing reference input", async ({
+  page,
+  project,
+}) => {
+  await page.getByLabel("Cut duration (seconds)", { exact: true }).fill("4");
+  const advanced = page.getByText("Advanced shot inputs", { exact: true });
+  await advanced.click();
+  await page.getByLabel("Planned workflow").selectOption("h3-ref2va@1");
+  await page.getByLabel("Reference overrides").selectOption("custom");
+  await advanced.click();
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page
+    .getByRole("link", { name: /Shot 1.*character image/i })
+    .press("Enter");
+  const character = page.getByLabel("Character input");
+  await expect(character).toBeFocused();
+  await expect(character).toHaveAccessibleDescription(/character image/i);
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("export timing changes the shortest supported cut at the current shot boundary", async ({
+  page,
+  project,
+}) => {
+  await page.getByText("Export settings", { exact: true }).click();
+  await page.getByLabel("Export frame rate").fill("1");
+  const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
+  await expect(duration).toHaveAccessibleDescription(/0.5–5 s.*1\/16 s.*1 fps/);
+  await duration.fill("0.5");
+  await page.getByRole("button", { name: "Add shot", exact: true }).click();
+  await page.getByLabel("Render prompt").fill("Moonset");
+  await expect(duration).toHaveAccessibleDescription(/1–5 s.*1\/16 s.*1 fps/);
+  const width = page.getByLabel("Export width");
+  await width.fill("481");
+  await page.getByText("Export settings", { exact: true }).click();
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page
+    .getByRole("link", { name: /Use even export dimensions/ })
+    .press("Enter");
+  await expect(width).toBeFocused();
+  await expect(width).toHaveAccessibleDescription(/even export dimensions/);
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("a project-wide check reveals the film brief and focuses the invalid runtime", async ({
+  page,
+  project,
+}) => {
+  const brief = page.getByText("Film brief", { exact: true });
+  await brief.click();
+  const runtime = page.getByLabel("Target runtime (seconds)");
+  await runtime.fill("0");
+  await brief.click();
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page.getByRole("link", { name: /Target runtime must/ }).press("Enter");
+  await expect(runtime).toBeFocused();
+  await expect(runtime).toHaveAccessibleDescription(/at most 3600/);
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("an unchecked second shot blocks the export save action on reopening", async ({
+  page,
+  project,
+}) => {
+  await page.getByRole("button", { name: "Add shot", exact: true }).click();
+  await page.getByLabel("Render prompt").fill("Water ripples");
+  await page.getByLabel("Cut duration (seconds)").fill("4");
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await page.getByLabel("Planned workflow").selectOption("h3-ref2va@1");
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await page.reload();
+  await page.getByLabel("Render prompt").fill("Moon on the horizon");
+  const generate = page.getByRole("button", { name: "Generate film" });
+  await expect(generate).toHaveAccessibleDescription(/Shot 2.*character/i);
+  await expect(
+    page.getByRole("button", { name: "Save storyboard to generate" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Save storyboard", exact: true }),
+  ).toBeEnabled();
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("a stale generation opens the newly saved revision before the next render", async ({
+  page,
+  browser,
+  project,
+}) => {
+  const save = page.getByRole("button", {
+    name: "Save storyboard",
+    exact: true,
+  });
+  await save.click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  const generate = page.getByRole("button", { name: "Generate film" });
+  await expect(generate).toBeEnabled();
+  const other = await browser.newPage();
+  try {
+    await other.goto(page.url());
+    await other.getByLabel("Render prompt").fill("Clouds part");
+    await other
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    await expect(other.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    await generate.click();
+    await expect(page.getByLabel("Render prompt")).toHaveValue("Clouds part");
+    await expect(page.getByLabel("Storyboard status")).toContainText(
+      /revision 2/i,
+    );
+    expect(project.submissions).toHaveLength(0);
+    await generate.click();
+    await expect.poll(() => project.submissions.length).toBe(1);
+    expect(project.submissions[0]["5"].inputs.text).toBe("Clouds part");
+  } finally {
+    await other.close();
+  }
+});
+
+test("a LightX2V stage correction focuses the matching noise stage", async ({
+  page,
+  project,
+}) => {
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await page.getByLabel("Planned workflow").selectOption("wan-opening@1");
+  await page.getByLabel("LoRA overrides").selectOption("custom");
+  await page.getByRole("button", { name: "Use LightX2V pair" }).click();
+  const stage = page.getByLabel("Noise stage").first();
+  await stage.selectOption("low");
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page.getByRole("link", { name: /Shot 1/ }).press("Enter");
+  await expect(stage).toBeFocused();
+  await expect(stage).toHaveAccessibleDescription(/high noise stage/i);
+  expect(project.submissions).toHaveLength(0);
+});
+
+async function reopenWithLegacyData(
+  page: Page,
+  change: (board: Storyboard) => void,
+) {
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await page.route(
+    "**/storyboard",
+    async (route) => {
+      const response = await route.fetch();
+      const board: Storyboard = await response.json();
+      change(board);
+      await route.fulfill({ response, json: board });
+    },
+    { times: 1 },
+  );
+  await page.reload();
+}
+
+test("overlong trigger words from an earlier editor can be corrected inline", async ({
+  page,
+  project,
+}) => {
+  await reopenWithLegacyData(page, (board) => {
+    board.shots[0].inputs = {
+      loras: [
+        {
+          file: "night-rider.safetensors",
+          profile: "wan-text@1",
+          stage: "high",
+          strength: 1,
+          triggers: "x".repeat(2001),
+        },
+      ],
+    };
+  });
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page.getByRole("link", { name: /Shot 1/ }).press("Enter");
+  const triggers = page.getByLabel("Trigger words", { exact: true });
+  await expect(triggers).toBeFocused();
+  await expect(triggers).toHaveAttribute("maxlength", "2000");
+  await expect(triggers).toHaveAccessibleDescription(/2000/);
+  await triggers.fill("NIGHTRIDER");
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "1 shots ready",
+  );
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("a reference card correction opens the card with the overlong details", async ({
+  page,
+  project,
+}) => {
+  await page
+    .getByLabel("Import reference")
+    .setInputFiles("examples/cyclist/rider.jpg");
+  await page.getByLabel("Reference name").fill("Rider");
+  await reopenWithLegacyData(page, (board) => {
+    const card = Object.values(board.library ?? {})[0];
+    card.details = "x".repeat(12001);
+  });
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await page.getByRole("alert").getByRole("link").press("Enter");
+  const details = page.getByLabel("Persistent details");
+  await expect(details).toBeFocused();
+  await expect(details).toHaveAttribute("maxlength", "12000");
+  await expect(details).toHaveAccessibleDescription(/12000/);
+  await details.fill("Yellow raincoat");
+  await page.getByRole("button", { name: "Check storyboard" }).click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "1 shots ready",
+  );
+  expect(project.submissions).toHaveLength(0);
+});
+
+test("correction edits an unused scene without changing the shot's current scene", async ({
+  page,
+  project,
+}) => {
+  const advanced = page.getByText("Advanced shot inputs", { exact: true });
+  await advanced.click();
+  const name = page.getByLabel("Scene name");
+  await name.fill("Bridge");
+  await page.getByLabel("Edit settings for").selectOption("scene");
+  await page.getByLabel("LoRA overrides").selectOption("custom");
+  await page.getByRole("button", { name: "Register installed LoRA" }).click();
+  await page.getByLabel("Installed LoRA file").fill("night-rider.safetensors");
+  await page.getByLabel("Strength", { exact: true }).fill("3");
+  await name.fill("Station");
+  await advanced.click();
+  const check = page.getByRole("button", { name: "Check storyboard" });
+  await check.click();
+  await page.getByRole("alert").getByRole("link").press("Enter");
+  const strength = page.getByLabel("Strength", { exact: true });
+  await expect(strength).toBeFocused();
+  await expect(name).toHaveValue("Station");
+  await expect(page.getByLabel("Edit settings for")).toContainText("Bridge");
+  await strength.fill("0.75");
+  await check.click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "1 shots ready",
+  );
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
+  await page.reload();
+  await advanced.click();
+  await expect(name).toHaveValue("Station");
+  await page.getByLabel("Edit settings for").selectOption("scene");
+  await expect(strength).toHaveCount(0);
+  await name.fill("Bridge");
+  await expect(strength).toHaveValue("0.75");
+  expect(project.submissions).toHaveLength(0);
+});
+
+for (const state of ["locked", "empty"]) {
+  test(`an unused scene can be corrected when the storyboard is ${state}`, async ({
+    page,
+    project,
+  }) => {
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
+    await page.getByLabel("Scene name").fill("Bridge");
+    await page.getByLabel("Edit settings for").selectOption("scene");
+    await page.getByLabel("LoRA overrides").selectOption("custom");
+    await page.getByRole("button", { name: "Register installed LoRA" }).click();
+    await page.getByLabel("Strength", { exact: true }).fill("3");
+    await page.getByLabel("Scene name").fill("Station");
+    await page
+      .getByRole("button", {
+        name: state === "locked" ? "Lock shot" : "Remove shot",
+        exact: true,
+      })
+      .click();
+    const save = page.getByRole("button", {
+      name: "Save storyboard",
+      exact: true,
+    });
+    await save.click();
+    const correction = page.getByRole("alert").getByRole("link");
+    await expect(correction).toBeVisible();
+    await correction.press("Enter");
+    const strength = page.getByLabel("Strength", { exact: true });
+    await expect(strength).toBeFocused();
+    await strength.fill("0.75");
+    await save.click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 1",
+    );
+    if (state === "locked")
+      await expect(
+        page.getByRole("button", { name: "Unlock shot", exact: true }),
+      ).toBeVisible();
+    else
+      await expect(
+        page.getByRole("button", { name: "Add first shot", exact: true }),
+      ).toBeVisible();
+    expect(project.submissions).toHaveLength(0);
+  });
+}

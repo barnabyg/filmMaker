@@ -1,6 +1,6 @@
 import { backend } from "../server/generator.ts";
 import { test, expect } from "@playwright/test";
-import { startStudio } from "../tests/studio.ts";
+import { openStandaloneTestRender, startStudio } from "../tests/studio.ts";
 import { basename } from "node:path";
 test("Wan renders a playable five-second take from a supplied or generated opening frame", async ({
   page,
@@ -12,6 +12,7 @@ test("Wan renders a playable five-second take from a supplied or generated openi
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Cyclist opening qualification");
     await page.getByRole("button", { name: "Create project" }).click();
+    await openStandaloneTestRender(page);
     await page
       .getByLabel("Workflow", { exact: true })
       .selectOption("wan-opening@1");
@@ -27,7 +28,7 @@ test("Wan renders a playable five-second take from a supplied or generated openi
         "The cyclist in the yellow raincoat pedals slowly to the green door, brakes, and steadies the bicycle. Static wide shot at dusk.",
       );
     await page.getByLabel("Seed", { exact: true }).fill("3417");
-    await page.getByRole("button", { name: "Render shot" }).click();
+    await page.getByRole("button", { name: "Render test take" }).click();
     const player = page.getByLabel("Take player");
     await expect(player.or(page.getByRole("alert"))).toBeVisible({
       timeout: 2 * 60 * 60 * 1000,

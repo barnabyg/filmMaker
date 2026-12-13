@@ -1,5 +1,11 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
+import type { Page } from "@playwright/test";
+
+export async function openStandaloneTestRender(page: Page) {
+  await page.getByText("Standalone test render", { exact: true }).click();
+}
+
 export async function startStudio(
   library: string,
   backend?: string,

@@ -24,6 +24,7 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page.getByLabel("Reference category").selectOption("Character");
     await page.getByLabel("Persistent details").fill("Yellow raincoat");
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
     await page.getByLabel("Scene name").fill("Station");
     await page.getByLabel("Edit settings for").selectOption("project");
     await page.getByLabel("Reference overrides").selectOption("custom");
@@ -36,7 +37,12 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Rider waits under the station clock.");
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 1",
+    );
     await page.reload();
     await page
       .getByRole("button", { name: "Night rider", exact: true })
@@ -45,6 +51,13 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
       "Rider waits under the station clock.",
     );
+    const card = page.getByRole("button", { name: /^1\. Rider waits/ });
+    const thumbnail = card.getByRole("img", { name: "Night rider" });
+    await expect(thumbnail).toBeInViewport({ ratio: 1 });
+    await expect(thumbnail).toHaveJSProperty("naturalWidth", 1);
+    await expect(card.getByText("1 s", { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
     await page.screenshot({ path: info.outputPath("desktop-production.png") });
     await page.getByRole("button", { name: "Generate film" }).click();
     await expect.poll(() => generator.submissions.length).toBe(1);
@@ -73,6 +86,7 @@ test("preflight checks the final shot before GPU submission and freezes register
     await page.getByLabel("Cut duration (seconds)", { exact: true }).fill("5");
     const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
     await duration.fill("0.0625");
+    await page.getByText("Export settings", { exact: true }).click();
     await page.getByLabel("Export frame rate").fill("1");
     await expect(
       page.getByRole("status", { name: "Workflow check" }),
@@ -84,6 +98,7 @@ test("preflight checks the final shot before GPU submission and freezes register
     );
     await duration.fill("5");
     await page.getByLabel("Export frame rate").fill("16");
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
     await page.getByLabel("LoRA overrides").selectOption("custom");
     await page.getByRole("button", { name: "Register installed LoRA" }).click();
     await page.getByLabel("Installed LoRA file").fill("missing.safetensors");
@@ -96,11 +111,28 @@ test("preflight checks the final shot before GPU submission and freezes register
     await expect(page.getByRole("alert")).toContainText(
       /Shot 2.*missing.safetensors/,
     );
-    await page.getByRole("button", { name: "Save storyboard" }).click();
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    const generate = page.getByRole("button", { name: "Generate film" });
+    await expect(generate).toHaveAccessibleDescription(
+      /Shot 2.*missing.safetensors/,
+    );
+    await expect(generate).toBeDisabled();
+    await page.getByRole("button", { name: /^1\. Establish station/ }).click();
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("Station at midnight");
     await expect(
-      page.getByRole("region", { name: "Film export" }).getByRole("alert"),
+      page.getByRole("status", { name: "Workflow check" }),
     ).toContainText(/Shot 2.*missing.safetensors/);
+    await expect(generate).toHaveAccessibleDescription(
+      /Shot 2.*missing.safetensors/,
+    );
+    await expect(
+      page.getByRole("button", { name: "Save storyboard to generate" }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: /^2\. Follow rider/ }).click();
     expect(gen.submissions).toHaveLength(0);
     await page
       .getByLabel("Installed LoRA file")
@@ -110,7 +142,9 @@ test("preflight checks the final shot before GPU submission and freezes register
       "2 shots ready",
     );
     expect(gen.submissions).toHaveLength(0);
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await page.getByRole("button", { name: "Generate film" }).click();
     await expect.poll(() => gen.submissions.length, { timeout: 30000 }).toBe(2);
     expect(gen.submissions[1]["5"].inputs.text).toBe("Follow rider NIGHTRIDER");

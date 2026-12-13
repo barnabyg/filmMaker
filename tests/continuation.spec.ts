@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
-import { startStudio } from "./studio.ts";
+import { openStandaloneTestRender, startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
 function centerPixels(file: string) {
@@ -45,6 +45,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     });
     const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
     await add.click();
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
     await workflow.selectOption("wan-opening@1");
 
     await prompt.fill("Cyclist stops");
@@ -62,8 +63,11 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     ).toHaveText(/Cyclist stops/);
     await prompt.fill("Cyclist dismounts");
     await duration.fill("0.5");
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await page.getByRole("button", { name: "Generate film" }).click();
+    await openStandaloneTestRender(page);
     await expect(page.getByText(/Waiting for source take/)).toBeVisible();
     expect(generator.submissions).toHaveLength(1);
     expect(generator.submissions[0]["107"].inputs.length).toBe(1);
@@ -105,7 +109,9 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     await page.getByLabel("Source frame number (from 0)").fill("2");
     await page.getByRole("button", { name: /1\. Cyclist stops/ }).click();
     await prompt.fill("Blue bell rings");
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await page.getByRole("button", { name: "Generate film" }).click();
     await expect(
       page.getByRole("link", { name: "Download film" }),
@@ -151,6 +157,7 @@ test("a failed source holds its continuation and independent shots can finish", 
     ].entries()) {
       await page.getByRole("button", { name: "Add shot", exact: true }).click();
       if (index === 1) {
+        await page.getByText("Advanced shot inputs", { exact: true }).click();
         await page.getByLabel("Planned workflow").selectOption("wan-opening@1");
         await page
           .getByRole("combobox", { name: "Transition", exact: true })
@@ -164,8 +171,11 @@ test("a failed source holds its continuation and independent shots can finish", 
         .getByRole("textbox", { name: "Render prompt", exact: true })
         .fill(prompt);
     }
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     await page.getByRole("button", { name: "Generate film" }).click();
+    await openStandaloneTestRender(page);
     await expect(
       page.getByRole("button", { name: "Take 3 · ready" }),
     ).toBeVisible({ timeout: 60000 });

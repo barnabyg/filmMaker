@@ -1,6 +1,13 @@
-import type { Shot, Storyboard } from "./storyboard.ts";
+import type {
+  CheckTarget,
+  InputScope,
+  Shot,
+  Storyboard,
+} from "./storyboard.ts";
 import { openingProfile, type TakeLora } from "./opening.ts";
 import { textProfile } from "./types.ts";
+export const maxReferenceDetails = 12000;
+export const maxTriggerLength = 2000;
 export const categories = [
   "Character",
   "Costume",
@@ -24,6 +31,44 @@ export interface ProductionSettings {
   profile?: string;
   references?: Binding[];
   loras?: TakeLora[];
+}
+export function inputTarget(
+  board: Storyboard,
+  shot: Shot,
+  field: string,
+): CheckTarget {
+  const key = field.startsWith("lora")
+    ? "loras"
+    : field.startsWith("reference")
+      ? "references"
+      : field === "profile"
+        ? "profile"
+        : undefined;
+  if (!key) return { field, shotId: shot.id };
+  const own = key === "profile" ? shot.profile : shot.inputs?.[key];
+  const legacy =
+    (key === "references" && shot.openingImageId) ||
+    (key === "loras" && shot.loraStrength !== undefined);
+  const scene = board.scenes?.[shot.scene ?? ""];
+  const scope: InputScope =
+    own || legacy
+      ? "shot"
+      : scene?.[key]
+        ? "scene"
+        : board.defaults?.[key]
+          ? "project"
+          : "shot";
+  const settings =
+    scope === "scene"
+      ? scene
+      : scope === "project"
+        ? board.defaults
+        : shot.inputs;
+  return {
+    field: key !== "profile" && !settings?.[key] ? key : field,
+    scope,
+    shotId: shot.id,
+  };
 }
 export function effectiveInputs(board: Storyboard, shot: Shot) {
   const defaults = board.defaults ?? {};

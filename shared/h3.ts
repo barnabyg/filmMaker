@@ -38,19 +38,31 @@ export function swapPictureLabels(prompt: string) {
     pictureLabel(slot === "1" ? 1 : 0),
   );
 }
-export function pictureIssue(pictures: PictureAssignment[], prompt: string) {
-  if (
-    pictures.length !== 2 ||
-    !h3Profile.roles.every((role) =>
-      pictures.some((p) => p.role === role && p.imageId),
-    )
-  )
-    return "Choose a character image and a setting image.";
+export function pictureValidation(
+  pictures: PictureAssignment[],
+  prompt: string,
+) {
+  const missing = h3Profile.roles.find(
+    (role) => !pictures.some((p) => p.role === role && p.imageId),
+  );
+  if (missing || pictures.length !== 2)
+    return {
+      field: missing ? `reference-${missing}` : "references",
+      message: "Choose a character image and a setting image.",
+    };
   if (pictures[0].imageId === pictures[1].imageId)
-    return "Choose a different image for the character and setting.";
+    return {
+      field: "reference-Setting",
+      message: "Choose a different image for the character and setting.",
+    };
   for (const match of prompt.matchAll(/<picture\b[^>]*>/gi)) {
     if (!pictures.some((_, index) => pictureLabel(index) === match[0]))
-      return `Replace ${match[0]} with <Picture 1> or <Picture 2>.`;
+      return {
+        field: "prompt",
+        message: `Replace ${match[0]} with <Picture 1> or <Picture 2>.`,
+      };
   }
-  return "";
+}
+export function pictureIssue(pictures: PictureAssignment[], prompt: string) {
+  return pictureValidation(pictures, prompt)?.message ?? "";
 }

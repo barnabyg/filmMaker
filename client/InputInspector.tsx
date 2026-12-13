@@ -1,43 +1,53 @@
+import { CheckField } from "./CheckField.tsx";
 import { useState } from "react";
 import {
   planningProfiles,
   type Storyboard,
+  type InputScope,
   type Shot,
 } from "../shared/storyboard.ts";
 import {
   effectiveInputs,
   inputRoles,
+  maxTriggerLength,
   type ProductionSettings,
   type Binding,
 } from "../shared/production.ts";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { textProfile } from "../shared/types.ts";
 import { api } from "./api.ts";
+export type EditorScope = InputScope | `scene:${string}`;
 export function InputInspector({
   board,
   shot,
   edit,
   update,
   images,
-  projectOnly = false,
+  sharedOnly = false,
+  scope,
+  setScope,
 }: {
   board: Storyboard;
   shot: Shot;
   edit: (b: Storyboard) => void;
   update: (s: Partial<Shot>) => void;
   images: ImageAsset[];
-  projectOnly?: boolean;
+  sharedOnly?: boolean;
+  scope: EditorScope;
+  setScope: (value: EditorScope) => void;
 }) {
-  const [scope, setScope] = useState("shot");
   const [files, setFiles] = useState<string[]>([]);
   const [error, setError] = useState("");
   const effective = effectiveInputs(board, shot);
-  const scene = shot.scene || "";
-  const active = projectOnly
-    ? "project"
-    : scope === "scene" && !scene
-      ? "shot"
-      : scope;
+  const assignedScene = shot.scene || "";
+  const scene = scope.startsWith("scene:") ? scope.slice(6) : assignedScene;
+  const active = scope.startsWith("scene:")
+    ? "scene"
+    : sharedOnly
+      ? "project"
+      : scope === "scene" && !scene
+        ? "shot"
+        : scope;
   const settings =
     active === "project"
       ? (board.defaults ?? {})
@@ -80,13 +90,13 @@ export function InputInspector({
   );
   return (
     <div className="input-editor">
-      {!projectOnly && (
+      {!sharedOnly && (
         <>
           <label>
             Scene name
             <input
               maxLength={100}
-              value={scene}
+              value={assignedScene}
               list="scene-list"
               onChange={(e) => update({ scene: e.target.value })}
             />
@@ -96,24 +106,46 @@ export function InputInspector({
               <option key={s}>{s}</option>
             ))}
           </datalist>
-          <label>
-            Edit settings for
-            <select value={active} onChange={(e) => setScope(e.target.value)}>
-              <option value="project">Project defaults</option>
-              <option value="scene" disabled={!scene}>
-                Scene · {scene || "assign a scene"}
-              </option>
-              <option value="shot">Selected shot</option>
-            </select>
-          </label>
         </>
       )}
-      <label>
-        {active === "shot"
-          ? "Planned workflow"
-          : active === "project"
-            ? "Project workflow"
-            : "Scene workflow"}
+      {(!sharedOnly || Object.keys(board.scenes ?? {}).length > 0) && (
+        <label>
+          Edit settings for
+          <select
+            value={scope.startsWith("scene:") ? scope : active}
+            onChange={(e) => setScope(e.target.value as EditorScope)}
+          >
+            <option value="project">Project defaults</option>
+            {!sharedOnly && (
+              <>
+                <option value="scene" disabled={!assignedScene}>
+                  Scene · {assignedScene || "assign a scene"}
+                </option>
+                <option value="shot">Selected shot</option>
+              </>
+            )}
+            {Object.keys(board.scenes ?? {})
+              .filter(
+                (name) => name !== assignedScene || scope === `scene:${name}`,
+              )
+              .map((name) => (
+                <option key={name} value={`scene:${name}`}>
+                  Scene · {name}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      <CheckField
+        field="profile"
+        label={
+          active === "shot"
+            ? "Planned workflow"
+            : active === "project"
+              ? "Project workflow"
+              : "Scene workflow"
+        }
+      >
         <select
           value={profile}
           onChange={(e) => change({ profile: e.target.value })}
@@ -127,9 +159,8 @@ export function InputInspector({
             </option>
           ))}
         </select>
-      </label>
-      <label>
-        Reference overrides
+      </CheckField>
+      <CheckField field="references" label="Reference overrides">
         <select
           value={settings.references === undefined ? "inherit" : "custom"}
           onChange={(e) =>
@@ -144,12 +175,15 @@ export function InputInspector({
           <option value="inherit">Inherit references</option>
           <option value="custom">Choose or omit references</option>
         </select>
-      </label>
+      </CheckField>
       {settings.references !== undefined && (
         <>
           {inputRoles.map((role) => (
-            <label key={role}>
-              {role} input
+            <CheckField
+              key={role}
+              field={`reference-${role.replace(" ", "-")}`}
+              label={`${role} input`}
+            >
               <select
                 value={references.find((r) => r.role === role)?.imageId ?? ""}
                 onChange={(e) => {
@@ -168,7 +202,7 @@ export function InputInspector({
                   </option>
                 ))}
               </select>
-            </label>
+            </CheckField>
           ))}
           {references.length > 1 && (
             <button
@@ -180,8 +214,7 @@ export function InputInspector({
           )}
         </>
       )}
-      <label>
-        LoRA overrides
+      <CheckField field="loras" label="LoRA overrides">
         <select
           value={settings.loras === undefined ? "inherit" : "custom"}
           onChange={(e) =>
@@ -196,13 +229,12 @@ export function InputInspector({
           <option value="inherit">Inherit LoRAs</option>
           <option value="custom">Choose or omit LoRAs</option>
         </select>
-      </label>
+      </CheckField>
       {settings.loras !== undefined && (
         <>
           {loras.map((l, i) => (
             <div className="lora-binding" key={l.id ?? l.file}>
-              <label>
-                Installed LoRA file
+              <CheckField field={`lora-${i}-file`} label="Installed LoRA file">
                 <input
                   list="installed-loras"
                   value={l.file}
@@ -214,9 +246,11 @@ export function InputInspector({
                     })
                   }
                 />
-              </label>
-              <label>
-                Compatible workflow
+              </CheckField>
+              <CheckField
+                field={`lora-${i}-profile`}
+                label="Compatible workflow"
+              >
                 <select
                   value={l.profile || ""}
                   onChange={(e) =>
@@ -234,9 +268,8 @@ export function InputInspector({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                Noise stage
+              </CheckField>
+              <CheckField field={`lora-${i}-stage`} label="Noise stage">
                 <select
                   value={l.stage}
                   onChange={(e) =>
@@ -252,9 +285,8 @@ export function InputInspector({
                   <option value="high">High</option>
                   <option value="low">Low</option>
                 </select>
-              </label>
-              <label>
-                Strength
+              </CheckField>
+              <CheckField field={`lora-${i}-strength`} label="Strength">
                 <input
                   type="number"
                   step=".05"
@@ -271,10 +303,10 @@ export function InputInspector({
                     })
                   }
                 />
-              </label>
-              <label>
-                Trigger words
+              </CheckField>
+              <CheckField field={`lora-${i}-triggers`} label="Trigger words">
                 <input
+                  maxLength={maxTriggerLength}
                   value={l.triggers || ""}
                   onChange={(e) =>
                     change({
@@ -284,7 +316,7 @@ export function InputInspector({
                     })
                   }
                 />
-              </label>
+              </CheckField>
               <button
                 type="button"
                 onClick={() =>
@@ -352,7 +384,7 @@ export function InputInspector({
           {error && <p role="alert">{error}</p>}
         </>
       )}
-      {!projectOnly && (
+      {!sharedOnly && (
         <div className="effective-inputs">
           <h3>Resolved shot inputs</h3>
           <p>{effective.profile}</p>

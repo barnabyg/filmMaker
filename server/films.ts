@@ -1,16 +1,19 @@
 import {
   defaultExport,
+  exportSettingsMessage,
+  invalidExportField,
   type Cut,
   type ExportSettings,
   type FilmState,
 } from "../shared/film.ts";
 import type { Project, Take } from "../shared/types.ts";
+import { InputError } from "./http.ts";
 import { prepareShots } from "./film-shot.ts";
 
 import { editorialDraft } from "./editorial.ts";
 import { continuationImpacts } from "./continuations.ts";
 import { assemble } from "./assemble.ts";
-import { readStoryboard } from "./storyboard.ts";
+import { readStoryboard, StoryboardConflict } from "./storyboard.ts";
 import { db, projects } from "./store.ts";
 import {
   drain,
@@ -20,7 +23,7 @@ import {
   takes as projectTakes,
 } from "./takes.ts";
 import { setTimeout as sleep } from "node:timers/promises";
-export class FilmError extends Error {}
+export class FilmError extends InputError {}
 type Row = Record<string, unknown>;
 function fromRow(row: Row): Cut {
   return { ...JSON.parse(String(row.record)), id: Number(row.id) };
@@ -87,21 +90,12 @@ export function films(projectId: string): FilmState {
   };
 }
 export function exportSettings(value: unknown = defaultExport): ExportSettings {
-  const s = value as Partial<ExportSettings> | null;
-  const settings = { ...defaultExport };
-  for (const key of ["width", "height", "fps"] as const) {
-    const n = s?.[key];
-    if (
-      typeof n !== "number" ||
-      !Number.isInteger(n) ||
-      (key === "fps" ? n < 1 || n > 120 : n < 2 || n > 4096 || n % 2 !== 0)
-    )
-      throw new FilmError(
-        "Use even export dimensions from 2–4096 pixels and a frame rate from 1–120 fps.",
-      );
-    settings[key] = n;
-  }
-  return settings;
+  const settings = value as ExportSettings;
+  const invalid = invalidExportField(settings);
+  if (invalid)
+    throw new FilmError(exportSettingsMessage, { field: `export-${invalid}` });
+  const { width, height, fps } = settings;
+  return { width, height, fps };
 }
 export async function generateFilm(
   project: Project,
@@ -109,7 +103,11 @@ export async function generateFilm(
   requested: unknown,
 ): Promise<FilmState> {
   const board = readStoryboard(project.id);
-  if (!board.shots.length || board.revision !== revision)
+  if (board.revision !== revision)
+    throw new StoryboardConflict(
+      "The saved storyboard changed. Review the latest revision before generating.",
+    );
+  if (!board.shots.length)
     throw new FilmError(
       "Save the current storyboard before generating a film.",
     );
@@ -119,10 +117,11 @@ export async function generateFilm(
   );
   const prepared = await prepareShots(project, board, settings);
   return startCut(project.id, () => {
-    if (
-      board.revision !== readStoryboard(project.id).revision ||
-      latest(project.id)?.id !== previous?.id
-    )
+    if (board.revision !== readStoryboard(project.id).revision)
+      throw new StoryboardConflict(
+        "The saved storyboard changed during preflight.",
+      );
+    if (latest(project.id)?.id !== previous?.id)
       throw new FilmError(
         "The storyboard or latest cut changed during preflight. Try again.",
       );

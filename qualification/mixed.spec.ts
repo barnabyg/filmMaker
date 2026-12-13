@@ -107,7 +107,7 @@ test("unattended mixed cyclist film, selective retake and assembly-only restore"
     const originalH3 = hash(await media(independent));
     await page.getByLabel("Retake shot 1", { exact: true }).check();
     await page.getByLabel("Retake seed").selectOption("fresh");
-    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await page.getByRole("button", { name: "Render 1 marked shot" }).click();
     await expect(page.getByText("Retakes ready to compare")).toBeVisible({
       timeout: 2 * hour,
     });

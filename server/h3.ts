@@ -1,6 +1,6 @@
 import template from "../profiles/h3-ref2va-v1.json" with { type: "json" };
 import {
-  pictureIssue,
+  pictureValidation,
   h3Profile,
   type PictureAssignment,
   type TakeReference,
@@ -22,17 +22,19 @@ export function resolveReferences(
       if (!role || typeof item?.imageId !== "string")
         throw new InputError(
           "Choose a Character or Setting role and a project image.",
+          { field: "references" },
         );
       assignments.push({ role, imageId: item.imageId });
     }
   }
-  const issue = pictureIssue(assignments, prompt);
-  if (issue) throw new InputError(issue);
+  const issue = pictureValidation(assignments, prompt);
+  if (issue) throw new InputError(issue.message, { field: issue.field });
   return assignments.map(({ role, imageId }) => {
     const image = images.find((a) => a.id === imageId);
     if (!image)
       throw new InputError(
         `Choose a project image for the ${role.toLowerCase()} reference.`,
+        { field: `reference-${role}` },
       );
     return { role, image };
   });

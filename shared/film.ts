@@ -1,10 +1,26 @@
-import type { Storyboard } from "./storyboard.ts";
+import type { planningProfiles, Storyboard } from "./storyboard.ts";
 import type { Continuation, Media, Take } from "./types.ts";
 export interface ExportSettings {
   width: number;
   height: number;
   fps: number;
 }
+export const exportSettingsMessage =
+  "Use even export dimensions from 2–4096 pixels and a frame rate from 1–120 fps.";
+
+export function invalidExportField(
+  settings: Partial<ExportSettings> | null | undefined,
+) {
+  return (["width", "height", "fps"] as const).find((key) => {
+    const n = settings?.[key];
+    return (
+      typeof n !== "number" ||
+      !Number.isInteger(n) ||
+      (key === "fps" ? n < 1 || n > 120 : n < 2 || n > 4096 || n % 2 !== 0)
+    );
+  });
+}
+
 export const defaultExport: ExportSettings = {
   width: 480,
   height: 320,
@@ -42,20 +58,41 @@ export interface FilmState {
   candidates?: Record<string, { id: string; seed: number }[]>;
 }
 
+function exportFrames(startSeconds: number, duration: number, fps: number) {
+  return (
+    Math.round((startSeconds + duration) * fps) - Math.round(startSeconds * fps)
+  );
+}
+
+export function minimumCutDuration(
+  profile: (typeof planningProfiles)[number],
+  startSeconds: number,
+  exportFps: number,
+) {
+  if (!(exportFps >= 1 && exportFps <= 120)) return profile.min;
+  let frame = Math.round(profile.min * profile.fps);
+  while (
+    frame < profile.max * profile.fps &&
+    exportFrames(startSeconds, frame / profile.fps, exportFps) < 1
+  )
+    frame++;
+  return frame / profile.fps;
+}
+
 export function cutTimeline(cut: Pick<Cut, "board" | "trims" | "settings">) {
   const fps = cut.settings.fps;
   let plannedTime = 0,
     endFrame = 0;
   return cut.board.shots.map((shot) => {
-    const plannedStart = Math.round(plannedTime * fps);
+    const startSeconds = plannedTime;
+    const frames = exportFrames(startSeconds, shot.duration, fps);
     plannedTime += shot.duration;
-    const frames = Math.round(plannedTime * fps) - plannedStart;
     const { head, tail } =
       cut.trims && Object.hasOwn(cut.trims, shot.id)
         ? cut.trims[shot.id]
         : { head: 0, tail: 0 };
     const startFrame = endFrame;
     endFrame += frames - head - tail;
-    return { startFrame, endFrame, head, tail, frames };
+    return { startFrame, endFrame, head, tail, frames, startSeconds };
   });
 }

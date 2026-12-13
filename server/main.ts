@@ -39,6 +39,7 @@ import {
   parseBoard,
   readStoryboard,
   saveStoryboard,
+  StoryboardConflict,
   StoryboardError,
 } from "./storyboard.ts";
 import { InputError, json } from "./http.ts";
@@ -352,9 +353,16 @@ const server = createServer((req, res) => {
       res.destroy();
       return;
     }
+    if (error instanceof StoryboardConflict) {
+      json(res, { error: error.message }, 409);
+      return;
+    }
     json(
       res,
-      { error: error.message },
+      {
+        error: error.message,
+        target: error instanceof InputError ? error.target : undefined,
+      },
       error instanceof InputError ||
         error instanceof StoryboardError ||
         error instanceof FilmError

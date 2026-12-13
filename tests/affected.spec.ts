@@ -102,7 +102,7 @@ test("a cyclist source replacement can keep or rebuild the dismount while the in
     }
     await page.getByLabel("Retake shot 1", { exact: true }).check();
     generator.outputOverrides.set(4, generator.media);
-    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await page.getByRole("button", { name: "Render 1 marked shot" }).click();
     await expect(page.getByText("Retakes ready to compare")).toBeVisible({
       timeout: 60000,
     });
@@ -207,6 +207,7 @@ test("trims follow the displayed source frame through a chain while exact frames
       (await page.request.post(`${endpoint}/storyboard`, { data: board })).ok(),
     ).toBeTruthy();
     await page.reload();
+    await page.getByText("Export settings", { exact: true }).click();
     await page.getByLabel("Export frame rate").fill("32");
     await page.getByRole("button", { name: "Generate film" }).click();
     const film = page.getByLabel("Film player");
@@ -266,7 +267,7 @@ test("trims follow the displayed source frame through a chain while exact frames
     ).toMatchObject({ takeId: revised.takeIds[1], frame: 7 });
     await page.getByLabel("Retake shot 1", { exact: true }).check();
     await page.getByLabel("After batch succeeds").selectOption("automatic");
-    await page.getByRole("button", { name: "Render selected shots" }).click();
+    await page.getByRole("button", { name: "Render 1 marked shot" }).click();
     await expect(effects).toContainText("Check the brakes");
     await expect(effects).not.toContainText("Check original bicycle");
     await expect(effects).not.toContainText("Cyclist enters the station");
@@ -333,7 +334,9 @@ test("shortening a storyboard shot asks which continuations to regenerate", asyn
     await page
       .getByLabel("Cut duration (seconds)", { exact: true })
       .fill(".25");
-    await page.getByRole("button", { name: "Save storyboard" }).click();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
     const effects = page.getByRole("region", {
       name: "Affected continuations",
     });
