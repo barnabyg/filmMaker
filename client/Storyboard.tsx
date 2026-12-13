@@ -119,6 +119,12 @@ export function Storyboard({
     libraryTrigger.current?.focus();
   }
   const [assetId, setAsset] = useState("");
+  const [failedReference, setFailedReference] = useState("");
+  function showReference(id: string) {
+    setFailedReference("");
+    setAsset(id);
+    setPreview("reference");
+  }
   const [busy, setBusy] = useState("Loading storyboard…");
   const [submissionFailure, setSubmissionFailure] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -260,6 +266,7 @@ export function Storyboard({
     flushSync(() => {
       setLibraryOpen(false);
       select(id);
+      setFailedReference("");
       setPreview("shot");
     });
     const active = shotTakes.get(id);
@@ -514,8 +521,7 @@ export function Storyboard({
       if (target.scene) setScope(`scene:${target.scene}`);
       else if (target.scope) setScope(target.scope);
       if (target.assetId) {
-        setAsset(target.assetId);
-        setPreview("reference");
+        showReference(target.assetId);
       }
     });
     let field =
@@ -627,9 +633,10 @@ export function Storyboard({
         ref={libraryTrigger}
         onClick={() => {
           flushSync(() => {
-            setAsset(resolved?.references[0]?.imageId ?? (shot ? "" : assetId));
+            showReference(
+              resolved?.references[0]?.imageId ?? (shot ? "" : assetId),
+            );
             setLibraryOpen(true);
-            setPreview("reference");
           });
           closeButton.current?.focus();
         }}
@@ -729,7 +736,9 @@ export function Storyboard({
                 <button
                   type="button"
                   onClick={() =>
-                    setPreview(preview === "shot" ? "reference" : "shot")
+                    preview === "shot"
+                      ? showReference(picture)
+                      : setPreview("shot")
                   }
                 >
                   {preview === "shot" ? "View reference" : "Play selected shot"}
@@ -769,11 +778,11 @@ export function Storyboard({
                 </>
               ) : picture ? (
                 <figure key={picture}>
-                  {unavailable.has(picture) ? (
+                  {failedReference === picture ? (
                     <p role="status">Reference unavailable</p>
                   ) : (
                     <img
-                      onError={() => mediaState(picture, true)}
+                      onError={() => setFailedReference(picture)}
                       src={`${assets.endpoint}/${picture}`}
                       alt={pictureName || "Reference preview"}
                     />
@@ -1085,10 +1094,7 @@ export function Storyboard({
                 edit={edit}
                 assets={assets}
                 selected={assetId}
-                select={(id) => {
-                  setAsset(id);
-                  setPreview("reference");
-                }}
+                select={showReference}
                 selectShot={openShot}
                 onError={setError}
                 shot={shot}

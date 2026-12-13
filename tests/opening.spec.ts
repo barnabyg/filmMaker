@@ -231,6 +231,17 @@ test("a shot can override a project opening and compare the saved reference with
     await expect(preview).toContainText("Reference unavailable");
     await button("Play selected shot").click();
     await expect(player).toBeVisible();
+    await page.unroute("**/images/*");
+    const retry = page.waitForResponse("**/images/*");
+    await button("View reference").click();
+    expect((await retry).ok()).toBe(true);
+    await expect
+      .poll(() =>
+        preview
+          .getByRole("img", { name: "approach.jpg" })
+          .evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
   } finally {
     await studio.stop();
     await generator.stop();
