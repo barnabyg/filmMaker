@@ -1,0 +1,211 @@
+[data-stage="Rendering"] .project-settings {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.render-monitor,
+.render-watch,
+.render-queue,
+.render-empty {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.render-empty {
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+}
+.render-monitor h2,
+.render-empty h2,
+.render-empty p,
+.render-queue li,
+.render-queue ol {
+  margin: 0;
+}
+.render-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.render-line h2,
+.render-line strong,
+.render-queue button {
+  overflow-wrap: anywhere;
+}
+.render-monitor .render-line h2 {
+  font-size: 1.24rem;
+  line-height: 1.25;
+}
+.render-queue > .render-line:where(:first-child) strong {
+  color: #98e3cb;
+  font-size: 1.45rem;
+  line-height: 1.2;
+}
+.render-queue li button[data-state="rendering"] {
+  background: #203747;
+  outline: 1px solid #47779a;
+}
+.render-activity .render-line {
+  color: #9dd4ff;
+}
+.render-activity {
+  display: grid;
+  gap: 6px;
+}
+.render-monitor small,
+.render-watch > .render-line:where(:last-child) {
+  color: #b8c9cd;
+  font-size: 0.875rem;
+}
+.render-activity p {
+  margin: 0;
+}
+.render-screen {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  background: #0c1012;
+  color: #b9c6cb;
+  min-height: 12rem;
+  border-radius: 6px;
+  overflow: auto;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.render-screen span {
+  padding: 20px;
+}
+.render-screen video {
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.render-queue {
+  grid-template-rows: auto auto auto minmax(10rem, 1fr);
+  gap: 10px;
+}
+.render-queue ol {
+  padding: 4px;
+  overflow: auto;
+  list-style: none;
+  scrollbar-color: #61727c transparent;
+}
+.render-queue li + li {
+  margin-top: 8px;
+}
+.render-queue li button {
+  width: 100%;
+  display: grid;
+  text-align: left;
+  gap: 4px;
+  background: #242e33;
+  color: #e1edee;
+  opacity: 1;
+  padding: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  border-left: 3px solid var(--signal);
+  font-weight: 400;
+}
+.render-queue li button:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.render-queue li button[aria-pressed="true"] {
+  background: #233b35;
+  outline: 1px solid #98e3cb;
+}
+.render-queue li button:focus-visible {
+  outline: 2px solid #ffd38b;
+}
+.render-queue .render-line {
+  flex-wrap: nowrap;
+}
+.render-queue .render-line strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.render-queue time {
+  color: #afc0c6;
+}
+.queue-status {
+  color: var(--signal);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.queue-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.segments {
+  display: flex;
+  gap: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #354046;
+}
+.segments i {
+  flex: 1;
+  height: 8px;
+  background: var(--signal, #536167);
+}
+.render-monitor [data-state="rendering"] {
+  --signal: #83caff;
+}
+.render-monitor [data-state="ready"] {
+  --signal: #98e3cb;
+}
+.render-monitor
+  :is([data-state="failed"], [data-state="blocked"], [data-state="review"]) {
+  --signal: #ffb08e;
+}
+.render-monitor [data-state="waiting"] {
+  --signal: #ffda99;
+}
+.render-queue button[data-state="queued"] {
+  --signal: #a7b8c0;
+}
+.job-count progress,
+.render-activity progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  accent-color: #98e3cb;
+  margin: 2px 0;
+}
+.render-activity progress {
+  accent-color: #83caff;
+}
+@media (min-width: 960px) and (min-height: 640px) {
+  [data-stage="Rendering"] .production-tools > fieldset,
+  [data-stage="Rendering"] [aria-label="Film export"],
+  .render-monitor,
+  .render-empty {
+    height: 100%;
+  }
+  [data-stage="Rendering"] .production-tools > fieldset,
+  .render-monitor {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .render-monitor {
+    grid-template-columns: minmax(0, 1.6fr) minmax(22rem, 1fr);
+  }
+  .render-watch {
+    grid-template-rows: auto minmax(10rem, 1fr) auto;
+  }
+  .render-watch:has(.render-activity) {
+    grid-template-rows: auto auto minmax(9rem, 1fr) auto;
+  }
+  .render-screen {
+    min-height: 0;
+  }
+}

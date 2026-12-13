@@ -1,8 +1,12 @@
 import { TakeComparison } from "./TakeComparison.tsx";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { cutTimeline, type Cut, type FilmState } from "../shared/film.ts";
 
+export type ReorderCut = (id: string, board: Cut["board"]) => ReactNode;
 export function CutEditor({
+  reorderCut,
+  impacts,
+  reviewing,
   cut,
   marked,
   mark,
@@ -11,6 +15,9 @@ export function CutEditor({
   submit,
   playhead,
 }: {
+  reorderCut: ReorderCut;
+  impacts: ReactNode;
+  reviewing: boolean;
   cut: Cut;
   marked: string[];
   mark: (id: string, checked: boolean) => void;
@@ -44,40 +51,45 @@ export function CutEditor({
   }
   return (
     <section className="cut-editor" aria-label="Cut editor">
-      <div className="cut-tools">
+      {impacts}
+      <div hidden={!!impacts} className="production-pane cut-tools retakes">
         <h3>Retake shots</h3>
         <button type="button" onClick={selectPlayhead}>
           Select shot at playhead
         </button>
         <fieldset disabled={busy}>
-          {cut.board.shots.map((shot, i) => (
-            <label className="retake-shot" key={shot.id}>
-              <input
-                type="checkbox"
-                aria-label={`Retake shot ${i + 1}`}
-                checked={marked.includes(shot.id)}
-                onChange={(e) => mark(shot.id, e.target.checked)}
-              />
-              {i + 1}. {shot.action || shot.prompt}
+          <div className="retake-list">
+            {cut.board.shots.map((shot, i) => (
+              <label className="retake-shot" key={shot.id}>
+                <input
+                  type="checkbox"
+                  aria-label={`Retake shot ${i + 1}`}
+                  checked={marked.includes(shot.id)}
+                  onChange={(e) => mark(shot.id, e.target.checked)}
+                />
+                {i + 1}. {shot.action || shot.prompt}
+              </label>
+            ))}
+          </div>
+          <div className="retake-options">
+            <label>
+              Retake seed
+              <select value={seed} onChange={(e) => setSeed(e.target.value)}>
+                <option value="same">Same seed</option>
+                <option value="fresh">Fresh seed</option>
+              </select>
             </label>
-          ))}
-          <label>
-            Retake seed
-            <select value={seed} onChange={(e) => setSeed(e.target.value)}>
-              <option value="same">Same seed</option>
-              <option value="fresh">Fresh seed</option>
-            </select>
-          </label>
-          <label>
-            After batch succeeds
-            <select
-              value={selection}
-              onChange={(e) => setSelection(e.target.value)}
-            >
-              <option value="compare">Compare first</option>
-              <option value="automatic">Use all new takes</option>
-            </select>
-          </label>
+            <label>
+              After batch succeeds
+              <select
+                value={selection}
+                onChange={(e) => setSelection(e.target.value)}
+              >
+                <option value="compare">Compare first</option>
+                <option value="automatic">Use all new takes</option>
+              </select>
+            </label>
+          </div>
           <button
             type="button"
             disabled={!marked.length}
@@ -89,8 +101,9 @@ export function CutEditor({
             {marked.length === 1 ? "shot" : "shots"}
           </button>
         </fieldset>
+        {reorderCut(shotId, cut.board)}
       </div>
-      <div className="cut-tools">
+      <div className="production-pane cut-tools comparison">
         <h3>Compare takes</h3>
         <label>
           Review shot
@@ -114,6 +127,7 @@ export function CutEditor({
           index={index}
           candidates={candidates}
           busy={busy}
+          reviewing={reviewing}
           initialTime={seek.time}
           accept={(id) => submit({ action: "select", shotId, takeId: id })}
         />
@@ -134,28 +148,30 @@ export function CutEditor({
             <legend>
               Trim shot {index + 1} at {cut.settings.fps} fps
             </legend>
-            <label>
-              Trim start (frames)
-              <input
-                type="number"
-                min="0"
-                max={span.frames - 1}
-                defaultValue={span.head}
-                name="head"
-                required
-              />
-            </label>
-            <label>
-              Trim end (frames)
-              <input
-                type="number"
-                min="0"
-                max={span.frames - 1}
-                defaultValue={span.tail}
-                name="tail"
-                required
-              />
-            </label>
+            <div className="trim-fields">
+              <label>
+                Trim start (frames)
+                <input
+                  type="number"
+                  min="0"
+                  max={span.frames - 1}
+                  defaultValue={span.head}
+                  name="head"
+                  required
+                />
+              </label>
+              <label>
+                Trim end (frames)
+                <input
+                  type="number"
+                  min="0"
+                  max={span.frames - 1}
+                  defaultValue={span.tail}
+                  name="tail"
+                  required
+                />
+              </label>
+            </div>
             <button type="submit">Apply trims</button>
           </fieldset>
         </form>

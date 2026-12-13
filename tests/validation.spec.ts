@@ -156,11 +156,10 @@ test("a project-wide check reveals the film brief and focuses the invalid runtim
   page,
   project,
 }) => {
-  const brief = page.getByText("Film brief", { exact: true });
-  await brief.click();
+  await page.getByRole("button", { name: "Brief", exact: true }).click();
   const runtime = page.getByLabel("Target runtime (seconds)");
   await runtime.fill("0");
-  await brief.click();
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await page.getByRole("button", { name: "Check storyboard" }).click();
   await page.getByRole("link", { name: /Target runtime must/ }).press("Enter");
   await expect(runtime).toBeFocused();
@@ -168,7 +167,7 @@ test("a project-wide check reveals the film brief and focuses the invalid runtim
   expect(project.submissions).toHaveLength(0);
 });
 
-test("an unchecked second shot blocks the export save action on reopening", async ({
+test("an incomplete second shot blocks generation but permits saving on reopening", async ({
   page,
   project,
 }) => {
@@ -187,9 +186,7 @@ test("an unchecked second shot blocks the export save action on reopening", asyn
   await page.getByLabel("Render prompt").fill("Moon on the horizon");
   const generate = page.getByRole("button", { name: "Generate film" });
   await expect(generate).toHaveAccessibleDescription(/Shot 2.*character/i);
-  await expect(
-    page.getByRole("button", { name: "Save storyboard to generate" }),
-  ).toHaveCount(0);
+  await expect(generate).toBeDisabled();
   await expect(
     page.getByRole("button", { name: "Save storyboard", exact: true }),
   ).toBeEnabled();
@@ -311,6 +308,7 @@ test("a reference card correction opens the card with the overlong details", asy
   page,
   project,
 }) => {
+  await page.getByRole("button", { name: "Open library" }).click();
   await page
     .getByLabel("Import reference")
     .setInputFiles("examples/cyclist/rider.jpg");
@@ -385,6 +383,8 @@ for (const state of ["locked", "empty"]) {
     await page.getByRole("button", { name: "Register installed LoRA" }).click();
     await page.getByLabel("Strength", { exact: true }).fill("3");
     await page.getByLabel("Scene name").fill("Station");
+    if (state === "empty")
+      await page.getByRole("button", { name: "Shot options" }).click();
     await page
       .getByRole("button", {
         name: state === "locked" ? "Lock shot" : "Remove shot",

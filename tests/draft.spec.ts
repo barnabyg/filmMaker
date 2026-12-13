@@ -33,6 +33,7 @@ async function createProject(page: Page, name: string) {
 test("restoring a draft recovers shot order, prompts, brief and inherited settings before an explicit save", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
   await createProject(page, "Station");
   for (const prompt of ["Platform", "Ticket office"]) {
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
@@ -44,8 +45,9 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",
   );
-  await page.getByText("Film brief", { exact: true }).click();
+  await page.getByRole("button", { name: "Brief", exact: true }).click();
   await page.getByLabel("Scenario").fill("Last train of the night");
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await page.getByText("Advanced shot inputs", { exact: true }).click();
   await page.getByLabel("Scene name").fill("Platform");
   await page.getByLabel("Edit settings for").selectOption("project");
@@ -64,8 +66,20 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
     page.getByRole("button", { name: /^1\. Platform/ }),
   ).toBeVisible();
   const restore = page.getByRole("button", { name: "Restore draft" });
-  await expect(restore).toBeVisible();
-  await restore.click();
+  await expect(restore).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "Discard draft" }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("Storyboard status")).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(
+    page.getByLabel("Render prompt", { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await restore.press("Enter");
+  await expect(page.getByLabel("Storyboard status")).toBeInViewport({
+    ratio: 1,
+  });
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Unsaved changes",
   );
@@ -75,10 +89,11 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
     "Dark ticket office",
   );
-  await page.getByText("Film brief", { exact: true }).click();
+  await page.getByRole("button", { name: "Brief", exact: true }).click();
   await expect(page.getByLabel("Scenario")).toHaveValue(
     "Last train of the night",
   );
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await page.getByText("Advanced shot inputs", { exact: true }).click();
   await page.getByLabel("Edit settings for").selectOption("project");
   await expect(page.getByLabel("Project workflow")).toHaveValue(

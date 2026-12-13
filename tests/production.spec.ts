@@ -8,10 +8,15 @@ test("a character's shot inherits the project opening image and scene workflow, 
   const generator = await startGenerator(info.outputPath("backend"));
   const studio = await startStudio(info.outputPath("library"), generator.url);
   try {
-    await page.setViewportSize({ width: 2560, height: 1440 });
+    await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Last train");
     await page.getByRole("button", { name: "Create project" }).click();
+    const open = page.getByRole("button", { name: "Open library" });
+    await expect(open).toBeVisible();
+    await open.press("Enter");
+    const close = page.getByRole("button", { name: "Close library" });
+    await expect(close).toBeFocused();
     await page.getByLabel("Import reference").setInputFiles({
       name: "rider.png",
       mimeType: "image/png",
@@ -23,6 +28,11 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page.getByLabel("Reference name").fill("Night rider");
     await page.getByLabel("Reference category").selectOption("Character");
     await page.getByLabel("Persistent details").fill("Yellow raincoat");
+    await expect(page.getByRole("img", { name: "Night rider" })).toBeInViewport(
+      { ratio: 1 },
+    );
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     await page.getByText("Advanced shot inputs", { exact: true }).click();
     await page.getByLabel("Scene name").fill("Station");
@@ -52,6 +62,7 @@ test("a character's shot inherits the project opening image and scene workflow, 
       "Saved revision 1",
     );
     await page.reload();
+    await open.click();
     await page
       .getByRole("button", { name: "Night rider", exact: true })
       .click();
@@ -145,8 +156,8 @@ test("preflight checks the final shot before GPU submission and freezes register
       /Shot 2.*missing.safetensors/,
     );
     await expect(
-      page.getByRole("button", { name: "Save storyboard to generate" }),
-    ).toHaveCount(0);
+      page.getByRole("button", { name: "Save storyboard", exact: true }),
+    ).toBeEnabled();
     await page.getByRole("button", { name: /^2\. Follow rider/ }).click();
     expect(gen.submissions).toHaveLength(0);
     await page
@@ -180,5 +191,86 @@ test("preflight checks the final shot before GPU submission and freezes register
   } finally {
     await studio.stop();
     await gen.stop();
+  }
+});
+
+test("a long reference library keeps the last keyboard selection, preview and generation controls in reach", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Storyboard");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await button("Create project").click();
+    await button("Add first shot").click();
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("Station at dawn");
+    await button("Open library").click();
+    const upload = page.getByLabel("Import reference");
+    const name = page.getByLabel("Reference name");
+    for (let i = 1; i <= 20; i++) {
+      const filename = `Station ${i}.png`;
+      await upload.setInputFiles({
+        name: filename,
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPSkAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
+      await expect(name).toHaveValue(filename);
+    }
+    for (const viewport of [
+      { width: 1366, height: 768 },
+      { width: 1920, height: 1080 },
+      { width: 390, height: 844 },
+      { width: 683, height: 384 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await button("Close library").focus();
+      for (let i = 0; i <= 20; i++) await page.keyboard.press("Tab");
+      const last = button("Station 20.png");
+      await expect(last).toBeFocused();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      await last.press("Enter");
+      await expect(last).toHaveAttribute("aria-pressed", "true");
+      await page.keyboard.press("Tab");
+      await expect(name).toBeFocused();
+      await expect(name).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(viewport.width);
+      if (viewport.width >= 960) {
+        expect(
+          await page.evaluate(() => document.documentElement.scrollHeight),
+        ).toBe(viewport.height);
+        for (const control of [
+          button("Close library"),
+          button("Save storyboard"),
+          button("Generate film"),
+          button("Check storyboard"),
+          page
+            .getByLabel("Preview of shot 1")
+            .getByRole("img", { name: "Station 20.png" }),
+        ])
+          await expect(control).toBeInViewport({ ratio: 1 });
+      }
+      await page.screenshot({
+        path: info.outputPath(`library-${viewport.width}.png`),
+      });
+    }
+    await page.keyboard.press("Escape");
+    await expect(button("Open library")).toBeFocused();
+    await button("Add shot").click();
+    await expect(page.getByLabel("Preview of shot 2")).toContainText(
+      "No take yet",
+    );
+  } finally {
+    await studio.stop();
+    await generator.stop();
   }
 });

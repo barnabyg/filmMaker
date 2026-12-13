@@ -2,32 +2,71 @@ import { expect, test } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
 
-test("saving from film export advances the revision without submitting until Generate film", async ({
+test("persistent controls can generate a saved revision without a planner", async ({
   page,
 }, info) => {
   const generator = await startGenerator(info.outputPath("backend"));
   const studio = await startStudio(info.outputPath("library"), generator.url);
   try {
+    await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto(studio.url);
+    await page.route("**/configuration/planner", (route) =>
+      route.fulfill({ status: 503, json: {} }),
+    );
     await page.getByLabel("Project name").fill("Departure");
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Add first shot" }).click();
     await page.getByLabel("Render prompt", { exact: true }).fill("Red light");
-    const controls = page.getByRole("region", { name: "Film export" });
+    const controls = page.getByRole("region", { name: "Storyboard controls" });
     const generate = controls.getByRole("button", { name: "Generate film" });
     await expect(generate).toBeDisabled();
     await expect(generate).toHaveAccessibleDescription(/save.*storyboard/i);
-    await controls
-      .getByRole("button", { name: "Save storyboard to generate" })
-      .click();
+    await controls.getByRole("button", { name: "Save storyboard" }).click();
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 1",
     );
     await expect(generate).toBeEnabled();
+    await expect(controls.getByLabel("Planner and Qwen4")).toContainText(
+      "Unavailable",
+    );
+    await expect(controls.getByLabel("GPU activity")).toContainText(
+      "GPU handoff",
+    );
+    await expect(controls.getByLabel("GPU activity")).toContainText("Idle");
+    await expect(controls.getByLabel("Workflow check")).toContainText(
+      "Workflow ready",
+    );
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
+    await page.getByText("Export settings", { exact: true }).click();
+    await page.getByLabel("Export frame rate").focus();
+    for (const [width, height] of [
+      [1920, 1080],
+      [390, 844],
+      [683, 384],
+      [1366, 768],
+    ]) {
+      await page.setViewportSize({ width, height });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      if (width >= 960)
+        expect(
+          await page.evaluate(() => document.documentElement.scrollHeight),
+        ).toBeLessThanOrEqual(height);
+      else await controls.scrollIntoViewIfNeeded();
+      for (const name of [
+        "Save storyboard",
+        "Check storyboard",
+        "Generate film",
+      ])
+        await expect(
+          controls.getByRole("button", { name, exact: true }),
+        ).toBeInViewport({ ratio: 1 });
+    }
     expect(generator.submissions).toHaveLength(0);
     await generate.click();
     await expect(
-      controls.getByText("Rendering film · storyboard revision 1"),
+      page.getByText("Rendering film · storyboard revision 1"),
     ).toBeVisible();
     await expect.poll(() => generator.submissions.length).toBe(1);
     expect(generator.submissions[0]["5"].inputs.text).toBe("Red light");
@@ -53,21 +92,33 @@ test("export controls explain invalid settings, incomplete shots and pending che
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Night");
     await page.getByRole("button", { name: "Create project" }).click();
-    const controls = page.getByRole("region", { name: "Film export" });
+    const controls = page.getByRole("region", { name: "Storyboard controls" });
     const generate = controls.getByRole("button", { name: "Generate film" });
     const save = controls.getByRole("button", {
-      name: "Save storyboard to generate",
+      name: "Save storyboard",
     });
     await page.getByRole("button", { name: "Add first shot" }).click();
     await expect(generate).toHaveAccessibleDescription(/Shot 1.*prompt/i);
-    await expect(save).toHaveCount(0);
+    const details = controls.getByRole("button", {
+      name: "Generation details",
+    });
+    await details.press("Enter");
+    const correction = controls.getByRole("link", { name: /Shot 1.*prompt/i });
+    await expect(correction).toBeVisible();
+    await details.press("Enter");
+    await expect(correction).toBeHidden();
+    await expect(generate).toHaveAccessibleDescription(/Shot 1.*prompt/i);
+    await details.press("Enter");
+    await correction.press("Enter");
+    await expect(page.getByLabel("Render prompt")).toBeFocused();
+    await expect(save).toBeEnabled();
     await page.route("**/storyboard/preflight", async (route) => {
       await held;
       await route.continue();
     });
     await page.getByLabel("Render prompt", { exact: true }).fill("Dusk");
     await expect(generate).toHaveAccessibleDescription(/checking/i);
-    await expect(save).toHaveCount(0);
+    await expect(save).toBeEnabled();
     resume();
     await save.click();
     await expect(generate).toBeEnabled();
@@ -108,14 +159,14 @@ test("an export save failure keeps the editable prompt and explains the retry", 
         }),
       { times: 1 },
     );
-    const controls = page.getByRole("region", { name: "Film export" });
+    const controls = page.getByRole("region", { name: "Storyboard controls" });
     const save = controls.getByRole("button", {
-      name: "Save storyboard to generate",
+      name: "Save storyboard",
     });
     await save.click();
     const generate = controls.getByRole("button", { name: "Generate film" });
     await expect(generate).toHaveAccessibleDescription(
-      /storage is temporarily unavailable/i,
+      /storage is temporarily unavailable.*retry/i,
     );
     await expect(generate).toBeDisabled();
     await expect(prompt).toHaveValue("Lights fade");
@@ -146,10 +197,8 @@ test("a generator change discovered at submission can be rechecked after the wor
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Empty crossing");
-    const controls = page.getByRole("region", { name: "Film export" });
-    await controls
-      .getByRole("button", { name: "Save storyboard to generate" })
-      .click();
+    const controls = page.getByRole("region", { name: "Storyboard controls" });
+    await controls.getByRole("button", { name: "Save storyboard" }).click();
     const generate = controls.getByRole("button", { name: "Generate film" });
     await expect(generate).toBeEnabled();
     generator.faults.missingNode = "UNETLoader";
@@ -161,6 +210,25 @@ test("a generator change discovered at submission can be rechecked after the wor
     generator.faults.missingNode = "";
     await controls.getByRole("button", { name: "Check storyboard" }).click();
     await expect(generate).toBeEnabled();
+    const prompt = page.getByLabel("Render prompt", { exact: true });
+    await page.route("**/films", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await prompt.fill("Edited during submission");
+      await route.fulfill({
+        status: 503,
+        json: { error: "Generator disconnected", target: { field: "prompt" } },
+      });
+    });
+    await generate.click();
+    const failure = controls.getByRole("alert").filter({
+      hasText: /revision 1.*Generator disconnected.*Check storyboard/i,
+    });
+    await expect(failure).toBeVisible();
+    await expect(prompt).toHaveValue("Edited during submission");
+    await expect(prompt).not.toHaveAttribute("aria-invalid", "true");
+    await controls.getByRole("button", { name: "Check storyboard" }).click();
+    await expect(failure).toBeHidden();
+    await expect(generate).toHaveAccessibleDescription(/save.*storyboard/i);
     expect(generator.submissions).toHaveLength(0);
   } finally {
     await studio.stop();

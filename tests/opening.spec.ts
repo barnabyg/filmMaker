@@ -157,3 +157,93 @@ test("an imported opening frame survives moving its source, reuses its upload, a
     await generator.stop();
   }
 });
+
+test("a shot can override a project opening and compare the saved reference with its take", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Dusk");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await button("Create project").click();
+    await button("Open library").click();
+    const upload = page.getByLabel("Import reference");
+    await upload.setInputFiles("examples/cyclist/rider.jpg");
+    await expect(page.getByLabel("Reference name")).toHaveValue("rider.jpg");
+    await button("Close library").click();
+    await button("Add first shot").click();
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
+    await page.getByLabel("Edit settings for").selectOption("project");
+    await page.getByLabel("Project workflow").selectOption("wan-opening@1");
+    await page.getByLabel("Reference overrides").selectOption("custom");
+    await page
+      .getByLabel("Opening image input")
+      .selectOption({ label: "rider.jpg" });
+    const prompt = page.getByLabel("Render prompt", { exact: true });
+    await prompt.fill("Ride home");
+    const mark = page.getByLabel("Include shot 1 in batch");
+    await mark.check();
+    await button("Open library").click();
+    await upload.setInputFiles("examples/cyclist/approach.jpg");
+    await expect(page.getByLabel("Reference name")).toHaveValue("approach.jpg");
+    await expect(button("Use as opening image")).toBeVisible();
+    await button("Use as opening image").click();
+    await expect(button("Open library")).toBeFocused();
+    await expect(mark).toBeChecked();
+    await expect(prompt).toHaveValue("Ride home");
+    const inspector = page.getByLabel("Storyboard inspector");
+    await expect(
+      inspector.getByText("Opening image · approach.jpg", { exact: true }),
+    ).toBeVisible();
+    const thumbnail = page
+      .getByRole("button", { pressed: true, name: /Ride home/ })
+      .getByRole("img", { name: "approach.jpg" });
+    await expect(thumbnail).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel("Edit settings for")).toHaveValue("shot");
+    await expect(page.getByLabel("Reference overrides")).toHaveValue("custom");
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 1",
+    );
+    await page.reload();
+    await expect(thumbnail).toBeVisible();
+    await button("Generate film").click();
+    const player = page.getByLabel("Selected shot preview");
+    await expect(player).toBeVisible({ timeout: 30000 });
+    await button("View reference").click();
+    const preview = page.getByLabel("Preview of shot 1");
+    await expect(
+      preview.getByRole("img", { name: "approach.jpg" }),
+    ).toBeInViewport({ ratio: 1 });
+    await button("Play selected shot").click();
+    await expect(player).toBeInViewport({ ratio: 1 });
+    await button("Lock shot").click();
+    await button("Open library").click();
+    await button("rider.jpg").click();
+    await expect(button("Use as opening image")).toBeDisabled();
+    await button("Close library").click();
+    await page.route("**/images/*", (route) => route.fulfill({ status: 404 }));
+    await button("View reference").click();
+    await expect(preview).toContainText("Reference unavailable");
+    await button("Play selected shot").click();
+    await expect(player).toBeVisible();
+    await page.unroute("**/images/*");
+    const retry = page.waitForResponse("**/images/*");
+    await button("View reference").click();
+    expect((await retry).ok()).toBe(true);
+    await expect
+      .poll(() =>
+        preview
+          .getByRole("img", { name: "approach.jpg" })
+          .evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});

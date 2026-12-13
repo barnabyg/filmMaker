@@ -1,3 +1,5 @@
+import { h3Profile } from "../shared/h3.ts";
+import { openingProfile } from "../shared/opening.ts";
 import { CheckField } from "./CheckField.tsx";
 import type { Storyboard, Shot } from "../shared/storyboard.ts";
 import {
@@ -5,6 +7,7 @@ import {
   maxReferenceDetails,
   effectiveInputs,
   type ReferenceCard,
+  type Binding,
 } from "../shared/production.ts";
 import { ImagePicker, type useProjectImages } from "./ImagePicker.tsx";
 export function ReferenceLibrary({
@@ -15,7 +18,10 @@ export function ReferenceLibrary({
   select,
   onError,
   selectShot,
-  scene,
+  closeButton,
+  close,
+  shot,
+  update,
 }: {
   board: Storyboard;
   edit: (b: Storyboard) => void;
@@ -24,8 +30,29 @@ export function ReferenceLibrary({
   select: (s: string) => void;
   onError: (s: string) => void;
   selectShot: (id: string) => void;
-  scene: string;
+  shot?: Shot;
+  update: (s: Partial<Shot>) => void;
+  closeButton: React.RefObject<HTMLButtonElement | null>;
+  close: () => void;
 }) {
+  const scene = shot?.scene;
+  const inputs = shot && effectiveInputs(board, shot);
+  const roles: readonly Binding["role"][] =
+    inputs?.profile === openingProfile.id && !shot?.continuation
+      ? (["Opening image"] as const)
+      : inputs?.profile === h3Profile.id
+        ? h3Profile.roles
+        : [];
+  function assign(role: Binding["role"]) {
+    if (!shot || shot.locked || !inputs) return;
+    const references = inputs.references.filter((r) => roles.includes(r.role));
+    const index = references.findIndex((r) => r.role === role);
+    const binding = { role, imageId: selected };
+    if (index < 0) references.push(binding);
+    else references[index] = binding;
+    update({ inputs: { ...shot.inputs, references } });
+    close();
+  }
   const asset = assets.images.find((i) => i.id === selected);
   const card: ReferenceCard = board.library?.[selected] ?? {
     name: asset?.name ?? "",
@@ -48,8 +75,16 @@ export function ReferenceLibrary({
     <aside
       className="production-pane reference-library"
       aria-label="Reference library"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") close();
+      }}
     >
-      <h2>Reference library</h2>
+      <div className="reference-heading">
+        <h2>Reference library</h2>
+        <button type="button" ref={closeButton} onClick={close}>
+          Close library
+        </button>
+      </div>
       <div className="library-import">
         <ImagePicker
           {...assets}
@@ -80,6 +115,31 @@ export function ReferenceLibrary({
       </div>
       {asset && (
         <div className="card-fields">
+          {shot &&
+            inputs &&
+            (roles.length ? (
+              <div className="board-actions">
+                {roles.map((role) => (
+                  <button
+                    type="button"
+                    key={role}
+                    disabled={shot.locked}
+                    onClick={() => assign(role)}
+                  >
+                    Use as {role.toLowerCase()}
+                  </button>
+                ))}
+                {shot.locked && (
+                  <span>Unlock the shot to assign a reference.</span>
+                )}
+              </div>
+            ) : (
+              <p>
+                {shot.continuation
+                  ? "The continuation uses its source frame."
+                  : "Choose Wan opening or MiniMax H3 in Advanced shot inputs to assign a reference."}
+              </p>
+            ))}
           <label>
             Reference name
             <input

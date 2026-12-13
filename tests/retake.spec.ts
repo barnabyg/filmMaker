@@ -20,6 +20,9 @@ async function firstCut(
     .getByRole("button", { name: "Save storyboard", exact: true })
     .click();
   await page.getByRole("button", { name: "Generate film" }).click();
+  await page
+    .getByRole("button", { name: "Review & export", exact: true })
+    .click();
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
 }
 
@@ -43,27 +46,39 @@ test("a filmmaker editing shot 1 can compare retakes of only the marked shots in
     const original = await player.getAttribute("src");
     if (!original) throw Error("Missing first cut");
 
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Train departs");
     await page.getByLabel("Include shot 4 in batch").check();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(
       page.getByRole("button", { name: "Render 0 marked shots" }),
     ).toBeDisabled();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByRole("button", { name: /^1\. Silent red light/ }).click();
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Signal turns green");
     const shotTwo = page.getByLabel("Include shot 2 in batch");
     await shotTwo.check();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await page.getByLabel("Retake shot 2", { exact: true }).uncheck();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(shotTwo).not.toBeChecked();
     await shotTwo.check();
     await page.getByLabel("Include shot 3 in batch").check();
     await expect(
       page.getByRole("heading", { name: "Shot 1 · Signal turns green" }),
     ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await page
       .getByLabel("After batch succeeds")
       .selectOption({ label: "Compare first" });
@@ -121,6 +136,9 @@ test("a same-seed retake stays available for comparison without replacing the fi
     );
     await expect(player).toHaveAttribute("src", original);
     await page.reload();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(page.getByText("Retakes ready to compare")).toBeVisible();
     await page
       .getByLabel("Review shot")
@@ -132,10 +150,23 @@ test("a same-seed retake stays available for comparison without replacing the fi
     await preview.evaluate((el: HTMLVideoElement) => {
       el.currentTime = 0.375;
     });
+    const inCut = await candidate.inputValue();
     await candidate.selectOption({ index: 1 });
     await expect
       .poll(() => preview.evaluate((el: HTMLVideoElement) => el.currentTime))
       .toBeCloseTo(0.375, 2);
+    const selected = await candidate.inputValue();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await page.getByRole("button", { name: /^2\. Blue bell rings/ }).click();
+    await expect(page.getByLabel("Selected shot preview")).toHaveAttribute(
+      "src",
+      `/api/takes/${inCut}/media`,
+    );
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
+    await expect(candidate).toHaveValue(selected);
+    await expect(player).toHaveAttribute("src", original);
     await page.getByRole("button", { name: "Loop join" }).click();
     const redSource = await preview.getAttribute("src");
     await expect(preview).not.toHaveAttribute("src", redSource ?? "");
@@ -244,7 +275,11 @@ test("an automatically accepted batch can be trimmed, reordered and restored wit
           .evaluate((el: HTMLVideoElement) => el.currentTime),
       )
       .toBeCloseTo(0.25, 2);
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Include shot 1 in batch", { exact: true }).check();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await page.getByLabel("Retake seed").selectOption("fresh");
     await page.getByLabel("After batch succeeds").selectOption("automatic");
     generator.outputOverrides.set(4, generator.media);
@@ -270,6 +305,9 @@ test("an automatically accepted batch can be trimmed, reordered and restored wit
     await page.getByRole("button", { name: "Apply trims" }).click();
     await nextCut();
     expect(await frameColors()).toBe("R".repeat(16) + "B".repeat(15));
+    await page
+      .getByLabel("Review shot")
+      .selectOption({ label: "2. Blue bell rings" });
     await page.getByRole("button", { name: "Move up", exact: true }).click();
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
@@ -311,6 +349,16 @@ test("a failed automatic batch retains the playable cut and its successful candi
       "src",
       original,
     );
+    await page
+      .getByLabel("Film player")
+      .evaluate((v: HTMLVideoElement) => v.play());
+    await expect
+      .poll(() =>
+        page
+          .getByLabel("Film player")
+          .evaluate((v: HTMLVideoElement) => v.currentTime),
+      )
+      .toBeGreaterThan(0);
     expect(await (await page.request.get(media)).body()).toEqual(bytes);
     await expect(page.getByLabel("Review take").locator("option")).toHaveCount(
       2,
@@ -347,15 +395,23 @@ test("a saved lock and reorder survives an ambiguous replacement and rechecking 
     const initial = await state();
     generator.faults.dropResponse = true;
     generator.faults.unavailableQueue = true;
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Include shot 1 in batch", { exact: true }).check();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await page.getByLabel("After batch succeeds").selectOption("automatic");
     await page.getByRole("button", { name: "Render 1 marked shot" }).click();
     await expect.poll(() => generator.submissions.length).toBe(3);
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByRole("button", { name: /^2\. Blue bell rings/ }).click();
     await page.getByRole("button", { name: "Move up" }).click();
     await page.getByRole("button", { name: "Lock shot", exact: true }).click();
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
       .click();
     await expect(page.getByText(/Cut \d+ · storyboard revision 2/)).toBeVisible(
       { timeout: 30000 },
@@ -382,6 +438,9 @@ test("a saved lock and reorder survives an ambiguous replacement and rechecking 
         { timeout: 30000 },
       )
       .toBeTruthy();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(page.getByLabel("Film player")).toBeVisible();
     expect(generator.submissions).toHaveLength(3);
   } finally {
@@ -408,7 +467,11 @@ test("a standalone test take plays without changing the storyboard or current cu
     const secondShot = page.getByRole("button", {
       name: /^2\. Blue bell rings/,
     });
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await firstShot.click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const marked = page.getByLabel("Retake shot 2", { exact: true });
     await marked.check();
     const film = page.getByLabel("Film player");
@@ -445,12 +508,23 @@ test("a standalone test take plays without changing the storyboard or current cu
       .toBeGreaterThan(0);
     await workbench.press("Space");
     await expect(monitor).toBeHidden();
+    expect(
+      await page
+        .getByLabel("Take player", { exact: true })
+        .evaluate((el: HTMLVideoElement) => el.paused),
+    ).toBe(true);
+    await expect(workbench).toBeFocused();
+    await expect(film).toBeVisible();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
       "Silent red light",
     );
     await expect(firstShot).toHaveAttribute("aria-pressed", "true");
     await expect(secondShot).toBeVisible();
     await expect(page.getByRole("button", { name: /^\d+\. / })).toHaveCount(2);
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(marked).toBeChecked();
     await expect(
       page.getByLabel("Retake shot 1", { exact: true }),
@@ -462,5 +536,109 @@ test("a standalone test take plays without changing the storyboard or current cu
   } finally {
     await studio.stop();
     await generator.stop();
+  }
+});
+
+test("shared export settings stay reachable before the first cut and focus invalid fields in review", async ({
+  page,
+}, info) => {
+  const gen = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), gen.url);
+  try {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(studio.url);
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await page.getByLabel("Project name").fill("Train");
+    await button("Create project").click();
+    await button("Add shot").click();
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("Train arrives");
+    const settings = page.getByText("Export settings", { exact: true });
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await settings.press("Enter");
+    const width = page.getByLabel("Export width");
+    await width.fill("640");
+    await button("Review & export").click();
+    await expect(page.getByText(/No cut yet/)).toBeInViewport({ ratio: 1 });
+    await expect(width).toHaveValue("640");
+    await width.fill("641");
+    await settings.press("Enter");
+    await button("Check storyboard").click();
+    await page
+      .getByRole("link", { name: /Use even export dimensions/ })
+      .press("Enter");
+    await expect(width).toBeFocused();
+    await expect(width).toBeInViewport({ ratio: 1 });
+    await expect(button("Review & export")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    await width.fill("320");
+    await button("Storyboard").click();
+    await expect(width).toHaveValue("320");
+    expect(gen.submissions).toHaveLength(0);
+  } finally {
+    await studio.stop();
+    await gen.stop();
+  }
+});
+
+test("keyboard review of a long list keeps the cut and marked-shot actions in reach", async ({
+  page,
+}, info) => {
+  const gen = await startGenerator(info.outputPath("backend"), false, true);
+  gen.release();
+  const studio = await startStudio(info.outputPath("library"), gen.url);
+  try {
+    await firstCut(
+      page,
+      studio.url,
+      Array.from(
+        { length: 8 },
+        (_, i) =>
+          `Scene ${i} ${"Train passing through the station. ".repeat(6)}`,
+      ),
+    );
+    const last = page.getByLabel("Retake shot 8", { exact: true });
+    for (const viewport of [
+      { width: 1366, height: 768 },
+      { width: 1920, height: 1080 },
+      { width: 390, height: 844 },
+      { width: 683, height: 384 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.getByLabel("Retake shot 1", { exact: true }).focus();
+      for (let i = 1; i < 8; i++) await page.keyboard.press("Tab");
+      await expect(last).toBeFocused();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Space");
+      await expect(last).toBeChecked();
+      await page.screenshot({
+        path: info.outputPath(`review-${viewport.width}.png`),
+      });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(viewport.width);
+      if (viewport.width >= 960) {
+        for (const control of [
+          page.getByLabel("Film player"),
+          page.getByRole("link", { name: "Download film" }),
+          page.getByLabel("Review take"),
+          page.getByRole("button", { name: "Apply trims" }),
+          page.getByRole("button", { name: "Render 1 marked shot" }),
+          page.getByText("Export settings", { exact: true }),
+        ])
+          await expect(control).toBeInViewport({ ratio: 1 });
+        expect(
+          await page.evaluate(() => document.documentElement.scrollHeight),
+        ).toBe(viewport.height);
+      }
+      await page.keyboard.press("Space");
+    }
+  } finally {
+    await studio.stop();
+    await gen.stop();
   }
 });

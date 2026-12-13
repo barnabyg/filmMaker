@@ -25,7 +25,12 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
         await page.getByText("Advanced shot inputs", { exact: true }).click();
       await page.getByLabel("Planned workflow").selectOption("wan-opening@1");
       if (index === 0) {
+        await page.getByRole("button", { name: "Open library" }).click();
         await page.getByLabel("Import reference").setInputFiles(image);
+        await expect(page.getByLabel("Reference name")).toHaveValue(
+          path.basename(image),
+        );
+        await page.getByRole("button", { name: "Close library" }).click();
         await page.getByLabel("Reference overrides").selectOption("custom");
         await page
           .getByLabel("Opening image input")
@@ -47,6 +52,9 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
     await page.getByLabel("Export width").fill("640");
     await page.getByLabel("Export height").fill("368");
     await page.getByRole("button", { name: "Generate film" }).click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const player = page.getByLabel("Film player");
     await expect(player.or(page.getByRole("alert").first())).toBeVisible({
       timeout: 5 * 60 * 60 * 1000,
@@ -55,6 +63,9 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
       throw Error(await page.getByRole("alert").first().innerText());
     await openStandaloneTestRender(page);
     await expect(page.getByText(/Source frame 79 of take/)).toBeVisible();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const duration = await player.evaluate(async (el: HTMLVideoElement) => {
       el.muted = true;
       await el.play();

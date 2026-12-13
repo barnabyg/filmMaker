@@ -72,9 +72,18 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     expect(generator.submissions).toHaveLength(1);
     expect(generator.submissions[0]["107"].inputs.length).toBe(1);
     generator.release();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const film = page.getByLabel("Film player");
     await expect(film).toBeVisible({ timeout: 60000 });
+    await page
+      .getByRole("button", { name: "Standalone test render", exact: true })
+      .click();
     await expect(page.getByText(/Source frame 7 of take/)).toBeVisible();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const download = await page
       .getByRole("link", { name: "Download film" })
       .getAttribute("href");
@@ -93,6 +102,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     }
     expect(generator.submissions).toHaveLength(2);
     expect(generator.submissions[1]["113"]).toBeUndefined();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     const sourceTake = page.getByRole("combobox", {
       name: "Source take",
       exact: true,
@@ -113,24 +123,26 @@ test("a Wan continuation consumes the last visible source frame and exports it a
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
     await page.getByRole("button", { name: "Generate film" }).click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(
       page.getByRole("link", { name: "Download film" }),
     ).not.toHaveAttribute("href", download ?? "", { timeout: 60000 });
-    const replacement = await page
-      .getByRole("link", { name: "Download film" })
-      .getAttribute("href");
-    await writeFile(
-      file,
-      await (
-        await page.request.get(new URL(replacement ?? "", page.url()).href)
-      ).body(),
-    );
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
+    const ready = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Download film" }).click();
+    await (await ready).saveAs(file);
     const pinnedPixels = centerPixels(file);
     expect(pinnedPixels).toHaveLength(48);
     for (let frame = 0; frame < 16; frame++)
       expect(pinnedPixels[frame * 3 + (frame < 8 ? 2 : 0)]).toBeGreaterThan(
         200,
       );
+    await openStandaloneTestRender(page);
     await expect(
       page.getByText(`Source frame 2 of take ${id}`, { exact: true }),
     ).toBeVisible();
@@ -185,6 +197,8 @@ test("a failed source holds its continuation and independent shots can finish", 
         hasText: /Source take .* is failed. Frame 4 is unavailable/,
       }),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await page.getByRole("button", { name: "Job details" }).click();
     const shots = page
       .getByRole("region", { name: "Film job" })
       .getByRole("listitem");

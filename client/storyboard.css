@@ -75,28 +75,3 @@
 .plan-review del {
   color: #acb8b5;
 }
-
-.cut-editor {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
-  align-items: start;
-  gap: 1.5rem;
-  margin-block: 1.5rem;
-}
-.cut-tools,
-.cut-tools fieldset {
-  display: grid;
-  gap: 0.75rem;
-}
-.cut-tools {
-  background: #202628;
-  border: 1px solid #384144;
-  border-radius: 6px;
-  padding: 1.2rem;
-}
-.cut-tools .retake-shot {
-  display: flex;
-  align-items: baseline;
-  gap: 0.55rem;
-  overflow-wrap: anywhere;
-}

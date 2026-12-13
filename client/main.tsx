@@ -10,6 +10,7 @@ import { ShotStudio } from "./ShotStudio.tsx";
 import { Storyboard } from "./Storyboard.tsx";
 import { GpuNotice, useGpuActivity } from "./GpuActivity.tsx";
 import { PlannerStatus } from "./PlannerStatus.tsx";
+import { useStages } from "./Stages.tsx";
 function App() {
   const [projects, setProjects] = useState<Project[]>([]),
     [name, setName] = useState(""),
@@ -22,34 +23,49 @@ function App() {
   const project = projects.find(
     (p) => p.id === new URLSearchParams(location.search).get("project"),
   );
+  const inProject = project && location.pathname !== "/configuration";
   const takeState = useProjectTakes(project?.id, setError);
+  const { header, back, ...navigation } = useStages();
   const activity = useGpuActivity();
   const assets = useProjectImages(project?.id, setError, takeState.takes);
   return (
     <>
       <header>
         <a href="/">filmMaker</a>
-        {location.pathname !== "/configuration" && (
+        {inProject && (
+          <h1 className="project-title" title={project.name}>
+            {project.name}
+          </h1>
+        )}
+        {inProject && header}
+        {!inProject && location.pathname !== "/configuration" && (
           <PlannerStatus phase={activity.phase} />
         )}
         <a className="settings-link" href="/configuration">
           Configuration
         </a>
       </header>
-      <main>
+      <main className={inProject ? "project-studio" : undefined}>
         {location.pathname === "/configuration" ? (
           <ConfigurationPage />
         ) : project ? (
-          <>
-            <h1 className="project-title">{project.name}</h1>
-            <GpuNotice activity={activity} />
-            <Storyboard
-              projectId={project.id}
-              takes={takeState.takes}
-              assets={assets}
-            />
-            <details className="take-workbench">
-              <summary>Standalone test render</summary>
+          <Storyboard
+            navigation={navigation}
+            gpu={
+              <>
+                <GpuNotice activity={activity} />
+                <PlannerStatus phase={activity.phase} />
+              </>
+            }
+            projectId={project.id}
+            takes={takeState.takes}
+            assets={assets}
+          >
+            <section
+              hidden={navigation.stage !== "Standalone test render"}
+              className="take-workbench"
+            >
+              {back}
               <p>
                 Try a prompt and save the result as a separate project take.
               </p>
@@ -61,8 +77,8 @@ function App() {
                   activity.phase === "unloading" ? activity.takeId : undefined
                 }
               />
-            </details>
-          </>
+            </section>
+          </Storyboard>
         ) : (
           <>
             <h1>Projects</h1>

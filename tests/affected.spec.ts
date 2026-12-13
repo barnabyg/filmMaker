@@ -69,6 +69,9 @@ async function cyclist(page: Page, url: string, extra: Shot[] = []) {
   expect(result.ok()).toBeTruthy();
   await page.reload();
   await page.getByRole("button", { name: "Generate film" }).click();
+  await page
+    .getByRole("button", { name: "Review & export", exact: true })
+    .click();
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
   return endpoint;
 }
@@ -210,6 +213,9 @@ test("trims follow the displayed source frame through a chain while exact frames
     await page.getByText("Export settings", { exact: true }).click();
     await page.getByLabel("Export frame rate").fill("32");
     await page.getByRole("button", { name: "Generate film" }).click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const film = page.getByLabel("Film player");
     await expect(film).not.toHaveAttribute(
       "src",
@@ -330,6 +336,7 @@ test("shortening a storyboard shot asks which continuations to regenerate", asyn
   const studio = await startStudio(info.outputPath("library"), generator.url);
   try {
     await cyclist(page, studio.url);
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByRole("button", { name: /^1\. Cyclist stops/ }).click();
     await page
       .getByLabel("Cut duration (seconds)", { exact: true })
@@ -337,14 +344,25 @@ test("shortening a storyboard shot asks which continuations to regenerate", asyn
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
+    const decision = page.getByRole("button", {
+      name: "Review affected continuations",
+    });
+    await expect(decision).toBeInViewport({ ratio: 1 });
+    await decision.press("Enter");
     const effects = page.getByRole("region", {
       name: "Affected continuations",
     });
+    await expect(
+      effects.getByRole("button", { name: "Keep existing continuations" }),
+    ).toBeInViewport({ ratio: 1 });
     await expect(effects).toContainText("used frame 7");
     await expect(effects).toContainText("supplies frame 3");
     const film = page.getByLabel("Film player");
     const original = await film.getAttribute("src");
     await page.reload();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await effects
       .getByRole("button", { name: "Regenerate affected continuations" })
       .click();

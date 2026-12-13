@@ -1,3 +1,4 @@
+import { checkJobLayout } from "./job-layout.ts";
 import { watch } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
@@ -45,6 +46,9 @@ test("restart after the generator accepts a shot recovers the queued render and 
     generator.release();
     studio = await startStudio(library, generator.url);
     await page.goto(studio.url + project);
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const player = page.getByLabel("Film player");
     await expect(player).toBeVisible({ timeout: 15000 });
     await expect
@@ -75,6 +79,9 @@ test("restart during collection retrieves the recorded output after history expi
     generator.faults.lostMediaResponses = 1;
     studio = await startStudio(library, generator.url);
     await page.goto(studio.url + project);
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const player = page.getByLabel("Film player");
     await expect(player).toBeVisible({ timeout: 15000 });
     await openStandaloneTestRender(page);
@@ -104,19 +111,29 @@ test("an unconfirmed submission can be checked again against history without dup
     await openStandaloneTestRender(page);
     const recheck = page.getByRole("button", { name: "Recheck generator" });
     await expect(recheck).toBeVisible({ timeout: 20000 });
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(page.getByRole("region", { name: "Film job" })).toContainText(
       "Needs review",
     );
     expect(generator.submissions).toHaveLength(1);
     generator.faults.revealHistory = true;
     await page.reload();
-    await openStandaloneTestRender(page);
-    await recheck.click();
+    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    const job = page.getByRole("region", { name: "Film job" });
+    await expect(job.getByRole("alert")).toContainText("Film failed");
+    const recover = job.getByRole("button", { name: "Recheck shot 1" });
+    await checkJobLayout(recover, info);
+    await recover.click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const player = page.getByLabel("Film player");
     await expect(player).toBeVisible({ timeout: 30000 });
     await expect
       .poll(() => player.evaluate((el: HTMLVideoElement) => el.videoWidth))
       .toBe(480);
+    await expect(job.getByRole("status")).toContainText("Film complete");
+    await expect(recover).toHaveCount(0);
     expect(generator.submissions).toHaveLength(1);
   } finally {
     await studio.stop();
@@ -132,6 +149,9 @@ test("interrupting assembly keeps the complete film playable and rebuilds the tr
   let studio = await startStudio(library, generator.url);
   try {
     const project = await makeFilm(page, studio.url);
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     const player = page.getByLabel("Film player");
     await expect(player).toBeVisible({ timeout: 30000 });
     const original = await player.getAttribute("src");
@@ -153,6 +173,9 @@ test("interrupting assembly keeps the complete film playable and rebuilds the tr
       });
       await page.getByLabel("Trim start (frames)").fill("4");
       await page.getByRole("button", { name: "Apply trims" }).click();
+      await expect(
+        page.getByRole("region", { name: "Film job" }).getByRole("status"),
+      ).toContainText("Assembling film");
       await killed;
     } finally {
       watcher.close();
@@ -165,6 +188,9 @@ test("interrupting assembly keeps the complete film playable and rebuilds the tr
       )
       .toBe(1);
     await page.goto(studio.url + project);
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(player).toBeVisible({ timeout: 30000 });
     await expect(player).not.toHaveAttribute("src", original, {
       timeout: 30000,

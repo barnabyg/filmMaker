@@ -13,6 +13,7 @@ import { prepareShots } from "./film-shot.ts";
 import { editorialDraft } from "./editorial.ts";
 import { continuationImpacts } from "./continuations.ts";
 import { assemble } from "./assemble.ts";
+import { activityFor } from "./render-progress.ts";
 import { readStoryboard, StoryboardConflict } from "./storyboard.ts";
 import { db, projects } from "./store.ts";
 import {
@@ -71,8 +72,21 @@ export function films(projectId: string): FilmState {
   const progress = cut?.takeIds.map((id) => {
     const take = findTake(id);
     if (!take) return { status: "blocked" as const, error: "Take is missing" };
-    const { status, error, lastBackendUpdate } = take;
-    return { status, error, lastBackendUpdate };
+    const {
+      status,
+      error,
+      lastBackendUpdate,
+      renderStartedAt,
+      renderFinishedAt,
+    } = take;
+    return {
+      status,
+      error,
+      lastBackendUpdate,
+      renderStartedAt,
+      renderFinishedAt,
+      ...activityFor(take),
+    };
   });
   const current = latest(projectId, true);
   const draft = current && editorialDraft(current, readStoryboard(projectId));
