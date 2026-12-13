@@ -3,7 +3,7 @@ import "./film-job.css";
 import type { Cut, FilmState } from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
 
-const labels: Record<Take["status"], string> = {
+export const labels: Record<Take["status"], string> = {
   review: "Needs review",
   waiting: "Waiting for source",
   queued: "Queued",
@@ -12,7 +12,7 @@ const labels: Record<Take["status"], string> = {
   failed: "Failed",
   blocked: "Blocked",
 };
-function elapsed(ms: number) {
+export function elapsed(ms: number) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   return [
     Math.floor(seconds / 3600),
@@ -24,6 +24,7 @@ function elapsed(ms: number) {
 }
 
 export function FilmJob({
+  openMonitor,
   primary,
   cut,
   progress,
@@ -32,6 +33,7 @@ export function FilmJob({
   submit,
   recheck,
 }: {
+  openMonitor?: () => void;
   primary?: string;
   cut: Cut;
   uncertain: number;
@@ -76,10 +78,15 @@ export function FilmJob({
           </div>
         )}
       </div>
-      <div>
+      <div className="job-count">
         <p>
           {completed} of {progress.length} shots completed
         </p>
+        <progress
+          aria-label="Shots completed"
+          value={completed}
+          max={progress.length}
+        />
         <p>
           Elapsed ·{" "}
           {cut.startedAt
@@ -87,6 +94,11 @@ export function FilmJob({
             : "Unavailable"}
         </p>
       </div>
+      {openMonitor && running && (
+        <button type="button" onClick={openMonitor}>
+          View queue
+        </button>
+      )}
       <button
         type="button"
         aria-haspopup="dialog"

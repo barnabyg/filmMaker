@@ -9,6 +9,7 @@ import {
   type ExportSettings,
 } from "../shared/film.ts";
 import { FilmJob } from "./FilmJob.tsx";
+import { Rendering } from "./Rendering.tsx";
 import { CutEditor, type ReorderCut } from "./CutEditor.tsx";
 import { api } from "./api.ts";
 export function FilmStudio({
@@ -200,7 +201,13 @@ export function FilmStudio({
   );
   return (
     <section aria-label="Film export">
-      <div className={reviewing ? "review-grid" : undefined}>
+      {stage === "Rendering" && (
+        <Rendering key={latest?.id} film={film} navigate={navigate} />
+      )}
+      <div
+        hidden={stage === "Rendering"}
+        className={reviewing ? "review-grid" : undefined}
+      >
         <div className={reviewing ? "production-pane current-cut" : undefined}>
           <div hidden={!reviewing}>
             {loaded && !current && (
@@ -351,6 +358,11 @@ export function FilmStudio({
             </div>
             {latest && film.progress && (
               <FilmJob
+                openMonitor={
+                  stage === "Rendering"
+                    ? undefined
+                    : () => navigate("Rendering")
+                }
                 primary={primary}
                 cut={latest}
                 uncertain={uncertain}

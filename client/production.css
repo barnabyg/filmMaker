@@ -427,7 +427,8 @@ header:has(.project-title) :focus-visible {
   align-items: center;
   gap: 0.65rem;
 }
-.shot-rail li img {
+.shot-rail li img,
+.shot-rail li video {
   order: -1;
   width: 3.8rem;
   height: 100%;

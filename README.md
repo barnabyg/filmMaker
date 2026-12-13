@@ -31,7 +31,11 @@ The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the
 
 ## Plan and edit a storyboard
 
-Projects open on **Storyboard**. Use the header to switch to **Brief** for planning or **Review & export** for playback, retakes, trims and downloads. The header shows **Cut ready** when a playable cut is available. Switching stages preserves your edits, selection, batch marks and proposal. Applying a proposal returns you to **Storyboard**. Choose **Save storyboard** to keep the changes as a revision.
+Projects open on **Storyboard**. Use **Brief** for planning, **Rendering** for the live shot queue and **Review & export** for playback, retakes, trims and downloads. The header shows **Cut ready** when a playable cut is available. Switching stages preserves your edits, selection, batch marks and proposal. Applying a proposal returns you to **Storyboard**. Choose **Save storyboard** to keep the changes as a revision.
+
+After **Generate film**, choose **View queue** in the bottom bar or open **Rendering**. Each segment represents one shot in the submitted revision. The percentage counts completed shots, including reused takes. The time estimate averages the completed renders from this run and excludes final assembly. Different workflows or shot lengths can make it inaccurate. Select a completed shot to play it, or choose **Follow latest** to preview new results as they arrive.
+
+When ComfyUI sends live updates, the step count and percentage refer to the current operation. They can restart for another sampling pass. If the stream is unavailable, the studio continues checking the queue and history. The monitor warns after one minute without a generator response or five minutes without a change in operation or step. A warning does not cancel or resubmit the job.
 
 From the repository root in PowerShell 7, launch the studio with the dedicated generator selected.
 

@@ -192,11 +192,12 @@ export class RejectedSubmission extends Error {}
 export async function submit(
   graph: ReturnType<typeof buildGraph>,
   onResponse: () => void,
+  clientId?: string,
 ): Promise<string> {
   const res = await request("/prompt", onResponse, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ prompt: graph }),
+    body: JSON.stringify({ prompt: graph, client_id: clientId }),
   });
   const submission = await res.json();
   if (typeof submission.prompt_id !== "string")

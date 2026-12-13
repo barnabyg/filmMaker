@@ -51,6 +51,8 @@ export interface Take {
     | "review";
   error?: string;
   lastBackendUpdate?: number;
+  renderStartedAt?: number;
+  renderFinishedAt?: number;
   submission?: {
     backend: string;
     sentAt?: number;

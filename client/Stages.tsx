@@ -2,7 +2,7 @@ import type { Cut } from "../shared/film.ts";
 import { useRef, useState } from "react";
 import "./stages.css";
 
-const stages = ["Brief", "Storyboard", "Review & export"] as const;
+const stages = ["Brief", "Storyboard", "Rendering", "Review & export"] as const;
 type Stage = (typeof stages)[number];
 export function useStages() {
   const [selected, select] = useState<Stage>("Storyboard");

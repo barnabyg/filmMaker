@@ -23,6 +23,7 @@ import {
   type WorkflowGraph,
 } from "./generator.ts";
 import { sourceFrame } from "./source-frame.ts";
+import { trackRender } from "./render-progress.ts";
 import { extractFrame, inspectMedia } from "./media.ts";
 db.exec(
   "CREATE TABLE IF NOT EXISTS takes(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),record TEXT NOT NULL,graph TEXT NOT NULL,backend_id TEXT)",
@@ -137,8 +138,12 @@ async function work() {
     const submission = take.submission;
     const outputNode = take.profile === h3Profile.id ? "92" : "14";
     take.status = "rendering";
+    take.renderStartedAt ??= submission.sentAt ?? Date.now();
+    delete take.renderFinishedAt;
     saveTake(take);
+    const monitor = trackRender(take);
     try {
+      const graph: WorkflowGraph = JSON.parse(String(row.graph));
       if (!submission.sentAt) submission.backend = backend;
       if (submission.backend !== backend)
         throw new NeedsReview(
@@ -167,11 +172,11 @@ async function work() {
           } catch (e) {
             take.status = "blocked";
             take.error = `Cannot use frame ${take.continuation.frame} of source take ${takeId}: ${(e as Error).message}`;
+            take.renderFinishedAt = Date.now();
             saveTake(take);
             continue;
           }
         }
-        const graph: WorkflowGraph = JSON.parse(String(row.graph));
         if (take.openingImage) {
           graph["15"].inputs.image = await transferImage(
             backend,
@@ -195,14 +200,19 @@ async function work() {
           );
         }
         await qwen?.beforeSubmit(take.id);
+        monitor.connect(graph);
         submission.sentAt = Date.now();
         saveTake(take);
         try {
-          submission.promptId = await submit(graph, onBackendResponse);
+          submission.promptId = await submit(
+            graph,
+            onBackendResponse,
+            take.shotId ? take.id : undefined,
+          );
         } catch (error) {
           if (error instanceof RejectedSubmission) throw error;
         }
-      }
+      } else if (!submission.output) monitor.connect(graph);
       const published = existsSync(file);
       if (!published) {
         submission.promptId ??= await retryTransfer(() =>
@@ -222,6 +232,7 @@ async function work() {
           submission.stillOutput = outputs.stillOutput;
           saveTake(take);
         }
+        monitor.collecting();
         if (submission.stillOutput && !take.openingImage) {
           const bytes = await downloadImage(
             submission.stillOutput,
@@ -237,6 +248,7 @@ async function work() {
         }
         await downloadOutput(submission.output, temp, onBackendResponse);
       }
+      monitor.verifying();
       take.media = await inspectMedia(published ? file : temp);
       if (
         take.profile === h3Profile.id &&
@@ -260,7 +272,10 @@ async function work() {
         ? `${detail}. Check ComfyUI for ${identity}, then select Recheck generator in the take monitor.`
         : detail;
       await rm(temp, { force: true });
+    } finally {
+      monitor.stop();
     }
+    take.renderFinishedAt = Date.now();
     saveTake(take);
   }
 }

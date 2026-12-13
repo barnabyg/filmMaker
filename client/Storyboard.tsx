@@ -499,11 +499,17 @@ export function Storyboard({
       return next;
     });
   }
-  const shotTakes = useMemo(() => {
+  const { shotTakes, pendingTakes } = useMemo(() => {
     const byShot = new Map<string, Take>();
+    const pendingTakes = new Map<string, Take>();
     const selected = new Set(cut?.takeIds);
     for (const take of takes) {
       if (!take.shotId) continue;
+      if (
+        ["queued", "waiting", "rendering"].includes(take.status) &&
+        !pendingTakes.has(take.shotId)
+      )
+        pendingTakes.set(take.shotId, take);
       const previous = byShot.get(take.shotId);
       if (
         selected.has(take.id) ||
@@ -512,7 +518,7 @@ export function Storyboard({
       )
         byShot.set(take.shotId, take);
     }
-    return byShot;
+    return { shotTakes: byShot, pendingTakes };
   }, [takes, cut]);
   const take = shot && shotTakes.get(shot.id);
   const readyTake = take?.status === "ready" ? take : undefined;
@@ -748,6 +754,7 @@ export function Storyboard({
             <ol ref={railRef}>
               {board.shots.map((s, i) => {
                 const shotTake = shotTakes.get(s.id);
+                const pendingTake = pendingTakes.get(s.id);
                 const thumbnailId = effectiveInputs(board, s).references[0]
                   ?.imageId;
                 return (
@@ -771,18 +778,31 @@ export function Storyboard({
                         <span className="rail-duration">
                           <span>{s.duration} s</span>
                           {s.locked ? " · locked" : ""} ·{" "}
-                          {!shotTake
-                            ? "No take"
-                            : unavailable.has(shotTake.id)
-                              ? "Unavailable"
-                              : `Take ${shotTake.status}`}
+                          {pendingTake
+                            ? `Take ${pendingTake.status}`
+                            : !shotTake
+                              ? "No take"
+                              : unavailable.has(shotTake.id)
+                                ? "Unavailable"
+                                : `Take ${shotTake.status}`}
                         </span>
                       </span>
-                      {thumbnailId && (
-                        <img
-                          alt={referenceName(thumbnailId) || "Shot reference"}
-                          src={`${assets.endpoint}/${thumbnailId}`}
-                        />
+                      {shotTake?.status === "ready" &&
+                      !unavailable.has(shotTake.id) ? (
+                        <video
+                          muted
+                          preload="metadata"
+                          src={`/api/takes/${shotTake.id}/media#t=0.01`}
+                        >
+                          <track kind="captions" />
+                        </video>
+                      ) : (
+                        thumbnailId && (
+                          <img
+                            alt={referenceName(thumbnailId) || "Shot reference"}
+                            src={`${assets.endpoint}/${thumbnailId}`}
+                          />
+                        )
                       )}
                     </button>
                   </li>
@@ -820,7 +840,9 @@ export function Storyboard({
           </section>
         </fieldset>
         <div
-          hidden={!editing && stage !== "Review & export"}
+          hidden={
+            !editing && stage !== "Review & export" && stage !== "Rendering"
+          }
           ref={tools}
           onScroll={(event) =>
             scroll.current.set(stage, event.currentTarget.scrollTop)

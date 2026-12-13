@@ -1,5 +1,7 @@
 import { readFileSync as readFixture } from "node:fs";
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
+import type { Duplex } from "node:stream";
 import { once } from "node:events";
 import { execFileSync } from "node:child_process";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -83,12 +85,15 @@ export async function startGenerator(
     lostMediaResponses: 0,
     forgetHistory: false,
     holdMedia: false,
+    holdSecond: false,
   };
   let mediaRequests = 0;
   const entries = () =>
     submissions.map((graph, i) => [i, String(i + 1), graph, {}, []]);
   const inputs = new Map<string, Buffer>();
   const uploads: string[] = [];
+  const observers = new Map<string, Duplex>();
+  let clientId = "";
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (req.method === "POST" && url.pathname === "/upload/image") {
@@ -172,9 +177,9 @@ export async function startGenerator(
     if (req.method === "POST" && url.pathname === "/prompt") {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
-      const graph: (typeof submissions)[number] = JSON.parse(
-        Buffer.concat(chunks).toString(),
-      ).prompt;
+      const body = JSON.parse(Buffer.concat(chunks).toString());
+      clientId = body.client_id;
+      const graph: (typeof submissions)[number] = body.prompt;
       // This backend can resolve only the input bytes received through HTTP.
       if (
         Object.values(graph).some(
@@ -276,6 +281,28 @@ export async function startGenerator(
       return;
     }
     if (/^\/history\/\d+$/.test(url.pathname)) {
+      if (faults.holdSecond && url.pathname === "/history/2") {
+        // Send one matching step followed by an unrelated job on the same stream.
+        for (const prompt_id of ["2", "other"]) {
+          const message = Buffer.from(
+            JSON.stringify({
+              type: "progress",
+              data: {
+                prompt_id,
+                node: "10",
+                value: prompt_id === "2" ? 3 : 7,
+                max: 8,
+              },
+            }),
+          );
+          observers
+            .get(clientId)
+            ?.write(
+              Buffer.concat([Buffer.from([0x81, message.length]), message]),
+            );
+        }
+        await held;
+      }
       if (faults.forgetHistory) {
         res.end("{}");
         return;
@@ -363,6 +390,25 @@ export async function startGenerator(
     res.writeHead(404);
     res.end();
   });
+  server.on("upgrade", (req, socket) => {
+    const id = new URL(req.url ?? "/", "http://localhost").searchParams.get(
+      "clientId",
+    );
+    if (!faults.holdSecond || !id) return socket.destroy();
+    const accept = createHash("sha1")
+      .update(
+        req.headers["sec-websocket-key"] +
+          "258EAFA5-E914-47DA-95CA-C5AB0DC85B11",
+      )
+      .digest("base64");
+    socket.write(
+      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+    );
+    observers.set(id, socket);
+    socket.on("data", () => socket.end());
+    socket.on("error", () => socket.destroy());
+    socket.on("close", () => observers.delete(id));
+  });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
@@ -379,9 +425,11 @@ export async function startGenerator(
     inputs,
     uploads,
     media,
-    stop: () =>
-      new Promise<void>((resolve, reject) =>
+    stop: () => {
+      for (const socket of observers.values()) socket.destroy();
+      return new Promise<void>((resolve, reject) =>
         server.close((e) => (e ? reject(e) : resolve())),
-      ),
+      );
+    },
   };
 }

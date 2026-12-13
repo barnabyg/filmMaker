@@ -53,10 +53,23 @@ export interface FilmState {
   boardEdit?: { revision: number; affected: ContinuationImpact[] };
   affected?: ContinuationImpact[];
   latest?: Cut;
-  progress?: Pick<Take, "status" | "error" | "lastBackendUpdate">[];
+  progress?: ShotProgress[];
   current?: Cut;
   candidates?: Record<string, { id: string; seed: number }[]>;
 }
+
+export type ShotProgress = Pick<
+  Take,
+  | "status"
+  | "error"
+  | "lastBackendUpdate"
+  | "renderStartedAt"
+  | "renderFinishedAt"
+> & {
+  operation?: string;
+  step?: { value: number; max: number };
+  advancedAt?: number;
+};
 
 function exportFrames(startSeconds: number, duration: number, fps: number) {
   return (
