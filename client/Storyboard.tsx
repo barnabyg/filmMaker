@@ -800,6 +800,7 @@ export function Storyboard({
             brief={board.brief}
             change={(brief) => edit({ ...board, brief })}
             plan={plan}
+            planning={busy === "Planning shots…"}
           />
           {proposal && (
             <PlanReview

@@ -8,6 +8,8 @@ import { useProjectTakes } from "./useProjectTakes.ts";
 import { useProjectImages } from "./ImagePicker.tsx";
 import { ShotStudio } from "./ShotStudio.tsx";
 import { Storyboard } from "./Storyboard.tsx";
+import { GpuNotice, useGpuActivity } from "./GpuActivity.tsx";
+import { PlannerStatus } from "./PlannerStatus.tsx";
 function App() {
   const [projects, setProjects] = useState<Project[]>([]),
     [name, setName] = useState(""),
@@ -21,11 +23,15 @@ function App() {
     (p) => p.id === new URLSearchParams(location.search).get("project"),
   );
   const takeState = useProjectTakes(project?.id, setError);
+  const activity = useGpuActivity();
   const assets = useProjectImages(project?.id, setError, takeState.takes);
   return (
     <>
       <header>
         <a href="/">filmMaker</a>
+        {location.pathname !== "/configuration" && (
+          <PlannerStatus phase={activity.phase} />
+        )}
         <a className="settings-link" href="/configuration">
           Configuration
         </a>
@@ -36,6 +42,7 @@ function App() {
         ) : project ? (
           <>
             <h1 className="project-title">{project.name}</h1>
+            <GpuNotice activity={activity} />
             <Storyboard
               projectId={project.id}
               takes={takeState.takes}
@@ -46,7 +53,14 @@ function App() {
               <p>
                 Try a prompt and save the result as a separate project take.
               </p>
-              <ShotStudio project={project} assets={assets} {...takeState} />
+              <ShotStudio
+                project={project}
+                assets={assets}
+                {...takeState}
+                unloadingTake={
+                  activity.phase === "unloading" ? activity.takeId : undefined
+                }
+              />
             </details>
           </>
         ) : (

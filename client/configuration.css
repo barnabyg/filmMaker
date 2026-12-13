@@ -1,8 +1,7 @@
 header .settings-link {
-  float: right;
+  margin-left: auto;
   font-size: 1rem;
   letter-spacing: normal;
-  padding-top: 4px;
 }
 .configuration {
   max-width: 52rem;

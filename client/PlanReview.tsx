@@ -13,12 +13,14 @@ export function FilmBrief({
   brief,
   change,
   plan,
+  planning,
 }: {
   briefRef: Ref<HTMLDetailsElement>;
   scenarioRef: Ref<HTMLTextAreaElement>;
   brief: Brief;
   change: (next: Brief) => void;
   plan: () => void;
+  planning: boolean;
 }) {
   return (
     <details ref={briefRef} className="brief">
@@ -66,7 +68,7 @@ export function FilmBrief({
         </label>
       </div>
       <button type="button" disabled={!brief.scenario.trim()} onClick={plan}>
-        Plan shots
+        {planning ? "Planning shots…" : "Plan shots"}
       </button>
     </details>
   );

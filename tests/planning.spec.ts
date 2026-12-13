@@ -243,6 +243,9 @@ test("switch planners across restarts without sharing credentials or falling bac
     await studio.stop();
     studio = await start();
     await page.goto(studio.url);
+    const header = page.getByRole("status", { name: "Planner and Qwen4" });
+    await expect(header).toContainText("Local · Qwen4 35B");
+    await expect(header).toContainText("Qwen4 loaded");
     await page.getByLabel("Project name").fill("Local film");
     await page.getByRole("button", { name: "Create project" }).click();
     const plan = page.getByRole("button", { name: "Plan shots" });
@@ -267,6 +270,16 @@ test("switch planners across restarts without sharing credentials or falling bac
     expect(requests.find((r) => r.url === "/v1/chat/completions")?.model).toBe(
       "koboldcpp/Qwen4-35B",
     );
+    await page.request.post(`${studio.url}/api/configuration/planner`, {
+      data: { provider: "openai" },
+    });
+    await expect(header).toContainText("OpenAI · gpt-4.1-mini", {
+      timeout: 20000,
+    });
+    await expect(header).toContainText("Qwen4 loaded");
+    await page.request.post(`${studio.url}/api/configuration/planner`, {
+      data: { provider: "local" },
+    });
     await page.getByRole("button", { name: "Discard proposal" }).click();
     truncated = true;
     await plan.click();
@@ -288,6 +301,10 @@ test("switch planners across restarts without sharing credentials or falling bac
     await settings.getByRole("button", { name: "Save planner" }).click();
     await expect(settings.getByText(/OpenAI selected/)).toBeVisible();
     await settings.close();
+    await expect(header).toContainText("OpenAI · gpt-4.1-mini", {
+      timeout: 20000,
+    });
+    await expect(header).toContainText("Qwen4 unloaded");
     await plan.click();
     await expect(page.getByText(/Set OPENAI_API_KEY/)).toBeVisible();
   } finally {

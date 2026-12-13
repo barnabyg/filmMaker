@@ -1,3 +1,42 @@
+.gpu-notice {
+  position: fixed;
+  z-index: 10;
+  bottom: 0.7rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 1rem;
+  border-radius: 0.6rem;
+  border: 1px solid #589881;
+  background: #18332e;
+  color: #d6f6e8;
+  box-shadow: 0 4px 18px #0006;
+  font-weight: 600;
+  font-size: 0.92rem;
+  pointer-events: none;
+}
+.gpu-spinner {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid #589881;
+  border-top-color: currentColor;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gpu-spinner {
+    animation: gpu-spin 0.9s linear infinite;
+  }
+}
+@keyframes gpu-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 2.3fr) minmax(300px, 1fr);
