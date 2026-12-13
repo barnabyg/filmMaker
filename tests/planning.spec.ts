@@ -167,11 +167,20 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       await test.step(String(width), async () => {
         if (width < 960) await review.scrollIntoViewIfNeeded();
         await changes.press("Home");
+        // A heading can enter view before Chromium finishes its keyboard scroll.
+        await expect(changes).toHaveJSProperty("scrollTop", 0);
         await expect(
           review.getByText(/Shot 1 · Cyclist at mile 1$/),
         ).toBeInViewport();
         await expect(apply).toBeInViewport({ ratio: 1 });
         await changes.press("End");
+        await expect
+          .poll(() =>
+            changes.evaluate(
+              (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
+            ),
+          )
+          .toBeLessThan(1);
         await expect(review.getByText(/Unassigned dialogue/)).toBeInViewport({
           ratio: 1,
         });
