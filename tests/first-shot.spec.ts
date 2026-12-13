@@ -176,3 +176,109 @@ test("on a laptop the prompt, duration and save action stay together while setti
   await settings.click();
   await expect(rate).toHaveValue("24");
 });
+
+for (const viewport of [
+  { width: 1366, height: 768 },
+  { width: 1920, height: 1080 },
+]) {
+  test.describe(`Desktop ${viewport.width}`, () => {
+    test.use({ viewport });
+    test("edit and save without losing the preview or storyboard", async ({
+      project: page,
+    }) => {
+      const preview = page.getByRole("heading", {
+        name: "Preview",
+        exact: true,
+      });
+      const board = page.getByRole("heading", {
+        name: "Storyboard",
+        exact: true,
+      });
+      const status = page.getByLabel("Storyboard status");
+      const save = page.getByRole("button", {
+        name: "Save storyboard",
+        exact: true,
+      });
+      async function expectWorkspace() {
+        for (const item of [preview, board, status, save]) {
+          await expect(item).toBeInViewport({ ratio: 1 });
+        }
+        expect(
+          await page.evaluate(() => ({
+            width: document.documentElement.scrollWidth,
+            height: document.documentElement.scrollHeight,
+          })),
+        ).toEqual(viewport);
+      }
+      await expectWorkspace();
+      expect((await status.boundingBox())?.y).toBeGreaterThan(
+        viewport.height - 80,
+      );
+      await page.getByRole("button", { name: "Add first shot" }).press("Enter");
+      await expect(
+        page.getByLabel("Render prompt", { exact: true }),
+      ).toBeFocused();
+      await page.keyboard.type("Train pulls in");
+      await expect(status).toHaveText("Unsaved changes");
+      await expectWorkspace();
+      const positions = await Promise.all(
+        [preview, board, status].map((item) => item.boundingBox()),
+      );
+      await page
+        .getByText("Advanced shot inputs", { exact: true })
+        .press("Enter");
+      const dialogue = page.getByLabel("Shot dialogue");
+      for (
+        let i = 0;
+        i < 30 && !(await dialogue.evaluate((el) => el.matches(":focus")));
+        i++
+      )
+        await page.keyboard.press("Tab");
+      await expect(dialogue).toBeFocused();
+      await expect(dialogue).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByRole("button", { name: /^1\. Train pulls in/ }),
+      ).toBeInViewport({ ratio: 1 });
+      expect(
+        await Promise.all(
+          [preview, board, status].map((item) => item.boundingBox()),
+        ),
+      ).toEqual(positions);
+      await page.keyboard.type("All aboard!");
+      await save.click();
+      await expect(status).toHaveText("Saved revision 1");
+      await expectWorkspace();
+    });
+  });
+}
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 683, height: 384 },
+]) {
+  test.describe(`Reflow at ${viewport.width}`, () => {
+    test.use({ viewport });
+    test("advanced inputs and project tools fit the narrow window", async ({
+      project: page,
+    }) => {
+      await page.getByRole("button", { name: "Add first shot" }).click();
+      await page
+        .getByLabel("Render prompt", { exact: true })
+        .fill("Train leaving");
+      await page.getByText("Advanced shot inputs", { exact: true }).click();
+      await page.getByLabel("Continuity intent").press("Tab");
+      await expect(page.getByLabel("Shot dialogue")).toBeInViewport({
+        ratio: 1,
+      });
+      await page.getByText("Standalone test render", { exact: true }).click();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(viewport.width);
+      await page
+        .getByRole("button", { name: "Save storyboard", exact: true })
+        .click();
+      await expect(page.getByLabel("Storyboard status")).toHaveText(
+        "Saved revision 1",
+      );
+    });
+  });
+}

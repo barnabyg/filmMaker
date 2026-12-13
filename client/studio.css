@@ -1,11 +1,4 @@
 .gpu-notice {
-  position: fixed;
-  z-index: 10;
-  bottom: 0.7rem;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100vw - 2rem);
   display: flex;
   align-items: center;
   gap: 0.65rem;

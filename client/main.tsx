@@ -22,6 +22,7 @@ function App() {
   const project = projects.find(
     (p) => p.id === new URLSearchParams(location.search).get("project"),
   );
+  const inProject = project && location.pathname !== "/configuration";
   const takeState = useProjectTakes(project?.id, setError);
   const activity = useGpuActivity();
   const assets = useProjectImages(project?.id, setError, takeState.takes);
@@ -29,6 +30,11 @@ function App() {
     <>
       <header>
         <a href="/">filmMaker</a>
+        {inProject && (
+          <h1 className="project-title" title={project.name}>
+            {project.name}
+          </h1>
+        )}
         {location.pathname !== "/configuration" && (
           <PlannerStatus phase={activity.phase} />
         )}
@@ -36,18 +42,16 @@ function App() {
           Configuration
         </a>
       </header>
-      <main>
+      <main className={inProject ? "project-studio" : undefined}>
         {location.pathname === "/configuration" ? (
           <ConfigurationPage />
         ) : project ? (
-          <>
-            <h1 className="project-title">{project.name}</h1>
-            <GpuNotice activity={activity} />
-            <Storyboard
-              projectId={project.id}
-              takes={takeState.takes}
-              assets={assets}
-            />
+          <Storyboard
+            gpu={<GpuNotice activity={activity} />}
+            projectId={project.id}
+            takes={takeState.takes}
+            assets={assets}
+          >
             <details className="take-workbench">
               <summary>Standalone test render</summary>
               <p>
@@ -62,7 +66,7 @@ function App() {
                 }
               />
             </details>
-          </>
+          </Storyboard>
         ) : (
           <>
             <h1>Projects</h1>

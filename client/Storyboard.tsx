@@ -8,7 +8,14 @@ import {
   invalidExportField,
   type ExportSettings,
 } from "../shared/film.ts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import {
   blankShot,
@@ -45,7 +52,11 @@ export function Storyboard({
   projectId,
   takes,
   assets,
+  children,
+  gpu,
 }: {
+  children: ReactNode;
+  gpu: ReactNode;
   projectId: string;
   takes: Take[];
   assets: ReturnType<typeof useProjectImages>;
@@ -445,6 +456,7 @@ export function Storyboard({
       : issue;
   const separateInspector =
     !shot || (shot.locked && scope.startsWith("scene:"));
+  const disabled = !!busy || !saved || !!draft;
   const content = (
     <section className="production storyboard">
       {draft && (
@@ -476,11 +488,8 @@ export function Storyboard({
           </button>
         </section>
       )}
-      <fieldset
-        disabled={!!busy || !saved || !!draft}
-        className="production-layout"
-      >
-        <div className="storyboard-overview">
+      <div className="production-layout">
+        <fieldset disabled={disabled} className="storyboard-overview">
           <div className="production-pane preview-pane">
             <div className="monitor-title">
               <h2>Preview</h2>
@@ -519,7 +528,7 @@ export function Storyboard({
               ) : null}
               {!shot && (
                 <div className="preview-start">
-                  <button type="button" onClick={addShot}>
+                  <button className="primary" type="button" onClick={addShot}>
                     Add first shot
                   </button>
                   <button type="button" onClick={openBrief}>
@@ -530,16 +539,21 @@ export function Storyboard({
             </div>
           </div>
           <section className="production-pane shot-rail">
-            <h2>Storyboard</h2>
-            <p>
-              Total cut length ·{" "}
-              {Number(
-                board.shots
-                  .reduce((total, s) => total + s.duration, 0)
-                  .toFixed(3),
-              )}{" "}
-              s
-            </p>
+            <div className="rail-heading">
+              <h2>Storyboard</h2>
+              <p>
+                Total cut length ·{" "}
+                {Number(
+                  board.shots
+                    .reduce((total, s) => total + s.duration, 0)
+                    .toFixed(3),
+                )}{" "}
+                s
+              </p>
+              <button type="button" onClick={addShot}>
+                Add shot
+              </button>
+            </div>
             <ol>
               {board.shots.map((s, i) => {
                 const thumbnailId = effectiveInputs(board, s).references[0]
@@ -599,9 +613,6 @@ export function Storyboard({
                 </button>
               </div>
             )}
-            <button type="button" onClick={addShot}>
-              Add shot
-            </button>
 
             {dialogueNotes(board.shots, board.brief).map((note) => (
               <p key={note} role="alert">
@@ -609,267 +620,280 @@ export function Storyboard({
               </p>
             ))}
           </section>
-        </div>
-        <aside
-          className="production-pane production-inspector"
-          aria-label="Storyboard inspector"
-        >
-          <h2>Shot inspector</h2>
-          <div className="board-save">
-            <p role="status" aria-label="Storyboard status">
-              {status}
-            </p>
-            {unreadableDraft && (
-              <p role="status">
-                An unreadable draft was kept in browser storage.
-              </p>
-            )}
-            {recoveryError && (
-              <p role="alert">
-                Local draft recovery is unavailable in this browser.
-              </p>
-            )}
-            <button type="button" disabled={!!proposal} onClick={save}>
-              Save storyboard
-            </button>
+        </fieldset>
+        <div className="production-tools">
+          <fieldset disabled={disabled}>
+            <aside
+              className="production-pane production-inspector"
+              aria-label="Storyboard inspector"
+            >
+              <h2>Shot inspector</h2>
+              {separateInspector && (
+                <InputInspector
+                  sharedOnly
+                  scope={scope}
+                  setScope={setScope}
+                  board={board}
+                  edit={edit}
+                  shot={blankShot()}
+                  update={updateShot}
+                  images={assets.images}
+                />
+              )}
+              {shot && (
+                <div>
+                  <h3 className="active-shot-title">
+                    Shot {index + 1} · {shotTitle(shot)}
+                  </h3>
+                  <fieldset className="shot-fields" disabled={shot.locked}>
+                    <CheckField field="prompt" label="Render prompt">
+                      <textarea
+                        ref={promptRef}
+                        aria-label="Render prompt"
+                        rows={4}
+                        maxLength={12000}
+                        value={shot.prompt}
+                        onChange={(e) => updateShot({ prompt: e.target.value })}
+                      />
+                    </CheckField>
+                    <CheckField field="duration" label="Cut duration (seconds)">
+                      <input
+                        type="number"
+                        step="any"
+                        aria-describedby={
+                          profile ? "duration-guidance" : undefined
+                        }
+                        value={shot.duration || ""}
+                        onChange={(e) =>
+                          updateShot({ duration: Number(e.target.value) })
+                        }
+                      />
+                    </CheckField>
+                    {profile && (
+                      <small id="duration-guidance">
+                        {minimumCutDuration(
+                          profile,
+                          timeline[index].startSeconds,
+                          output.fps,
+                        )}
+                        –{profile.max} s in 1/{profile.fps} s increments. At{" "}
+                        {output.fps} fps the shot must occupy at least one
+                        export frame.
+                      </small>
+                    )}
+                    <details className="advanced-inputs">
+                      <summary>Advanced shot inputs</summary>
+                      <div className="shot-fields">
+                        {!separateInspector && (
+                          <InputInspector
+                            scope={scope}
+                            setScope={setScope}
+                            board={board}
+                            edit={edit}
+                            shot={shot}
+                            update={updateShot}
+                            images={assets.images}
+                          />
+                        )}
+                        {resolved?.profile === openingProfile.id && (
+                          <OpeningTransition
+                            key={shot.id}
+                            projectId={projectId}
+                            shot={shot}
+                            earlier={board.shots.slice(0, index)}
+                            update={updateShot}
+                            onError={setError}
+                          />
+                        )}
+                        {Object.entries(shotFields)
+                          .filter(([key]) => key !== "prompt")
+                          .map(([key, label]) => (
+                            <label key={key}>
+                              {label}
+                              <textarea
+                                aria-label={label}
+                                rows={2}
+                                maxLength={12000}
+                                value={shot[key as keyof typeof shotFields]}
+                                onChange={(e) =>
+                                  updateShot({ [key]: e.target.value })
+                                }
+                              />
+                            </label>
+                          ))}
+                      </div>
+                    </details>
+                  </fieldset>
+                  <button
+                    type="button"
+                    ref={backRef}
+                    onClick={() => activeCardRef.current?.focus()}
+                  >
+                    Back to shot {index + 1}
+                  </button>
+                  {workflowCheck && (
+                    <p role="status" aria-label="Workflow check">
+                      {workflowCheck}
+                    </p>
+                  )}
 
-            {error && <p role="alert">{error}</p>}
-          </div>
-          {separateInspector && (
-            <InputInspector
-              sharedOnly
-              scope={scope}
-              setScope={setScope}
+                  <div className="board-actions">
+                    <button
+                      type="button"
+                      disabled={index === 0}
+                      onClick={() => move(-1)}
+                    >
+                      Move up
+                    </button>
+                    <button
+                      type="button"
+                      disabled={index === board.shots.length - 1}
+                      onClick={() => move(1)}
+                    >
+                      Move down
+                    </button>
+                    <button
+                      type="button"
+                      id="board-unlock"
+                      onClick={() => updateShot({ locked: !shot.locked })}
+                    >
+                      {shot.locked ? "Unlock shot" : "Lock shot"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={shot.locked}
+                      onClick={() =>
+                        edit({
+                          ...board,
+                          shots: board.shots.filter((s) => s.id !== shot.id),
+                        })
+                      }
+                    >
+                      Remove shot
+                    </button>
+                  </div>
+                </div>
+              )}
+            </aside>
+            <ReferenceLibrary
               board={board}
               edit={edit}
-              shot={blankShot()}
-              update={updateShot}
-              images={assets.images}
+              assets={assets}
+              selected={assetId}
+              select={(id) => {
+                setAsset(id);
+                setPreview("reference");
+              }}
+              selectShot={openShot}
+              onError={setError}
+              scene={shot?.scene || ""}
             />
-          )}
-          {shot && (
-            <div>
-              <h3 className="active-shot-title">
-                Shot {index + 1} · {shotTitle(shot)}
-              </h3>
-              <fieldset className="shot-fields" disabled={shot.locked}>
-                <CheckField field="prompt" label="Render prompt">
-                  <textarea
-                    ref={promptRef}
-                    aria-label="Render prompt"
-                    rows={4}
-                    maxLength={12000}
-                    value={shot.prompt}
-                    onChange={(e) => updateShot({ prompt: e.target.value })}
-                  />
-                </CheckField>
-                <CheckField field="duration" label="Cut duration (seconds)">
-                  <input
-                    type="number"
-                    step="any"
-                    aria-describedby={profile ? "duration-guidance" : undefined}
-                    value={shot.duration || ""}
-                    onChange={(e) =>
-                      updateShot({ duration: Number(e.target.value) })
-                    }
-                  />
-                </CheckField>
-                {profile && (
-                  <small id="duration-guidance">
-                    {minimumCutDuration(
-                      profile,
-                      timeline[index].startSeconds,
-                      output.fps,
-                    )}
-                    –{profile.max} s in 1/{profile.fps} s increments. At{" "}
-                    {output.fps} fps the shot must occupy at least one export
-                    frame.
-                  </small>
-                )}
-                <details className="advanced-inputs">
-                  <summary>Advanced shot inputs</summary>
-                  <div className="shot-fields">
-                    {!separateInspector && (
-                      <InputInspector
-                        scope={scope}
-                        setScope={setScope}
-                        board={board}
-                        edit={edit}
-                        shot={shot}
-                        update={updateShot}
-                        images={assets.images}
-                      />
-                    )}
-                    {resolved?.profile === openingProfile.id && (
-                      <OpeningTransition
-                        key={shot.id}
-                        projectId={projectId}
-                        shot={shot}
-                        earlier={board.shots.slice(0, index)}
-                        update={updateShot}
-                        onError={setError}
-                      />
-                    )}
-                    {Object.entries(shotFields)
-                      .filter(([key]) => key !== "prompt")
-                      .map(([key, label]) => (
-                        <label key={key}>
-                          {label}
-                          <textarea
-                            aria-label={label}
-                            rows={2}
-                            maxLength={12000}
-                            value={shot[key as keyof typeof shotFields]}
-                            onChange={(e) =>
-                              updateShot({ [key]: e.target.value })
-                            }
-                          />
-                        </label>
-                      ))}
-                  </div>
-                </details>
-              </fieldset>
-              <button
-                type="button"
-                ref={backRef}
-                onClick={() => activeCardRef.current?.focus()}
-              >
-                Back to shot {index + 1}
-              </button>
-              {workflowCheck && (
-                <p role="status" aria-label="Workflow check">
-                  {workflowCheck}
-                </p>
+            <section className="production-pane project-settings">
+              <FilmBrief
+                briefRef={briefRef}
+                scenarioRef={scenarioRef}
+                brief={board.brief}
+                change={(brief) => edit({ ...board, brief })}
+                plan={plan}
+                planning={busy === "Planning shots…"}
+              />
+              {proposal && (
+                <PlanReview
+                  shots={proposal}
+                  original={board.shots}
+                  brief={board.brief}
+                  apply={() => edit({ ...board, shots: proposal })}
+                  discard={() => {
+                    setProposal(null);
+                    setStatus(
+                      dirty
+                        ? "Unsaved changes"
+                        : `Saved revision ${board.revision}`,
+                    );
+                  }}
+                />
               )}
 
-              <div className="board-actions">
-                <button
-                  type="button"
-                  disabled={index === 0}
-                  onClick={() => move(-1)}
-                >
-                  Move up
-                </button>
-                <button
-                  type="button"
-                  disabled={index === board.shots.length - 1}
-                  onClick={() => move(1)}
-                >
-                  Move down
-                </button>
-                <button
-                  type="button"
-                  id="board-unlock"
-                  onClick={() => updateShot({ locked: !shot.locked })}
-                >
-                  {shot.locked ? "Unlock shot" : "Lock shot"}
-                </button>
-                <button
-                  type="button"
-                  disabled={shot.locked}
-                  onClick={() =>
-                    edit({
-                      ...board,
-                      shots: board.shots.filter((s) => s.id !== shot.id),
-                    })
-                  }
-                >
-                  Remove shot
-                </button>
-              </div>
-            </div>
-          )}
-        </aside>
-        <ReferenceLibrary
-          board={board}
-          edit={edit}
-          assets={assets}
-          selected={assetId}
-          select={(id) => {
-            setAsset(id);
-            setPreview("reference");
-          }}
-          selectShot={openShot}
-          onError={setError}
-          scene={shot?.scene || ""}
-        />
-        <section className="production-pane project-settings">
-          <FilmBrief
-            briefRef={briefRef}
-            scenarioRef={scenarioRef}
-            brief={board.brief}
-            change={(brief) => edit({ ...board, brief })}
-            plan={plan}
-            planning={busy === "Planning shots…"}
-          />
-          {proposal && (
-            <PlanReview
-              shots={proposal}
-              original={board.shots}
-              brief={board.brief}
-              apply={() => edit({ ...board, shots: proposal })}
-              discard={() => {
-                setProposal(null);
-                setStatus(
-                  dirty
-                    ? "Unsaved changes"
-                    : `Saved revision ${board.revision}`,
-                );
-              }}
-            />
-          )}
-
-          <FilmStudio
-            checkSummary={
-              checked && (
-                <p role="alert">
-                  <a
-                    href={`#board-${checked.target.field}`}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      correct(checked.target);
-                    }}
-                  >
-                    {checked.message}
-                    {board.shots.find((s) => s.id === checked.target.shotId)
-                      ?.locked
-                      ? " · Unlock shot to correct"
-                      : checked.target.field === "check"
-                        ? " · Resolve the problem and check again"
-                        : ""}
-                  </a>
-                </p>
-              )
-            }
-            onOutput={onOutput}
-            marked={marked}
-            mark={mark}
-            projectId={projectId}
-            revision={board.revision}
-            dirty={dirty}
-            generationBlocker={generationBlocker()}
-            onGenerationFailure={async (error) => {
-              if (error instanceof ApiError && error.status === 409) {
-                setBusy("Opening the latest saved revision…");
-                try {
-                  await checkSavedRevision(pendingDraft.current);
-                } finally {
-                  setBusy("");
+              <FilmStudio
+                checkSummary={
+                  checked && (
+                    <p role="alert">
+                      <a
+                        href={`#board-${checked.target.field}`}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          correct(checked.target);
+                        }}
+                      >
+                        {checked.message}
+                        {board.shots.find((s) => s.id === checked.target.shotId)
+                          ?.locked
+                          ? " · Unlock shot to correct"
+                          : checked.target.field === "check"
+                            ? " · Resolve the problem and check again"
+                            : ""}
+                      </a>
+                    </p>
+                  )
                 }
-              } else if (checkEpoch.current === generationEpoch)
-                updateCheckFailure(String(error));
-            }}
-            saveMessage={
-              saveError ||
-              (replacesRevision
-                ? `Saving this restored draft replaces saved revision ${saved.revision}.`
-                : "")
-            }
-            save={save}
-            check={board.shots.length > 0 && !proposal ? preflight : undefined}
-          />
-        </section>
-      </fieldset>
+                onOutput={onOutput}
+                marked={marked}
+                mark={mark}
+                projectId={projectId}
+                revision={board.revision}
+                dirty={dirty}
+                generationBlocker={generationBlocker()}
+                onGenerationFailure={async (error) => {
+                  if (error instanceof ApiError && error.status === 409) {
+                    setBusy("Opening the latest saved revision…");
+                    try {
+                      await checkSavedRevision(pendingDraft.current);
+                    } finally {
+                      setBusy("");
+                    }
+                  } else if (checkEpoch.current === generationEpoch)
+                    updateCheckFailure(String(error));
+                }}
+                saveMessage={
+                  saveError ||
+                  (replacesRevision
+                    ? `Saving this restored draft replaces saved revision ${saved.revision}.`
+                    : "")
+                }
+                save={save}
+                check={
+                  board.shots.length > 0 && !proposal ? preflight : undefined
+                }
+              />
+            </section>
+          </fieldset>
+          {children}
+        </div>
+      </div>
+      <footer className="board-save">
+        <p role="status" aria-label="Storyboard status">
+          {status}
+        </p>
+        {unreadableDraft && (
+          <p role="status">An unreadable draft was kept in browser storage.</p>
+        )}
+        {recoveryError && (
+          <p role="alert">
+            Local draft recovery is unavailable in this browser.
+          </p>
+        )}
+        {gpu}
+        <button
+          type="button"
+          disabled={disabled || !!proposal}
+          className={dirty ? "primary" : undefined}
+          onClick={save}
+        >
+          Save storyboard
+        </button>
+
+        {error && <p role="alert">{error}</p>}
+      </footer>
     </section>
   );
   return (
