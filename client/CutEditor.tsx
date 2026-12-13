@@ -2,7 +2,9 @@ import { TakeComparison } from "./TakeComparison.tsx";
 import { type ReactNode, useState } from "react";
 import { cutTimeline, type Cut, type FilmState } from "../shared/film.ts";
 
+export type ReorderCut = (id: string, board: Cut["board"]) => ReactNode;
 export function CutEditor({
+  reorderCut,
   impacts,
   reviewing,
   cut,
@@ -13,6 +15,7 @@ export function CutEditor({
   submit,
   playhead,
 }: {
+  reorderCut: ReorderCut;
   impacts: ReactNode;
   reviewing: boolean;
   cut: Cut;
@@ -98,6 +101,7 @@ export function CutEditor({
             {marked.length === 1 ? "shot" : "shots"}
           </button>
         </fieldset>
+        {reorderCut(shotId, cut.board)}
       </div>
       <div className="production-pane cut-tools comparison">
         <h3>Compare takes</h3>

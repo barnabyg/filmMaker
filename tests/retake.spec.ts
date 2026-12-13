@@ -299,13 +299,12 @@ test("an automatically accepted batch can be trimmed, reordered and restored wit
     await page.getByRole("button", { name: "Apply trims" }).click();
     await nextCut();
     expect(await frameColors()).toBe("R".repeat(16) + "B".repeat(15));
-    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await page
+      .getByLabel("Review shot")
+      .selectOption({ label: "2. Blue bell rings" });
     await page.getByRole("button", { name: "Move up", exact: true }).click();
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: "Review & export", exact: true })
       .click();
     await nextCut();
     expect(await frameColors()).toBe("B".repeat(15) + "R".repeat(16));

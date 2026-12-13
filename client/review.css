@@ -190,3 +190,12 @@
   align-content: center;
   grid-template-rows: fit-content(100%);
 }
+.cut-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.cut-order small {
+  color: #bed0d9;
+}

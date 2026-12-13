@@ -9,7 +9,7 @@ import {
   type ExportSettings,
 } from "../shared/film.ts";
 import { FilmJob } from "./FilmJob.tsx";
-import { CutEditor } from "./CutEditor.tsx";
+import { CutEditor, type ReorderCut } from "./CutEditor.tsx";
 import { api } from "./api.ts";
 export function FilmStudio({
   navigation: { stage, setCutReady, navigate },
@@ -22,6 +22,7 @@ export function FilmStudio({
   onOutput,
   marked,
   mark,
+  reorderCut,
   revision,
   dirty,
   generationBlocker,
@@ -32,6 +33,7 @@ export function FilmStudio({
   navigation: Navigation;
   projectId: string;
   onOutput: (settings: ExportSettings) => void;
+  reorderCut: ReorderCut;
   marked: string[];
   mark: (id: string, checked: boolean) => void;
   bar: HTMLDivElement | null;
@@ -283,6 +285,7 @@ export function FilmStudio({
               marked={marked.filter((id) =>
                 current.board.shots.some((s) => s.id === id),
               )}
+              reorderCut={reorderCut}
               mark={mark}
               playhead={() => player.current?.currentTime ?? 0}
               candidates={film.candidates}

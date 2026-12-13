@@ -275,9 +275,58 @@ export function Storyboard({
     });
     focusEditor();
   }
-  function move(offset: number) {
+  function moveControls(position: number) {
+    return (
+      <>
+        <button
+          type="button"
+          disabled={position === 0}
+          onClick={() => move(position, -1)}
+        >
+          Move up
+        </button>
+        <button
+          type="button"
+          disabled={position === board.shots.length - 1}
+          onClick={() => move(position, 1)}
+        >
+          Move down
+        </button>
+      </>
+    );
+  }
+  function reorderCut(id: string, cut: Board) {
+    if (cut.shots.length < 2) return null;
+    const byId = new Map(cut.shots.map((s) => [s.id, s]));
+    if (
+      proposal ||
+      board.shots.length !== cut.shots.length ||
+      board.shots.some((s) => {
+        const prior = byId.get(s.id);
+        return (
+          !prior ||
+          JSON.stringify({ ...prior, locked: s.locked }) !==
+            JSON.stringify(s) ||
+          JSON.stringify(effectiveInputs(cut, prior)) !==
+            JSON.stringify(effectiveInputs(board, s))
+        );
+      })
+    )
+      return (
+        <small>Resolve storyboard changes before reordering the cut.</small>
+      );
+    const position = board.shots.findIndex((s) => s.id === id);
+    return (
+      <div className="cut-order">
+        <strong>Review shot · position {position + 1}</strong>
+        {moveControls(position)}
+        <small>Save storyboard to apply the order and all other edits.</small>
+      </div>
+    );
+  }
+  function move(index: number, offset: number) {
     const shots = [...board.shots];
-    shots.splice(index, 1);
+    const [shot] = shots.splice(index, 1);
     shots.splice(index + offset, 0, shot);
     select(shot.id);
     edit({ ...board, shots });
@@ -1009,20 +1058,7 @@ export function Storyboard({
                   </button>
 
                   <div className="board-actions">
-                    <button
-                      type="button"
-                      disabled={index === 0}
-                      onClick={() => move(-1)}
-                    >
-                      Move up
-                    </button>
-                    <button
-                      type="button"
-                      disabled={index === board.shots.length - 1}
-                      onClick={() => move(1)}
-                    >
-                      Move down
-                    </button>
+                    {moveControls(index)}
                     <button
                       type="button"
                       id="board-unlock"
@@ -1059,6 +1095,7 @@ export function Storyboard({
           <fieldset disabled={disabled}>
             <section className="production-pane project-settings">
               <FilmStudio
+                reorderCut={reorderCut}
                 bar={bar}
                 disabled={disabled || !!proposal}
                 workflow={workflowCheck}
