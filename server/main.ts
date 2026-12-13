@@ -36,6 +36,8 @@ import {
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
 import { propose } from "./planner.ts";
+import { qwen } from "./qwen.ts";
+import { plannerConfiguration } from "./planner-provider.ts";
 import {
   parseBoard,
   readStoryboard,
@@ -96,6 +98,18 @@ async function serveMedia(
 }
 async function route(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", "http://localhost");
+  if (req.method === "GET" && url.pathname === "/api/gpu-activity") {
+    if (!qwen) return res.writeHead(204).end();
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-store",
+    });
+    const unsubscribe = qwen.subscribe((activity) => {
+      res.write(`data: ${JSON.stringify(activity)}\n\n`);
+    });
+    res.once("close", unsubscribe);
+    return;
+  }
   const images = imagesRoute.exec(url.pathname);
   const allowedType = images ? "application/octet-stream" : "application/json";
   if (
@@ -113,9 +127,21 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     );
     return;
   }
-  if (url.pathname === "/api/configuration") {
+  if (
+    url.pathname === "/api/configuration" ||
+    url.pathname === "/api/configuration/planner"
+  ) {
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? ""))
       return json(res, { error: "Local access required" }, 403);
+    if (url.pathname.endsWith("/planner")) {
+      if (req.method === "GET") return json(res, await plannerConfiguration());
+      if (req.method === "POST")
+        return json(
+          res,
+          await plannerConfiguration({ provider: (await body(req)).provider }),
+        );
+      return json(res, { error: "Use GET or POST" }, 405);
+    }
     if (req.method === "GET") return json(res, await configuration());
     if (req.method === "POST")
       return json(res, await saveConfiguration((await body(req)).portable));

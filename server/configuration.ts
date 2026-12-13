@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { Configuration } from "../shared/configuration.ts";
+import type {
+  Configuration,
+  PlannerProvider,
+} from "../shared/configuration.ts";
 import { InputError } from "./http.ts";
 import text from "../profiles/wan-text-v1.json" with { type: "json" };
 import opening from "../profiles/wan-opening-v1.json" with { type: "json" };
@@ -84,11 +87,35 @@ export async function saveConfiguration(value: unknown) {
   const result = await inspect(value.trim().replace(/^"(.*)"$/, "$1"));
   if (result.problem || !result.portable)
     throw new InputError(result.problem || "Enter a portable folder.");
-  await mkdir(path.dirname(settings), { recursive: true });
-  const temporary = `${settings}.${randomUUID()}`;
-  await writeFile(temporary, result.portable);
-  await rename(temporary, settings);
+  await saveSetting(settings, result.portable);
   return result;
+}
+
+async function saveSetting(file: string, value: string) {
+  await mkdir(path.dirname(file), { recursive: true });
+  const temporary = `${file}.${randomUUID()}`;
+  await writeFile(temporary, value);
+  await rename(temporary, file);
+}
+
+const plannerFile = path.join(path.dirname(settings), "planner.txt");
+function provider(value: unknown): PlannerProvider {
+  if (value === "local" || value === "openai" || value === "custom")
+    return value;
+  throw new InputError("Select a storyboard planner.");
+}
+
+export async function plannerProvider(fallback: PlannerProvider) {
+  try {
+    return provider((await readFile(plannerFile, "utf8")).trim());
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return fallback;
+  }
+}
+
+export async function savePlanner(value: unknown) {
+  await saveSetting(plannerFile, provider(value));
 }
 
 if (import.meta.main) {

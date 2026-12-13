@@ -117,6 +117,45 @@ async function queued(onResponse: () => void): Promise<QueueEntry[]> {
   };
   return [...queue.queue_running, ...queue.queue_pending];
 }
+export async function freeGenerator() {
+  const noop = () => {};
+  try {
+    if ((await queued(noop)).length)
+      throw Error(
+        "ComfyUI is busy. Finish the queued renders before loading Qwen4.",
+      );
+  } catch (error) {
+    if (
+      (error as { cause?: NodeJS.ErrnoException }).cause?.code ===
+      "ECONNREFUSED"
+    )
+      return;
+    throw error;
+  }
+  await request("/free", noop, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ unload_models: true, free_memory: true }),
+  });
+  // ComfyUI acknowledges /free before the queue worker evicts its models.
+  const deadline = Date.now() + 120000;
+  do {
+    await sleep(500);
+    const { devices } = await (await request("/system_stats", noop)).json();
+    if (
+      devices.every(
+        (d: { torch_vram_total: number }) =>
+          d.torch_vram_total < 512 * 1024 * 1024,
+      )
+    ) {
+      if (!(await queued(noop)).length) return;
+      break;
+    }
+  } while (Date.now() < deadline);
+  throw Error(
+    "ComfyUI has not released GPU memory. Wait for it to finish and try Plan shots again.",
+  );
+}
 export async function findSubmission(
   prefix: string,
   outputNode: string,

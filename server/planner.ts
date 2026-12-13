@@ -1,6 +1,8 @@
 import { openingProfile } from "../shared/opening.ts";
 import { shotTake } from "./production.ts";
-import { findTake } from "./takes.ts";
+import { findTake, rendering } from "./takes.ts";
+import { qwen } from "./qwen.ts";
+import type { PlannerProvider } from "../shared/configuration.ts";
 import type { Project, Take } from "../shared/types.ts";
 import { h3Profile, pictureLabel } from "../shared/h3.ts";
 import type { ImageAsset } from "../shared/opening.ts";
@@ -13,6 +15,12 @@ import {
   type Storyboard,
 } from "../shared/storyboard.ts";
 import { parseShot, StoryboardError } from "./storyboard.ts";
+import {
+  localCompletion,
+  localReplyLimit,
+  plannerTarget,
+  selectedPlanner,
+} from "./planner-provider.ts";
 
 const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object with one "shots" array. Each shot must have these string fields: ${Object.keys(shotFields).join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. Use workflow defaults and the available reference catalog. For a cut set continuation:null. For a frame-linked shot set continuation:{"sourceShot":1,"frame":"cut-end"}, replacing 1 with the one-based position of the earlier source in your shots array. Use "cut-end" for its final displayed frame, or a zero-based integer for an explicitly requested frame. Include locked shots in the array. A continuation MUST use wan-opening@1 with inputs.references:[]; the source frame supplies its image even if the project has no imported images. The continuity string describes intent only. For an independent shot use wan-text@1 with zero references, wan-opening@1 with one "Opening image" or an empty reference list to generate the opening still from the shot prompt, or h3-ref2va@1 with two distinct images ("Character", "Setting"). For each reference use {"role":"Character","imageId":"exact catalog id"} in inputs.references. For H3 refer to the assigned images as <Picture 1> and <Picture 2> in assignment order, describe details to preserve, action, and requested audio. When no images are imported, use Wan text for a text-only cut or Wan opening for a generated opening still. Use the configured scene defaults when appropriate. Do not send or request pictures. Describe cut vs continuation and reference intent explicitly. In prompt describe the visible action, framing, subjects, lighting, and any sound the model should generate. Write each supplied line of dialogue verbatim in a shot's dialogue field. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields, null id for new shots, and null scene if no scene is assigned. Use a reference's short catalog id such as ref1. For an opening image the binding fields look like {"profile":"wan-opening@1","continuation":null,"inputs":{"references":[{"role":"Opening image","imageId":"ref1"}]}}. For a frame-linked shot use {"profile":"wan-opening@1","continuation":{"sourceShot":1,"frame":"cut-end"},"inputs":{"references":[]}}. For H3 use {"profile":"h3-ref2va@1","continuation":null,"inputs":{"references":[{"role":"Character","imageId":"ref2"},{"role":"Setting","imageId":"ref3"}]}}. Use {"profile":"wan-text@1","continuation":null,"inputs":{"references":[]}} for a text-only cut. Choose the actual reference IDs from the current catalog. Set inputs to null to inherit defaults. If a repair problem is supplied, correct the previous proposal and return the complete sequence.`;
 const stringField = { type: "string" };
@@ -71,18 +79,20 @@ export async function propose(
 ): Promise<{ shots: Shot[] }> {
   if (!board.brief.scenario.trim())
     throw new StoryboardError("Enter a scenario before planning shots");
-  const url = new URL(
-    process.env.FILMMAKER_PLANNER_BASE_URL ?? "https://api.openai.com/v1",
-  );
+  const provider = await selectedPlanner();
+  const run = () => requestPlan(project, board, images, provider);
+  return provider === "local" && qwen ? qwen.plan(rendering(), run) : run();
+}
+
+async function requestPlan(
+  project: Project,
+  board: Storyboard,
+  images: ImageAsset[],
+  provider: PlannerProvider,
+) {
+  const { base, key, model } = await plannerTarget(provider);
+  const url = new URL(base);
   url.pathname = `${url.pathname.replace(/\/$/, "")}/chat/completions`;
-  const openAI = url.origin === "https://api.openai.com";
-  const key =
-    process.env.FILMMAKER_PLANNER_API_KEY ||
-    (openAI ? process.env.OPENAI_API_KEY : undefined);
-  if (openAI && !key)
-    throw new StoryboardError(
-      "Configure the planner API key on the server before planning shots",
-    );
   const profiles = planningProfiles.filter(
     (p) => p.id !== h3Profile.id || images.length >= 2,
   );
@@ -108,33 +118,58 @@ export async function propose(
   let repair: { problem: string; previous: unknown } | undefined;
   for (;;) {
     let response: Response;
-    try {
-      response = await fetch(url, {
-        method: "POST",
-        redirect: "error",
-        signal: AbortSignal.timeout(180000),
-        headers: {
-          "content-type": "application/json",
-          ...(key ? { authorization: `Bearer ${key}` } : {}),
-        },
-        body: JSON.stringify({
-          model: process.env.FILMMAKER_PLANNER_MODEL || "gpt-4.1-mini",
-          response_format: openAI
-            ? plannerSchema([...catalog.keys()])
-            : { type: "json_object" },
-          messages: [
-            { role: "system", content: instructions },
-            {
-              role: "user",
-              content: JSON.stringify({
-                ...context,
-                ...(repair ? { repair } : {}),
-              }),
-            },
-          ],
+    const messages = [
+      {
+        role: "system",
+        content:
+          provider === "local"
+            ? `${instructions} Always include both "continuity" (a description string, e.g. "Cut") and "continuation" (null or a frame link). Return JSON only.`
+            : instructions,
+      },
+      {
+        role: "user",
+        content: JSON.stringify({
+          ...context,
+          ...(repair ? { repair } : {}),
         }),
-      });
-    } catch {
+      },
+    ];
+    const body = JSON.stringify({
+      model,
+      messages,
+      ...(provider === "local"
+        ? {
+            max_tokens: await localReplyLimit(messages),
+            temperature: 0.3,
+            chat_template_kwargs: { enable_thinking: false },
+          }
+        : {}),
+      response_format:
+        provider === "openai"
+          ? plannerSchema([...catalog.keys()])
+          : { type: "json_object" },
+    });
+    try {
+      response =
+        provider === "local"
+          ? await localCompletion(url, body)
+          : await fetch(url, {
+              method: "POST",
+              redirect: "error",
+              signal: AbortSignal.timeout(180000),
+              headers: {
+                "content-type": "application/json",
+                ...(key ? { authorization: `Bearer ${key}` } : {}),
+              },
+              body,
+            });
+    } catch (error) {
+      if (provider === "local")
+        throw new StoryboardError(
+          error instanceof Error && error.name === "AbortError"
+            ? "KoboldCpp timed out after 30 minutes. Check model speed or try a shorter scenario."
+            : "Could not reach KoboldCpp. Check the local model in Configuration.",
+        );
       throw new StoryboardError(
         "Planner unavailable. Check the configured endpoint and try again.",
       );
@@ -143,11 +178,31 @@ export async function propose(
       throw new StoryboardError(
         `Planner request failed (HTTP ${response.status}). Check the server's planner configuration.`,
       );
+    const envelope = await response.json().catch(() => null);
+    if (
+      provider === "local" &&
+      envelope?.choices?.[0]?.finish_reason === "length"
+    )
+      throw new StoryboardError(
+        "KoboldCpp reached the reply limit. Shorten the storyboard or request fewer shots.",
+      );
     let proposed: unknown;
     try {
       try {
-        const envelope = await response.json();
-        proposed = JSON.parse(envelope.choices[0].message.content).shots;
+        let content = envelope.choices[0].message.content;
+        if (provider === "local")
+          content = content
+            .replace(/^\s*<think>[\s\S]*?<\/think>/, "")
+            .trim()
+            .replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1");
+        proposed = JSON.parse(content).shots;
+        // Qwen can use null for inapplicable descriptive fields, especially
+        // continuity on independent cuts. Keep prompts and bindings strict.
+        if (provider === "local" && Array.isArray(proposed))
+          for (const shot of proposed)
+            for (const field of Object.keys(shotFields))
+              if (field !== "prompt" && shot?.[field] === null)
+                shot[field] = "";
       } catch {
         throw new StoryboardError(
           "Planner returned an unreadable shot proposal",
