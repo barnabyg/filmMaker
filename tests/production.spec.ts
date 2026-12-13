@@ -145,8 +145,8 @@ test("preflight checks the final shot before GPU submission and freezes register
       /Shot 2.*missing.safetensors/,
     );
     await expect(
-      page.getByRole("button", { name: "Save storyboard to generate" }),
-    ).toHaveCount(0);
+      page.getByRole("button", { name: "Save storyboard", exact: true }),
+    ).toBeEnabled();
     await page.getByRole("button", { name: /^2\. Follow rider/ }).click();
     expect(gen.submissions).toHaveLength(0);
     await page

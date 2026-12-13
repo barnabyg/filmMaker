@@ -43,7 +43,17 @@ import {
 } from "./storyboard-draft.ts";
 import "./storyboard.css";
 import "./production.css";
+import "./readiness.css";
 import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
+function checkProblem(error: unknown, board: Board, output: ExportSettings) {
+  return {
+    target: (error instanceof ApiError && error.target) || { field: "check" },
+    message: error instanceof Error ? error.message : String(error),
+    board,
+    output,
+  };
+}
+
 function shotTitle(shot: Shot) {
   return shot.action.trim() || shot.prompt.trim() || "Untitled shot";
 }
@@ -90,6 +100,7 @@ export function Storyboard({
     board: Board;
     output: ExportSettings;
   }>();
+  const [expanded, setExpanded] = useState(false);
   const [assetId, setAsset] = useState("");
   const [busy, setBusy] = useState("Loading storyboard…");
   const [saveError, setSaveError] = useState("");
@@ -141,15 +152,11 @@ export function Storyboard({
     board.shots.findIndex((s) => s.id === selection),
   );
   const shot = board.shots[index];
-  const [checkFailure, setCheckFailure] = useState("");
-  const updateCheckFailure = useCallback((message: string) => {
-    setCheckFailure(message);
-    if (!message) setCheckError(undefined);
-  }, []);
   const checkEpoch = useRef(0);
   function edit(next: Board) {
     checkEpoch.current++;
     setSaveError("");
+    setExpanded(false);
     setBoard(next);
     const serialized = JSON.stringify(next);
     const changed = serialized !== savedSnapshot;
@@ -236,20 +243,15 @@ export function Storyboard({
     setError("");
     try {
       const result = await checkBoard();
-      updateCheckFailure("");
+      setCheckError(undefined);
       setWorkflowCheck("Workflow ready");
       setStatus(
         `${result.shots} shots ready · ${dirty ? "Unsaved changes" : `Saved revision ${board.revision}`}`,
       );
     } catch (e) {
-      updateCheckFailure(String(e));
       setWorkflowCheck("");
-      setCheckError({
-        target: (e instanceof ApiError && e.target) || { field: "check" },
-        message: e instanceof Error ? e.message : String(e),
-        board,
-        output,
-      });
+      setExpanded(true);
+      setCheckError(checkProblem(e, board, output));
     } finally {
       setBusy("");
     }
@@ -259,7 +261,7 @@ export function Storyboard({
       const latest = await api<Board>(endpoint);
       if (latest.revision === saved?.revision) return true;
       checkEpoch.current++;
-      updateCheckFailure("");
+      setCheckError(undefined);
       setSaved(latest);
       setBoard(latest);
       setDraft(localDraft);
@@ -283,7 +285,7 @@ export function Storyboard({
       setSaveError("");
       if (restore) {
         checkEpoch.current++;
-        updateCheckFailure("");
+        setCheckError(undefined);
         setBoard(draft);
         setDirty(true);
         setStatus("Unsaved changes");
@@ -319,9 +321,10 @@ export function Storyboard({
     } catch (e) {
       if (e instanceof ApiError && e.target) {
         setError("");
+        setExpanded(true);
         setCheckError({ target: e.target, message: e.message, board, output });
       } else setError(String(e));
-      setSaveError(String(e));
+      setSaveError(`${e} Retry with Save storyboard.`);
       if (e instanceof ApiError && e.status === 409) {
         await checkSavedRevision(dirty ? board : null);
       }
@@ -332,6 +335,7 @@ export function Storyboard({
   const [output, setOutput] = useState(defaultExport);
   const onOutput = useCallback((settings: ExportSettings) => {
     checkEpoch.current++;
+    setExpanded(false);
     setOutput(settings);
   }, []);
   const [workflowCheck, setWorkflowCheck] = useState("");
@@ -349,7 +353,7 @@ export function Storyboard({
   }, [board, endpoint, output]);
   useEffect(() => {
     setWorkflowCheck("");
-    updateCheckFailure("");
+    setCheckError(undefined);
     if (!board.shots.length) return;
     const epoch = checkEpoch.current;
     let current = true;
@@ -361,8 +365,8 @@ export function Storyboard({
           setWorkflowCheck("Workflow ready");
       } catch (e) {
         if (current && epoch === checkEpoch.current) {
-          setWorkflowCheck(String(e));
-          updateCheckFailure(String(e));
+          setCheckError(checkProblem(e, board, output));
+          setWorkflowCheck("");
         }
       }
     }, 400);
@@ -370,7 +374,7 @@ export function Storyboard({
       current = false;
       clearTimeout(timer);
     };
-  }, [board, checkBoard, updateCheckFailure]);
+  }, [board, output, checkBoard]);
   const resolved = shot && effectiveInputs(board, shot);
   const profile = planningProfiles.find((p) => p.id === resolved?.profile);
   const timeline = cutTimeline({ board, settings: output });
@@ -403,29 +407,45 @@ export function Storyboard({
       document.getElementById("board-check");
     if (field?.matches(":disabled"))
       field = document.getElementById("board-unlock");
-    const details = field?.closest("details");
-    if (details) details.open = true;
+    for (
+      let details = field?.closest("details");
+      details;
+      details = details.parentElement?.closest("details")
+    )
+      details.open = true;
     field?.focus();
+    field?.scrollIntoView({ block: "center", inline: "nearest" });
   }
+  function localProblem():
+    | { target: CheckTarget; message: string }
+    | undefined {
+    if (invalidExport)
+      return {
+        target: { field: `export-${invalidExport}` },
+        message: exportSettingsMessage,
+      };
+    for (const [i, candidate] of board.shots.entries()) {
+      const issue = shotValidation(
+        { ...candidate, profile: effectiveInputs(board, candidate).profile },
+        timeline[i].frames,
+      );
+      if (issue)
+        return {
+          target: { field: issue.field, shotId: candidate.id },
+          message: `Shot ${i + 1}: ${issue.message}`,
+        };
+    }
+  }
+  const correction = checked ?? localProblem();
   function generationBlocker() {
     if (busy) return busy;
     if (!savedSnapshot) return error || "Loading storyboard.";
     if (draft) return "Restore or discard the storyboard draft.";
     if (proposal) return "Apply or discard the proposed shots.";
     if (!board.shots.length) return "Add a shot to the storyboard.";
-    if (invalidExport) return exportSettingsMessage;
-    for (const [i, candidate] of board.shots.entries()) {
-      const issue = shotValidation(
-        {
-          ...candidate,
-          profile: effectiveInputs(board, candidate).profile,
-        },
-        timeline[i].frames,
-      );
-      if (issue) return `Shot ${i + 1}: ${issue.message}`;
-    }
-    if (checkFailure)
-      return `${checkFailure} Run Check storyboard to check again.`;
+    if (checked)
+      return `${checked.message} Run Check storyboard to check again.`;
+    if (correction) return correction.message;
     return workflowCheck ? "" : "Checking storyboard workflows…";
   }
   const generationEpoch = checkEpoch.current;
@@ -446,17 +466,21 @@ export function Storyboard({
   }
   const pictureName = referenceName(picture);
   const fieldIssue =
-    checked &&
-    (!checked.target.shotId || checked.target.shotId === shot?.id) &&
-    (!checked.target.scope ||
-      (checked.target.scene
-        ? `scene:${checked.target.scene}` === scope
-        : checked.target.scope === scope))
-      ? { field: checked.target.field, message: checked.message }
-      : issue;
+    !checked && invalidExport
+      ? { field: `export-${invalidExport}`, message: exportSettingsMessage }
+      : checked &&
+          (!checked.target.shotId || checked.target.shotId === shot?.id) &&
+          (!checked.target.scope ||
+            (checked.target.scene
+              ? `scene:${checked.target.scene}` === scope
+              : checked.target.scope === scope))
+        ? { field: checked.target.field, message: checked.message }
+        : issue;
   const separateInspector =
     !shot || (shot.locked && scope.startsWith("scene:"));
   const disabled = !!busy || !saved || !!draft;
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const showDetails = correction && !disabled && !proposal;
   const content = (
     <section className="production storyboard">
       {draft && (
@@ -731,11 +755,6 @@ export function Storyboard({
                   >
                     Back to shot {index + 1}
                   </button>
-                  {workflowCheck && (
-                    <p role="status" aria-label="Workflow check">
-                      {workflowCheck}
-                    </p>
-                  )}
 
                   <div className="board-actions">
                     <button
@@ -815,25 +834,18 @@ export function Storyboard({
               )}
 
               <FilmStudio
+                bar={bar}
+                disabled={disabled || !!proposal}
+                workflow={workflowCheck}
                 checkSummary={
-                  checked && (
-                    <p role="alert">
-                      <a
-                        href={`#board-${checked.target.field}`}
-                        onClick={(event) => {
-                          event.preventDefault();
-                          correct(checked.target);
-                        }}
-                      >
-                        {checked.message}
-                        {board.shots.find((s) => s.id === checked.target.shotId)
-                          ?.locked
-                          ? " · Unlock shot to correct"
-                          : checked.target.field === "check"
-                            ? " · Resolve the problem and check again"
-                            : ""}
-                      </a>
-                    </p>
+                  showDetails && (
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      onClick={() => setExpanded(!expanded)}
+                    >
+                      Generation details
+                    </button>
                   )
                 }
                 onOutput={onOutput}
@@ -851,8 +863,10 @@ export function Storyboard({
                     } finally {
                       setBusy("");
                     }
-                  } else if (checkEpoch.current === generationEpoch)
-                    updateCheckFailure(String(error));
+                  } else if (checkEpoch.current === generationEpoch) {
+                    setCheckError(checkProblem(error, board, output));
+                    setExpanded(true);
+                  }
                 }}
                 saveMessage={
                   saveError ||
@@ -870,10 +884,15 @@ export function Storyboard({
           {children}
         </div>
       </div>
-      <footer className="board-save">
-        <p role="status" aria-label="Storyboard status">
-          {status}
-        </p>
+      <section className="board-save" aria-label="Storyboard controls">
+        <div className="revision-state">
+          <span>Storyboard</span>
+          <p role="status" aria-label="Storyboard status">
+            {status}
+          </p>
+        </div>
+        <div ref={setBar} className="generation-controls" />
+        {gpu}
         {unreadableDraft && (
           <p role="status">An unreadable draft was kept in browser storage.</p>
         )}
@@ -882,18 +901,29 @@ export function Storyboard({
             Local draft recovery is unavailable in this browser.
           </p>
         )}
-        {gpu}
-        <button
-          type="button"
-          disabled={disabled || !!proposal}
-          className={dirty ? "primary" : undefined}
-          onClick={save}
-        >
-          Save storyboard
-        </button>
 
+        {correction && showDetails && expanded && (
+          <p role="alert">
+            <a
+              href={`#board-${correction.target.field}`}
+              onClick={(event) => {
+                event.preventDefault();
+                setExpanded(false);
+                correct(correction.target);
+              }}
+            >
+              {correction.message}
+              {board.shots.find((s) => s.id === correction.target.shotId)
+                ?.locked
+                ? " · Unlock shot to correct"
+                : correction.target.field === "check"
+                  ? " · Resolve the problem and check again"
+                  : ""}
+            </a>
+          </p>
+        )}
         {error && <p role="alert">{error}</p>}
-      </footer>
+      </section>
     </section>
   );
   return (

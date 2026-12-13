@@ -46,7 +46,7 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
       const proposal = page.getByRole("region", { name: "Proposed changes" });
       await expect(proposal.or(alert)).toBeVisible({ timeout: 30 * 60 * 1000 });
       if (await alert.count()) throw Error(await alert.innerText());
-      await expect(activity).toBeEmpty();
+      await expect(activity).toContainText("Idle");
       await expect(header).toContainText("Qwen4 loaded");
       expect((await settings()).localModel).toContain("koboldcpp/Qwen4");
     };
@@ -75,7 +75,7 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
       .toBe(480);
     expect((await settings()).localModel).toBeUndefined();
     await expect(header).toContainText("Qwen4 unloaded");
-    await expect(activity).toBeEmpty();
+    await expect(activity).toContainText("Idle");
     console.log("Wan video ready, Qwen4 offline");
     await plan();
     await page.getByRole("button", { name: "Apply proposal" }).click();

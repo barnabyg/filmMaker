@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { CheckField } from "./CheckField.tsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -12,6 +13,9 @@ export function FilmStudio({
   projectId,
   check,
   checkSummary,
+  bar,
+  disabled,
+  workflow,
   onOutput,
   marked,
   mark,
@@ -26,6 +30,9 @@ export function FilmStudio({
   onOutput: (settings: ExportSettings) => void;
   marked: string[];
   mark: (id: string, checked: boolean) => void;
+  bar: HTMLDivElement | null;
+  disabled: boolean;
+  workflow: string;
   checkSummary?: ReactNode;
   check?: (settings: ExportSettings) => Promise<void>;
   revision: number;
@@ -205,60 +212,72 @@ export function FilmStudio({
       {latest?.status === "review" && (
         <p role="status">Retakes ready to compare</p>
       )}
-      <form
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (!reason)
-            await submit({ revision, settings: output }, onGenerationFailure);
-        }}
-      >
-        <details className="export-settings">
-          <summary>Export settings</summary>
-          <fieldset disabled={busy} aria-label="Project export settings">
-            {(["width", "height", "fps"] as const).map((key) => (
-              <CheckField
-                key={key}
-                field={`export-${key}`}
-                label={key === "fps" ? "Export frame rate" : `Export ${key}`}
+      <details className="export-settings">
+        <summary>Export settings</summary>
+        <fieldset disabled={busy} aria-label="Project export settings">
+          {(["width", "height", "fps"] as const).map((key) => (
+            <CheckField
+              key={key}
+              field={`export-${key}`}
+              label={key === "fps" ? "Export frame rate" : `Export ${key}`}
+            >
+              <input
+                type="number"
+                min={key === "fps" ? 1 : 2}
+                max={key === "fps" ? 120 : 4096}
+                step={key === "fps" ? 1 : 2}
+                value={output[key] || ""}
+                required
+                onChange={(e) =>
+                  change({ ...output, [key]: Number(e.target.value) })
+                }
+              />
+            </CheckField>
+          ))}
+        </fieldset>
+      </details>
+      {bar &&
+        createPortal(
+          <>
+            <div className="generation-state" data-blocked={!!reason}>
+              <span>Generation</span>
+              <div role="status" aria-label="Workflow check">
+                <span id="generation-readiness">{reason || workflow}</span>
+              </div>
+              {checkSummary}
+            </div>
+            <div className="generation-actions">
+              <button
+                type="button"
+                disabled={disabled}
+                className={dirty ? "primary" : undefined}
+                onClick={save}
               >
-                <input
-                  type="number"
-                  min={key === "fps" ? 1 : 2}
-                  max={key === "fps" ? 120 : 4096}
-                  step={key === "fps" ? 1 : 2}
-                  value={output[key] || ""}
-                  required
-                  onChange={(e) =>
-                    change({ ...output, [key]: Number(e.target.value) })
-                  }
-                />
-              </CheckField>
-            ))}
-          </fieldset>
-        </details>
-        <button
-          type="button"
-          id="board-check"
-          disabled={!loaded || !check}
-          onClick={() => check?.(output)}
-        >
-          Check storyboard
-        </button>
-        {checkSummary}
-        {reason && <p id="generation-readiness">{reason}</p>}
-        {needsSave && (
-          <button type="button" onClick={save}>
-            Save storyboard to generate
-          </button>
+                Save storyboard
+              </button>
+              <button
+                type="button"
+                id="board-check"
+                disabled={disabled || !loaded || !check}
+                onClick={() => check?.(output)}
+              >
+                Check storyboard
+              </button>
+              <button
+                type="button"
+                aria-describedby={reason ? "generation-readiness" : undefined}
+                disabled={!!reason || disabled}
+                className={reason ? undefined : "primary"}
+                onClick={() =>
+                  submit({ revision, settings: output }, onGenerationFailure)
+                }
+              >
+                Generate film
+              </button>
+            </div>
+          </>,
+          bar,
         )}
-        <button
-          type="submit"
-          aria-describedby={reason ? "generation-readiness" : undefined}
-          disabled={!!reason}
-        >
-          Generate film
-        </button>
-      </form>
       {latest && film.progress && (
         <FilmJob
           cut={latest}

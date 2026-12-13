@@ -22,7 +22,10 @@ export function useGpuActivity() {
 export function GpuNotice({ activity }: { activity: GpuActivity }) {
   return (
     <div role="status" aria-label="GPU activity" aria-atomic="true">
-      {activity.phase !== "idle" && (
+      <span>GPU</span>
+      {activity.phase === "idle" ? (
+        <strong>Idle</strong>
+      ) : (
         <div className="gpu-notice">
           <span className="gpu-spinner" aria-hidden="true" />
           {messages[activity.phase]}

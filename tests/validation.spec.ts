@@ -168,7 +168,7 @@ test("a project-wide check reveals the film brief and focuses the invalid runtim
   expect(project.submissions).toHaveLength(0);
 });
 
-test("an unchecked second shot blocks the export save action on reopening", async ({
+test("an incomplete second shot blocks generation but permits saving on reopening", async ({
   page,
   project,
 }) => {
@@ -187,9 +187,7 @@ test("an unchecked second shot blocks the export save action on reopening", asyn
   await page.getByLabel("Render prompt").fill("Moon on the horizon");
   const generate = page.getByRole("button", { name: "Generate film" });
   await expect(generate).toHaveAccessibleDescription(/Shot 2.*character/i);
-  await expect(
-    page.getByRole("button", { name: "Save storyboard to generate" }),
-  ).toHaveCount(0);
+  await expect(generate).toBeDisabled();
   await expect(
     page.getByRole("button", { name: "Save storyboard", exact: true }),
   ).toBeEnabled();

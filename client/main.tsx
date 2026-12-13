@@ -35,7 +35,7 @@ function App() {
             {project.name}
           </h1>
         )}
-        {location.pathname !== "/configuration" && (
+        {!inProject && location.pathname !== "/configuration" && (
           <PlannerStatus phase={activity.phase} />
         )}
         <a className="settings-link" href="/configuration">
@@ -47,7 +47,12 @@ function App() {
           <ConfigurationPage />
         ) : project ? (
           <Storyboard
-            gpu={<GpuNotice activity={activity} />}
+            gpu={
+              <>
+                <GpuNotice activity={activity} />
+                <PlannerStatus phase={activity.phase} />
+              </>
+            }
             projectId={project.id}
             takes={takeState.takes}
             assets={assets}
