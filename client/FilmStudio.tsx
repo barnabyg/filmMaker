@@ -26,6 +26,7 @@ export function FilmStudio({
   revision,
   dirty,
   generationBlocker,
+  onGenerationStart,
   onGenerationFailure,
   saveMessage,
   save,
@@ -44,6 +45,7 @@ export function FilmStudio({
   revision: number;
   dirty: boolean;
   generationBlocker: string;
+  onGenerationStart: () => void;
   onGenerationFailure: (error: unknown) => Promise<void>;
   saveMessage: string;
   save: () => Promise<void>;
@@ -335,9 +337,13 @@ export function FilmStudio({
                     ? undefined
                     : "primary"
                 }
-                onClick={() =>
-                  submit({ revision, settings: output }, onGenerationFailure)
-                }
+                onClick={() => {
+                  onGenerationStart();
+                  void submit(
+                    { revision, settings: output },
+                    onGenerationFailure,
+                  );
+                }}
               >
                 Generate film
               </button>

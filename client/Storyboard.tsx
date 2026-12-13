@@ -120,6 +120,7 @@ export function Storyboard({
   }
   const [assetId, setAsset] = useState("");
   const [busy, setBusy] = useState("Loading storyboard…");
+  const [submissionFailure, setSubmissionFailure] = useState("");
   const [saveError, setSaveError] = useState("");
   const [planError, setPlanError] = useState("");
   const [proposal, setProposal] = useState<Shot[] | null>(null);
@@ -348,6 +349,7 @@ export function Storyboard({
     }
   }
   async function preflight() {
+    setSubmissionFailure("");
     checkEpoch.current++;
     setBusy("Checking storyboard…");
     setCheckError(undefined);
@@ -1129,6 +1131,7 @@ export function Storyboard({
                 revision={board.revision}
                 dirty={dirty}
                 generationBlocker={generationBlocker()}
+                onGenerationStart={() => setSubmissionFailure("")}
                 onGenerationFailure={async (error) => {
                   if (error instanceof ApiError && error.status === 409) {
                     setBusy("Opening the latest saved revision…");
@@ -1140,6 +1143,10 @@ export function Storyboard({
                   } else if (checkEpoch.current === generationEpoch) {
                     setCheckError(checkProblem(error, board, output));
                     setExpanded(true);
+                  } else {
+                    setSubmissionFailure(
+                      `Generation failed for revision ${board.revision} · ${error instanceof Error ? error.message : String(error)}. Run Check storyboard on your current edits before retrying.`,
+                    );
                   }
                 }}
                 saveMessage={
@@ -1196,6 +1203,7 @@ export function Storyboard({
             </a>
           </p>
         )}
+        {submissionFailure && <p role="alert">{submissionFailure}</p>}
         {error && <p role="alert">{error}</p>}
       </section>
     </section>

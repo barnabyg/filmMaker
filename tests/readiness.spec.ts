@@ -207,6 +207,27 @@ test("a generator change discovered at submission can be rechecked after the wor
     generator.faults.missingNode = "";
     await controls.getByRole("button", { name: "Check storyboard" }).click();
     await expect(generate).toBeEnabled();
+    const prompt = page.getByLabel("Render prompt", { exact: true });
+    await page.route("**/films", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await prompt.fill("Edited during submission");
+      await route.fulfill({
+        status: 503,
+        json: { error: "Generator disconnected", target: { field: "prompt" } },
+      });
+    });
+    await generate.click();
+    const failure = controls
+      .getByRole("alert")
+      .filter({
+        hasText: /revision 1.*Generator disconnected.*Check storyboard/i,
+      });
+    await expect(failure).toBeVisible();
+    await expect(prompt).toHaveValue("Edited during submission");
+    await expect(prompt).not.toHaveAttribute("aria-invalid", "true");
+    await controls.getByRole("button", { name: "Check storyboard" }).click();
+    await expect(failure).toBeHidden();
+    await expect(generate).toHaveAccessibleDescription(/save.*storyboard/i);
     expect(generator.submissions).toHaveLength(0);
   } finally {
     await studio.stop();
