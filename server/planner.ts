@@ -30,7 +30,8 @@ import {
 } from "./video-prompts.ts";
 
 const descriptiveFields = Object.keys(shotFields).filter((k) => k !== "prompt");
-const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object with one "shots" array. Each shot must have a workflow-specific prompt and these string fields: ${descriptiveFields.join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. For every unlocked shot, use defaults.profile when set, unless its assigned scene specifies a different profile. Only choose freely when neither is set. Examples below apply only to allowed profiles. Use the available reference catalog. For a cut set continuation:null. For a frame-linked shot set continuation:{"sourceShot":1,"frame":"cut-end"}, replacing 1 with the one-based position of the earlier source in your shots array. Use "cut-end" for its final displayed frame, or a zero-based integer for an explicitly requested frame. Include locked shots in the array. A continuation MUST use wan-opening@1 with inputs.references:[]; the source frame supplies its image even if the project has no imported images. The continuity string describes intent only. Select references per shot, only for visible content. Use short catalog ids like ref1, never assetId. For Wan use inputs:{"references":[{"role":"Opening image","imageId":"ref1"}]} or inputs:{"references":[]}. Write each supplied line of dialogue verbatim in a shot's dialogue field. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields, null id for new shots, and null scene if no scene is assigned. If a repair problem is supplied, correct the previous proposal and return the complete sequence.`;
+const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object with one "shots" array. Each shot must have a workflow-specific prompt and these string fields: ${descriptiveFields.join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. For every unlocked shot, use defaults.profile when set, unless its assigned scene specifies a different profile. Only choose freely when neither is set. Examples below apply only to allowed profiles. Use the available reference catalog. For a cut set continuation:null. Include locked shots in the array. The continuity string describes intent only. Select references per shot, only for visible content. Use short catalog ids like ref1, never assetId. Write each supplied line of dialogue verbatim in a shot's dialogue field. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields, null id for new shots, and null scene if no scene is assigned. If a repair problem is supplied, correct the previous proposal and return the complete sequence.`;
+const frameInstructions = `For a frame-linked shot set continuation:{"sourceShot":1,"frame":"cut-end"}, replacing 1 with the one-based position of the earlier source in your shots array. Use "cut-end" for its final displayed frame, or a zero-based integer for an explicitly requested frame. A continuation MUST use wan-opening@1 with inputs.references:[]; the source frame supplies its image even if the project has no imported images.`;
 const stringField = { type: "string" };
 function objectSchema(properties: Record<string, unknown>) {
   return {
@@ -65,14 +66,19 @@ function plannerSchema(referenceIds: string[], profileIds: string[]) {
     duration: { type: "number" },
     profile: { type: "string", enum: profileIds },
     inputs: nullable(objectSchema({ references: refs })),
-    continuation: nullable(
-      objectSchema({
-        sourceShot: { type: "integer" },
-        frame: {
-          anyOf: [{ type: "string", enum: ["cut-end"] }, { type: "integer" }],
-        },
-      }),
-    ),
+    continuation: profileIds.includes(openingProfile.id)
+      ? nullable(
+          objectSchema({
+            sourceShot: { type: "integer" },
+            frame: {
+              anyOf: [
+                { type: "string", enum: ["cut-end"] },
+                { type: "integer" },
+              ],
+            },
+          }),
+        )
+      : { type: "null" },
   });
   return {
     type: "json_schema",
@@ -305,6 +311,9 @@ async function requestPlan(
   const guidance = (concise: boolean) =>
     [
       instructions,
+      profiles.some((p) => p.id === openingProfile.id)
+        ? frameInstructions
+        : "Set continuation:null for every shot.",
       profiles.some((p) => p.id !== h3Profile.id) ? wanGuide : "",
       profiles.some((p) => p.id === h3Profile.id) ? h3Guide(concise) : "",
       concise
@@ -336,7 +345,7 @@ async function requestPlan(
       content = await complete(
         target,
         provider === "local"
-          ? `${system} Always include both "continuity" (a description string, e.g. "Cut") and "continuation" (null or a frame link). Return JSON only.`
+          ? `${system} Always include both "continuity" (a description string, e.g. "Cut") and "continuation". Return JSON only.`
           : system,
         { ...context, ...(repair ? { repair } : {}) },
         plannerSchema(
@@ -399,7 +408,9 @@ function materialize(
       const previous =
         original?.profile === value.profile ? original : undefined;
       let link = previous?.continuation;
-      if (value.continuation === null) link = undefined;
+      // H3 continues the action through its prompt and references, never a source frame.
+      if (value.profile === h3Profile.id || value.continuation === null)
+        link = undefined;
       else if (value.continuation !== undefined) {
         const { sourceShot, frame } = value.continuation;
         if (!Number.isInteger(sourceShot) || sourceShot < 1 || sourceShot > i)
