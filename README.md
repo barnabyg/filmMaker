@@ -10,7 +10,38 @@ On the configured Windows PC, double-click **run.bat** in the project folder. It
 
 ## Set up a new Windows PC
 
-Install PowerShell 7, Node.js 24.24 or later, npm, FFmpeg and FFprobe. Run `./run.bat` from the repository root. If filmMaker cannot find its dedicated ComfyUI installation, it opens **Configuration** automatically. You can also open it from the studio header.
+### Check the studio prerequisites
+
+The Windows launcher needs all five commands below on your Windows `Path`, even if you only want to open **Configuration**.
+
+- [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows) provides `pwsh.exe`. Windows PowerShell 5.1 alone won't work.
+- [Node.js](https://nodejs.org/en/download) provides `node` and `npm.cmd`. Use Node.js 24.24.0 or later. If your version is older, the launcher asks npm for Node.js 24.24.0 without replacing your system installation.
+- [FFmpeg for Windows](https://ffmpeg.org/download.html#build-windows) must include both `ffmpeg.exe` and `ffprobe.exe`. Choose a build with the `libx264` and `aac` encoders for film export.
+
+Open PowerShell 7 and check what Windows can already find.
+
+```powershell
+Get-Command pwsh, node, npm.cmd, ffmpeg, ffprobe -CommandType Application | Select-Object Name, Source
+```
+
+If all five appear, skip to [Configure rendering](#configure-rendering). If Windows says `ffmpeg` or `ffprobe` is not recognised, check for an existing installation first.
+
+1. Search for `ffmpeg.exe` in File Explorer. Check for `ffprobe.exe` in the same folder. Common locations include `C:\ffmpeg\bin` and `%LOCALAPPDATA%\ffmpegio\ffmpeg-downloader\ffmpeg\bin`.
+2. If you find both, search Start for **Edit environment variables for your account**. Under **User variables**, select **Path → Edit → New** and add the full folder path containing the executables. Keep the existing entries.
+3. If the tools are missing, install a Windows build using the link above or run `winget install --id Gyan.FFmpeg --exact` in PowerShell.
+4. Open a new PowerShell window and run `ffmpeg -version` and `ffprobe -version`. Both should print version information. Repeat the five-command check before launching.
+
+### Configure rendering
+
+For local rendering, use a dedicated [ComfyUI Portable for Windows](https://docs.comfy.org/installation/comfyui_portable_windows) installation with a compatible GPU and driver. The portable package includes its own Python. You can leave system Python 3.12 unchanged. The workflows were tested with ComfyUI 0.48.0 on an RTX 4090. Allow about 108 GB for the [complete set of model files](docs/dedicated-comfyui.md#copy-the-weights), plus space for ComfyUI, projects and exports.
+
+From the repository root, run the following in PowerShell 7. The launcher runs `npm.cmd ci` and builds the studio on each launch, so it needs access to the npm registry for any uncached packages.
+
+```powershell
+./run.bat
+```
+
+The studio opens in your browser on port 4173 by default. If filmMaker cannot find its dedicated ComfyUI installation, it opens **Configuration** automatically. You can also open it from the studio header.
 
 Paste the full path to a trusted Windows portable installation containing `ComfyUI/main.py` and `python_embeded/python.exe`. Choose **Save and check models**. Copy any [missing weights](docs/dedicated-comfyui.md#copy-the-weights) into the listed folders under `ComfyUI/models` and choose **Check again**. This checks for non-empty files on disk, without checking their contents or external model paths.
 
@@ -18,7 +49,7 @@ The folder is saved for your Windows account in `%LOCALAPPDATA%/filmMaker/portab
 
 ## Render a standalone test take
 
-Install Node.js 24.24 or later and make FFmpeg and FFprobe available on PATH. Start the [dedicated ComfyUI installation](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio) on port 8189 with the model files described below. From the repository root, run this command in PowerShell 7.
+If you started the studio and generator with `run.bat`, go straight to the local studio below. To launch the studio separately, start the [dedicated ComfyUI installation](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio) on port 8189 with the model files described below. From the repository root, run this command in PowerShell 7.
 
 ```powershell
 $env:COMFYUI_URL = 'http://127.0.0.1:8189'
