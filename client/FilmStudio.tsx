@@ -63,6 +63,7 @@ export function FilmStudio({
   onGenerationFailure: (error: unknown) => Promise<void>;
   saveMessage: string;
 }) {
+  const viewPrompt = useRef<(index: number) => void>(null);
   const player = useRef<HTMLVideoElement>(null);
   const endpoint = `/api/projects/${projectId}/films`;
   const [film, setFilm] = useState<FilmState>({});
@@ -268,6 +269,7 @@ export function FilmStudio({
   return (
     <section aria-label="Film export">
       <Rendering
+        viewPrompt={(index) => viewPrompt.current?.(index)}
         key={latest?.id}
         visible={stage === "Generate"}
         monitoring={monitoring}
@@ -404,6 +406,8 @@ export function FilmStudio({
           <>
             {stage === "Generate" && latest && film.progress && (
               <FilmJob
+                key={latest.id}
+                viewPrompt={viewPrompt}
                 job={job}
                 primary={primary}
                 revision={revision}

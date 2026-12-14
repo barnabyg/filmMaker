@@ -69,6 +69,11 @@
   font-size: 1.24rem;
   line-height: 1.25;
 }
+.render-watch > .render-line:first-child h2 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .render-queue > .render-line:where(:first-child) strong {
   color: #98e3cb;
   font-size: 1.45rem;
@@ -106,9 +111,11 @@
   text-align: center;
   overflow-wrap: anywhere;
 }
-.render-screen span {
-  white-space: pre-wrap;
-  padding: 20px;
+.render-screen > div {
+  padding: 12px;
+}
+.render-screen p {
+  margin: 0 0 12px;
 }
 .render-screen video {
   height: 100%;
@@ -161,6 +168,7 @@
   text-overflow: ellipsis;
 }
 .render-queue time {
+  flex-shrink: 0;
   color: #afc0c6;
 }
 .queue-status {
