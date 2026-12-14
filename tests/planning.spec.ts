@@ -1,9 +1,24 @@
 import { cyclistPrompt } from "./h3-draft.ts";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
+async function importReferences(page: Page) {
+  await page.getByRole("button", { name: "Open library" }).click();
+  for (const name of ["rider.png", "station.png"]) {
+    await page.getByLabel("Import reference").setInputFiles({
+      name,
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPSkAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
+    await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Close library" }).click();
+}
 const line =
   "I have crossed the river and the lights are finally coming on inside the station";
 const actions = [
@@ -118,21 +133,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Cyclist");
     await page.getByRole("button", { name: "Create project" }).click();
-    await page.getByRole("button", { name: "Open library" }).click();
-    for (const name of ["rider.png", "station.png"]) {
-      await page.getByLabel("Import reference").setInputFiles({
-        name,
-        mimeType: "image/png",
-        buffer: Buffer.from(
-          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPSkAAAAASUVORK5CYII=",
-          "base64",
-        ),
-      });
-      await expect(
-        page.getByRole("button", { name, exact: true }),
-      ).toBeVisible();
-    }
-    await page.getByRole("button", { name: "Close library" }).click();
+    await importReferences(page);
     const submissions: string[] = [];
     page.on("request", (req) => {
       if (
@@ -446,7 +447,7 @@ test("switch planners across restarts without sharing credentials or falling bac
     await expect(page.getByText(/8192-token context/)).toBeVisible();
     expect(
       requests.filter((r) => r.url === "/v1/chat/completions"),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
     local.close();
     await once(local, "close");
     await plan.click();
@@ -467,5 +468,69 @@ test("switch planners across restarts without sharing credentials or falling bac
   } finally {
     local.close();
     await studio.stop();
+  }
+});
+
+test("local planning retries a truncated four-shot H3 proposal with concise descriptions", async ({
+  page,
+}, info) => {
+  const limits: number[] = [];
+  const local = createServer(async (req, res) => {
+    let data = "";
+    for await (const chunk of req) data += chunk;
+    const send = (body: unknown) => res.end(JSON.stringify(body));
+    if (req.url === "/v1/models")
+      return send({ data: [{ id: "koboldcpp/Qwen4-35B" }] });
+    if (req.url === "/api/v1/config/max_context_length")
+      return send({ value: 8192 });
+    if (req.url === "/api/extra/tokencount")
+      return send({ value: limits.length ? 1950 : 2000 });
+    const { messages, max_tokens } = JSON.parse(data);
+    limits.push(max_tokens);
+    if (messages[0].content.includes("350–500 words") || max_tokens < 4500)
+      return send({
+        choices: [
+          { finish_reason: "length", message: { content: '{"shots":[' } },
+        ],
+      });
+    const content = JSON.stringify({
+      shots: Array.from({ length: 4 }, (_, i) => ({
+        ...shots[2],
+        action: `Cyclist beat ${i + 1}`,
+        duration: 5,
+        inputs: null,
+        continuation: null,
+        prompt: cyclistPrompt("ref1", "ref2"),
+      })),
+    });
+    send({ choices: [{ finish_reason: "stop", message: { content } }] });
+  });
+  local.listen(0, "127.0.0.1");
+  await once(local, "listening");
+  const addr = local.address();
+  if (!addr || typeof addr === "string") throw Error("Missing local address");
+  const studio = await startStudio(info.outputPath("library"), undefined, {
+    KOBOLDCPP_PORT: String(addr.port),
+  });
+  try {
+    await page.request.post(`${studio.url}/api/configuration/planner`, {
+      data: { provider: "local" },
+    });
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Four shots");
+    await page.getByRole("button", { name: "Create project" }).click();
+    await importReferences(page);
+    await page.getByRole("button", { name: "Plan from a brief" }).click();
+    await page
+      .getByLabel("Scenario")
+      .fill("Four shots of a cyclist entering a station.");
+    await page.getByRole("button", { name: "Plan shots" }).click();
+    await expect(
+      page.getByRole("region", { name: "Proposed changes" }),
+    ).toContainText("Cyclist beat 4");
+    expect(limits).toEqual([6160, 6210]);
+  } finally {
+    await studio.stop();
+    local.close();
   }
 });
