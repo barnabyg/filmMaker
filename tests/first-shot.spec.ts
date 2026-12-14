@@ -294,7 +294,7 @@ for (const viewport of [
       ).toHaveValue("Train pulls in");
       // The H3 reference warning changes the height of the generation bar.
       await expect(page.getByLabel("Workflow check")).toContainText(
-        /character image and a setting image/i,
+        /character image or a setting image/i,
       );
       const positions = await Promise.all(
         [preview, board, status].map((item) => item.boundingBox()),

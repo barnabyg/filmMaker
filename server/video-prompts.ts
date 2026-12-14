@@ -1,0 +1,139 @@
+import {
+  h3Profile,
+  pictureLabel,
+  type PictureAssignment,
+} from "../shared/h3.ts";
+import type { ImageAsset } from "../shared/opening.ts";
+
+const markers = [
+  "fully_preserved",
+  "partially_preserved",
+  "attribute_transfer",
+  "weak_reference",
+];
+
+export const wanGuide = `For Wan use a plain English prompt string for one continuous silent shot. No reference tokens, section headings, sound or dialogue instructions.
+wan-text@1: use inputs.references=[]. Describe subject and appearance, environment, action unfolding over time, camera framing and movement, light and style.
+wan-opening@1: use one Opening image matching the exact first frame, or [] for a generated still or continuation. With an existing frame focus on changes from it: subject and background motion, direction, speed and camera movement. Preserve the starting composition and identity. For a generated still first describe the opening composition as for Wan text, then develop the motion.`;
+
+export const h3Guide = `For h3-ref2va@1 set inputs=null. The prompt must be a JSON object, never prose. The top-level subjects field is a string. The references array is inside prompt. Follow this complete shot example exactly for the JSON structure, replacing all content and ids:
+{"shots":[{"id":null,"profile":"h3-ref2va@1","duration":5,"scene":null,"continuation":null,"continuity":"Cut","inputs":null,"framing":"Wide pan","action":"Waves break","subjects":"Waves and stone quay","startState":"Calm","endState":"Rising spray","sound":"Surf","dialogue":"","prompt":{"references":[{"imageId":"ref2","role":"Setting","description":"the harbour with a stone quay","retention":"partially_preserved","preserve":"Keep the quay layout and change the tide."}],"summary":"Waves break across <Subject 1>.","style":"Naturalistic coastal photography.","description":"A wide view of <Subject 1> opens on still water. A slow pan follows spray across the quay.","soundscape":"Surf crashes against stone.","music":"None."}}]}
+First decide what is actually visible in this shot. Select one or two distinct catalog images in prompt.references, at most one Character and one Setting. Defaults are candidates only. Use names, categories, details, scene changes and assigned roles. Do not invent features of unseen assets. Omit absent characters even if they speak off screen. An empty establishing shot uses only a relevant Setting. If nothing fits choose Wan text when allowed, otherwise report the missing reference with an empty references array.
+filmMaker writes subject_definitions and retention_analysis in array order. For each subject describe the visible content and defining features as a noun phrase. Choose retention from ${markers.join(", ")} and explain exactly what stays or changes in preserve. No picture tokens. MANDATORY: put the literal token <Subject 1> in BOTH prompt.summary and the first sentence of prompt.description. Repeat for <Subject 2> if there are two references. Summary gives action and roles. Write one or two style sentences. Begin description directly with the action. filmMaker adds the shot heading. Write detailed playback in English, concrete framing, movement amplitude, direction and speed, action beats and closing state. Aim for 350–500 words for a developed shot, fitting the duration. No extra shots or timestamps. Give speakers stable IDs, e.g. <Subject 1> (S1) whispers <d>[French] Bonjour.</d> with verbatim original dialogue. Preserve visible text. Soundscape covers ambience and physical sounds only. Music is audience-only score or None. Do not repeat dialogue in either.`;
+
+export function compileH3(
+  draft: unknown,
+  catalog: Map<string, ImageAsset>,
+  dialogue: string,
+) {
+  if (
+    !draft ||
+    typeof draft !== "object" ||
+    !("references" in draft) ||
+    !Array.isArray(draft.references)
+  )
+    throw Error(
+      "Return an H3 prompt object with references, summary, style, description, soundscape and music.",
+    );
+  const subjects = draft.references;
+  if (!subjects.length || subjects.length > 2)
+    throw Error(
+      "H3 needs one or two relevant images. Import a matching reference or choose Automatic planning.",
+    );
+  const labels = subjects.map((_, i) => `<Subject ${i + 1}>`);
+  function field(record: unknown, key: string, allowSubjects = false) {
+    const value = (record as Record<string, unknown>)?.[key];
+    if (typeof value !== "string") throw Error(`Provide H3 ${key}.`);
+    const content =
+      record === draft && key === "description"
+        ? value.trim().replace(/^\[Shot 1\]\s*/i, "")
+        : value.trim();
+    if (!content) throw Error(`Provide H3 ${key}.`);
+    for (const [tag] of content.matchAll(
+      /<(?:picture|subject|video|audio)\b[^>]*>|\[shot\s+\d+\]/gi,
+    ))
+      if (!allowSubjects || !labels.includes(tag))
+        throw Error(
+          `Unexpected ${tag} in H3 ${key}. Use only defined subjects in summary and description.`,
+        );
+    return content;
+  }
+  const references: PictureAssignment[] = [];
+  const definitions: string[] = [],
+    retention: string[] = [];
+  const summary = field(draft, "summary", true);
+  const description = field(draft, "description", true);
+  for (const [i, s] of subjects.entries()) {
+    const image = catalog.get(s?.imageId);
+    const role = h3Profile.roles.find((r) => r === s?.role);
+    if (!image || !role)
+      throw Error(
+        "Choose an H3 Character or Setting from the catalog by short id.",
+      );
+    const label = labels[i];
+    if (!summary.includes(label) || !description.includes(label))
+      throw Error(
+        `Use ${label} in both summary and description or remove that reference.`,
+      );
+    if (!markers.includes(s.retention))
+      throw Error(`Choose a valid retention marker for ${label}.`);
+    references.push({ role, imageId: image.id });
+    definitions.push(
+      `${label} is ${field(s, "description").replace(/[.]+$/, "")} in ${pictureLabel(i)}.`,
+    );
+    retention.push(
+      `${label} (appears in [Shot 1]): ${s.retention} - ${field(s, "preserve")}`,
+    );
+  }
+  const spoken = Array.from(
+    description.matchAll(/<d>\[[^\]]+\]\s*([\s\S]*?)<\/d>/g),
+    (m) => m[1],
+  );
+  if (
+    dialogue?.trim() &&
+    (!/\(S\d+\)/.test(description) ||
+      dialogue
+        .trim()
+        .split(/\r?\n/)
+        .some((line) => !spoken.some((text) => text.includes(line.trim()))))
+  )
+    throw Error(
+      "Include each H3 dialogue line verbatim with speaker (S1) and <d>[Language] text</d> in description.",
+    );
+  const prompt = [
+    `subject_definitions:\n${definitions.join("\n")}`,
+    `summary: [reference generation] ${summary}`,
+    `retention_analysis:\n${retention.join("\n")}`,
+    `detailed_description:\n${field(draft, "style")}\n[Shot 1] ${description}`,
+    `overall_soundscape: ${field(draft, "soundscape")}`,
+    `non_diegetic_music: ${field(draft, "music")}`,
+  ].join("\n\n");
+  return { prompt, references };
+}
+
+export function h3PromptSchema(ids: string[]) {
+  const string = { type: "string" };
+  const object = (properties: Record<string, unknown>) => ({
+    type: "object",
+    properties,
+    required: Object.keys(properties),
+    additionalProperties: false,
+  });
+  return object({
+    references: {
+      type: "array",
+      items: object({
+        imageId: { type: "string", enum: ids },
+        role: { type: "string", enum: h3Profile.roles },
+        description: string,
+        retention: { type: "string", enum: markers },
+        preserve: string,
+      }),
+    },
+    summary: string,
+    style: string,
+    description: string,
+    soundscape: string,
+    music: string,
+  });
+}

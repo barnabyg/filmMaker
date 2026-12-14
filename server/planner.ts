@@ -3,7 +3,7 @@ import { shotTake } from "./production.ts";
 import { findTake, rendering } from "./takes.ts";
 import { qwen } from "./qwen.ts";
 import type { Project, Take } from "../shared/types.ts";
-import { h3Profile, pictureLabel } from "../shared/h3.ts";
+import { h3Profile } from "../shared/h3.ts";
 import type { ImageAsset } from "../shared/opening.ts";
 import { effectiveInputs } from "../shared/production.ts";
 import { randomUUID } from "node:crypto";
@@ -21,7 +21,15 @@ import {
   selectedPlanner,
 } from "./planner-provider.ts";
 
-const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object with one "shots" array. Each shot must have these string fields: ${Object.keys(shotFields).join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. For every unlocked shot, use defaults.profile when set, unless its assigned scene specifies a different profile. Only choose freely when neither is set. Examples below apply only to allowed profiles. Use the available reference catalog. For a cut set continuation:null. For a frame-linked shot set continuation:{"sourceShot":1,"frame":"cut-end"}, replacing 1 with the one-based position of the earlier source in your shots array. Use "cut-end" for its final displayed frame, or a zero-based integer for an explicitly requested frame. Include locked shots in the array. A continuation MUST use wan-opening@1 with inputs.references:[]; the source frame supplies its image even if the project has no imported images. The continuity string describes intent only. For an independent shot use wan-text@1 with zero references, wan-opening@1 with one "Opening image" or an empty reference list to generate the opening still from the shot prompt, or h3-ref2va@1 with two distinct images ("Character", "Setting"). For each reference use {"role":"Character","imageId":"exact catalog id"} in inputs.references. For H3 refer to the assigned images as <Picture 1> and <Picture 2> in assignment order, describe details to preserve, action, and requested audio. Use the configured scene defaults when appropriate. Do not send or request pictures. Describe cut vs continuation and reference intent explicitly. In prompt describe the visible action, framing, subjects, lighting, and any sound the model should generate. Write each supplied line of dialogue verbatim in a shot's dialogue field. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields, null id for new shots, and null scene if no scene is assigned. Use a reference's short catalog id such as ref1. For an opening image the binding fields look like {"profile":"wan-opening@1","continuation":null,"inputs":{"references":[{"role":"Opening image","imageId":"ref1"}]}}. For a frame-linked shot use {"profile":"wan-opening@1","continuation":{"sourceShot":1,"frame":"cut-end"},"inputs":{"references":[]}}. For H3 use {"profile":"h3-ref2va@1","continuation":null,"inputs":{"references":[{"role":"Character","imageId":"ref2"},{"role":"Setting","imageId":"ref3"}]}}. Use {"profile":"wan-text@1","continuation":null,"inputs":{"references":[]}} for a text-only cut. Choose the actual reference IDs from the current catalog. Set inputs to null to inherit defaults. If a repair problem is supplied, correct the previous proposal and return the complete sequence.`;
+import {
+  compileH3,
+  h3Guide,
+  h3PromptSchema,
+  wanGuide,
+} from "./video-prompts.ts";
+
+const descriptiveFields = Object.keys(shotFields).filter((k) => k !== "prompt");
+const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object with one "shots" array. Each shot must have a workflow-specific prompt and these string fields: ${descriptiveFields.join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. For every unlocked shot, use defaults.profile when set, unless its assigned scene specifies a different profile. Only choose freely when neither is set. Examples below apply only to allowed profiles. Use the available reference catalog. For a cut set continuation:null. For a frame-linked shot set continuation:{"sourceShot":1,"frame":"cut-end"}, replacing 1 with the one-based position of the earlier source in your shots array. Use "cut-end" for its final displayed frame, or a zero-based integer for an explicitly requested frame. Include locked shots in the array. A continuation MUST use wan-opening@1 with inputs.references:[]; the source frame supplies its image even if the project has no imported images. The continuity string describes intent only. Select references per shot, only for visible content. Use short catalog ids like ref1, never assetId. For Wan use inputs:{"references":[{"role":"Opening image","imageId":"ref1"}]} or inputs:{"references":[]}. Write each supplied line of dialogue verbatim in a shot's dialogue field. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields, null id for new shots, and null scene if no scene is assigned. If a repair problem is supplied, correct the previous proposal and return the complete sequence.`;
 const stringField = { type: "string" };
 function objectSchema(properties: Record<string, unknown>) {
   return {
@@ -45,9 +53,12 @@ function plannerSchema(referenceIds: string[], profileIds: string[]) {
     }),
   };
   const shot = objectSchema({
-    ...Object.fromEntries(
-      Object.keys(shotFields).map((key) => [key, stringField]),
-    ),
+    ...Object.fromEntries(descriptiveFields.map((key) => [key, stringField])),
+    prompt: profileIds.includes(h3Profile.id)
+      ? profileIds.length === 1
+        ? h3PromptSchema(referenceIds)
+        : { anyOf: [stringField, h3PromptSchema(referenceIds)] }
+      : stringField,
     id: nullable(stringField),
     scene: nullable(stringField),
     duration: { type: "number" },
@@ -78,9 +89,9 @@ export async function propose(
 ): Promise<{ shots: Shot[] }> {
   if (!board.brief.scenario.trim())
     throw new StoryboardError("Enter a scenario before planning shots");
-  if (board.defaults?.profile === h3Profile.id && images.length < 2)
+  if (board.defaults?.profile === h3Profile.id && !images.length)
     throw new StoryboardError(
-      "MiniMax H3 needs two reference images. Choose Create missing references or import images in Storyboard.",
+      "MiniMax H3 needs at least one reference image. Choose Create missing references or import images in Storyboard.",
     );
   return withPlanner((target) => requestPlan(project, board, images, target));
 }
@@ -253,7 +264,7 @@ async function requestPlan(
   const sceneProfiles = Object.values(board.scenes ?? {}).map((s) => s.profile);
   const profiles = planningProfiles.filter(
     (p) =>
-      (p.id !== h3Profile.id || images.length >= 2) &&
+      (p.id !== h3Profile.id || images.length >= 1) &&
       (!projectProfile ||
         p.id === projectProfile ||
         sceneProfiles.includes(p.id)),
@@ -263,6 +274,11 @@ async function requestPlan(
   const catalog = new Map(
     images.map((image, index) => [`ref${index + 1}`, image]),
   );
+  const guidance = [
+    instructions,
+    profiles.some((p) => p.id !== h3Profile.id) ? wanGuide : "",
+    profiles.some((p) => p.id === h3Profile.id) ? h3Guide : "",
+  ].join("\n");
   const context = {
     brief: board.brief,
     profiles,
@@ -284,8 +300,8 @@ async function requestPlan(
     const content = await complete(
       target,
       provider === "local"
-        ? `${instructions} Always include both "continuity" (a description string, e.g. "Cut") and "continuation" (null or a frame link). Return JSON only.`
-        : instructions,
+        ? `${guidance} Always include both "continuity" (a description string, e.g. "Cut") and "continuation" (null or a frame link). Return JSON only.`
+        : guidance,
       { ...context, ...(repair ? { repair } : {}) },
       plannerSchema(
         [...catalog.keys()],
@@ -361,10 +377,17 @@ function materialize(
           ...r,
           imageId: catalog.get(r?.imageId)?.id ?? r?.imageId,
         }));
+      const h3 =
+        value.profile === h3Profile.id
+          ? compileH3(value.prompt, catalog, value.dialogue)
+          : undefined;
       const shot = parseShot({
         ...previous,
         ...value,
-        inputs: inputsOverride,
+        prompt: h3?.prompt ?? value.prompt,
+        inputs: h3
+          ? { ...previous?.inputs, references: h3.references }
+          : inputsOverride,
         scene: value.scene ?? previous?.scene,
         id,
         locked: false,
@@ -374,22 +397,12 @@ function materialize(
       });
       const required =
         board.scenes?.[shot.scene ?? ""]?.profile || board.defaults?.profile;
-      const inputs = effectiveInputs(board, shot);
       if (required && shot.profile !== required)
         throw Error(
           `Use the configured workflow ${planningProfiles.find((p) => p.id === required)?.name ?? required} (${required}).`,
         );
-      if (inputs.profile === h3Profile.id) {
-        const cues = inputs.references.flatMap((r, index) => {
-          const label = pictureLabel(index);
-          if (shot.prompt.includes(label)) return [];
-          const card = board.library?.[r.imageId];
-          return [
-            `${r.role} from ${label}. ${card?.details ?? ""} ${card?.scenes[shot.scene ?? ""] ?? ""}`.trim(),
-          ];
-        });
-        shot.prompt = [...cues, shot.prompt].join(" ");
-      }
+      if (!h3 && /<(?:Picture|Subject) \d+>/.test(shot.prompt))
+        throw Error("Write plain Wan prose without reference labels.");
       shots.push(shot);
     } catch (error) {
       throw new StoryboardError(

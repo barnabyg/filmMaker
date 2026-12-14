@@ -61,6 +61,15 @@ test("reordering same-named character and setting images preserves prompt meanin
       name: "Shot prompt",
       exact: true,
     });
+    const character = page.getByLabel("Character image", { exact: true });
+    const selected = await character.inputValue();
+    await character.selectOption("");
+    await prompt.fill("Pan through <Picture 1>.");
+    await expect(page.getByText("<Picture 1> · Setting")).toBeVisible();
+    await expect(render).toBeEnabled();
+    await prompt.fill("Pan through <Picture 2>.");
+    await expect(render).toBeDisabled();
+    await character.selectOption(selected);
     await prompt.fill("Unknown <Picture 3>");
     await expect(
       page.getByText("Replace <Picture 3> with <Picture 1> or <Picture 2>."),

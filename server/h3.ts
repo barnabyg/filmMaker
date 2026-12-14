@@ -42,8 +42,12 @@ export function resolveReferences(
 export const h3Loaders = ["137", "139"] as const;
 export function h3Graph(take: Take): WorkflowGraph {
   const nodes: WorkflowGraph = structuredClone(template);
-  if (take.references?.length !== h3Loaders.length)
-    throw Error("Expected two H3 references");
+  if (!take.references?.length || take.references.length > h3Loaders.length)
+    throw Error("Expected one or two H3 references");
+  if (take.references.length === 1) {
+    delete nodes["136"].inputs["ref_images.ref_image_1"];
+    delete nodes[h3Loaders[1]];
+  }
   take.references.forEach((ref, i) => {
     nodes[h3Loaders[i]].inputs.image = ref.image.sha256;
   });
