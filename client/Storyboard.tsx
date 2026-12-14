@@ -25,6 +25,8 @@ import type { Take } from "../shared/types.ts";
 import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile } from "../shared/opening.ts";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
+import { ReferenceCreator } from "./ReferenceCreator.tsx";
+import { h3Profile } from "../shared/h3.ts";
 import { InputInspector, type EditorScope } from "./InputInspector.tsx";
 import { effectiveInputs } from "../shared/production.ts";
 import type { useProjectImages } from "./ImagePicker.tsx";
@@ -45,6 +47,7 @@ import { useStoryboardChecks } from "./useStoryboardChecks.ts";
 const operationLabels = {
   loading: "Loading storyboard…",
   planning: "Planning shots…",
+  references: "Creating references with Wan 2.2…",
   checking: "Checking storyboard…",
   reconciling: "Checking the latest saved revision…",
   saving: "Saving storyboard…",
@@ -619,7 +622,20 @@ export function Storyboard({
               plan={plan}
               error={planError}
               planning={operation === "planning"}
-            />
+            >
+              {board.defaults?.profile === h3Profile.id && !proposal && (
+                <ReferenceCreator
+                  board={board}
+                  assets={assets}
+                  endpoint={endpoint}
+                  edit={edit}
+                  creating={operation === "references"}
+                  setCreating={(active) =>
+                    setOperation(active ? "references" : "idle")
+                  }
+                />
+              )}
+            </FilmBrief>
             {proposal && (
               <PlanReview
                 reviewRef={reviewRef}

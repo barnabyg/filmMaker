@@ -25,6 +25,21 @@ export type WorkflowGraph = Record<
   string,
   { class_type: string; inputs: Record<string, unknown> }
 >;
+export function referenceGraph(prompt: string, seed: number, id: string) {
+  // The versioned still graph shares its encoder, VAE and conditioning with Wan opening.
+  const nodes: WorkflowGraph = structuredClone({
+    "3": openingGraph["3"],
+    "4": openingGraph["4"],
+    "5": openingGraph["5"],
+    "6": openingGraph["6"],
+    ...stillGraph,
+  });
+  nodes["5"].inputs.text = prompt;
+  nodes["110"].inputs.noise_seed = seed;
+  nodes["111"].inputs.noise_seed = seed;
+  nodes["113"].inputs.filename_prefix = `filmMaker/${id}-reference`;
+  return nodes;
+}
 export function buildGraph(take: Take): WorkflowGraph {
   if (take.profile === h3Profile.id) return h3Graph(take);
   const opening = take.profile === openingProfile.id;
@@ -121,17 +136,19 @@ async function queued(onResponse: () => void): Promise<QueueEntry[]> {
   };
   return [...queue.queue_running, ...queue.queue_pending];
 }
-export async function freeGenerator() {
+let referenceReleasePending = false;
+export async function freeGenerator(purpose?: string) {
   const noop = () => {};
   try {
     if ((await queued(noop)).length)
       throw Error(
-        "ComfyUI is busy. Finish the queued renders before loading Qwen4.",
+        `ComfyUI is busy. Finish the queued renders before ${purpose ?? "loading Qwen4"}.`,
       );
   } catch (error) {
     if (
+      !purpose &&
       (error as { cause?: NodeJS.ErrnoException }).cause?.code ===
-      "ECONNREFUSED"
+        "ECONNREFUSED"
     )
       return;
     throw error;
@@ -152,13 +169,20 @@ export async function freeGenerator() {
           d.torch_vram_total < 512 * 1024 * 1024,
       )
     ) {
-      if (!(await queued(noop)).length) return;
+      if (!(await queued(noop)).length) {
+        referenceReleasePending = false;
+        return;
+      }
       break;
     }
   } while (Date.now() < deadline);
   throw Error(
     "ComfyUI has not released GPU memory. Wait for it to finish and try Plan shots again.",
   );
+}
+// If the last batch failed to release Wan, verify the handoff before a queued take.
+export async function finishReferenceRender() {
+  if (referenceReleasePending) await freeGenerator("starting the next render");
 }
 export async function findSubmission(
   prefix: string,
@@ -230,12 +254,7 @@ function savedOutput(job: History, node: string, extension: ".mp4" | ".png") {
     );
   return { filename: output.filename, subfolder: output.subfolder ?? "" };
 }
-export async function locateOutputs(
-  id: string,
-  outputNode: string,
-  generatedOpening: boolean,
-  onResponse: () => void,
-) {
+async function waitForJob(id: string, onResponse: () => void) {
   const deadline = Date.now() + 6 * 60 * 60 * 1000;
   while (Date.now() < deadline) {
     const history: Record<string, History> = await retryTransfer(async () => {
@@ -264,14 +283,28 @@ export async function locateOutputs(
           .exception_message ?? "ComfyUI execution failed",
       );
     }
-    return {
-      output: savedOutput(job, outputNode, ".mp4"),
-      stillOutput: generatedOpening
-        ? savedOutput(job, "113", ".png")
-        : undefined,
-    };
+    return job;
   }
   throw new NeedsReview("ComfyUI did not finish the render within six hours");
+}
+export async function locateOutputs(
+  id: string,
+  outputNode: string,
+  generatedOpening: boolean,
+  onResponse: () => void,
+) {
+  const job = await waitForJob(id, onResponse);
+  return {
+    output: savedOutput(job, outputNode, ".mp4"),
+    stillOutput: generatedOpening ? savedOutput(job, "113", ".png") : undefined,
+  };
+}
+export async function renderReference(graph: WorkflowGraph) {
+  const noop = () => {};
+  referenceReleasePending = true;
+  const id = await submit(graph, noop);
+  const job = await waitForJob(id, noop);
+  return downloadImage(savedOutput(job, "113", ".png"), noop);
 }
 function requestOutput(
   output: { filename: string; subfolder: string },
