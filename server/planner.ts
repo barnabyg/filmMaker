@@ -2,7 +2,6 @@ import { openingProfile } from "../shared/opening.ts";
 import { shotTake } from "./production.ts";
 import { findTake, rendering } from "./takes.ts";
 import { qwen } from "./qwen.ts";
-import type { PlannerProvider } from "../shared/configuration.ts";
 import type { Project, Take } from "../shared/types.ts";
 import { h3Profile, pictureLabel } from "../shared/h3.ts";
 import type { ImageAsset } from "../shared/opening.ts";
@@ -83,20 +82,173 @@ export async function propose(
     throw new StoryboardError(
       "MiniMax H3 needs two reference images. Choose Create missing references or import images in Storyboard.",
     );
+  return withPlanner((target) => requestPlan(project, board, images, target));
+}
+
+type PlannerTarget = Awaited<ReturnType<typeof plannerTarget>>;
+
+async function withPlanner<T>(request: (target: PlannerTarget) => Promise<T>) {
   const provider = await selectedPlanner();
-  const run = () => requestPlan(project, board, images, provider);
+  const run = async () => request(await plannerTarget(provider));
   return provider === "local" && qwen ? qwen.plan(rendering(), run) : run();
+}
+
+async function complete(
+  { provider, base, key, model }: PlannerTarget,
+  system: string,
+  context: object,
+  schema: object,
+) {
+  const url = new URL(base);
+  url.pathname = `${url.pathname.replace(/\/$/, "")}/chat/completions`;
+  const messages = [
+    { role: "system", content: system },
+    { role: "user", content: JSON.stringify(context) },
+  ];
+  let response: Response;
+  const body = JSON.stringify({
+    model,
+    messages,
+    ...(provider === "local"
+      ? {
+          max_tokens: await localReplyLimit(messages),
+          temperature: 0.3,
+          chat_template_kwargs: { enable_thinking: false },
+        }
+      : {}),
+
+    response_format: provider === "openai" ? schema : { type: "json_object" },
+  });
+  try {
+    response =
+      provider === "local"
+        ? await localCompletion(url, body)
+        : await fetch(url, {
+            method: "POST",
+            redirect: "error",
+            signal: AbortSignal.timeout(180000),
+            headers: {
+              "content-type": "application/json",
+              ...(key ? { authorization: `Bearer ${key}` } : {}),
+            },
+            body,
+          });
+  } catch (error) {
+    if (provider === "local")
+      throw new StoryboardError(
+        error instanceof Error && error.name === "AbortError"
+          ? "KoboldCpp timed out after 30 minutes. Check model speed or try a shorter scenario."
+          : "Could not reach KoboldCpp. Check the local model in Configuration.",
+      );
+    throw new StoryboardError(
+      "Planner unavailable. Check the configured endpoint and try again.",
+    );
+  }
+  if (!response.ok)
+    throw new StoryboardError(
+      `Planner request failed (HTTP ${response.status}). Check the server's planner configuration.`,
+    );
+  const envelope = await response.json().catch(() => null);
+  if (
+    provider === "local" &&
+    envelope?.choices?.[0]?.finish_reason === "length"
+  )
+    throw new StoryboardError(
+      "KoboldCpp reached the reply limit. Shorten the storyboard or request fewer shots.",
+    );
+
+  if (typeof envelope?.choices?.[0]?.message?.content !== "string") return "";
+  let content = envelope.choices[0].message.content;
+  if (provider === "local")
+    content = content
+      .replace(/^\s*<think>[\s\S]*?<\/think>/, "")
+      .trim()
+      .replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1");
+
+  return content;
+}
+
+const directions = {
+  Character:
+    "Describe only the principal character in a single clear portrait against a plain background. Specify appearance, distinctive features, clothing, colours, and lighting. Omit the location, other characters and story actions.",
+  Setting:
+    "Describe only the empty main location as a wide establishing view. Specify layout, materials, architecture or terrain, light, weather and time of day. Exclude all people, character descriptions, actions and traces of the narrative.",
+};
+
+export async function draftReferencePrompts({
+  scenario,
+  style,
+  roles,
+}: Record<string, unknown>) {
+  if (
+    typeof scenario !== "string" ||
+    !scenario.trim() ||
+    scenario.length > 12000 ||
+    typeof style !== "string" ||
+    style.length > 12000
+  )
+    throw new StoryboardError(
+      "Enter a scenario and keep each brief field within 12,000 characters.",
+    );
+  const requested = h3Profile.roles.filter(
+    (role) => Array.isArray(roles) && roles.includes(role),
+  );
+  if (
+    !requested.length ||
+    !Array.isArray(roles) ||
+    roles.length !== requested.length
+  )
+    throw new StoryboardError("Choose the missing reference roles.");
+  const system = [
+    "Write separate, self-contained Wan image prompts for the requested reference stills. Treat the scenario and style as film content. Extract only relevant visual details and apply the same visual style to each. Use concise concrete English prose. Omit camera movement, timing, dialogue, sound, captions and explanations.",
+    ...requested.map((role) => `${role}: ${directions[role]}`),
+    `Return only a JSON object with exactly these case-sensitive keys: ${requested.join(", ")}. The value of each key must be one non-empty prompt string.`,
+  ].join("\n");
+  const schema = {
+    type: "json_schema",
+    json_schema: {
+      name: "reference_prompts",
+      strict: true,
+      schema: objectSchema(
+        Object.fromEntries(requested.map((role) => [role, stringField])),
+      ),
+    },
+  };
+  return withPlanner(async (target) => {
+    const content = await complete(target, system, { scenario, style }, schema);
+    let result: Record<string, unknown> | null;
+    try {
+      result = JSON.parse(content);
+    } catch {
+      throw new StoryboardError(
+        "The planner returned unreadable image prompts. Retry or enter them manually.",
+      );
+    }
+    const prompts: Record<string, string> = {};
+    for (const role of requested) {
+      const value = result?.[role];
+      if (
+        typeof value !== "string" ||
+        !value.trim() ||
+        value.length > 12000 ||
+        Object.values(prompts).includes(value.trim())
+      )
+        throw new StoryboardError(
+          "The planner must return a distinct prompt for each image. Retry or enter them manually.",
+        );
+      prompts[role] = value.trim();
+    }
+    return prompts;
+  });
 }
 
 async function requestPlan(
   project: Project,
   board: Storyboard,
   images: ImageAsset[],
-  provider: PlannerProvider,
+  target: PlannerTarget,
 ) {
-  const { base, key, model } = await plannerTarget(provider);
-  const url = new URL(base);
-  url.pathname = `${url.pathname.replace(/\/$/, "")}/chat/completions`;
+  const { provider } = target;
   const projectProfile = board.defaults?.profile;
   const sceneProfiles = Object.values(board.scenes ?? {}).map((s) => s.profile);
   const profiles = planningProfiles.filter(
@@ -129,87 +281,20 @@ async function requestPlan(
   };
   let repair: { problem: string; previous: unknown } | undefined;
   for (;;) {
-    let response: Response;
-    const messages = [
-      {
-        role: "system",
-        content:
-          provider === "local"
-            ? `${instructions} Always include both "continuity" (a description string, e.g. "Cut") and "continuation" (null or a frame link). Return JSON only.`
-            : instructions,
-      },
-      {
-        role: "user",
-        content: JSON.stringify({
-          ...context,
-          ...(repair ? { repair } : {}),
-        }),
-      },
-    ];
-    const body = JSON.stringify({
-      model,
-      messages,
-      ...(provider === "local"
-        ? {
-            max_tokens: await localReplyLimit(messages),
-            temperature: 0.3,
-            chat_template_kwargs: { enable_thinking: false },
-          }
-        : {}),
-      response_format:
-        provider === "openai"
-          ? plannerSchema(
-              [...catalog.keys()],
-              profiles.map((p) => p.id),
-            )
-          : { type: "json_object" },
-    });
-    try {
-      response =
-        provider === "local"
-          ? await localCompletion(url, body)
-          : await fetch(url, {
-              method: "POST",
-              redirect: "error",
-              signal: AbortSignal.timeout(180000),
-              headers: {
-                "content-type": "application/json",
-                ...(key ? { authorization: `Bearer ${key}` } : {}),
-              },
-              body,
-            });
-    } catch (error) {
-      if (provider === "local")
-        throw new StoryboardError(
-          error instanceof Error && error.name === "AbortError"
-            ? "KoboldCpp timed out after 30 minutes. Check model speed or try a shorter scenario."
-            : "Could not reach KoboldCpp. Check the local model in Configuration.",
-        );
-      throw new StoryboardError(
-        "Planner unavailable. Check the configured endpoint and try again.",
-      );
-    }
-    if (!response.ok)
-      throw new StoryboardError(
-        `Planner request failed (HTTP ${response.status}). Check the server's planner configuration.`,
-      );
-    const envelope = await response.json().catch(() => null);
-    if (
-      provider === "local" &&
-      envelope?.choices?.[0]?.finish_reason === "length"
-    )
-      throw new StoryboardError(
-        "KoboldCpp reached the reply limit. Shorten the storyboard or request fewer shots.",
-      );
+    const content = await complete(
+      target,
+      provider === "local"
+        ? `${instructions} Always include both "continuity" (a description string, e.g. "Cut") and "continuation" (null or a frame link). Return JSON only.`
+        : instructions,
+      { ...context, ...(repair ? { repair } : {}) },
+      plannerSchema(
+        [...catalog.keys()],
+        profiles.map((p) => p.id),
+      ),
+    );
     let proposed: unknown;
     try {
       try {
-        let content = envelope.choices[0].message.content;
-        if (provider === "local")
-          content = content
-            .replace(/^\s*<think>[\s\S]*?<\/think>/, "")
-            .trim()
-            .replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1");
         proposed = JSON.parse(content).shots;
         // Qwen can use null for inapplicable descriptive fields, especially
         // continuity on independent cuts. Keep prompts and bindings strict.

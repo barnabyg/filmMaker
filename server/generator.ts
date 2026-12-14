@@ -35,8 +35,19 @@ export function referenceGraph(prompt: string, seed: number, id: string) {
     ...stillGraph,
   });
   nodes["5"].inputs.text = prompt;
-  nodes["110"].inputs.noise_seed = seed;
-  nodes["111"].inputs.noise_seed = seed;
+  // H3 references need more detail than the opening frame embedded in a Wan take.
+  Object.assign(nodes["107"].inputs, { width: 960, height: 544 });
+  Object.assign(nodes["110"].inputs, {
+    noise_seed: seed,
+    steps: 20,
+    end_at_step: 10,
+  });
+  Object.assign(nodes["111"].inputs, {
+    noise_seed: seed,
+    steps: 20,
+    start_at_step: 10,
+    end_at_step: 20,
+  });
   nodes["113"].inputs.filename_prefix = `filmMaker/${id}-reference`;
   return nodes;
 }

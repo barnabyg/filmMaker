@@ -36,7 +36,7 @@ import {
 } from "./films.ts";
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
-import { propose } from "./planner.ts";
+import { propose, draftReferencePrompts } from "./planner.ts";
 import { createReferences } from "./references.ts";
 import { koboldConfiguration } from "./kobold.ts";
 import { qwen } from "./qwen.ts";
@@ -215,7 +215,7 @@ async function projectRoute(
     }
   }
   const boardRoute =
-    /^\/api\/projects\/([\w-]+)\/storyboard(\/(?:plan|preflight|references))?$/.exec(
+    /^\/api\/projects\/([\w-]+)\/storyboard(\/(?:plan|preflight|references|reference-prompts))?$/.exec(
       url.pathname,
     );
   if (boardRoute && (req.method === "GET" || req.method === "POST")) {
@@ -224,6 +224,11 @@ async function projectRoute(
       json(res, { error: "Project not found" }, 404);
       return;
     }
+    if (boardRoute[2] === "/reference-prompts" && req.method === "POST")
+      return json(
+        res,
+        await draftReferencePrompts(await body(req, 160 * 1024)),
+      );
     if (boardRoute[2] === "/references" && req.method === "POST")
       return json(res, await createReferences(id, await body(req, 128 * 1024)));
     if (boardRoute[2] === "/preflight" && req.method === "POST") {

@@ -48,6 +48,7 @@ const operationLabels = {
   loading: "Loading storyboard…",
   planning: "Planning shots…",
   references: "Creating references with Wan 2.2…",
+  drafting: "Drafting image prompts…",
   checking: "Checking storyboard…",
   reconciling: "Checking the latest saved revision…",
   saving: "Saving storyboard…",
@@ -630,9 +631,8 @@ export function Storyboard({
                   endpoint={endpoint}
                   edit={edit}
                   creating={operation === "references"}
-                  setCreating={(active) =>
-                    setOperation(active ? "references" : "idle")
-                  }
+                  drafting={operation === "drafting"}
+                  setOperation={setOperation}
                 />
               )}
             </FilmBrief>

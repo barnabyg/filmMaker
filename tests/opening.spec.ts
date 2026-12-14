@@ -37,6 +37,8 @@ test("a blank opening frame generates a reusable project image from the prompt a
     const [graph] = generator.submissions;
     expect(graph["5"].inputs.text).toBe(prompt);
     expect(graph["110"].inputs.noise_seed).toBe(314);
+    expect(graph["110"].inputs).toMatchObject({ steps: 8, end_at_step: 4 });
+    expect(graph["111"].inputs).toMatchObject({ steps: 8, start_at_step: 4 });
     expect(graph["107"].inputs.length).toBe(1);
     for (const node of ["107", "7"])
       expect(graph[node].inputs).toMatchObject({ width: 640, height: 640 });

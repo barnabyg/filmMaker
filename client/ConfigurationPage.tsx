@@ -70,11 +70,15 @@ function PlannerSettings() {
                   ? `Plan shots sends your brief, storyboard and reference descriptions to OpenAI (${current.openAIModel}).`
                   : "Plan shots uses the server configured by FILMMAKER_PLANNER_BASE_URL."}
             </span>
+            <span>
+              Draft image prompts sends the scenario and visual style to this
+              planner. Images stay in the project library.
+            </span>
             {current.managedQwen && (
               <span>
                 Before rendering, filmMaker closes idle Qwen4 and clears its
-                in-memory session. The next local Plan shots request reloads
-                your preset.
+                in-memory session. The next local planner request reloads your
+                preset.
               </span>
             )}
             {!busy && (
