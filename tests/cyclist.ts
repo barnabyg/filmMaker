@@ -30,6 +30,7 @@ export async function planCyclist(page: Page, url: string) {
     await page.getByLabel("Persistent details").fill(details);
   }
   await page.getByRole("button", { name: "Close library" }).click();
+  await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
   await page.getByLabel("Scenario").fill(scenario);
   await page.getByLabel("Target runtime").fill("20");

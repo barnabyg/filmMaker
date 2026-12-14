@@ -31,7 +31,8 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
   page,
 }, info) => {
   let calls = 0;
-  let response: "invalid" | "long" | "normal" = "invalid";
+  let response: "invalid" | "long" | "normal" | "wrongWorkflow" =
+    "wrongWorkflow";
   const planner = createServer(async (req, res) => {
     let request = "";
     for await (const chunk of req) request += chunk;
@@ -40,7 +41,11 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     if (
       req.url !== "/v1/chat/completions" ||
       !context.brief.scenario.includes("cyclist") ||
-      context.profiles.length !== 3 ||
+      (response === "wrongWorkflow"
+        ? context.defaults?.profile !== "h3-ref2va@1" ||
+          context.profiles.length !== 1 ||
+          context.profiles[0].id !== "h3-ref2va@1"
+        : context.profiles.length !== 3) ||
       context.references.length !== 2 ||
       context.references[0].id !== "ref1"
     ) {
@@ -64,28 +69,30 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       continuation: i === 1 ? { sourceShot: 1, frame: "cut-end" } : null,
     }));
     const proposal =
-      response === "invalid"
-        ? ready.map((s) => ({ ...s, duration: 9 }))
-        : response === "long"
-          ? Array.from({ length: 30 }, (_, i) => ({
-              ...ready[0],
-              action: `Cyclist at mile ${i + 1}`,
-              prompt: "A".repeat(250),
-              dialogue: i === 29 ? "The last line." : "",
-            }))
-          : !context.shots.length
-            ? ready
-            : ready.map((s, i) => ({
-                ...s,
-                id: context.shots[i].id,
-                action:
-                  i === 0
-                    ? "Replace locked action"
-                    : i === 1
-                      ? "Coast to the door"
-                      : s.action,
-                duration: i === 1 && !context.repair ? 9 : s.duration,
-              }));
+      response === "wrongWorkflow"
+        ? [context.repair ? ready[2] : ready[0]]
+        : response === "invalid"
+          ? ready.map((s) => ({ ...s, duration: 9 }))
+          : response === "long"
+            ? Array.from({ length: 30 }, (_, i) => ({
+                ...ready[0],
+                action: `Cyclist at mile ${i + 1}`,
+                prompt: "A".repeat(250),
+                dialogue: i === 29 ? "The last line." : "",
+              }))
+            : !context.shots.length
+              ? ready
+              : ready.map((s, i) => ({
+                  ...s,
+                  id: context.shots[i].id,
+                  action:
+                    i === 0
+                      ? "Replace locked action"
+                      : i === 1
+                        ? "Coast to the door"
+                        : s.action,
+                  duration: i === 1 && !context.repair ? 9 : s.duration,
+                }));
     res.writeHead(200, { "content-type": "application/json" }).end(
       JSON.stringify({
         choices: [
@@ -143,6 +150,15 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.getByLabel("Supplied dialogue").fill(line);
     expect(calls).toBe(0);
     const plan = page.getByRole("button", { name: "Plan shots" });
+    await plan.click();
+    await expect(
+      page.getByRole("region", { name: "Proposed changes" }),
+    ).toContainText("MiniMax H3");
+    await page.getByRole("button", { name: "Discard proposal" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await page.getByLabel("Project workflow").selectOption("");
+    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    response = "invalid";
     await plan.press("Enter");
     const failure = page.getByRole("alert").filter({ hasText: /Shot 1/i });
     await expect(failure).toContainText(/duration/i);
@@ -266,7 +282,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(page.getByLabel("Supplied dialogue")).toHaveValue(line);
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
-    expect(calls).toBe(6);
+    expect(calls).toBe(8);
   } finally {
     planner.close();
     await studio.stop();
@@ -373,6 +389,16 @@ test("switch planners across restarts without sharing credentials or falling bac
     const plan = page.getByRole("button", { name: "Plan shots" });
     await page.getByRole("button", { name: "Plan from a brief" }).click();
     await page.getByLabel("Scenario").fill("A cyclist.");
+    await plan.click();
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "MiniMax H3 needs two reference images" }),
+    ).toBeVisible();
+    expect(requests.some((r) => r.url === "/v1/chat/completions")).toBe(false);
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
+    await page.getByRole("button", { name: "Brief", exact: true }).click();
     await plan.click();
     await expect(
       page.getByRole("region", { name: "Proposed changes" }),
