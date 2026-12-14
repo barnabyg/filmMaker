@@ -668,19 +668,18 @@ export function Storyboard({
               plan={plan}
               error={planError}
               planning={operation === "planning"}
-            >
-              {board.defaults?.profile === h3Profile.id && !proposal && (
-                <ReferenceCreator
-                  board={board}
-                  assets={assets}
-                  endpoint={endpoint}
-                  edit={edit}
-                  creating={operation === "references"}
-                  drafting={operation === "drafting"}
-                  setOperation={setOperation}
-                />
-              )}
-            </FilmBrief>
+            />
+            {board.defaults?.profile === h3Profile.id && !proposal && (
+              <ReferenceCreator
+                board={board}
+                assets={assets}
+                endpoint={endpoint}
+                edit={edit}
+                creating={operation === "references"}
+                drafting={operation === "drafting"}
+                setOperation={setOperation}
+              />
+            )}
             {proposal && (
               <PlanReview
                 reviewRef={reviewRef}

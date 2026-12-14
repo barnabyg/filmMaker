@@ -23,6 +23,10 @@ test("retry only the missing setting after the second still fails", async ({
       .getByLabel("Character image prompt")
       .fill("Rider with white helmet");
     await page.getByLabel("Setting image prompt").fill("An empty station");
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390);
     await button("Generate 2 images").click();
     await expect(
       page.getByRole("alert").filter({ hasText: "Setting generation failed" }),
@@ -79,6 +83,8 @@ for (const imported of [false, true]) {
       },
     );
     try {
+      const width = 1280;
+      await page.setViewportSize({ width, height: 720 });
       await page.goto(studio.url);
       await page.getByLabel("Project name").fill("Signal box");
       const button = (name: string) =>
@@ -101,6 +107,9 @@ for (const imported of [false, true]) {
         .getByLabel("Scenario")
         .fill("A cyclist approaches a signal box.");
       await page.getByLabel("Visual style").fill("Watercolour");
+      const plan = button("Plan shots");
+      const position = await plan.boundingBox();
+      await expect(plan).toBeInViewport({ ratio: 1 });
       await button("Create missing references").click();
       if (imported) {
         await page.getByLabel(/Use signal-box.jpg as/).selectOption("Setting");
@@ -111,6 +120,16 @@ for (const imported of [false, true]) {
       expect(requests).toHaveLength(0);
       await button("Draft image prompts").click();
       await expect(prompt).toHaveValue("Watercolour portrait of a cyclist");
+      expect(await plan.boundingBox()).toEqual(position);
+      await expect(page.getByLabel("Scenario")).toBeInViewport({ ratio: 1 });
+      await expect(prompt).toBeInViewport({ ratio: 1 });
+      expect((await prompt.boundingBox())?.x).toBeGreaterThan(width / 2);
+      if (!imported) {
+        const setting = page.getByLabel("Setting image prompt");
+        expect((await setting.boundingBox())?.y).toBe(
+          (await prompt.boundingBox())?.y,
+        );
+      }
       expect(requests).toHaveLength(1);
       expect(JSON.parse(requests[0][1].content)).toEqual({
         scenario: "A cyclist approaches a signal box.",
@@ -134,6 +153,7 @@ for (const imported of [false, true]) {
       const generate = button(
         imported ? "Generate 1 image" : "Generate 2 images",
       );
+      await expect(generate).toBeInViewport({ ratio: 1 });
       if (imported) {
         generator.faults.missingNode = "SaveImage";
         await generate.click();
@@ -165,7 +185,12 @@ for (const imported of [false, true]) {
       await expect(
         page.getByText("References ready for MiniMax H3"),
       ).toBeVisible({ timeout: 30000 });
-      await expect(button("Plan shots")).toBeEnabled();
+      await expect(plan).toBeEnabled();
+      expect(await plan.boundingBox()).toEqual(position);
+      for (const role of ["Character", "Setting"])
+        await expect(page.getByAltText(`${role} reference`)).toBeInViewport({
+          ratio: 1,
+        });
       expect(generator.gpuEvents).toEqual([
         "free",
         "released",

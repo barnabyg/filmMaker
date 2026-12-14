@@ -12,7 +12,7 @@
 }
 .planning-stage > fieldset {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -64,16 +64,46 @@
   font-size: 0.875rem;
   color: #bfd0da;
 }
-.planning-stage .brief {
-  max-width: 56rem;
-  width: 100%;
-  justify-self: center;
+
+.planning-stage .production-pane {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
 }
-.planning-stage .brief :is(textarea, input) {
-  padding: 8px;
+.planning-stage .production-pane :is(h2, p, .reference-heading) {
+  margin: 0;
+}
+.planning-stage :is(.shot-fields, .reference-heading, label) {
+  width: 100%;
+  min-width: 0;
 }
 .planning-stage .shot-fields {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.brief .shot-fields > :first-child,
+.brief-runtime {
+  grid-column: 1 / -1;
+}
+.brief-runtime label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.brief-runtime input[type="number"] {
+  width: 7rem;
+}
+.reference-creator img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 30 / 17;
+  object-fit: contain;
+  background: #11181c;
+  margin-bottom: 8px;
+}
+.reference-creator p:not([role]) {
+  color: #bfd0da;
+  font-size: 0.9375rem;
 }
 .production-tools > fieldset:first-child:not([hidden]) {
   margin-bottom: 16px;
@@ -117,26 +147,40 @@ header nav small:not(:empty) {
   .take-workbench .workspace {
     grid-template-columns: minmax(0, 1.85fr) minmax(22rem, 1fr);
   }
-  .planning-stage .shot-fields {
+
+  .planning-stage > fieldset:has(.reference-creator) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .planning-stage .shot-fields > :nth-child(-n + 2) {
-    grid-column: 1 / -1;
-  }
-  .planning-stage > fieldset {
-    grid-template-columns: minmax(0, 1fr);
-    height: 100%;
-    grid-template-rows: minmax(0, 1fr);
   }
   .planning-stage > fieldset:has(.plan-review) {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
+}
+@media (min-width: 560px) {
+  .planning-stage .brief .shot-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 960px) and (min-height: 640px) {
+  .planning-stage > fieldset {
+    height: 100%;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
   .planning-stage .plan-review {
     height: 100%;
   }
-  .planning-stage .brief {
-    max-height: 100%;
-    overflow: auto;
+  .planning-stage .shot-fields:has(textarea) {
+    flex: 1 1 0;
+  }
+  .planning-stage .brief .shot-fields {
+    grid-template-rows: 1fr auto 1fr;
+  }
+  .planning-stage label:has(textarea) {
+    grid-template-rows: auto minmax(4rem, 1fr);
+  }
+  .planning-stage textarea {
+    height: 100%;
+    min-height: 4rem;
   }
 }
 @media (max-width: 959px) {

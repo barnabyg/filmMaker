@@ -107,10 +107,13 @@ export function ReferenceCreator({
   }
   if (assets.images.length >= 2 && !completed.length) return null;
   return (
-    <section className="reference-creator" aria-label="MiniMax H3 references">
+    <section
+      className="production-pane reference-creator"
+      aria-label="MiniMax H3 references"
+    >
       {completed.length ? (
         <>
-          <strong>References ready for MiniMax H3</strong>
+          <h2>References ready for MiniMax H3</h2>
           <div className="shot-fields">
             {completed.map(({ role, image }) => (
               <div key={role}>
@@ -129,20 +132,22 @@ export function ReferenceCreator({
         </>
       ) : (
         <>
-          <strong>MiniMax H3 needs a character and a setting</strong>
-          <p>
-            Import images in Storyboard or create the missing{" "}
-            {existing ? "image" : "images"} with Wan 2.2. Your project stays on
-            H3.
-          </p>
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            {open ? "Hide reference prompts" : "Create missing references"}
-          </button>
-          {open && (
+          <div className="reference-heading">
+            <h2>MiniMax H3 references</h2>
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              {open ? "Hide reference prompts" : "Create missing references"}
+            </button>
+          </div>
+          {!open ? (
+            <p>
+              Import a character and a setting in Storyboard or create the
+              missing {existing ? "image" : "images"} with Wan 2.2.
+            </p>
+          ) : (
             <>
               {existing && (
                 <label>
@@ -160,9 +165,9 @@ export function ReferenceCreator({
                 </label>
               )}
               <p>
-                Send the scenario and visual style to your configured planner,
-                or write your own prompts. Review them before generating 960 ×
-                544 stills.
+                Draft from the scenario and visual style with your planner, or
+                write your own prompts. Review before generating 960 × 544
+                stills with Wan 2.2.
               </p>
               <button
                 type="button"
@@ -180,7 +185,7 @@ export function ReferenceCreator({
                   <label key={role}>
                     {role} image prompt
                     <textarea
-                      rows={5}
+                      rows={3}
                       maxLength={12000}
                       value={prompts[role] ?? ""}
                       onChange={(e) =>
@@ -192,6 +197,7 @@ export function ReferenceCreator({
               </div>
               <button
                 type="button"
+                className="primary"
                 disabled={
                   creating || missing.some((role) => !prompts[role]?.trim())
                 }
