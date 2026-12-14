@@ -151,7 +151,9 @@ export function InputInspector({
           onChange={(e) => change({ profile: e.target.value })}
         >
           <option value="">
-            Inherit · {planningProfiles.find((p) => p.id === inherited)?.name}
+            {active === "project"
+              ? "Automatic planning · Wan text for manual shots"
+              : `Inherit · ${planningProfiles.find((p) => p.id === inherited)?.name}`}
           </option>
           {planningProfiles.map((p) => (
             <option key={p.id} value={p.id}>

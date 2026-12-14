@@ -22,6 +22,7 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Qwen4 GPU handoff");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Plan from a brief" }).click();
 
     const alert = page.getByRole("alert");
