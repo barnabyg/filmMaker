@@ -62,6 +62,7 @@ function shotTitle(shot: Shot) {
 export function Storyboard({
   navigation,
   projectId,
+  projectName,
   takes,
   assets,
   children,
@@ -71,6 +72,7 @@ export function Storyboard({
   children: (projectWorkflow?: string) => ReactNode;
   gpu: ReactNode;
   projectId: string;
+  projectName: string;
   takes: Take[];
   assets: ReturnType<typeof useProjectImages>;
 }) {
@@ -1117,7 +1119,8 @@ export function Storyboard({
                 marked={marked}
                 mark={mark}
                 projectId={projectId}
-                revision={board.revision}
+                projectName={projectName}
+                revision={saved?.revision ?? 0}
                 dirty={dirty}
                 generationBlocker={blocker}
                 onGenerationStart={() => setSubmissionFailure("")}

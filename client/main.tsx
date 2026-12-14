@@ -86,6 +86,7 @@ function App() {
               </>
             }
             projectId={project.id}
+            projectName={project.name}
             takes={takeState.takes}
             assets={assets}
           >

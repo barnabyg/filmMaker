@@ -21,6 +21,7 @@ export function FilmStudio({
   setPreset,
   navigation: { stage, setCut, navigate, jobStatus },
   projectId,
+  projectName,
   check,
   returnToStoryboard,
   checkSummary,
@@ -42,6 +43,7 @@ export function FilmStudio({
   setPreset: (preset: FilmPreset) => void;
   navigation: Navigation;
   projectId: string;
+  projectName: string;
   onOutput: (settings: ExportSettings) => void;
   reorderCut: ReorderCut;
   marked: string[];
@@ -169,6 +171,33 @@ export function FilmStudio({
   }
   const primary = stage === "Brief" ? undefined : "primary";
   const reviewing = stage === "Review & export";
+  const [formatOpen, setFormatOpen] = useState(false);
+  const outputLabel = `${width} × ${height} · ${fps || "—"} fps`;
+  const settings = (
+    <details
+      className="export-settings"
+      open={formatOpen}
+      onToggle={(event) => setFormatOpen(event.currentTarget.open)}
+    >
+      <summary data-output={stage === "Generate" ? undefined : outputLabel}>
+        Film format
+      </summary>
+      <fieldset disabled={busy || disabled} aria-label="Film format settings">
+        <FilmFormat board={board} setPreset={setPreset} />
+        <CheckField field="export-fps" label="Film frame rate">
+          <input
+            type="number"
+            min={1}
+            max={120}
+            step={1}
+            value={fps || ""}
+            required
+            onChange={(e) => change(Number(e.target.value))}
+          />
+        </CheckField>
+      </fieldset>
+    </details>
+  );
   const impacts = review && current?.id === review.data.cutId && (
     <section
       className="production-pane impacts"
@@ -224,6 +253,25 @@ export function FilmStudio({
             className="production-pane render-empty"
           >
             <h2>Generate film</h2>
+            <section className="film-summary" aria-label="Film summary">
+              <strong>{projectName}</strong>
+              <p>
+                {dirty && <strong>Unsaved draft · </strong>}
+                {revision ? `Saved revision ${revision}` : "No saved revision"}
+              </p>
+              <p>
+                {board.shots.length}{" "}
+                {board.shots.length === 1 ? "shot" : "shots"} ·{" "}
+                {Number(
+                  board.shots
+                    .reduce((sum, shot) => sum + shot.duration, 0)
+                    .toFixed(3),
+                )}{" "}
+                s
+              </p>
+              <p aria-live="polite">{outputLabel}</p>
+            </section>
+            {settings}
             <div className="generation-state" data-blocked={!!reason}>
               <div role="status" aria-label="Workflow check">
                 <span id="generation-readiness">{reason || workflow}</span>
@@ -312,28 +360,7 @@ export function FilmStudio({
               Review affected continuations
             </button>
           )}
-          <details className="export-settings">
-            <summary data-output={`${width} × ${height} · ${fps} fps`}>
-              Film format
-            </summary>
-            <fieldset
-              disabled={busy || disabled}
-              aria-label="Film format settings"
-            >
-              <FilmFormat board={board} setPreset={setPreset} />
-              <CheckField field="export-fps" label="Film frame rate">
-                <input
-                  type="number"
-                  min={1}
-                  max={120}
-                  step={1}
-                  value={fps || ""}
-                  required
-                  onChange={(e) => change(Number(e.target.value))}
-                />
-              </CheckField>
-            </fieldset>
-          </details>
+          {stage !== "Generate" && settings}
         </div>
         <div hidden={!reviewing || !current} className="review-details">
           {current && (

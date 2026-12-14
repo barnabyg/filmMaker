@@ -13,6 +13,25 @@
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
+.film-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #bed0d9;
+}
+.film-summary > strong {
+  color: #98e3cb;
+}
+.film-summary :where(p) strong {
+  color: #ffc1ae;
+}
+.render-empty .export-settings {
+  width: min(100%, 40rem);
+  text-align: left;
+  min-width: 0;
+}
+.render-empty .export-settings summary {
+  text-align: center;
+}
 .render-empty .generation-actions {
   display: flex;
   flex-wrap: wrap;
@@ -24,7 +43,7 @@
 }
 .render-empty {
   justify-items: center;
-  align-content: center;
+  align-content: safe center;
   text-align: center;
 }
 .render-monitor h2,
