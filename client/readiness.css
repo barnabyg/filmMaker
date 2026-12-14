@@ -6,8 +6,7 @@
 .generation-controls {
   display: contents;
 }
-.board-save
-  > :is(.revision-state, [aria-label="GPU activity"], .planner-status),
+.board-save > .revision-state,
 .generation-state {
   display: grid;
   gap: 2px;
@@ -15,28 +14,11 @@
   max-width: 16rem;
   margin: 0;
 }
-.board-save
-  :is(.generation-state, .planner-status, [aria-label="GPU activity"]) {
+.board-save .generation-state {
   padding-left: 16px;
   border-left: 1px solid #394448;
-}
-.board-save .generation-state {
   flex: 1 1 11rem;
   max-width: 24rem;
-}
-.board-save .gpu-notice {
-  padding: 0;
-  border: none;
-  background: none;
-  box-shadow: none;
-  font-size: inherit;
-}
-.board-save .planner-status {
-  order: 0;
-}
-.board-save .qwen-state {
-  padding: 0;
-  background: none;
 }
 .board-save .generation-actions {
   order: 1;
@@ -53,9 +35,7 @@
   flex-basis: 100%;
   padding: 4px;
 }
-.board-save
-  :is(.revision-state, .generation-state, [aria-label="GPU activity"])
-  > span {
+.board-save :is(.revision-state, .generation-state) > span {
   color: #bccace;
 }
 .generation-state [role="status"] {
@@ -65,8 +45,7 @@
   .board-save .generation-actions {
     margin: 0;
   }
-  .board-save
-    :is(.generation-state, .planner-status, [aria-label="GPU activity"]) {
+  .board-save .generation-state {
     border: 0;
     padding: 0;
   }
@@ -82,8 +61,7 @@
   color: #a6d7ff;
 }
 @media (min-width: 960px) and (min-height: 640px) {
-  .generation-state [role="status"],
-  .board-save .planner-status {
+  .generation-state [role="status"] {
     max-height: 4.5em;
     overflow: auto;
   }

@@ -82,7 +82,12 @@ test("reordering same-named character and setting images preserves prompt meanin
     await expect(prompt).toHaveValue(
       "The cyclist in <Picture 2> enters the room in <Picture 1>.",
     );
+    generator.faults.holdResponse = true;
     await render.click();
+    const status = page.getByRole("status", { name: "Studio status" });
+    await expect(status).toContainText("Generating video");
+    await expect(status).toContainText("MiniMax H3");
+    generator.release();
     await expect(
       page.getByRole("button", { name: "Take 1 · ready" }),
     ).toBeVisible({ timeout: 20000 });
@@ -120,6 +125,7 @@ test("reordering same-named character and setting images preserves prompt meanin
     await expect(page.getByText(/<Picture 1> · Setting/)).toBeVisible();
     await expect(page.getByText(/<Picture 2> · Character/)).toBeVisible();
   } finally {
+    generator.release();
     await studio.stop();
     await generator.stop();
   }

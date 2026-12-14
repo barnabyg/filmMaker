@@ -101,7 +101,10 @@ async function exportWhileAway(
         exact: true,
       });
       await expect(generate).toHaveAccessibleDescription("Rendering 1 of 2");
-      await generate.getByText("Rendering 1 of 2").click();
+      await page
+        .getByRole("status", { name: "Studio status" })
+        .getByText("Rendering 1 of 2")
+        .click();
       await expect(progress).toContainText("storyboard revision 1");
       await expect(progress).toContainText("Active shot 1 · Silent red light");
       expect(generator.submissions).toHaveLength(1);

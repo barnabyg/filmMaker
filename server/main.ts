@@ -40,7 +40,7 @@ import type { RenderSettings } from "../shared/types.ts";
 import { propose, draftReferencePrompts } from "./planner.ts";
 import { createReferences } from "./references.ts";
 import { koboldConfiguration } from "./kobold.ts";
-import { qwen } from "./qwen.ts";
+import { subscribeActivity } from "./activity.ts";
 import { plannerConfiguration } from "./planner-provider.ts";
 import {
   parseBoard,
@@ -104,12 +104,11 @@ const writes = new Map<string, number>();
 async function route(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", "http://localhost");
   if (req.method === "GET" && url.pathname === "/api/gpu-activity") {
-    if (!qwen) return res.writeHead(204).end();
     res.writeHead(200, {
       "content-type": "text/event-stream",
       "cache-control": "no-store",
     });
-    const unsubscribe = qwen.subscribe((activity) => {
+    const unsubscribe = subscribeActivity((activity) => {
       res.write(`data: ${JSON.stringify(activity)}\n\n`);
     });
     res.once("close", unsubscribe);

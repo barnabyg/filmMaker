@@ -1,3 +1,4 @@
+import { beginTask } from "./activity.ts";
 import { filmSize } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import {
@@ -441,7 +442,12 @@ async function complete(cut: Cut) {
     }
     cut.status = "assembling";
     save(cut);
-    cut.media = await assemble(cut, takes);
+    const task = beginTask("Assembling film");
+    try {
+      cut.media = await assemble(cut, takes);
+    } finally {
+      task.stop();
+    }
     cut.status = "ready";
   } catch (e) {
     cut.status = "failed";

@@ -232,10 +232,7 @@ export function ReferenceCreator({
                     : "Generate 2 images"}
               </button>
               {creating && (
-                <p role="status">
-                  Wan 2.2 is creating stills. Keep this page open while the
-                  models switch.
-                </p>
+                <p>Keep this page open until the images are saved.</p>
               )}
             </>
           )}

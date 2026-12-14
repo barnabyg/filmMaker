@@ -34,3 +34,14 @@ export interface Configuration {
   problem: string;
   models: { file: string; present: boolean }[];
 }
+
+export interface StudioTask {
+  id: number;
+  activity: string;
+  model?: string;
+}
+
+export interface StudioActivity {
+  handoff: GpuActivity;
+  tasks: StudioTask[];
+}

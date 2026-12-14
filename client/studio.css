@@ -1,17 +1,3 @@
-.gpu-notice {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.65rem 1rem;
-  border-radius: 0.6rem;
-  border: 1px solid #589881;
-  background: #18332e;
-  color: #d6f6e8;
-  box-shadow: 0 4px 18px #0006;
-  font-weight: 600;
-  font-size: 0.92rem;
-  pointer-events: none;
-}
 .gpu-spinner {
   flex: none;
   width: 1em;

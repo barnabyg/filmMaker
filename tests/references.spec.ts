@@ -30,10 +30,19 @@ test("retry only the missing setting after the second still fails", async ({
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(390);
+    generator.faults.holdResponse = true;
     await button("Generate 2 images").click();
+    const status = page.getByRole("status", { name: "Studio status" });
+    await expect(status).toContainText(
+      "Generating reference image · Character",
+    );
+    await expect(status).toContainText("Wan 2.2 · Image");
+    await expect(status).toBeInViewport({ ratio: 1 });
+    generator.release();
     await expect(
       page.getByRole("alert").filter({ hasText: "Setting generation failed" }),
     ).toBeVisible({ timeout: 30000 });
+    await expect(status).toContainText("Idle");
     expect(generator.gpuEvents.slice(-2)).toEqual(["free", "released"]);
     await expect(page.getByLabel("Character image prompt")).toHaveCount(0);
     await expect(page.getByLabel("Setting image prompt")).toHaveValue(
@@ -50,6 +59,7 @@ test("retry only the missing setting after the second still fails", async ({
       expect(graph["107"].inputs).toMatchObject({ width: 640, height: 368 });
     expect(generator.submissions[1]["5"].inputs.text).toBe("An empty station");
   } finally {
+    generator.release();
     await studio.stop();
     await generator.stop();
   }

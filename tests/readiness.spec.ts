@@ -46,12 +46,9 @@ test("Generate can submit a saved revision without a planner", async ({
     );
     await button("Generate").click();
     await expect(generate).toBeEnabled();
-    await expect(controls.getByLabel("Planner and Qwen4")).toBeHidden();
     await expect(controls.getByLabel("Storyboard status")).toBeHidden();
-    await expect(controls.getByLabel("GPU activity")).toContainText(
-      "GPU handoff",
-    );
-    await expect(controls.getByLabel("GPU activity")).toContainText("Idle");
+    const status = page.getByRole("status", { name: "Studio status" });
+    await expect(status).toContainText("Idle");
     await expect(page.getByLabel("Workflow check")).toContainText(
       "Workflow ready",
     );
@@ -71,13 +68,18 @@ test("Generate can submit a saved revision without a planner", async ({
           await page.evaluate(() => document.documentElement.scrollHeight),
         ).toBeLessThanOrEqual(height);
       else await setup.scrollIntoViewIfNeeded();
+      await expect(status).toBeInViewport({ ratio: 1 });
       for (const name of ["Check storyboard", "Generate film"])
         await expect(
           setup.getByRole("button", { name, exact: true }),
         ).toBeInViewport({ ratio: 1 });
     }
     expect(generator.submissions).toHaveLength(0);
+    generator.faults.holdResponse = true;
     await generate.click();
+    await expect(status).toContainText("Generating video");
+    await expect(status).toContainText("Wan 2.2 · Video");
+    await expect(status).not.toContainText("Idle");
     await expect(
       page.getByText("Rendering film · storyboard revision 1"),
     ).toBeVisible();

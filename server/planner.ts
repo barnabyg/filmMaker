@@ -1,3 +1,4 @@
+import { beginTask } from "./activity.ts";
 import { openingProfile } from "../shared/opening.ts";
 import { shotTake } from "./production.ts";
 import { findTake, rendering } from "./takes.ts";
@@ -93,14 +94,28 @@ export async function propose(
     throw new StoryboardError(
       "MiniMax H3 needs at least one reference image. Choose Create missing references or import images in Storyboard.",
     );
-  return withPlanner((target) => requestPlan(project, board, images, target));
+  return withPlanner("Planning shots", (target) =>
+    requestPlan(project, board, images, target),
+  );
 }
 
 type PlannerTarget = Awaited<ReturnType<typeof plannerTarget>>;
 
-async function withPlanner<T>(request: (target: PlannerTarget) => Promise<T>) {
+async function withPlanner<T>(
+  activity: string,
+  request: (target: PlannerTarget) => Promise<T>,
+) {
   const provider = await selectedPlanner();
-  const run = async () => request(await plannerTarget(provider));
+  const run = async () => {
+    const task = beginTask(activity);
+    try {
+      const target = await plannerTarget(provider);
+      task.update(activity, target.model.replace(/^koboldcpp\//i, ""));
+      return await request(target);
+    } finally {
+      task.stop();
+    }
+  };
   return provider === "local" && qwen ? qwen.plan(rendering(), run) : run();
 }
 
@@ -232,7 +247,7 @@ export async function draftReferencePrompts({
       ),
     },
   };
-  return withPlanner(async (target) => {
+  return withPlanner("Drafting image prompts", async (target) => {
     const content = await complete(
       target,
       system,

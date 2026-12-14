@@ -7,10 +7,6 @@
   gap: 8px 24px;
   order: -1;
 }
-.board-save:has(.film-job)
-  > [aria-label="GPU activity"]:not(:has(.gpu-notice)) {
-  display: none;
-}
 .job-phase {
   flex: 1 1 18rem;
   min-width: 0;

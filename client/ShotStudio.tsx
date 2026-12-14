@@ -22,12 +22,10 @@ export function ShotStudio({
   projectWorkflow,
   takes,
   setTakes,
-  unloadingTake,
   assets,
 }: {
   project: Project;
   projectWorkflow?: string;
-  unloadingTake?: string;
   assets: ReturnType<typeof useProjectImages>;
 } & ReturnType<typeof useProjectTakes>) {
   const [prompt, setPrompt] = useState(""),
@@ -86,23 +84,21 @@ export function ShotStudio({
           ) : (
             <div className="screen">
               <span>
-                {take && take.id === unloadingTake
-                  ? "Unloading Qwen4…"
-                  : take?.status === "review"
-                    ? "Submission needs review"
-                    : take?.status === "failed"
-                      ? "Render failed"
-                      : take?.status === "rendering"
-                        ? "Rendering take…"
-                        : take?.status === "waiting"
-                          ? "Waiting for source take"
-                          : take?.status === "blocked"
-                            ? "Continuation blocked"
-                            : take?.status === "cancelled"
-                              ? "Take cancelled"
-                              : take?.status === "queued"
-                                ? "Take queued"
-                                : "Render a test take to preview it here"}
+                {take?.status === "review"
+                  ? "Submission needs review"
+                  : take?.status === "failed"
+                    ? "Render failed"
+                    : take?.status === "rendering"
+                      ? "Rendering take…"
+                      : take?.status === "waiting"
+                        ? "Waiting for source take"
+                        : take?.status === "blocked"
+                          ? "Continuation blocked"
+                          : take?.status === "cancelled"
+                            ? "Take cancelled"
+                            : take?.status === "queued"
+                              ? "Take queued"
+                              : "Render a test take to preview it here"}
               </span>
             </div>
           )}

@@ -21,7 +21,7 @@ import { api } from "./api.ts";
 export function FilmStudio({
   board,
   setPreset,
-  navigation: { stage, setCut, navigate, jobStatus },
+  navigation: { stage, setCut, navigate, setJobStatus },
   projectId,
   projectName,
   check,
@@ -103,6 +103,7 @@ export function FilmStudio({
   const { current, latest } = film;
   const { unresolved } = film;
   const job = describeJob(film);
+  useEffect(() => setJobStatus(job.navigation), [job.navigation, setJobStatus]);
   const retryable = latest?.status === "failed" && !unresolved;
   const jobAction =
     retryable ||
@@ -266,7 +267,6 @@ export function FilmStudio({
   );
   return (
     <section aria-label="Film export">
-      {jobStatus && createPortal(job.navigation, jobStatus)}
       <Rendering
         key={latest?.id}
         visible={stage === "Generate"}

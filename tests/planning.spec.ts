@@ -304,6 +304,10 @@ test("switch planners across restarts without sharing credentials or falling bac
   page,
 }, info) => {
   const requests: { url?: string; auth?: string; model?: string }[] = [];
+  let release = () => {};
+  const planned = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   let promptTokens = 6000;
   let replyLimit = 0;
   let truncated = false;
@@ -326,6 +330,7 @@ test("switch planners across restarts without sharing credentials or falling bac
           value: JSON.parse(data).messages?.length === 2 ? promptTokens : 0,
         }),
       );
+    await planned;
     replyLimit = JSON.parse(data).max_tokens;
     if (truncated)
       return res.end(
@@ -391,7 +396,7 @@ test("switch planners across restarts without sharing credentials or falling bac
     await studio.stop();
     studio = await start();
     await page.goto(studio.url);
-    const header = page.getByRole("status", { name: "Planner and Qwen4" });
+    const header = page.getByRole("status", { name: "Studio status" });
     await expect(header).toContainText("Local · Qwen4 35B");
     await expect(header).toContainText("Qwen4 loaded");
     await page.getByLabel("Project name").fill("Local film");
@@ -410,6 +415,9 @@ test("switch planners across restarts without sharing credentials or falling bac
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Brief", exact: true }).click();
     await plan.click();
+    await expect(header).toContainText("Planning shots");
+    await expect(header).toContainText("Qwen4-35B");
+    release();
     await expect(
       page.getByRole("region", { name: "Proposed changes" }),
     ).toContainText("Pedal past the gate");
@@ -466,6 +474,7 @@ test("switch planners across restarts without sharing credentials or falling bac
     await plan.click();
     await expect(page.getByText(/Set OPENAI_API_KEY/)).toBeVisible();
   } finally {
+    release();
     local.close();
     await studio.stop();
   }

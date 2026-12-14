@@ -161,6 +161,9 @@ header nav small:not(:empty) {
   }
 }
 @media (min-width: 960px) and (min-height: 640px) {
+  .planning-stage .production-pane {
+    gap: 8px;
+  }
   .planning-stage > fieldset {
     height: 100%;
     grid-template-rows: minmax(0, 1fr);
