@@ -1,0 +1,45 @@
+import { test, expect } from "@playwright/test";
+import { compileH3 } from "../server/video-prompts.ts";
+import { cyclistPrompt } from "./h3-draft.ts";
+
+const catalog = new Map(
+  ["station", "rider"].map((id, i) => [
+    `ref${i + 1}`,
+    { id, name: id, sha256: id, mime: "image/jpeg" as const },
+  ]),
+);
+
+test("H3 numbers pictures by shot order and preserves spoken language", () => {
+  const draft = cyclistPrompt("ref2", "ref1");
+  draft.description += " <Subject 1> (S1) whispers <d>[French] Où es-tu ?</d>";
+  const { prompt, references } = compileH3(draft, catalog, "Où es-tu ?");
+  expect(references).toEqual([
+    { role: "Character", imageId: "rider" },
+    { role: "Setting", imageId: "station" },
+  ]);
+  expect(prompt).toContain(
+    "<Subject 1> is the cyclist in yellow in <Picture 1>.",
+  );
+  expect(prompt).toContain(
+    "<Subject 2> is the station interior in <Picture 2>.",
+  );
+  expect(prompt).toContain(draft.description);
+  expect(() => compileH3(draft, catalog, "Bonjour")).toThrow(/verbatim/);
+});
+
+test("H3 rejects unused, unknown and misnumbered references before review", () => {
+  const draft = cyclistPrompt("ref2", "ref1");
+  for (const description of [
+    "Only <Subject 2> is visible.",
+    "<Subject 3> enters <Subject 2>.",
+    "<Picture 1> enters <Subject 2>.",
+    `${draft.description} [Shot 2] Cut.`,
+  ]) {
+    expect(() => compileH3({ ...draft, description }, catalog, "")).toThrow();
+  }
+  expect(() => compileH3(cyclistPrompt("ref3", "ref1"), catalog, "")).toThrow(
+    /catalog/,
+  );
+  draft.references[0].retention = "keep";
+  expect(() => compileH3(draft, catalog, "")).toThrow(/retention/);
+});

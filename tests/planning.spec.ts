@@ -1,3 +1,4 @@
+import { cyclistPrompt } from "./h3-draft.ts";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { test, expect } from "@playwright/test";
@@ -55,17 +56,21 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     calls++;
     const ready = shots.map((s, i) => ({
       ...s,
-      inputs: {
-        references:
-          i === 0
-            ? [{ role: "Opening image", imageId: context.references[0].id }]
-            : i === 2
-              ? [
-                  { role: "Character", imageId: context.references[0].id },
-                  { role: "Setting", imageId: context.references[1].id },
-                ]
-              : [],
-      },
+      prompt: i === 2 ? cyclistPrompt("ref1", "ref2") : s.action,
+      inputs:
+        i === 2
+          ? null
+          : {
+              references:
+                i === 0
+                  ? [
+                      {
+                        role: "Opening image",
+                        imageId: context.references[0].id,
+                      },
+                    ]
+                  : [],
+            },
       continuation: i === 1 ? { sourceShot: 1, frame: "cut-end" } : null,
     }));
     const proposal =
@@ -397,7 +402,7 @@ test("switch planners across restarts without sharing credentials or falling bac
     await expect(
       page
         .getByRole("alert")
-        .filter({ hasText: "MiniMax H3 needs two reference images" }),
+        .filter({ hasText: "MiniMax H3 needs at least one reference image" }),
     ).toBeVisible();
     expect(requests.some((r) => r.url === "/v1/chat/completions")).toBe(false);
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
