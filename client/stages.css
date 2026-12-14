@@ -18,7 +18,7 @@
 }
 .planning-stage .plan-review {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
   margin: 0;
   min-width: 0;
   height: min(42rem, 85dvh);
@@ -31,7 +31,7 @@
   margin: 0 0 8px;
 }
 .plan-review .board-actions {
-  margin: 16px 0 0;
+  margin: 0 0 12px;
 }
 .shot-changes {
   overflow: auto;
@@ -44,10 +44,21 @@
   list-style: none;
 }
 .shot-changes li {
-  padding: 8px;
+  padding: 12px;
+  margin-block: 8px;
+  background: #1d2427;
+  border: 1px solid #40525e;
+  border-radius: 6px;
 }
-.shot-changes li + li {
-  border-top: 1px solid #40525e;
+.shot-changes h4 {
+  margin: 16px 0 0;
+  color: #bfd0da;
+}
+.shot-changes .prompt-text {
+  margin-block: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
 }
 .shot-changes li p {
   color: #98e3cb;

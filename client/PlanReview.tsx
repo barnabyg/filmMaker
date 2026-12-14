@@ -7,7 +7,7 @@ import {
   type Brief,
   type Shot,
 } from "../shared/storyboard.ts";
-import { type Ref, useEffect, useRef } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 export function FilmBrief({
   scenarioRef,
   brief,
@@ -119,6 +119,15 @@ const fields = {
   profile: "Workflow",
   duration: "Cut duration (seconds)",
 } as const;
+function PromptValue({ label, text }: { label: string; text: string }) {
+  return (
+    <section aria-label={label}>
+      <h4>{label}</h4>
+      <div className="prompt-text">{text.trim() ? text : "(cleared)"}</div>
+    </section>
+  );
+}
+
 export function PlanReview({
   shots,
   original,
@@ -137,6 +146,13 @@ export function PlanReview({
   useEffect(() => {
     reviewRef.current?.focus();
   }, [reviewRef]);
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const previous = new Map(
+    original.map((shot, index) => [shot.id, { shot, index }]),
+  );
+  const promptIds = shots
+    .filter((s) => s.prompt !== previous.get(s.id)?.shot.prompt)
+    .map((s) => s.id);
   const removed = original.filter(
     (prev) => !shots.some((next) => prev.id === next.id),
   );
@@ -148,26 +164,48 @@ export function PlanReview({
         {Number(shots.reduce((n, s) => n + s.duration, 0).toFixed(3))} s
         proposed · target {brief.runtime} s
       </p>
+      <div className="board-actions">
+        {promptIds.length > 0 && (
+          <>
+            <button type="button" onClick={() => setExpanded(promptIds)}>
+              Expand all prompts
+            </button>
+            <button type="button" onClick={() => setExpanded([])}>
+              Collapse all prompts
+            </button>
+          </>
+        )}
+        <button type="button" className="primary" onClick={apply}>
+          Apply proposal
+        </button>
+        <button type="button" onClick={discard}>
+          Discard proposal
+        </button>
+      </div>
       <section
         className="shot-changes"
+        tabIndex={-1}
         aria-label="Shot changes"
         ref={reviewRef}
       >
         <ol>
           {shots.map((s, i) => {
-            const oldIndex = original.findIndex((prev) => prev.id === s.id);
-            const old = original[oldIndex];
+            const prior = previous.get(s.id);
+            const old = prior?.shot;
             const changes = Object.keys(fields).filter(
               (k) =>
                 !old ||
                 old[k as keyof typeof fields] !== s[k as keyof typeof fields],
             ) as (keyof typeof fields)[];
+            const open = expanded.includes(s.id);
+            const words = s.prompt.match(/\S+/g)?.length ?? 0;
             return (
               <li key={s.id}>
                 <strong>
                   Shot {i + 1} · {shotTitle(s)}
                 </strong>
                 <p>
+                  {s.duration} s ·{" "}
                   {s.locked
                     ? "Locked"
                     : !old
@@ -175,13 +213,23 @@ export function PlanReview({
                       : changes.length
                         ? "Revised"
                         : "Retained"}
-                  {old && i !== oldIndex
-                    ? ` · previously shot ${oldIndex + 1}`
+                  {old &&
+                    changes.includes("prompt") &&
+                    (s.prompt.trim()
+                      ? " · Prompt changed"
+                      : " · Prompt cleared")}
+                  {prior && i !== prior.index
+                    ? ` · previously shot ${prior.index + 1}`
                     : ""}
                 </p>
                 <dl>
                   {changes
-                    .filter((k) => s[k] || old?.[k])
+                    .filter(
+                      (k) =>
+                        k !== "prompt" &&
+                        (k !== "duration" || old) &&
+                        (s[k] || old?.[k]),
+                    )
                     .map((k) => (
                       <div key={k}>
                         <dt>{fields[k]}</dt>
@@ -195,6 +243,36 @@ export function PlanReview({
                       </div>
                     ))}
                 </dl>
+                {changes.includes("prompt") && (
+                  <>
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      onClick={() =>
+                        setExpanded(
+                          open
+                            ? expanded.filter((id) => id !== s.id)
+                            : [...expanded, s.id],
+                        )
+                      }
+                    >
+                      <span aria-hidden="true">{open ? "▾" : "▸"} </span>Shot{" "}
+                      {i + 1} render prompt · {words}{" "}
+                      {words === 1 ? "word" : "words"}
+                    </button>
+                    {open && (
+                      <>
+                        {old && (
+                          <PromptValue
+                            label="Previous prompt"
+                            text={old.prompt}
+                          />
+                        )}
+                        <PromptValue label="Proposed prompt" text={s.prompt} />
+                      </>
+                    )}
+                  </>
+                )}
                 {shotIssue(s) && (
                   <p role="alert">
                     Shot {i + 1}: {shotIssue(s)}
@@ -215,14 +293,6 @@ export function PlanReview({
           </p>
         ))}
       </section>
-      <div className="board-actions">
-        <button type="button" className="primary" onClick={apply}>
-          Apply proposal
-        </button>
-        <button type="button" onClick={discard}>
-          Discard proposal
-        </button>
-      </div>
     </section>
   );
 }
