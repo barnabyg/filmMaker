@@ -51,6 +51,16 @@ function latest(projectId: string, ready = false) {
       .get(projectId),
   );
 }
+// A successful automatic edit updates the playable cut, but the last
+// failed generation remains the job to monitor and retry.
+function generationJob(cut: Cut | undefined) {
+  if (cut?.status === "ready" && cut.failedJobId) {
+    const failed = findCut(cut.failedJobId);
+    if (failed?.status === "failed" && failed.projectId === cut.projectId)
+      return failed;
+  }
+  return cut;
+}
 // Editorial assembly can supersede a failed job without resolving its submission.
 function unresolved(projectId: string) {
   const row = db
@@ -97,7 +107,7 @@ export function films(projectId: string): FilmState {
       seed: Number(row.seed),
     });
   }
-  const cut = latest(projectId);
+  const cut = generationJob(latest(projectId));
   const progress = cut?.takeIds.map((id) => {
     const take = findTake(id);
     if (!take) return { status: "blocked" as const, error: "Take is missing" };
@@ -170,7 +180,8 @@ export async function generateFilm(
       "Save the current storyboard before generating a film.",
     );
   requireResolved(project.id);
-  const previous = latest(project.id);
+  const newest = latest(project.id);
+  const previous = generationJob(newest);
   if (retry && (previous?.status !== "failed" || previous.id !== retry.cutId))
     throw new FilmError("This failed film has already been replaced.");
   const settings = exportSettings(
@@ -198,7 +209,7 @@ export async function generateFilm(
       throw new StoryboardConflict(
         "The saved storyboard changed during preflight.",
       );
-    if (latest(project.id)?.id !== previous?.id)
+    if (latest(project.id)?.id !== newest?.id)
       throw new FilmError(
         "The storyboard or latest cut changed during preflight. Try again.",
       );
@@ -397,6 +408,7 @@ export function assembleBoardEdit(
     board,
     settings: current.settings,
     takeIds: draft.takeIds,
+    failedJobId: latest?.status === "failed" ? latest.id : undefined,
     trims: current.trims,
     status: "assembling",
   }));

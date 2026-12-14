@@ -32,6 +32,54 @@ async function makeFilm(
   return new URL(page.url()).search;
 }
 
+test("retry after automatic reassembly uses the failed replacement's completed take in its new position", async ({
+  page,
+}, info) => {
+  test.setTimeout(240000);
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    const query = await makeFilm(page, studio.url, [
+      "Silent red light",
+      "Blue bell rings",
+    ]);
+    const endpoint =
+      studio.url +
+      "/api/projects/" +
+      new URLSearchParams(query).get("project") +
+      "/films";
+    const state = async () => (await page.request.get(endpoint)).json();
+    const tab = (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await expect(page.getByRole("button", { name: "Review cut" })).toBeVisible({
+      timeout: 30000,
+    });
+    generator.outputOverrides.set(4, Buffer.from("damaged media"));
+    await generateFilm(page);
+    const retry = page.getByRole("button", { name: "Retry film" });
+    await expect(retry).toBeEnabled({ timeout: 30000 });
+    const { latest: failed, current: original } = await state();
+    await tab("Storyboard");
+    await tab("Move up");
+    await tab("Save storyboard");
+    await expect
+      .poll(async () => (await state()).current.takeIds, { timeout: 30000 })
+      .toEqual([...original.takeIds].reverse());
+    await page.reload();
+    await tab("Generate");
+    await expect(retry).toBeEnabled();
+    await retry.click();
+    await expect(page.getByRole("button", { name: "Review cut" })).toBeVisible({
+      timeout: 30000,
+    });
+    expect((await state()).current.takeIds[1]).toBe(failed.takeIds[0]);
+    expect(generator.submissions).toHaveLength(5);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
 test("retry after a restart reuses the first shot and ignores a stale second retry", async ({
   page,
 }, info) => {

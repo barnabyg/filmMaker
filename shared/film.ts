@@ -37,6 +37,7 @@ export interface Cut {
   pauseRequested?: boolean;
   cancelRequested?: boolean;
   cancelledAtRevision?: number;
+  failedJobId?: number;
   startedAt?: number;
   finishedAt?: number;
   status:
