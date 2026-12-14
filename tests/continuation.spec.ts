@@ -162,6 +162,7 @@ test("a failed source holds its continuation and independent shots can finish", 
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Missing frame");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     for (const [index, prompt] of [
       "Damaged source",
       "Cyclist dismounts",

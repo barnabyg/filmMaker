@@ -14,6 +14,7 @@ const test = base.extend<{ editor: Page }>({
         await page.goto(studio.url);
         await page.getByLabel("Project name").fill("Station");
         await page.getByRole("button", { name: "Create project" }).click();
+        await page.getByLabel("Project workflow").selectOption("wan-text@1");
         await use(page);
       } finally {
         await studio.stop();

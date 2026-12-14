@@ -14,6 +14,7 @@ test("follow the submitted queue and play a finished shot while the next renders
       page.getByRole("button", { name, exact: true });
     await page.getByLabel("Project name").fill("Night train");
     await button("Create project").click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await button("Rendering").click();
     await button("Go to storyboard").click();
     for (const prompt of ["Platform", "Arrival", "Departure"]) {

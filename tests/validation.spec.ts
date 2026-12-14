@@ -13,6 +13,7 @@ const test = base.extend<{
       await page.goto(studio.url);
       await page.getByLabel("Project name").fill("Moonrise");
       await page.getByRole("button", { name: "Create project" }).click();
+      await page.getByLabel("Project workflow").selectOption("wan-text@1");
       await page.getByRole("button", { name: "Add first shot" }).click();
       await page.getByLabel("Render prompt").fill("Moon above the lake");
       await use(generator);

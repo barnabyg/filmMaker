@@ -10,6 +10,7 @@ async function makeFilm(page: Page, url: string) {
   await page.goto(url);
   await page.getByLabel("Project name").fill("Restored edit");
   await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByLabel("Project workflow").selectOption("wan-text@1");
   await page.getByRole("button", { name: "Add shot", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Render prompt", exact: true })

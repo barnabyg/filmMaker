@@ -58,6 +58,9 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
     expect((await settings()).localModel).toContain("koboldcpp/Qwen4");
     await openStandaloneTestRender(page);
     await page
+      .getByLabel("Workflow", { exact: true })
+      .selectOption("wan-text@1");
+    await page
       .getByLabel("Shot prompt")
       .fill(
         "A red bicycle beside a stone bridge at sunrise. Mist rises from the river.",

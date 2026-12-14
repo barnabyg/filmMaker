@@ -64,7 +64,7 @@ export function Storyboard({
   gpu,
 }: {
   navigation: Navigation;
-  children: ReactNode;
+  children: (projectWorkflow?: string) => ReactNode;
   gpu: ReactNode;
   projectId: string;
   takes: Take[];
@@ -278,6 +278,10 @@ export function Storyboard({
   }
   function addShot() {
     const added = blankShot();
+    const workflow = planningProfiles.find(
+      (p) => p.id === board.defaults?.profile,
+    );
+    if (workflow) added.duration = Math.max(added.duration, workflow.min);
     openShot(added.id, [...board.shots, added]);
   }
   function moveControls(position: number) {
@@ -1103,7 +1107,7 @@ export function Storyboard({
             </section>
           </fieldset>
         </div>
-        {children}
+        {children(board.defaults?.profile)}
       </div>
       <section className="board-save" aria-label="Storyboard controls">
         <div className="revision-state">

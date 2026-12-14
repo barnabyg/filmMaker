@@ -15,6 +15,7 @@ test("persistent controls can generate a saved revision without a planner", asyn
     );
     await page.getByLabel("Project name").fill("Departure");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Add first shot" }).click();
     await page.getByLabel("Render prompt", { exact: true }).fill("Red light");
     const controls = page.getByRole("region", { name: "Storyboard controls" });
@@ -92,6 +93,7 @@ test("export controls explain invalid settings, incomplete shots and pending che
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Night");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     const controls = page.getByRole("region", { name: "Storyboard controls" });
     const generate = controls.getByRole("button", { name: "Generate film" });
     const save = controls.getByRole("button", {
@@ -147,6 +149,7 @@ test("an export save failure keeps the editable prompt and explains the retry", 
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Platform");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Add first shot" }).click();
     const prompt = page.getByLabel("Render prompt", { exact: true });
     await prompt.fill("Lights fade");
@@ -193,6 +196,7 @@ test("a generator change discovered at submission can be rechecked after the wor
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Crossing");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Add first shot" }).click();
     await page
       .getByLabel("Render prompt", { exact: true })

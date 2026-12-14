@@ -23,6 +23,7 @@ async function exportWhileAway(
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Rain and thunder");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     for (const prompt of ["Silent red light", "Blue bell rings"]) {
       await page.getByRole("button", { name: "Add shot", exact: true }).click();
       await page
@@ -114,6 +115,7 @@ async function exportWhileAway(
           await other.goto(studio.url);
           await other.getByLabel("Project name").fill("Separate project");
           await other.getByRole("button", { name: "Create project" }).click();
+          await other.getByLabel("Project workflow").selectOption("wan-text@1");
           await other
             .getByRole("button", { name: "Add shot", exact: true })
             .click();
@@ -271,6 +273,7 @@ test("a failed replacement leaves the last verified film playable", async ({
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Revisions");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     const prompt = page.getByRole("textbox", {
       name: "Render prompt",

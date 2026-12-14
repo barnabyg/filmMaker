@@ -15,6 +15,17 @@ test("a filmmaker can create a project and return to it", async ({
     ).toBeVisible();
     await page.goto(studio.url);
     await page.getByRole("link", { name: "Signal box" }).click();
+    await expect(page.getByLabel("Project workflow")).toHaveValue(
+      "h3-ref2va@1",
+    );
+    await page.getByRole("button", { name: "Add first shot" }).click();
+    await expect(
+      page.getByLabel("Cut duration (seconds)", { exact: true }),
+    ).toHaveValue("4");
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
+    await expect(
+      page.getByLabel("Planned workflow").locator("option:checked"),
+    ).toHaveText("Inherit · MiniMax H3 · Ref2VA");
     await openStandaloneTestRender(page);
     await expect(page.getByLabel("Shot prompt")).toBeVisible();
   } finally {
@@ -37,6 +48,7 @@ test("deletion protects running jobs and removes only the confirmed project", as
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Outtakes");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     await page.getByLabel("Render prompt", { exact: true }).fill("Red light");
     await page

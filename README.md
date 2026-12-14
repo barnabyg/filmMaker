@@ -83,6 +83,8 @@ At 390 × 844, the shot cards follow the preview. Use Enter on a card to focus i
 
 Add enough shots to fill the storyboard. Each new card scrolls into view beside the total cut length. Use **Move up** or **Move down** to change the order, or mark several cards to lock or unlock them together. For an unlocked shot, open **Shot options** to remove it. Escape closes the dialog without changes. **No take yet** means the shot is waiting for its first render. If you see **Media unavailable**, select that card again to retry playback.
 
+New projects use **MiniMax H3 · Ref2VA**. New H3 shots start at 4 seconds and require distinct Character and Setting images. For text-only shots, choose **Wan 2.2 · Text to video** under **Project workflow**. **Standalone test render** follows the project workflow until you select another workflow there.
+
 Use **Advanced shot inputs → Native resolution & aspect ratio** to set the frame ComfyUI generates. Under **Edit settings for**, set a project default or override it for a scene or shot. **Inherit** follows the parent preset, while **Model default** restores the original workflow size. **Standalone test render** has its own selector.
 
 | Workflow    | Model default | Landscape (16:9)        | Portrait (9:16)         | Square (1:1)  |
