@@ -78,7 +78,10 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
       profile: i === 2 ? "h3-ref2va@1" : "wan-opening@1",
       prompt:
         i === 2
-          ? cyclistPrompt(imageId("rider.jpg"), imageId("signal-box.jpg"))
+          ? {
+              ...cyclistPrompt(imageId("rider.jpg"), imageId("signal-box.jpg")),
+              summary: "<Subject 1> arrives.",
+            }
           : action,
       inputs:
         i === 2
