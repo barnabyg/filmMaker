@@ -1,7 +1,7 @@
 import { FilmFormat } from "./FilmFormat.tsx";
 import { filmSize } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
-import type { FilmPreset } from "../shared/native.ts";
+import type { FilmPreset, H3Resolution } from "../shared/native.ts";
 import "./review.css";
 import { createPortal } from "react-dom";
 import type { Navigation } from "./Stages.tsx";
@@ -42,7 +42,7 @@ export function FilmStudio({
   saveMessage,
 }: {
   board: Storyboard;
-  setPreset: (preset: FilmPreset) => void;
+  setPreset: (preset: FilmPreset, resolution?: H3Resolution) => void;
   navigation: Navigation;
   projectId: string;
   projectName: string;
@@ -195,7 +195,9 @@ export function FilmStudio({
   const primary = stage === "Brief" ? undefined : "primary";
   const reviewing = stage === "Review & export";
   const [formatOpen, setFormatOpen] = useState(false);
-  const outputLabel = `${width} × ${height} · ${fps || "—"} fps`;
+  const outputLabel = width
+    ? `${width} × ${height} · ${fps || "—"} fps`
+    : "Check resolution";
   const durationLabel = invalidExportField(output)
     ? "—"
     : `${Number(((cutTimeline({ board, settings: output }).at(-1)?.endFrame ?? 0) / fps).toFixed(3))} s`;

@@ -30,7 +30,8 @@ import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
 import { h3Profile } from "../shared/h3.ts";
 import { InputInspector, type EditorScope } from "./InputInspector.tsx";
-import { effectiveInputs } from "../shared/production.ts";
+import { effectiveInputs, isH3Film } from "../shared/production.ts";
+import { h3Size } from "../shared/native.ts";
 import type { useProjectImages } from "./ImagePicker.tsx";
 import { api, ApiError } from "./api.ts";
 import {
@@ -187,6 +188,14 @@ export function Storyboard({
   );
   const shot = board.shots[index];
   function edit(next: Board) {
+    // An incomplete size cannot be corrected once the H3 controls disappear.
+    if (
+      next.h3Resolution &&
+      next.filmPreset &&
+      !h3Size(next.filmPreset, next.h3Resolution) &&
+      !isH3Film(next)
+    )
+      next = { ...next, h3Resolution: undefined };
     invalidate();
     setSaveError("");
     setBoard(next);
@@ -556,7 +565,7 @@ export function Storyboard({
   }
   const pictureName = referenceName(picture);
   const fieldIssue =
-    !checked && invalidExport
+    !checked && invalidExport === "fps"
       ? { field: `export-${invalidExport}`, message: exportSettingsMessage }
       : checked &&
           (!checked.target.shotId || checked.target.shotId === shot?.id) &&
@@ -1105,7 +1114,9 @@ export function Storyboard({
             <section className="production-pane project-settings">
               <FilmStudio
                 board={board}
-                setPreset={(filmPreset) => edit({ ...board, filmPreset })}
+                setPreset={(filmPreset, h3Resolution) =>
+                  edit({ ...board, filmPreset, h3Resolution })
+                }
                 reorderCut={reorderCut}
                 bar={bar}
                 disabled={disabled || !!proposal}
