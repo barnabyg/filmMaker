@@ -177,6 +177,19 @@ export function FilmStudio({
       setPending(false);
     }
   }
+  function generate(retryCutId?: number) {
+    onGenerationStart();
+    void submit(
+      {
+        revision,
+        settings: output,
+        ...(retryCutId === undefined
+          ? {}
+          : { action: "retry", cutId: retryCutId }),
+      },
+      onGenerationFailure,
+    );
+  }
   const primary = stage === "Brief" ? undefined : "primary";
   const reviewing = stage === "Review & export";
   const [formatOpen, setFormatOpen] = useState(false);
@@ -299,13 +312,7 @@ export function FilmStudio({
               aria-describedby={reason ? "generation-readiness" : undefined}
               disabled={!!reason || disabled}
               className={reason || jobAction ? undefined : primary}
-              onClick={() => {
-                onGenerationStart();
-                void submit(
-                  { revision, settings: output },
-                  onGenerationFailure,
-                );
-              }}
+              onClick={() => generate()}
             >
               Generate film
             </button>
@@ -402,22 +409,7 @@ export function FilmStudio({
                 revision={revision}
                 dirty={dirty}
                 cut={latest}
-                retry={
-                  retryable
-                    ? () => {
-                        onGenerationStart();
-                        void submit(
-                          {
-                            action: "retry",
-                            cutId: latest.id,
-                            revision,
-                            settings: output,
-                          },
-                          onGenerationFailure,
-                        );
-                      }
-                    : undefined
-                }
+                retry={retryable ? () => generate(latest.id) : undefined}
                 retryDisabled={!!reason || disabled}
                 unresolved={unresolved}
                 progress={film.progress}
