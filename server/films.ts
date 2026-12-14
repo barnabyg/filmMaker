@@ -204,9 +204,57 @@ function save(cut: Cut) {
     cut.id,
   );
 }
+function finishCancellation(cut: Cut) {
+  cut.status = "cancelled";
+  cut.finishedAt = Date.now();
+  // Don't replay edits saved during the abandoned run on startup.
+  cut.cancelledAtRevision = readStoryboard(cut.projectId).revision;
+  delete cut.cancelRequested;
+  save(cut);
+}
+
+export function cancelFilm(projectId: string, cutId: unknown) {
+  const cut = latest(projectId);
+  if (
+    cut &&
+    cut.id === cutId &&
+    (cut.status === "cancelled" || cut.cancelRequested)
+  )
+    return films(projectId);
+  if (!cut || cut.id !== cutId || cut.status !== "rendering")
+    throw new FilmError("This film is no longer rendering.");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    // The take worker resumes independently at startup, including continuations.
+    let active = false;
+    for (const id of cut.takeIds) {
+      const take = findTake(id);
+      if (take?.status === "rendering") active = true;
+      if (take?.status !== "queued" && take?.status !== "waiting") continue;
+      take.status = "cancelled";
+      saveTake(take);
+    }
+    delete cut.pauseRequested;
+    if (active) {
+      cut.cancelRequested = true;
+      save(cut);
+    } else finishCancellation(cut);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  return films(projectId);
+}
+
 export function pauseFilm(projectId: string, cutId: unknown, paused: boolean) {
   const cut = latest(projectId);
-  if (!cut || cut.id !== cutId || cut.status !== "rendering")
+  if (
+    !cut ||
+    cut.id !== cutId ||
+    cut.status !== "rendering" ||
+    cut.cancelRequested
+  )
     throw new FilmError("This film is no longer rendering.");
   cut.pauseRequested = paused;
   save(cut);
@@ -278,6 +326,9 @@ export function assembleBoardEdit(
   const { current, latest } = films(projectId);
   if (
     !current ||
+    (latest?.status === "cancelled" &&
+      (latest.cancelledAtRevision ?? latest.board.revision) >=
+        board.revision) ||
     (latest?.status === "failed" && latest.board.revision >= board.revision) ||
     latest?.status === "assembling" ||
     latest?.status === "rendering"
@@ -305,6 +356,7 @@ async function complete(cut: Cut) {
       )
     )
       return;
+    if (cut.cancelRequested) return finishCancellation(cut);
     const takes: Take[] = [];
     for (const [index, take] of selected.entries()) {
       if (!take || ["failed", "blocked", "review"].includes(take.status))
@@ -339,11 +391,16 @@ async function drainFilms() {
     while (true) {
       const pending = db
         .prepare(
-          "SELECT id,record FROM cuts WHERE status IN ('rendering','assembling') ORDER BY id",
+          "SELECT id FROM cuts WHERE status IN ('rendering','assembling') ORDER BY id",
         )
         .all();
       if (!pending.length) return;
-      for (const row of pending) await complete(fromRow(row));
+      for (const row of pending) {
+        // Another film's assembly may have yielded while this one was cancelled.
+        const cut = findCut(Number(row.id));
+        if (cut && (cut.status === "rendering" || cut.status === "assembling"))
+          await complete(cut);
+      }
       await sleep(250);
     }
   } finally {

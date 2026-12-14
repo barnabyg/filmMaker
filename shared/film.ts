@@ -35,9 +35,17 @@ export interface Cut {
   trims?: Record<string, { head: number; tail: number }>;
   compareFirst?: boolean;
   pauseRequested?: boolean;
+  cancelRequested?: boolean;
+  cancelledAtRevision?: number;
   startedAt?: number;
   finishedAt?: number;
-  status: "rendering" | "assembling" | "review" | "ready" | "failed";
+  status:
+    | "rendering"
+    | "assembling"
+    | "review"
+    | "ready"
+    | "failed"
+    | "cancelled";
   error?: string;
   media?: Media;
 }

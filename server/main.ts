@@ -31,6 +31,7 @@ import {
   exportSettings,
   findCut,
   FilmError,
+  cancelFilm,
   pauseFilm,
   recheckSubmission,
 } from "./films.ts";
@@ -394,6 +395,10 @@ async function projectRoute(
     }
     if (req.method === "POST") {
       const data = await body(req);
+      if (data.action === "cancel") {
+        json(res, cancelFilm(project.id, data.cutId));
+        return;
+      }
       if (data.action === "pause" || data.action === "resume") {
         json(res, pauseFilm(project.id, data.cutId, data.action === "pause"));
         return;

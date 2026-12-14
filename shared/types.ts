@@ -44,6 +44,7 @@ export interface Take {
   status:
     | "waiting"
     | "blocked"
+    | "cancelled"
     | "queued"
     | "rendering"
     | "ready"

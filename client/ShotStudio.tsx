@@ -97,9 +97,11 @@ export function ShotStudio({
                           ? "Waiting for source take"
                           : take?.status === "blocked"
                             ? "Continuation blocked"
-                            : take?.status === "queued"
-                              ? "Take queued"
-                              : "Render a test take to preview it here"}
+                            : take?.status === "cancelled"
+                              ? "Take cancelled"
+                              : take?.status === "queued"
+                                ? "Take queued"
+                                : "Render a test take to preview it here"}
               </span>
             </div>
           )}

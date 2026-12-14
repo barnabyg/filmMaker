@@ -11,6 +11,7 @@ export const labels: Record<Take["status"], string> = {
   ready: "Completed",
   failed: "Failed",
   blocked: "Blocked",
+  cancelled: "Cancelled",
 };
 export function elapsed(ms: number) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -38,7 +39,7 @@ export function FilmJob({
   progress: NonNullable<FilmState["progress"]>;
   pending: boolean;
   recheck: (takeId: string) => void;
-  submit: (action: "pause" | "resume") => void;
+  submit: (action: "pause" | "resume" | "cancel") => void;
 }) {
   const active = progress.findIndex((take) => take.status === "rendering");
   const queued = progress.some(
@@ -53,11 +54,14 @@ export function FilmJob({
   const details = useRef<HTMLDialogElement>(null);
   const pausing = running && cut.pauseRequested && active >= 0;
   const phase = {
-    rendering: cut.pauseRequested
-      ? pausing
-        ? "Pausing after the active shot"
-        : "Paused"
-      : "Rendering film",
+    cancelled: "Film cancelled",
+    rendering: cut.cancelRequested
+      ? "Cancelling after the active shot"
+      : cut.pauseRequested
+        ? pausing
+          ? "Pausing after the active shot"
+          : "Paused"
+        : "Rendering film",
     assembling: "Assembling film",
     ready: "Film complete",
     review: "Retakes ready",
@@ -107,6 +111,22 @@ export function FilmJob({
           onClick={() => submit(cut.pauseRequested ? "resume" : "pause")}
         >
           {cut.pauseRequested ? "Resume film" : "Pause after active shot"}
+        </button>
+      )}
+      {running && queued && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            if (
+              window.confirm(
+                "Cancel remaining shots? Any active shot will finish. All other queued shots in this film will be skipped. Completed takes and the previous cut will be kept. You cannot resume this run.",
+              )
+            )
+              submit("cancel");
+          }}
+        >
+          Cancel remaining shots
         </button>
       )}
       {uncertain >= 0 && (

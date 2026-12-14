@@ -71,7 +71,10 @@ export function Rendering({
         : latest;
     }, -1);
   const remaining =
-    cut.status === "rendering" && !cut.pauseRequested && cut.startedAt
+    cut.status === "rendering" &&
+    !cut.pauseRequested &&
+    !cut.cancelRequested &&
+    cut.startedAt
       ? estimate(progress, cut.startedAt, now)
       : undefined;
   const age =
@@ -85,19 +88,23 @@ export function Rendering({
       <div className="production-pane render-watch">
         <div className="render-line">
           <h2>
-            {current
-              ? `Rendering shot ${active + 1}${scene ? ` · ${scene}` : ""}`
-              : cut.status === "assembling"
-                ? "Assembling film"
-                : cut.status === "rendering"
-                  ? cut.pauseRequested
-                    ? "Paused"
-                    : "Preparing shots"
-                  : cut.status === "failed"
-                    ? "Job interrupted"
-                    : cut.status === "review"
-                      ? "Retakes ready"
-                      : "Film complete"}
+            {cut.status === "cancelled"
+              ? "Film cancelled"
+              : cut.cancelRequested
+                ? "Cancelling film"
+                : current
+                  ? `Rendering shot ${active + 1}${scene ? ` · ${scene}` : ""}`
+                  : cut.status === "assembling"
+                    ? "Assembling film"
+                    : cut.status === "rendering"
+                      ? cut.pauseRequested
+                        ? "Paused"
+                        : "Preparing shots"
+                      : cut.status === "failed"
+                        ? "Job interrupted"
+                        : cut.status === "review"
+                          ? "Retakes ready"
+                          : "Film complete"}
           </h2>
           {(cut.status === "ready" || cut.status === "review") && (
             <button type="button" onClick={() => navigate("Review & export")}>
@@ -193,7 +200,9 @@ export function Rendering({
           <small>
             {remaining
               ? `Estimated remaining · ${remaining}`
-              : cut.status === "rendering" && !cut.pauseRequested
+              : cut.status === "rendering" &&
+                  !cut.pauseRequested &&
+                  !cut.cancelRequested
                 ? "Estimating render time…"
                 : ""}
           </small>

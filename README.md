@@ -251,6 +251,12 @@ Start a two-shot film with fresh prompts as described above. Switch to **Storybo
 
 Other projects can render while this film is paused. Select **Resume film** and play the export. Both shots appear in storyboard order and the completed shot keeps its original take.
 
+### Cancel remaining shots
+
+Use the launch command and prerequisites above. Add a third one-second Wan text shot, save the storyboard and start a new film in **Generate**. During the first shot choose **Cancel remaining shots**. Dismiss the confirmation and verify that the run continues. Choose it again and confirm. While **Cancelling** shows beside **Generate**, reopen the studio and return to the project. Only the active shot should finish. **Film cancelled** shows one completed shot and two cancelled shots. Preview the completed take and check that **Review & export** still plays the previous cut.
+
+Start another run, choose **Pause after active shot** and wait for **Paused**. Confirm **Cancel remaining shots**. No further shot should start and **Resume film** should disappear. Cancellation affects only this run. To render again, choose **Generate film**.
+
 ## Continue from an earlier shot
 
 From the repository root in PowerShell 7, start the studio with the qualified Wan opening workflow.

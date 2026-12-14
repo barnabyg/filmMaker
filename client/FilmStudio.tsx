@@ -405,6 +405,7 @@ export function FilmStudio({
 }
 
 function filmStatus({ latest, progress = [] }: FilmState) {
+  if (latest?.cancelRequested) return "Cancelling";
   if (latest?.status === "assembling") return "Assembling";
   if (latest?.status === "failed") return "Needs attention";
   if (latest?.status !== "rendering") return "";
