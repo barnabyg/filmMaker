@@ -1,0 +1,39 @@
+{
+  "concurrency_scope": "one machine, all worktrees sharing the Git common directory",
+  "eligibility": {
+    "closed_reason": "completed",
+    "excluded_labels": [
+      "project-hygiene",
+      "hygiene",
+      "control",
+      "duplicate",
+      "invalid",
+      "wontfix",
+      "cancelled",
+      "needs-info",
+      "needs-triage"
+    ],
+    "excluded_title_pattern": "(?:project[ -]hygiene|hygiene (?:audit|cycle|setup))",
+    "implementation_labels": ["ready-for-agent"],
+    "require_merged_pr": false
+  },
+  "enabled": true,
+  "host": "github.com",
+  "issue_labels": ["needs-triage"],
+  "limits": {
+    "new_issue_cap": 3,
+    "seconds": 1200
+  },
+  "reports": "<git-common-dir>/project-hygiene/runs/<run-id>/report.md",
+  "repository": "barnabyg/filmMaker",
+  "state_backend": "Git common directory, atomic JSON, kernel lock held throughout each run",
+  "test_commands": {
+    "setup": "npm.cmd ci",
+    "lint": "npm.cmd run lint",
+    "typecheck": "npm.cmd run typecheck",
+    "tests": "npm.cmd test",
+    "verify": "npm.cmd run verify"
+  },
+  "threshold": 5,
+  "version": 1
+}

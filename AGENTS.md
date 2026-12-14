@@ -6,6 +6,10 @@ On Bob's Windows machine, use only `D:/ComfyUI_windows_portable_filmMaker` for l
 
 ## Agent skills
 
+### Project hygiene
+
+Codex and Claude Code check [the shared hygiene cycle](.hygiene/config.json) on startup and resume. Use the `project-hygiene` skill for status and recovery, and `setup-project-hygiene` to register a new clone.
+
 ### Issue tracker
 
 Track issues and specs in GitHub Issues. See [Issue tracker](docs/agents/issue-tracker.md).
