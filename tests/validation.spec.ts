@@ -92,6 +92,43 @@ test("film summary rounds the cut to export frames and withholds duration at inv
   expect(project.submissions).toHaveLength(0);
 });
 
+test("a successful film poll clears only the connection alert and preserves a rejected pause", async ({
+  page,
+  project,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Add shot").click();
+  await page.getByLabel("Render prompt", { exact: true }).fill("Clouds part");
+  await button("Save storyboard").click();
+  await button("Generate").click();
+  project.faults.holdResponse = true;
+  try {
+    await button("Generate film").click();
+    const pause = button("Pause after active shot");
+    await expect(pause).toBeEnabled();
+    let failPoll = true;
+    await page.route("**/films", async (route) => {
+      const action = route.request().method() === "POST";
+      if (action || failPoll)
+        await route.fulfill({
+          status: 503,
+          json: { error: action ? "Pause rejected" : "Unable to poll" },
+        });
+      else await route.continue();
+    });
+    await pause.click();
+    const alert = (text: string) =>
+      page.getByRole("alert").filter({ hasText: text });
+    await expect(alert("Unable to poll")).toBeVisible();
+    failPoll = false;
+    await expect(alert("Unable to poll")).toHaveCount(0);
+    await expect(alert("Pause rejected")).toBeVisible();
+  } finally {
+    project.release();
+  }
+});
+
 test("an old success cannot clear a newer connection failure on Generate", async ({
   page,
   project,

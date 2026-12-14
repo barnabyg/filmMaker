@@ -68,6 +68,7 @@ export function FilmStudio({
   const [film, setFilm] = useState<FilmState>({});
   const [rate, change] = useState<number>();
   const [error, setError] = useState("");
+  const [pollError, setPollError] = useState("");
   const [editReview, setReview] = useState<{
     data: Record<string, unknown>;
     affected: NonNullable<FilmState["affected"]>;
@@ -85,9 +86,10 @@ export function FilmStudio({
         if (active) {
           setFilm(state);
           setLoaded(true);
+          setPollError("");
         }
       } catch (e) {
-        if (active) setError(String(e));
+        if (active) setPollError(String(e));
       } finally {
         if (active) timer = setTimeout(refresh, 800);
       }
@@ -136,7 +138,7 @@ export function FilmStudio({
     latest?.status === "rendering" || latest?.status === "assembling";
   const busy = pending || monitoring;
   const blocker = !loaded
-    ? error || "Loading film export."
+    ? pollError || "Loading film export."
     : busy
       ? "Wait for the current film job to finish."
       : unresolved
@@ -421,6 +423,7 @@ export function FilmStudio({
                 recheck={(takeId) => submit({ action: "recheck", takeId })}
               />
             )}
+            {pollError && <p role="alert">{pollError}</p>}
             {error && <p role="alert">{error}</p>}
           </>,
           bar,
