@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { existsSync } from "node:fs";
-import { inputTarget } from "../shared/production.ts";
+import { effectiveInputs, inputTarget } from "../shared/production.ts";
 import { openingProfile } from "../shared/opening.ts";
 import type { Shot, Storyboard } from "../shared/storyboard.ts";
 import type { Project, Take } from "../shared/types.ts";
@@ -56,7 +56,7 @@ function continueFrom(
     },
   };
 }
-function renderInputs(take: Take) {
+function renderInputs(take: Take, board: Storyboard, shot: Shot) {
   const {
     projectId,
     shotId,
@@ -66,7 +66,6 @@ function renderInputs(take: Take) {
     loras,
     references,
     continuation,
-    openingImage,
   } = take;
   return {
     projectId,
@@ -76,10 +75,12 @@ function renderInputs(take: Take) {
     settings,
     loras: loras ?? [],
     references,
+    // Retakes can inherit a generated still from another take. Only an
+    // explicit storyboard binding is a changeable opening input.
     openingImage:
-      continuation || openingImage?.id === take.id
-        ? undefined
-        : openingImage?.id,
+      profile === openingProfile.id && !continuation
+        ? effectiveInputs(board, shot).references[0]?.imageId
+        : undefined,
     continuation: continuation && {
       shotId: continuation.shotId,
       takeId: continuation.takeId,
@@ -114,7 +115,10 @@ export async function prepareShots(
     sources = new Map<string, Source>(),
     verified = new Set<string>();
   const candidates = new Map(
-    retry?.board.shots.map((shot, i) => [shot.id, retry.takeIds[i]]),
+    retry?.board.shots.map((shot, i) => [
+      shot.id,
+      { shot, id: retry.takeIds[i] },
+    ]),
   );
   const prepared: Take[] = [];
   const size = board.filmPreset
@@ -146,15 +150,27 @@ export async function prepareShots(
         );
         take.status = "waiting";
       }
+      const candidate = candidates.get(shot.id);
+      const previous = candidate && findTake(candidate.id);
+      const compatible =
+        previous &&
+        retry &&
+        candidate &&
+        isDeepStrictEqual(
+          renderInputs(previous, retry.board, candidate.shot),
+          renderInputs(take, board, shot),
+        );
+      if (compatible) {
+        take.seed = previous.seed;
+        take.openingImage ??= previous.openingImage;
+      }
       await checkTake(take, catalog, verified);
-      const id = candidates.get(shot.id);
-      const previous = id ? findTake(id) : undefined;
       const selected =
         previous?.status === "ready" &&
         previous.media &&
         previous.media.duration * settings.fps + 1 >=
           timeline[i].frames - timeline[i].tail &&
-        isDeepStrictEqual(renderInputs(previous), renderInputs(take)) &&
+        compatible &&
         existsSync(takePath(previous))
           ? previous
           : take;

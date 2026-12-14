@@ -32,6 +32,53 @@ async function makeFilm(
   return new URL(page.url()).search;
 }
 
+test("retry of a failed Same seed retake keeps its generated opening and seed", async ({
+  page,
+}, info) => {
+  test.setTimeout(180000);
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await page.goto(studio.url);
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await page.getByLabel("Project name").fill("Yellow bicycle");
+    await click("Create project");
+    await page.getByLabel("Project workflow").selectOption("wan-opening@1");
+    await click("Add shot");
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("A yellow bicycle");
+    await click("Save storyboard");
+    await generateFilm(page);
+    await expect(page.getByRole("button", { name: "Review cut" })).toBeVisible({
+      timeout: 30000,
+    });
+    await click("Review cut");
+    await page.getByLabel("Retake shot 1", { exact: true }).check();
+    await page.getByLabel("Retake seed").selectOption("same");
+    generator.outputOverrides.set(2, Buffer.from("broken"));
+    await click("Render 1 marked shot");
+    await click("Generate");
+    const retry = page.getByRole("button", { name: "Retry film" });
+    await expect(retry).toBeEnabled({ timeout: 30000 });
+    await retry.click();
+    await expect(page.getByRole("region", { name: "Film job" })).toContainText(
+      "Retakes ready",
+      { timeout: 30000 },
+    );
+    const [first, failed, retried] = generator.submissions;
+    expect(first["113"]).toBeDefined();
+    expect(retried["15"]?.inputs.image).toBe(failed["15"].inputs.image);
+    expect(retried["10"].inputs.noise_seed).toBe(
+      first["110"].inputs.noise_seed,
+    );
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
 test("retry after automatic reassembly uses the failed replacement's completed take in its new position", async ({
   page,
 }, info) => {
