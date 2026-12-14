@@ -1,7 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
-import { openStandaloneTestRender, startStudio } from "./studio.ts";
+import {
+  openStandaloneTestRender,
+  generateFilm,
+  startStudio,
+} from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
 function centerPixels(file: string) {
@@ -66,7 +70,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await openStandaloneTestRender(page);
     await expect(page.getByText(/Waiting for source take/)).toBeVisible();
     expect(generator.submissions).toHaveLength(1);
@@ -122,7 +126,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();
@@ -187,7 +191,7 @@ test("a failed source holds its continuation and independent shots can finish", 
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await openStandaloneTestRender(page);
     await expect(
       page.getByRole("button", { name: "Take 3 · ready" }),
@@ -198,7 +202,7 @@ test("a failed source holds its continuation and independent shots can finish", 
         hasText: /Source take .* is failed. Frame 4 is unavailable/,
       }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
     await page.getByRole("button", { name: "Job details" }).click();
     const shots = page
       .getByRole("region", { name: "Film job" })

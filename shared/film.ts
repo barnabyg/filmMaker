@@ -35,9 +35,18 @@ export interface Cut {
   trims?: Record<string, { head: number; tail: number }>;
   compareFirst?: boolean;
   pauseRequested?: boolean;
+  cancelRequested?: boolean;
+  cancelledAtRevision?: number;
+  failedJobId?: number;
   startedAt?: number;
   finishedAt?: number;
-  status: "rendering" | "assembling" | "review" | "ready" | "failed";
+  status:
+    | "rendering"
+    | "assembling"
+    | "review"
+    | "ready"
+    | "failed"
+    | "cancelled";
   error?: string;
   media?: Media;
 }
@@ -50,6 +59,12 @@ export interface ContinuationImpact {
   downstream: boolean;
 }
 export interface FilmState {
+  unresolved?: {
+    takeId: string;
+    shot: number;
+    revision: number;
+    checking: boolean;
+  };
   boardEdit?: { revision: number; affected: ContinuationImpact[] };
   affected?: ContinuationImpact[];
   latest?: Cut;

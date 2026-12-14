@@ -11,6 +11,7 @@ export const labels: Record<Take["status"], string> = {
   ready: "Completed",
   failed: "Failed",
   blocked: "Blocked",
+  cancelled: "Cancelled",
 };
 export function elapsed(ms: number) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -23,55 +24,109 @@ export function elapsed(ms: number) {
     .join(":");
 }
 
+export function describeJob({
+  latest: cut,
+  progress = [],
+  unresolved,
+}: FilmState) {
+  const active = progress.findIndex((take) => take.status === "rendering");
+  const completed = progress.filter((take) => take.status === "ready").length;
+  const phase = cut?.cancelRequested
+    ? "cancelling"
+    : cut?.status === "rendering" && cut.pauseRequested
+      ? active >= 0
+        ? "pausing"
+        : "paused"
+      : (cut?.status ?? "idle");
+  const interrupted =
+    cut?.status === "rendering" &&
+    progress.some((take) =>
+      ["failed", "review", "blocked"].includes(take.status),
+    );
+  const status = {
+    idle: "",
+    cancelling: "Cancelling",
+    pausing: "Pausing",
+    paused: "Paused",
+    cancelled: "",
+    rendering:
+      active >= 0 ? `Rendering ${active + 1} of ${progress.length}` : "Queued",
+    assembling: "Assembling",
+    ready: "",
+    review: "",
+    failed: "Needs attention",
+  }[phase];
+  const navigation =
+    phase !== "cancelling" &&
+    phase !== "assembling" &&
+    (unresolved || interrupted)
+      ? "Needs attention"
+      : status;
+  return { active, completed, phase, navigation } as const;
+}
+export type JobSummary = ReturnType<typeof describeJob>;
 export function FilmJob({
-  openMonitor,
+  job: { active, completed, phase },
   primary,
+  revision,
+  dirty,
   cut,
   progress,
-  uncertain,
+  unresolved,
   pending,
   submit,
   recheck,
+  retry,
+  retryDisabled,
 }: {
-  openMonitor?: () => void;
+  job: JobSummary;
   primary?: string;
+  revision: number;
+  dirty: boolean;
   cut: Cut;
-  uncertain: number;
+  unresolved: FilmState["unresolved"];
   progress: NonNullable<FilmState["progress"]>;
   pending: boolean;
+  retry?: () => void;
+  retryDisabled: boolean;
   recheck: (takeId: string) => void;
-  submit: (action: "pause" | "resume") => void;
+  submit: (action: "pause" | "resume" | "cancel") => void;
 }) {
-  const active = progress.findIndex((take) => take.status === "rendering");
   const queued = progress.some(
     (take) => take.status === "queued" || take.status === "waiting",
   );
-  const completed = progress.filter((take) => take.status === "ready").length;
+
   const lastUpdate = progress.reduce(
     (latest, take) => Math.max(latest, take.lastBackendUpdate ?? 0),
     0,
   );
   const running = cut.status === "rendering";
   const details = useRef<HTMLDialogElement>(null);
-  const pausing = running && cut.pauseRequested && active >= 0;
-  const phase = {
-    rendering: cut.pauseRequested
-      ? pausing
-        ? "Pausing after the active shot"
-        : "Paused"
-      : "Rendering film",
+  const heading = {
+    idle: "",
+    cancelling: "Cancelling after the active shot",
+    pausing: "Pausing after the active shot",
+    paused: "Paused",
+    cancelled: "Film cancelled",
+    rendering: "Rendering film",
     assembling: "Assembling film",
     ready: "Film complete",
     review: "Retakes ready",
-    failed: uncertain >= 0 ? "Needs review" : "Needs attention",
-  }[cut.status];
+    failed: unresolved ? "Needs review" : "Needs attention",
+  }[phase];
   return (
     <section aria-label="Film job" className="film-job">
       <div className="job-phase">
         <div role="status">
-          <strong data-failed={cut.status === "failed"}>{phase}</strong> ·
+          <strong data-failed={cut.status === "failed"}>{heading}</strong> ·
           storyboard revision {cut.board.revision}
         </div>
+        <p>
+          {cut.settings.width} × {cut.settings.height} · {cut.settings.fps} fps
+          {revision !== cut.board.revision &&
+            ` · Latest saved revision ${revision}`}
+          {dirty && " · Unsaved edits excluded"}
+        </p>
         {active >= 0 && (
           <div className="job-shot">
             Active shot {active + 1} · {cut.board.shots[active].prompt}
@@ -94,11 +149,6 @@ export function FilmJob({
             : "Unavailable"}
         </p>
       </div>
-      {openMonitor && running && (
-        <button type="button" onClick={openMonitor}>
-          View queue
-        </button>
-      )}
       <button
         type="button"
         aria-haspopup="dialog"
@@ -106,27 +156,65 @@ export function FilmJob({
       >
         Job details
       </button>
-      {running && queued && !pausing && (
+      {running && queued && phase !== "pausing" && (
         <button
           type="button"
-          className={cut.pauseRequested && uncertain < 0 ? primary : undefined}
+          className={cut.pauseRequested && !unresolved ? primary : undefined}
           disabled={pending}
           onClick={() => submit(cut.pauseRequested ? "resume" : "pause")}
         >
           {cut.pauseRequested ? "Resume film" : "Pause after active shot"}
         </button>
       )}
-      {uncertain >= 0 && (
+      {running && queued && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            if (
+              window.confirm(
+                "Cancel remaining shots? Any active shot will finish. All other queued shots in this film will be skipped. Completed takes and the previous cut will be kept. You cannot resume this run.",
+              )
+            )
+              submit("cancel");
+          }}
+        >
+          Cancel remaining shots
+        </button>
+      )}
+      {unresolved && (
+        <p role="alert">
+          Shot {unresolved.shot} submission unconfirmed · revision{" "}
+          {unresolved.revision}. Restore the generator and recheck the existing
+          job without submitting again.
+        </p>
+      )}
+      {unresolved && (
         <button
           type="button"
           className={primary}
-          disabled={pending}
-          onClick={() => recheck(cut.takeIds[uncertain])}
+          disabled={pending || unresolved.checking || !!cut.cancelRequested}
+          onClick={() => recheck(unresolved.takeId)}
         >
-          Recheck shot {uncertain + 1}
+          Recheck shot {unresolved.shot}
         </button>
       )}
-      {cut.status === "failed" && <p role="alert">Film failed · {cut.error}</p>}
+      {retry && (
+        <button
+          type="button"
+          className={primary}
+          disabled={retryDisabled}
+          onClick={retry}
+        >
+          Retry film
+        </button>
+      )}
+      {retry && (
+        <p>Retry the saved storyboard and reuse compatible completed takes.</p>
+      )}
+      {cut.status === "failed" && !unresolved && (
+        <p role="alert">Film failed · {cut.error}</p>
+      )}
       <dialog aria-label="Job details" ref={details}>
         <button type="button" onClick={() => details.current?.close()}>
           Close job details

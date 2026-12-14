@@ -1,0 +1,95 @@
+import { expect, test } from "@playwright/test";
+import { startGenerator } from "./generator.ts";
+import { startStudio } from "./studio.ts";
+
+test("Generate summarises the draft and submits the shared output for the saved revision", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Night train");
+    await button("Create project").click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
+    for (const prompt of ["A signal turns green", "The train leaves"]) {
+      await button("Add shot").click();
+      await page.getByLabel("Render prompt", { exact: true }).fill(prompt);
+    }
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 1",
+    );
+    await page.setViewportSize({ width: 360, height: 740 });
+    await button("Generate").press("Enter");
+    const summary = page.getByRole("region", { name: "Film summary" });
+    await expect(summary).toContainText("Night train");
+    await expect(summary).toContainText("Saved revision 1");
+    await expect(summary).toContainText("2 shots · 2 s");
+    await expect(summary).toContainText("512 × 288 · 16 fps");
+    await button("Storyboard").click();
+    await page
+      .getByLabel("Cut duration (seconds)", { exact: true })
+      .fill("0.75");
+    await button("Generate").click();
+    await expect(summary).toContainText("Unsaved draft");
+    await expect(summary).toContainText("Saved revision 1");
+    await expect(summary).toContainText("2 shots · 1.75 s");
+    await page.getByText("Film format", { exact: true }).press("Enter");
+    await page.keyboard.press("Tab");
+    const aspect = page.getByLabel("Aspect ratio");
+    await expect(aspect).toBeFocused();
+    await aspect.press("ArrowDown");
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("Generation quality")).toBeFocused();
+    await page.keyboard.press("Tab");
+    const rate = page.getByLabel("Film frame rate");
+    await expect(rate).toBeFocused();
+    await rate.fill("24");
+    await expect(summary).toContainText("288 × 512 · 24 fps");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(360);
+    await button("Review & export").click();
+    await expect(aspect).toHaveValue("portrait");
+    await expect(rate).toHaveValue("24");
+    await rate.fill("32");
+    await button("Storyboard").click();
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    await button("Generate").click();
+    await expect(summary).not.toContainText("Unsaved draft");
+    await expect(summary).toContainText("Saved revision 2");
+    await expect(summary).toContainText("288 × 512 · 32 fps");
+    await expect(button("Generate film")).toBeEnabled();
+    await button("Generate film").press("Enter");
+    await button("Review & export").click();
+    const cut = page.getByText(
+      /Cut \d+ · storyboard revision 2 · 288 × 512 · 32 fps/,
+    );
+    await expect(cut).toBeVisible({ timeout: 60000 });
+    await page.reload();
+    await button("Generate").click();
+    await expect(button("Prepare another run")).toBeVisible();
+    await button("Prepare another run").press("Enter");
+    await expect(
+      page.getByRole("region", { name: "Film generation" }),
+    ).toBeFocused();
+    await expect(button("Generate film")).toBeInViewport();
+    await expect(summary).toContainText("288 × 512 · 32 fps");
+    await page.getByText("Film format", { exact: true }).click();
+    await rate.fill("25");
+    await aspect.selectOption("square");
+    await expect(summary).toContainText("384 × 384 · 25 fps");
+    await button("Review & export").click();
+    await expect(cut).toBeVisible();
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});

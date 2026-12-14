@@ -3,7 +3,7 @@ import { expect, test, type Browser, type TestInfo } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { startGenerator } from "./generator.ts";
-import { startStudio } from "./studio.ts";
+import { generateFilm, startStudio } from "./studio.ts";
 
 async function exportWhileAway(
   browser: Browser,
@@ -38,10 +38,11 @@ async function exportWhileAway(
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await expect(
       page.getByText("Rendering film", { exact: false }),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByRole("button", { name: "Move up" }).click();
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
@@ -50,9 +51,18 @@ async function exportWhileAway(
     const progress = page.getByRole("region", { name: "Film job" });
     if (pause) {
       await page.getByRole("button", { name: "Brief", exact: true }).click();
+      const generate = page.getByRole("button", {
+        name: "Generate",
+        exact: true,
+      });
+      await expect(generate).toHaveAccessibleDescription("Rendering 1 of 2");
+      await expect(progress).toHaveCount(0);
+      await generate.press("Enter");
       await expect(
         progress.getByText("Rendering film · storyboard revision 1"),
       ).toBeInViewport({ ratio: 1 });
+      await expect(progress).toContainText("Latest saved revision 2");
+      await expect(page.getByText(/Estimated remaining/)).toHaveCount(0);
       const pauseButton = progress.getByRole("button", {
         name: "Pause after active shot",
       });
@@ -71,6 +81,7 @@ async function exportWhileAway(
         progress.getByText("Active shot 1 · Silent red light"),
       ).toBeVisible();
       await pauseButton.click();
+      await expect(generate).toHaveAccessibleDescription("Pausing");
       await expect(
         progress.getByText("Pausing after the active shot"),
       ).toBeVisible();
@@ -83,6 +94,18 @@ async function exportWhileAway(
     const { latest: frozen } = await (
       await page.request.get(`${studio.url}/api/projects/${id}/films`)
     ).json();
+    if (!pause) {
+      await page.reload();
+      const generate = page.getByRole("button", {
+        name: "Generate",
+        exact: true,
+      });
+      await expect(generate).toHaveAccessibleDescription("Rendering 1 of 2");
+      await generate.getByText("Rendering 1 of 2").click();
+      await expect(progress).toContainText("storyboard revision 1");
+      await expect(progress).toContainText("Active shot 1 · Silent red light");
+      expect(generator.submissions).toHaveLength(1);
+    }
     await context.close();
     if (pause) {
       await studio.stop();
@@ -99,6 +122,14 @@ async function exportWhileAway(
       await reopened.goto(projectUrl);
       if (pause) {
         const job = reopened.getByRole("region", { name: "Film job" });
+        const generate = reopened.getByRole("button", {
+          name: "Generate",
+          exact: true,
+        });
+        await expect(generate).toHaveAccessibleDescription("Paused", {
+          timeout: 30000,
+        });
+        await generate.click();
         await expect(job.getByText("Paused", { exact: true })).toBeVisible();
         await expect(job.getByText("1 of 2 shots completed")).toBeVisible();
         await expect(job.getByText(/Elapsed · \d/)).toBeVisible();
@@ -125,7 +156,7 @@ async function exportWhileAway(
           await other
             .getByRole("button", { name: "Save storyboard", exact: true })
             .click();
-          await other.getByRole("button", { name: "Generate film" }).click();
+          await generateFilm(other);
           await other
             .getByRole("button", { name: "Review & export", exact: true })
             .click();
@@ -160,6 +191,9 @@ async function exportWhileAway(
       await expect(
         reopened.getByText(/Cut \d+ · storyboard revision 2/),
       ).toBeVisible({ timeout: 15000 });
+      await expect(
+        reopened.getByRole("button", { name: "Generate", exact: true }),
+      ).toHaveAccessibleDescription("");
       const src = `/api/films/${frozen.id}/media`;
       await expect(player).not.toHaveAttribute("src", src);
       const { current } = await (
@@ -286,7 +320,7 @@ test("a failed replacement leaves the last verified film playable", async ({
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
     await page.getByLabel("Film frame rate").fill("24");
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();
@@ -301,15 +335,23 @@ test("a failed replacement leaves the last verified film playable", async ({
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    await page.getByRole("button", { name: "Generate film" }).click();
-    await page
-      .getByRole("button", { name: "Review & export", exact: true })
-      .click();
+    await generateFilm(page);
     const job = page.getByRole("region", { name: "Film job" });
     await expect(job.getByRole("status")).toHaveText(
       "Rendering film · storyboard revision 2",
     );
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(player).toHaveAttribute("src", original);
+    const generate = page.getByRole("button", {
+      name: "Generate",
+      exact: true,
+    });
+    await expect(generate).toHaveAccessibleDescription("Needs attention", {
+      timeout: 60000,
+    });
+    await generate.click();
     await expect(
       page.getByText("Film failed · Shot 1 is shorter than its cut duration."),
     ).toBeVisible({ timeout: 60000 });

@@ -4,27 +4,195 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
-import { openStandaloneTestRender, startStudio } from "./studio.ts";
+import {
+  openStandaloneTestRender,
+  restartInGenerate,
+  generateFilm,
+  startStudio,
+} from "./studio.ts";
 
-async function makeFilm(page: Page, url: string) {
+async function makeFilm(
+  page: Page,
+  url: string,
+  prompts = ["Silent red light"],
+) {
   await page.goto(url);
   await page.getByLabel("Project name").fill("Restored edit");
   await page.getByRole("button", { name: "Create project" }).click();
   await page.getByLabel("Project workflow").selectOption("wan-text@1");
-  await page.getByRole("button", { name: "Add shot", exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "Render prompt", exact: true })
-    .fill("Silent red light");
+  for (const prompt of prompts) {
+    await page.getByRole("button", { name: "Add shot", exact: true }).click();
+    await page
+      .getByRole("textbox", { name: "Render prompt", exact: true })
+      .fill(prompt);
+  }
   await page
     .getByRole("button", { name: "Save storyboard", exact: true })
     .click();
-  await page.getByRole("button", { name: "Generate film" }).click();
+  await generateFilm(page);
   return new URL(page.url()).search;
 }
+
+test("retry of a failed Same seed retake keeps its generated opening and seed", async ({
+  page,
+}, info) => {
+  test.setTimeout(180000);
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await page.goto(studio.url);
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await page.getByLabel("Project name").fill("Yellow bicycle");
+    await click("Create project");
+    await page.getByLabel("Project workflow").selectOption("wan-opening@1");
+    await click("Add shot");
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("A yellow bicycle");
+    await click("Save storyboard");
+    await generateFilm(page);
+    await expect(page.getByRole("button", { name: "Review cut" })).toBeVisible({
+      timeout: 30000,
+    });
+    await click("Review cut");
+    await page.getByLabel("Retake shot 1", { exact: true }).check();
+    await page.getByLabel("Retake seed").selectOption("same");
+    generator.outputOverrides.set(2, Buffer.from("broken"));
+    await click("Render 1 marked shot");
+    await click("Generate");
+    const retry = page.getByRole("button", { name: "Retry film" });
+    await expect(retry).toBeEnabled({ timeout: 30000 });
+    await retry.click();
+    await expect(page.getByRole("region", { name: "Film job" })).toContainText(
+      "Retakes ready",
+      { timeout: 30000 },
+    );
+    const [first, failed, retried] = generator.submissions;
+    expect(first["113"]).toBeDefined();
+    expect(retried["15"]?.inputs.image).toBe(failed["15"].inputs.image);
+    expect(retried["10"].inputs.noise_seed).toBe(
+      first["110"].inputs.noise_seed,
+    );
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
+test("retry after automatic reassembly uses the failed replacement's completed take in its new position", async ({
+  page,
+}, info) => {
+  test.setTimeout(240000);
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    const query = await makeFilm(page, studio.url, [
+      "Silent red light",
+      "Blue bell rings",
+    ]);
+    const endpoint =
+      studio.url +
+      "/api/projects/" +
+      new URLSearchParams(query).get("project") +
+      "/films";
+    const state = async () => (await page.request.get(endpoint)).json();
+    const tab = (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await expect(page.getByRole("button", { name: "Review cut" })).toBeVisible({
+      timeout: 30000,
+    });
+    generator.outputOverrides.set(4, Buffer.from("damaged media"));
+    await generateFilm(page);
+    const retry = page.getByRole("button", { name: "Retry film" });
+    await expect(retry).toBeEnabled({ timeout: 30000 });
+    const { latest: failed, current: original } = await state();
+    await tab("Storyboard");
+    await tab("Move up");
+    await tab("Save storyboard");
+    await expect
+      .poll(async () => (await state()).current.takeIds, { timeout: 30000 })
+      .toEqual([...original.takeIds].reverse());
+    await page.reload();
+    await tab("Generate");
+    await expect(retry).toBeEnabled();
+    await retry.click();
+    await expect(page.getByRole("button", { name: "Review cut" })).toBeVisible({
+      timeout: 30000,
+    });
+    expect((await state()).current.takeIds[1]).toBe(failed.takeIds[0]);
+    expect(generator.submissions).toHaveLength(5);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
+test("retry after a restart reuses the first shot and ignores a stale second retry", async ({
+  page,
+}, info) => {
+  test.setTimeout(240000);
+  const generator = await startGenerator(info.outputPath("backend"));
+  generator.outputOverrides.set(2, Buffer.from("damaged media"));
+  const library = info.outputPath("library");
+  let studio = await startStudio(library, generator.url);
+  try {
+    const query = await makeFilm(page, studio.url, [
+      "Silent red light",
+      "Blue bell rings",
+    ]);
+    const job = page.getByRole("region", { name: "Film job" });
+    await expect(job.getByRole("alert")).toContainText("Film failed · Shot 2", {
+      timeout: 30000,
+    });
+    studio = await restartInGenerate(
+      page,
+      studio,
+      library,
+      generator.url,
+      query,
+    );
+    const endpoint =
+      studio.url +
+      "/api/projects/" +
+      new URLSearchParams(query).get("project") +
+      "/films";
+    const failed = (await (await page.request.get(endpoint)).json()).latest;
+    const retry = page.getByRole("button", { name: "Retry film", exact: true });
+    await expect(retry).toBeVisible();
+    await checkJobLayout(retry, info);
+    await retry.click();
+    const review = page.getByRole("button", { name: "Review cut" });
+    await expect(review).toBeVisible({ timeout: 30000 });
+    await review.click();
+    await expect(page.getByLabel("Film player")).toBeVisible();
+    const stale = await page.request.post(endpoint, {
+      data: {
+        action: "retry",
+        cutId: failed.id,
+        revision: failed.board.revision,
+        settings: failed.settings,
+      },
+    });
+    expect(stale.ok()).toBe(false);
+    const { current } = await (await page.request.get(endpoint)).json();
+    expect(current.takeIds[0]).toBe(failed.takeIds[0]);
+    expect(current.takeIds[1]).not.toBe(failed.takeIds[1]);
+    expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
+      "Silent red light",
+      "Blue bell rings",
+      "Blue bell rings",
+    ]);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
 
 test("restart after the generator accepts a shot recovers the queued render and its film", async ({
   page,
 }, info) => {
+  test.setTimeout(300000);
   const generator = await startGenerator(info.outputPath("backend"));
   generator.faults.holdResponse = true;
   const library = info.outputPath("library");
@@ -66,6 +234,7 @@ test("restart after the generator accepts a shot recovers the queued render and 
 test("restart during collection retrieves the recorded output after history expires and a transfer breaks", async ({
   page,
 }, info) => {
+  test.setTimeout(240000);
   const generator = await startGenerator(info.outputPath("backend"));
   generator.faults.holdMedia = true;
   const library = info.outputPath("library");
@@ -103,6 +272,7 @@ test("restart during collection retrieves the recorded output after history expi
 test("an unconfirmed submission can be checked again against history without duplicating the shot", async ({
   page,
 }, info) => {
+  test.setTimeout(180000);
   const generator = await startGenerator(info.outputPath("backend"));
   generator.faults.dropResponse = true;
   generator.faults.unavailableQueue = true;
@@ -113,18 +283,53 @@ test("an unconfirmed submission can be checked again against history without dup
     const recheck = page.getByRole("button", { name: "Recheck generator" });
     await expect(recheck).toBeVisible({ timeout: 20000 });
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    const generate = page.getByRole("button", {
+      name: "Generate",
+      exact: true,
+    });
+    await expect(generate).toHaveAccessibleDescription("Needs attention");
+    await generate.click();
     await expect(page.getByRole("region", { name: "Film job" })).toContainText(
       "Needs review",
     );
     expect(generator.submissions).toHaveLength(1);
+    const endpoint = `${studio.url}/api/projects/${new URL(page.url()).searchParams.get("project")}/films`;
+    const { latest } = await (await page.request.get(endpoint)).json();
+    const request = {
+      revision: latest.board.revision,
+      settings: latest.settings,
+    };
+    for (const data of [
+      request,
+      { ...request, action: "retry", cutId: latest.id },
+    ]) {
+      const response = await page.request.post(endpoint, { data });
+      expect(response.ok()).toBe(false);
+      expect(await response.text()).toContain("Recheck");
+    }
+    await expect(
+      page.getByRole("button", { name: "Generate film", exact: true }),
+    ).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Retry film" })).toHaveCount(
+      0,
+    );
     generator.faults.revealHistory = true;
     await page.reload();
     await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await expect(generate).toHaveAccessibleDescription("Needs attention");
+    await generate.click();
     const job = page.getByRole("region", { name: "Film job" });
-    await expect(job.getByRole("alert")).toContainText("Film failed");
+    await expect(job.getByRole("alert")).toContainText(
+      "Shot 1 submission unconfirmed",
+    );
     const recover = job.getByRole("button", { name: "Recheck shot 1" });
     await checkJobLayout(recover, info);
     await recover.click();
+    const repeated = await page.request.post(
+      endpoint.replace(/films$/, "takes"),
+      { data: { action: "recheck", takeId: latest.takeIds[0] } },
+    );
+    expect(repeated.ok()).toBe(false);
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();
@@ -133,6 +338,8 @@ test("an unconfirmed submission can be checked again against history without dup
     await expect
       .poll(() => player.evaluate((el: HTMLVideoElement) => el.videoWidth))
       .toBe(512);
+    await expect(generate).toHaveAccessibleDescription("");
+    await generate.click();
     await expect(job.getByRole("status")).toContainText("Film complete");
     await expect(recover).toHaveCount(0);
     expect(generator.submissions).toHaveLength(1);
@@ -145,6 +352,7 @@ test("an unconfirmed submission can be checked again against history without dup
 test("interrupting assembly keeps the complete film playable and rebuilds the trimmed edit from saved takes", async ({
   page,
 }, info) => {
+  test.setTimeout(300000);
   const generator = await startGenerator(info.outputPath("backend"));
   const library = info.outputPath("library");
   let studio = await startStudio(library, generator.url);
@@ -175,8 +383,8 @@ test("interrupting assembly keeps the complete film playable and rebuilds the tr
       await page.getByLabel("Trim start (frames)").fill("4");
       await page.getByRole("button", { name: "Apply trims" }).click();
       await expect(
-        page.getByRole("region", { name: "Film job" }).getByRole("status"),
-      ).toContainText("Assembling film");
+        page.getByRole("button", { name: "Generate", exact: true }),
+      ).toHaveAccessibleDescription("Assembling");
       await killed;
     } finally {
       watcher.close();

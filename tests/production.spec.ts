@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { startStudio } from "./studio.ts";
+import { generateFilm, startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
 
@@ -146,7 +146,7 @@ test("a character's shot inherits the project opening image and scene workflow, 
       ratio: 1,
     });
     await page.screenshot({ path: info.outputPath("desktop-production.png") });
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await expect.poll(() => generator.submissions.length).toBe(1);
     expect(generator.submissions[0]["7"].class_type).toBe("WanImageToVideo");
     expect(generator.submissions[0]["7"].inputs).toMatchObject({
@@ -208,10 +208,12 @@ test("preflight checks the final shot before GPU submission and freezes register
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
     const generate = page.getByRole("button", { name: "Generate film" });
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(generate).toHaveAccessibleDescription(
       /Shot 2.*missing.safetensors/,
     );
     await expect(generate).toBeDisabled();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByRole("button", { name: /^1\. Establish station/ }).click();
     await page
       .getByLabel("Render prompt", { exact: true })
@@ -219,9 +221,11 @@ test("preflight checks the final shot before GPU submission and freezes register
     await expect(
       page.getByRole("status", { name: "Workflow check" }),
     ).toContainText(/Shot 2.*missing.safetensors/);
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(generate).toHaveAccessibleDescription(
       /Shot 2.*missing.safetensors/,
     );
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Save storyboard", exact: true }),
     ).toBeEnabled();
@@ -238,7 +242,7 @@ test("preflight checks the final shot before GPU submission and freezes register
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await expect.poll(() => gen.submissions.length, { timeout: 30000 }).toBe(2);
     expect(gen.submissions[1]["5"].inputs.text).toBe("Follow rider NIGHTRIDER");
     expect(gen.submissions[1]["7"].inputs.length).toBe(81);
@@ -319,7 +323,7 @@ test("a long reference library keeps the last keyboard selection, preview and ge
         for (const control of [
           button("Close library"),
           button("Save storyboard"),
-          button("Generate film"),
+          button("Continue to generation"),
           button("Check storyboard"),
           page
             .getByLabel("Preview of shot 1")
@@ -331,6 +335,15 @@ test("a long reference library keeps the last keyboard selection, preview and ge
         path: info.outputPath(`library-${viewport.width}.png`),
       });
     }
+    await button("Continue to generation").press("Enter");
+    await expect(button("Generate film")).toBeDisabled();
+    await button("Go to storyboard").press("Enter");
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue("Station 20.png");
+    await expect(button("Station 20.png")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await page.keyboard.press("Escape");
     await expect(button("Open library")).toBeFocused();
     await button("Add shot").click();

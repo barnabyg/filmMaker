@@ -15,7 +15,7 @@ test("follow the submitted queue and play a finished shot while the next renders
     await page.getByLabel("Project name").fill("Night train");
     await button("Create project").click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
-    await button("Rendering").click();
+    await button("Generate").click();
     await button("Go to storyboard").click();
     for (const prompt of ["Platform", "Arrival", "Departure"]) {
       await button("Add shot").click();
@@ -23,8 +23,8 @@ test("follow the submitted queue and play a finished shot while the next renders
     }
     await button("Save storyboard").click();
     generator.faults.holdSecond = true;
+    await button("Continue to generation").click();
     await button("Generate film").click();
-    await button("View queue").click();
     const monitor = page.getByRole("region", { name: "Rendering monitor" });
     await expect(monitor.getByText("33%")).toBeVisible({ timeout: 30000 });
     await expect(monitor.getByText(/Estimated remaining/)).toBeVisible();
@@ -39,6 +39,7 @@ test("follow the submitted queue and play a finished shot while the next renders
     await page.clock.setFixedTime(Date.now() + 90000);
     await expect(monitor.getByText(/No generator response/)).toBeVisible();
     await page.clock.setFixedTime(Date.now());
+    await monitor.getByRole("button", { name: /1\. Platform/ }).click();
     await button("Storyboard").click();
     await expect(
       page.getByRole("button", { name: /1\. Platform/ }).locator("video"),
@@ -46,7 +47,12 @@ test("follow the submitted queue and play a finished shot while the next renders
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Edited later");
-    await button("Rendering").click();
+    await button("Continue to generation").press("Enter");
+    await expect(monitor).toBeFocused();
+    await expect(page.getByLabel("Film job")).toContainText(
+      "Unsaved edits excluded",
+    );
+    await expect(button("Follow latest")).toBeVisible();
     await expect(
       monitor.getByText("3. Departure", { exact: true }),
     ).toBeVisible();
@@ -66,11 +72,18 @@ test("follow the submitted queue and play a finished shot while the next renders
         await expect(video).toBeInViewport({ ratio: 1 });
       }
     }
+    await button("Pause after active shot").click();
+    await expect(monitor.getByText(/Estimated remaining/)).toBeHidden();
     generator.release();
+    await expect(button("Resume film")).toBeVisible({ timeout: 30000 });
+    await expect(monitor.getByText("66%")).toBeVisible();
+    await expect(video).toBeVisible();
+    await button("Resume film").click();
     await expect(monitor.getByText("100%")).toBeVisible({ timeout: 30000 });
     await expect(button("Review cut")).toBeVisible({ timeout: 30000 });
-    await monitor.getByRole("button", { name: /1\. Platform/ }).click();
     await expect(video).toBeVisible();
+    await button("Follow latest").click();
+    await expect(monitor.getByLabel("Rendered shot 3")).toBeVisible();
     await button("Review cut").click();
     await expect(page.getByLabel("Film player")).toBeVisible();
   } finally {

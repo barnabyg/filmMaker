@@ -2,8 +2,34 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import type { Page } from "@playwright/test";
 
+export async function generateFilm(page: Page) {
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Generate film", exact: true })
+    .click();
+}
+
 export async function openStandaloneTestRender(page: Page) {
   await page.getByText("Standalone test render", { exact: true }).click();
+}
+
+export async function restartInGenerate(
+  page: Page,
+  studio: Awaited<ReturnType<typeof startStudio>>,
+  library: string,
+  backend: string,
+  query: string,
+) {
+  await studio.stop();
+  const restarted = await startStudio(library, backend);
+  try {
+    await page.goto(restarted.url + query);
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    return restarted;
+  } catch (error) {
+    await restarted.stop();
+    throw error;
+  }
 }
 
 export async function startStudio(

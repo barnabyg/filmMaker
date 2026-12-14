@@ -6,8 +6,10 @@
   min-width: 0;
   gap: 8px 24px;
   order: -1;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #394448;
+}
+.board-save:has(.film-job)
+  > [aria-label="GPU activity"]:not(:has(.gpu-notice)) {
+  display: none;
 }
 .job-phase {
   flex: 1 1 18rem;
@@ -18,6 +20,9 @@
 }
 .job-phase strong[data-failed="true"] {
   color: #ffc3a8;
+}
+.film-job > button {
+  scroll-margin-block: 8px;
 }
 .film-job p {
   color: #e1edee;

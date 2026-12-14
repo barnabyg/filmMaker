@@ -1,4 +1,4 @@
-[data-stage="Rendering"] .project-settings {
+[data-stage="Generate"] .project-settings {
   padding: 0;
   border: 0;
   background: none;
@@ -13,9 +13,37 @@
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
+.film-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #bed0d9;
+}
+.film-summary > strong {
+  color: #98e3cb;
+}
+.film-summary :where(p) strong {
+  color: #ffc1ae;
+}
+.render-empty .export-settings {
+  width: min(100%, 40rem);
+  text-align: left;
+  min-width: 0;
+}
+.render-empty .export-settings summary {
+  text-align: center;
+}
+.render-empty .generation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.render-empty .generation-state {
+  max-width: 36rem;
+}
 .render-empty {
   justify-items: center;
-  align-content: center;
+  align-content: safe center;
   text-align: center;
 }
 .render-monitor h2,
@@ -186,13 +214,13 @@
   accent-color: #83caff;
 }
 @media (min-width: 960px) and (min-height: 640px) {
-  [data-stage="Rendering"] .production-tools > fieldset,
-  [data-stage="Rendering"] [aria-label="Film export"],
+  [data-stage="Generate"] .production-tools > fieldset,
+  [data-stage="Generate"] [aria-label="Film export"],
   .render-monitor,
-  .render-empty {
+  .render-empty:only-of-type {
     height: 100%;
   }
-  [data-stage="Rendering"] .production-tools > fieldset,
+  [data-stage="Generate"] .production-tools > fieldset,
   .render-monitor {
     grid-template-rows: minmax(0, 1fr);
   }

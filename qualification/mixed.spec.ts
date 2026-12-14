@@ -3,7 +3,7 @@ import { test, expect, chromium, type Browser } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { startStudio } from "../tests/studio.ts";
+import { generateFilm, startStudio } from "../tests/studio.ts";
 import {
   audioPeaks,
   planCyclist,
@@ -69,7 +69,7 @@ test("unattended mixed cyclist film, selective retake and assembly-only restore"
       node: process.version,
       browser: browser.version(),
     });
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await expect(page.getByRole("region", { name: "Film job" })).toBeVisible();
     const start = new Date().toISOString();
     await browser.close();

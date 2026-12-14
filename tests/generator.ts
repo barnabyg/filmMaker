@@ -427,10 +427,16 @@ export async function startGenerator(
     socket.write(
       `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
     );
+    // A restarted studio reconnects with the same take ID. Retire the old
+    // stream even if the peer has only half-closed its upgraded connection.
+    observers.get(id)?.destroy();
     observers.set(id, socket);
+    socket.on("end", () => socket.destroy());
     socket.on("data", () => socket.end());
     socket.on("error", () => socket.destroy());
-    socket.on("close", () => observers.delete(id));
+    socket.on("close", () => {
+      if (observers.get(id) === socket) observers.delete(id);
+    });
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");

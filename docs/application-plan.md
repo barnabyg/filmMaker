@@ -6,8 +6,9 @@ filmMaker turns a scenario into an editable sequence of shots, renders them thro
 
 1. **Describe the film.** Enter the scenario, approximate running time, visual style and any dialogue. Choose a default model workflow and drop in any references you already have. A reference can depict a character, costume, location or prop, or specify an exact opening frame.
 2. **Plan the shots.** A configurable language model turns the scenario into story beats, then proposes shots that fit the chosen workflows. For each shot it records the action, framing, duration, subjects, opening and closing state, sound, and how it connects to its neighbour. The application checks timings, asset IDs and workflow limits before accepting the plan. If a beat needs more time than a workflow allows, split it at a visible action or a motivated cut. Preserve user-written dialogue and flag lines that cannot fit.
-3. **Review or run.** The storyboard shows the proposed sequence, total time and missing inputs. Edit a prompt, lock a shot, reorder shots or change a workflow. Replanning preserves locked shots and shows proposed changes to the others. With valid inputs, **Generate film** runs the whole sequence without requiring approval between shots.
-4. **Review the cut.** Play the assembled film and select a shot directly from the playhead. Regenerate one shot or a selection, compare the takes in context, and switch back to an earlier take at any time.
+3. **Review or run.** The storyboard shows the proposed sequence, total time and missing inputs. Edit a prompt, lock a shot, reorder shots or change a workflow. Replanning preserves locked shots and shows proposed changes to the others. Choose **Save storyboard** to keep a revision. **Continue to generation** opens **Generate** without saving or submitting. Return to Storyboard to resolve any unsaved changes. On Generate, choose **Check storyboard** and follow any error link to the affected brief, shot or reference field. Correct the frame rate directly on Generate. The studio retains output settings when you return, checks edits automatically and lets you retry a failed connection with **Check storyboard**. Once ready, **Generate film** starts the saved sequence without requiring approval between shots.
+4. **Monitor generation.** Setup collapses while the submitted cut renders and assembles. The job shows its original revision and output settings alongside any later storyboard changes. Select a completed shot to keep its preview while work continues, or choose **Follow latest**. When the film is ready, choose **Review cut** or **Prepare another run**.
+5. **Review the cut.** Play the assembled film and select a shot directly from the playhead. Regenerate one shot or a selection, compare the takes in context, and switch back to an earlier take at any time.
 
 ### Example storyboard
 
@@ -40,7 +41,7 @@ Design for a wide desktop display with a large preview. A 2560 × 1440 layout is
 | Right  | Selected shot's action, prompt, duration, workflow, references and LoRA strengths. Show inherited settings and expose seed and sampling controls on demand. |
 | Bottom | Full-width storyboard with thumbnails, durations and job states. Multi-select for retakes. Show affected continuations when changing a take.                |
 
-The main actions are **Generate film**, **Rerun selected**, and **Use this take**. During an overnight run, show the active shot, elapsed time, last backend update, completed count, and any blocked shot. Offer pause-after-current so work already on the GPU can finish.
+The main actions are **Generate film**, **Rerun selected**, and **Use this take**. Follow the current shot, pause, assembly or **Needs attention** indicator beside **Generate** from any tab. Open **Generate** after a reload to see the same submitted revision, elapsed time, last backend update, completed count and any blocked shots. The previous cut stays available in **Review & export**. Pause lets the active shot finish and leaves the queue available to resume. Confirming **Cancel remaining shots** permanently skips this run’s unstarted shots, even across restart. The active shot can finish and its take stays available.
 
 ## Local ComfyUI integration
 
@@ -54,6 +55,8 @@ Use one ComfyUI adapter for both models. Register a versioned **workflow profile
 Keep backend operations narrow: discover capabilities, stage assets, submit a render, inspect its status and collect its outputs. If an essential H3 workflow proves impractical in ComfyUI on the available hardware, WanGP is a candidate second adapter. It documents both reference upload and model-specific validation. [WanGP API](https://github.com/deepbeepmeep/WanGP/blob/main/docs/API.md)
 
 ## Retakes, assembly and overnight recovery
+
+On Generate, use **Recheck shot** after an unconfirmed submission to look up the existing job in the generator queue or history. After a confirmed failure, save corrections and choose **Retry film** to reuse compatible completed takes. A changed source take or frame requires a new continuation. Open **Review cut** after a successful recovery.
 
 Use a React and TypeScript web UI, a local TypeScript service with one background render worker, SQLite for project state and jobs, and ordinary project folders for reference media, takes and exports. Configure the scenario-planning model separately from the video backend. Once the shot plan is saved, rendering and assembling that revision can run without another language-model call.
 
