@@ -40,6 +40,7 @@ export function projects(): Project[] {
 export function createProject(name: string) {
   const project = { id: randomUUID(), name };
   const board = blankStoryboard();
+  board.filmPreset = "wide";
   board.defaults = { profile: h3Profile.id };
   db.exec("BEGIN");
   try {

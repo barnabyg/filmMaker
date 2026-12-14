@@ -78,6 +78,9 @@ export async function prepareShots(
     sources = new Map<string, Source>(),
     verified = new Set<string>();
   const prepared: Take[] = [];
+  const size = board.filmPreset
+    ? { width: settings.width, height: settings.height }
+    : undefined;
   const timeline = cutTimeline({ board, settings });
   for (const [i, shot] of board.shots.entries()) {
     if (focus && !required.has(shot.id)) continue;
@@ -86,7 +89,14 @@ export async function prepareShots(
         throw new InputError("Duration is less than one export frame.", {
           field: "duration",
         });
-      const take = shotTake(project, board, shot, images, randomInt(2 ** 32));
+      const take = shotTake(
+        project,
+        board,
+        shot,
+        images,
+        randomInt(2 ** 32),
+        size,
+      );
       if (shot.continuation) {
         if (take.profile !== openingProfile.id)
           throw Error("This workflow cannot continue from a source frame.");

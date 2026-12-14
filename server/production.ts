@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import {
   categories,
+  filmSize,
   effectiveInputs,
   inputRoles,
   maxReferenceDetails,
@@ -159,6 +160,7 @@ export function shotTake(
   shot: Shot,
   images: ImageAsset[],
   seed: number,
+  size = board.filmPreset ? filmSize(board, board.filmPreset) : undefined,
 ): Take {
   images = images.map((image) => ({
     ...image,
@@ -205,7 +207,10 @@ export function shotTake(
     prompt: shot.prompt,
     seed,
     loras,
-    settings: { ...timing, ...nativeSize(profile, inputs.nativePreset) },
+    settings: {
+      ...timing,
+      ...(size ?? nativeSize(profile, inputs.nativePreset)),
+    },
   };
   if (profile === h3Profile.id) {
     take.references = resolveReferences(references, images, shot.prompt);

@@ -133,23 +133,23 @@ test("export timing changes the shortest supported cut at the current shot bound
   page,
   project,
 }) => {
-  await page.getByText("Export settings", { exact: true }).click();
-  await page.getByLabel("Export frame rate").fill("1");
+  await page.getByText("Film format", { exact: true }).click();
+  await page.getByLabel("Film frame rate").fill("1");
   const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
   await expect(duration).toHaveAccessibleDescription(/0.5–5 s.*1\/16 s.*1 fps/);
   await duration.fill("0.5");
   await page.getByRole("button", { name: "Add shot", exact: true }).click();
   await page.getByLabel("Render prompt").fill("Moonset");
   await expect(duration).toHaveAccessibleDescription(/1–5 s.*1\/16 s.*1 fps/);
-  const width = page.getByLabel("Export width");
-  await width.fill("481");
-  await page.getByText("Export settings", { exact: true }).click();
+  const rate = page.getByLabel("Film frame rate");
+  await rate.fill("481");
+  await page.getByText("Film format", { exact: true }).click();
   await page.getByRole("button", { name: "Check storyboard" }).click();
   await page
-    .getByRole("link", { name: /Use even export dimensions/ })
+    .getByRole("link", { name: /Use a whole frame rate/ })
     .press("Enter");
-  await expect(width).toBeFocused();
-  await expect(width).toHaveAccessibleDescription(/even export dimensions/);
+  await expect(rate).toBeFocused();
+  await expect(rate).toHaveAccessibleDescription(/a whole frame rate/);
   expect(project.submissions).toHaveLength(0);
 });
 

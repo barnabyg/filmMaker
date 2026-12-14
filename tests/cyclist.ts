@@ -101,10 +101,8 @@ export async function planCyclist(page: Page, url: string) {
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision",
   );
-  await page.getByText("Export settings", { exact: true }).click();
-  await page.getByLabel("Export width").fill("640");
-  await page.getByLabel("Export height").fill("368");
-  await page.getByLabel("Export frame rate").fill("24");
+  await page.getByText("Film format", { exact: true }).click();
+  await page.getByLabel("Film frame rate").fill("24");
   return await response.json();
 }
 
@@ -124,7 +122,7 @@ export async function playFilm(page: Page) {
     await video.play();
     return [video.videoWidth, video.videoHeight, video.duration];
   });
-  expect(metadata).toEqual([640, 368, 20]);
+  expect(metadata).toEqual([512, 288, 20]);
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0.1);

@@ -94,9 +94,9 @@ test("reordering same-named character and setting images preserves prompt meanin
       .selectOption("15");
     const size = page
       .getByRole("form", { name: "Test take settings" })
-      .getByRole("combobox", { name: /Native resolution/ });
+      .getByRole("combobox", { name: /Test render size/ });
     await size.selectOption("portrait-large");
-    await expect(size).toHaveAccessibleDescription(/High GPU memory risk/);
+    await expect(size).toHaveAccessibleDescription(/ComfyUI memory management/);
     await render.click();
     await expect(
       page.getByRole("button", { name: "Take 2 · ready" }),

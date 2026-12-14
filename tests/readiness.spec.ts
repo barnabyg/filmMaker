@@ -38,8 +38,8 @@ test("persistent controls can generate a saved revision without a planner", asyn
       "Workflow ready",
     );
     await page.getByText("Advanced shot inputs", { exact: true }).click();
-    await page.getByText("Export settings", { exact: true }).click();
-    await page.getByLabel("Export frame rate").focus();
+    await page.getByText("Film format", { exact: true }).click();
+    await page.getByLabel("Film frame rate").focus();
     for (const [width, height] of [
       [1920, 1080],
       [390, 844],
@@ -124,13 +124,11 @@ test("export controls explain invalid settings, incomplete shots and pending che
     resume();
     await save.click();
     await expect(generate).toBeEnabled();
-    await page.getByText("Export settings", { exact: true }).click();
-    await page.getByLabel("Export width").fill("3");
+    await page.getByText("Film format", { exact: true }).click();
+    await page.getByLabel("Film frame rate").fill("121");
     await expect(generate).toBeDisabled();
-    await expect(generate).toHaveAccessibleDescription(
-      /even export dimensions/i,
-    );
-    await page.getByLabel("Export width").fill("320");
+    await expect(generate).toHaveAccessibleDescription(/a whole frame rate/i);
+    await page.getByLabel("Film frame rate").fill("16");
     await expect(generate).toBeEnabled();
     expect(generator.submissions).toHaveLength(0);
   } finally {

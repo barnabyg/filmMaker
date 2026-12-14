@@ -540,7 +540,7 @@ test("a standalone test take plays without changing the storyboard or current cu
   }
 });
 
-test("shared export settings stay reachable before the first cut and focus invalid fields in review", async ({
+test("film format settings stay reachable before the first cut and focus invalid fields in review", async ({
   page,
 }, info) => {
   const gen = await startGenerator(info.outputPath("backend"));
@@ -557,29 +557,29 @@ test("shared export settings stay reachable before the first cut and focus inval
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Train arrives");
-    const settings = page.getByText("Export settings", { exact: true });
+    const settings = page.getByText("Film format", { exact: true });
     await expect(settings).toBeInViewport({ ratio: 1 });
     await settings.press("Enter");
-    const width = page.getByLabel("Export width");
-    await width.fill("640");
+    const rate = page.getByLabel("Film frame rate");
+    await rate.fill("24");
     await button("Review & export").click();
     await expect(page.getByText(/No cut yet/)).toBeInViewport({ ratio: 1 });
-    await expect(width).toHaveValue("640");
-    await width.fill("641");
+    await expect(rate).toHaveValue("24");
+    await rate.fill("121");
     await settings.press("Enter");
     await button("Check storyboard").click();
     await page
-      .getByRole("link", { name: /Use even export dimensions/ })
+      .getByRole("link", { name: /Use a whole frame rate/ })
       .press("Enter");
-    await expect(width).toBeFocused();
-    await expect(width).toBeInViewport({ ratio: 1 });
+    await expect(rate).toBeFocused();
+    await expect(rate).toBeInViewport({ ratio: 1 });
     await expect(button("Review & export")).toHaveAttribute(
       "aria-current",
       "step",
     );
-    await width.fill("320");
+    await rate.fill("30");
     await button("Storyboard").click();
-    await expect(width).toHaveValue("320");
+    await expect(rate).toHaveValue("30");
     expect(gen.submissions).toHaveLength(0);
   } finally {
     await studio.stop();
@@ -630,7 +630,7 @@ test("keyboard review of a long list keeps the cut and marked-shot actions in re
           page.getByLabel("Review take"),
           page.getByRole("button", { name: "Apply trims" }),
           page.getByRole("button", { name: "Render 1 marked shot" }),
-          page.getByText("Export settings", { exact: true }),
+          page.getByText("Film format", { exact: true }),
         ])
           await expect(control).toBeInViewport({ ratio: 1 });
         expect(

@@ -31,7 +31,7 @@ Changing the bicycle in shot 1 affects the opening of shot 2. Shot 3 can keep it
 
 ## Desktop workspace
 
-Design for a wide desktop display with a large preview. A 2560 × 1440 layout is a useful design target. Export resolution is a separate project setting.
+Design for a wide desktop display with a large preview. A 2560 × 1440 layout is a useful design target. A single film format sets the generated frame size and MP4 resolution.
 
 | Area   | Everyday use                                                                                                                                                |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |

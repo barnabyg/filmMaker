@@ -1049,6 +1049,8 @@ export function Storyboard({
           <fieldset disabled={disabled}>
             <section className="production-pane project-settings">
               <FilmStudio
+                board={board}
+                setPreset={(filmPreset) => edit({ ...board, filmPreset })}
                 reorderCut={reorderCut}
                 bar={bar}
                 disabled={disabled || !!proposal}

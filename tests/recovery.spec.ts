@@ -54,7 +54,7 @@ test("restart after the generator accepts a shot recovers the queued render and 
     await expect(player).toBeVisible({ timeout: 15000 });
     await expect
       .poll(() => player.evaluate((el: HTMLVideoElement) => el.videoWidth))
-      .toBe(480);
+      .toBe(512);
     expect(generator.submissions).toHaveLength(1);
   } finally {
     generator.release();
@@ -132,7 +132,7 @@ test("an unconfirmed submission can be checked again against history without dup
     await expect(player).toBeVisible({ timeout: 30000 });
     await expect
       .poll(() => player.evaluate((el: HTMLVideoElement) => el.videoWidth))
-      .toBe(480);
+      .toBe(512);
     await expect(job.getByRole("status")).toContainText("Film complete");
     await expect(recover).toHaveCount(0);
     expect(generator.submissions).toHaveLength(1);
