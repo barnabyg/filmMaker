@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { existsSync } from "node:fs";
 import { inputTarget } from "../shared/production.ts";
 import { openingProfile } from "../shared/opening.ts";
 import type { Shot, Storyboard } from "../shared/storyboard.ts";
@@ -5,9 +7,9 @@ import type { Project, Take } from "../shared/types.ts";
 
 import { sourceFrame } from "./source-frame.ts";
 import type { ExportFrame } from "../shared/types.ts";
-import { cutTimeline, defaultExport } from "../shared/film.ts";
+import { cutTimeline, defaultExport, type Cut } from "../shared/film.ts";
 import { projectImages } from "./assets.ts";
-import { findTake } from "./takes.ts";
+import { findTake, takePath } from "./takes.ts";
 import { shotTake } from "./production.ts";
 import { inventory, checkTake } from "./capabilities.ts";
 import { InputError } from "./http.ts";
@@ -54,11 +56,45 @@ function continueFrom(
     },
   };
 }
+function renderInputs(take: Take) {
+  const {
+    projectId,
+    shotId,
+    profile,
+    prompt,
+    settings,
+    loras,
+    references,
+    continuation,
+    openingImage,
+  } = take;
+  return {
+    projectId,
+    shotId,
+    profile,
+    prompt,
+    settings,
+    loras: loras ?? [],
+    references,
+    openingImage:
+      continuation || openingImage?.id === take.id
+        ? undefined
+        : openingImage?.id,
+    continuation: continuation && {
+      shotId: continuation.shotId,
+      takeId: continuation.takeId,
+      pinned: continuation.binding?.pinnedTake,
+      followsEnd: !!continuation.binding?.cutEnd,
+      frame: continuation.frame,
+    },
+  };
+}
 export async function prepareShots(
   project: Project,
   board: Storyboard,
   settings = defaultExport,
   focus?: string,
+  retry?: Cut,
 ) {
   if (!board.shots.length) throw new InputError("Add a shot to the storyboard");
   const required = new Set<string>();
@@ -77,15 +113,18 @@ export async function prepareShots(
     images = projectImages(project.id),
     sources = new Map<string, Source>(),
     verified = new Set<string>();
+  const candidates = new Map(
+    retry?.board.shots.map((shot, i) => [shot.id, retry.takeIds[i]]),
+  );
   const prepared: Take[] = [];
   const size = board.filmPreset
     ? { width: settings.width, height: settings.height }
     : undefined;
-  const timeline = cutTimeline({ board, settings });
+  const timeline = cutTimeline({ board, settings, trims: retry?.trims });
   for (const [i, shot] of board.shots.entries()) {
     if (focus && !required.has(shot.id)) continue;
     try {
-      if (timeline[i].frames < 1)
+      if (timeline[i].endFrame <= timeline[i].startFrame)
         throw new InputError("Duration is less than one export frame.", {
           field: "duration",
         });
@@ -108,12 +147,26 @@ export async function prepareShots(
         take.status = "waiting";
       }
       await checkTake(take, catalog, verified);
+      const id = candidates.get(shot.id);
+      const previous = id ? findTake(id) : undefined;
+      const selected =
+        previous?.status === "ready" &&
+        previous.media &&
+        previous.media.duration * settings.fps + 1 >=
+          timeline[i].frames - timeline[i].tail &&
+        isDeepStrictEqual(renderInputs(previous), renderInputs(take)) &&
+        existsSync(takePath(previous))
+          ? previous
+          : take;
       sources.set(shot.id, {
         shot,
-        take,
-        end: { frame: timeline[i].frames - 1, fps: settings.fps },
+        take: selected,
+        end: {
+          frame: timeline[i].frames - timeline[i].tail - 1,
+          fps: settings.fps,
+        },
       });
-      prepared.push(take);
+      prepared.push(selected);
     } catch (e) {
       throw new InputError(
         `Shot ${i + 1}: ${(e as Error).message}`,

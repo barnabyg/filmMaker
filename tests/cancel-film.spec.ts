@@ -214,6 +214,48 @@ test("cancelling before the first shot leaves another project running and keeps 
   }
 });
 
+test("cancelling while paused keeps already blocked continuations stopped on recheck", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("generator"));
+  generator.faults.dropResponse = true;
+  generator.faults.unavailableQueue = true;
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Cancelled journey");
+    await button(page, "Create project").click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
+    await addShot(page, "Cyclist arrives");
+    await addShot(page, "Cyclist dismounts", true);
+    await addShot(page, "Platform");
+    await button(page, "Save storyboard").click();
+    await generateFilm(page);
+    await button(page, "Pause after active shot").click();
+    await expect(button(page, "Recheck shot 1")).toBeVisible({
+      timeout: 30000,
+    });
+    page.once("dialog", (d) => d.accept());
+    await button(page, "Cancel remaining shots").click();
+    const job = page.getByRole("region", { name: "Film job" });
+    await expect(job).toContainText("Film cancelled");
+    generator.faults.revealHistory = true;
+    generator.faults.dropResponse = false;
+    await button(page, "Recheck shot 1").click();
+    await expect(job).toContainText("1 of 3 shots completed", {
+      timeout: 30000,
+    });
+    await button(page, "Job details").click();
+    await expect(job.getByRole("listitem").nth(1)).toContainText(
+      /Cancelled|Blocked/,
+    );
+    expect(generator.submissions).toHaveLength(1);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
 test("rechecking an uncertain shot recovers its take without reviving cancelled continuations", async ({
   page,
 }, info) => {

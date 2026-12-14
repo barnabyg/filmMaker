@@ -405,9 +405,13 @@ async function projectRoute(
       }
       json(
         res,
-        data.action
-          ? await editFilm(project, data)
-          : await generateFilm(project, data.revision, data.settings),
+        data.action === "retry"
+          ? await generateFilm(project, data.revision, data.settings, {
+              cutId: data.cutId,
+            })
+          : data.action
+            ? await editFilm(project, data)
+            : await generateFilm(project, data.revision, data.settings),
         202,
       );
 

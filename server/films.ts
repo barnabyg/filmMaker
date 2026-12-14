@@ -51,6 +51,33 @@ function latest(projectId: string, ready = false) {
       .get(projectId),
   );
 }
+// Editorial assembly can supersede a failed job without resolving its submission.
+function unresolved(projectId: string) {
+  const row = db
+    .prepare(`SELECT t.id,choice.key AS position,c.record,json_extract(t.record,'$.status') AS state
+ FROM cuts c JOIN json_each(c.record,'$.takeIds') choice JOIN takes t ON t.id=choice.value
+ WHERE c.project_id=? AND (json_extract(t.record,'$.status')='review'
+ OR (c.status='cancelled' AND json_extract(t.record,'$.status') IN ('rendering','queued')))
+ ORDER BY c.id DESC,choice.key LIMIT 1`)
+    .get(projectId);
+  if (!row) return;
+  const { board }: Cut = JSON.parse(String(row.record));
+  return {
+    takeId: String(row.id),
+    shot: Number(row.position) + 1,
+    revision: board.revision,
+    checking: row.state !== "review",
+  };
+}
+
+function requireResolved(projectId: string) {
+  const submission = unresolved(projectId);
+  if (submission)
+    throw new FilmError(
+      `Recheck shot ${submission.shot} from revision ${submission.revision} before rendering again.`,
+    );
+}
+
 export function films(projectId: string): FilmState {
   const candidates: NonNullable<FilmState["candidates"]> = Object.create(null);
   const rows = db
@@ -96,6 +123,7 @@ export function films(projectId: string): FilmState {
     current && draft && continuationImpacts(current, draft, new Set());
   return {
     latest: cut,
+    unresolved: unresolved(projectId),
     progress,
     current,
     boardEdit:
@@ -130,6 +158,7 @@ export async function generateFilm(
   project: Project,
   revision: unknown,
   requested: unknown,
+  retry?: { cutId: unknown },
 ): Promise<FilmState> {
   const board = readStoryboard(project.id);
   if (board.revision !== revision)
@@ -140,12 +169,30 @@ export async function generateFilm(
     throw new FilmError(
       "Save the current storyboard before generating a film.",
     );
+  requireResolved(project.id);
   const previous = latest(project.id);
+  if (retry && (previous?.status !== "failed" || previous.id !== retry.cutId))
+    throw new FilmError("This failed film has already been replaced.");
   const settings = exportSettings(
     board,
     requested ?? previous?.settings ?? defaultExport,
   );
-  const prepared = await prepareShots(project, board, settings);
+  const retryCut = retry &&
+    previous && {
+      ...previous,
+      trims:
+        previous.board.revision === board.revision &&
+        settings.fps === previous.settings.fps
+          ? previous.trims
+          : undefined,
+    };
+  const prepared = await prepareShots(
+    project,
+    board,
+    settings,
+    undefined,
+    retryCut,
+  );
   return startCut(project.id, () => {
     if (board.revision !== readStoryboard(project.id).revision)
       throw new StoryboardConflict(
@@ -156,7 +203,7 @@ export async function generateFilm(
         "The storyboard or latest cut changed during preflight. Try again.",
       );
 
-    for (const take of prepared) storeTake(take);
+    for (const take of prepared) if (take.status !== "ready") storeTake(take);
     const takeIds = prepared.map((t) => t.id);
 
     return {
@@ -164,6 +211,8 @@ export async function generateFilm(
       board,
       takeIds,
       settings,
+      trims: retryCut?.trims,
+      compareFirst: retryCut?.compareFirst,
       status: "rendering",
     };
   });
@@ -177,7 +226,9 @@ export function startCut(
     throw new FilmError("A film is already running for this project.");
   db.exec("BEGIN IMMEDIATE");
   try {
-    insertCut(build());
+    const next = build();
+    if (next.status === "rendering") requireResolved(projectId);
+    insertCut(next);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -231,7 +282,8 @@ export function cancelFilm(projectId: string, cutId: unknown) {
       const take = findTake(id);
       if (take?.status === "rendering") active = true;
       if (take?.status !== "queued" && take?.status !== "waiting") continue;
-      take.status = "cancelled";
+      // A queued recheck already crossed the submission boundary.
+      take.status = take.submission?.sentAt ? "review" : "cancelled";
       saveTake(take);
     }
     delete cut.pauseRequested;
@@ -275,11 +327,23 @@ export function recheckSubmission(projectId: string, takeId: unknown) {
     take.status = "queued";
     delete take.error;
     saveTake(take);
+    const newest = latest(projectId);
+    const cut = read(
+      db
+        .prepare(
+          "SELECT c.id,c.record FROM cuts c WHERE project_id=? AND EXISTS (SELECT 1 FROM json_each(c.record,'$.takeIds') WHERE value=?) ORDER BY c.id DESC LIMIT 1",
+        )
+        .get(projectId, take.id),
+    );
+    if (cut?.cancelRequested)
+      throw new FilmError("Wait for cancellation to finish before rechecking.");
     // Continuations always reference an earlier take. Restore descendants in
     // creation order so multi-shot chains wait on their original sources.
     const recovering = new Set([take.id]);
     for (const dependent of projectTakes(projectId).reverse()) {
       if (
+        cut?.status === "cancelled" ||
+        !cut?.takeIds.includes(dependent.id) ||
         dependent.status !== "blocked" ||
         !dependent.continuation ||
         !recovering.has(dependent.continuation.takeId)
@@ -290,15 +354,7 @@ export function recheckSubmission(projectId: string, takeId: unknown) {
       saveTake(dependent);
       recovering.add(dependent.id);
     }
-    const newest = latest(projectId);
-    const cut = read(
-      db
-        .prepare(
-          "SELECT c.id,c.record FROM cuts c WHERE project_id=? AND status='failed' AND EXISTS (SELECT 1 FROM json_each(c.record,'$.takeIds') WHERE value=?) ORDER BY c.id DESC LIMIT 1",
-        )
-        .get(projectId, take.id),
-    );
-    if (cut) {
+    if (cut?.status === "failed") {
       if (newest?.status === "assembling" || newest?.status === "rendering")
         throw new FilmError(
           "Wait for the active film to finish, then recheck this submission.",

@@ -215,9 +215,21 @@ The qualified text graph generates 17 frames for cuts up to 1.0625 s, or 81 fram
 
 ## Recover an interrupted render or export
 
-From the repository root in PowerShell 7, with Node.js, FFmpeg, FFprobe and your configured ComfyUI generator available, run `npm.cmd ci && npm.cmd start`. Generate a two-shot film, stop the studio after ComfyUI accepts the first shot, then run the same command and reopen the project. The worker collects the accepted shot and continues the saved cut. Check the ComfyUI queue and history for one submission per shot.
+From the repository root in PowerShell 7, with Node.js, FFmpeg, FFprobe and the [dedicated ComfyUI installation](docs/dedicated-comfyui.md) running on port 8189, launch the studio with the following command.
+
+```powershell
+$env:COMFYUI_URL = 'http://127.0.0.1:8189'; pwsh -File ./scripts/start-studio.ps1
+```
+
+Generate a two-shot film, stop the studio after ComfyUI accepts the first shot, then run the same command and reopen the project. The worker collects the accepted shot and continues the saved cut. Check the ComfyUI queue and history for one submission per shot.
 
 The studio records the target generator and submission intent before sending the graph, the returned prompt ID, and the output location reported by that job. If the response is lost, it looks up the take's unique output prefix in the queue and history. Image transfers, history reads and media downloads retry temporary outages up to three times. A submission whose identity or output is still uncertain appears as **Needs review**. Check the job ID or output prefix in **Job details** and restore the original generator if necessary. Open **Generate** when it shows **Needs attention**, then select **Recheck shot** for the indicated shot. For a standalone take, use **Recheck generator** in the take monitor. Rechecking reconciles the existing submission. Dependent shots wait for recovery while independent shots can finish.
+
+If ComfyUI accepts a shot but loses the connection, restore the connection and use **Recheck shot**. Check the queue and history for one submission. New film renders and retakes stay blocked until the generator confirms the result. Rechecking a cancelled run recovers the submitted take only.
+
+For a confirmed failure, fix the reported problem and save any storyboard changes. **Retry film** uses the latest saved storyboard and current output settings. It reuses compatible completed takes from the failed job and renders missing shots, changed inputs and continuations whose source take or frame changed. Trims carry over when the revision and frame rate stay the same. **Generate film** starts a fresh render of every shot.
+
+To test retry, use two Wan text shots and cancel the second prompt in ComfyUI after it starts. Wait for **Film failed** on Generate, reopen the project, then choose **Retry film**. Check that only shot 2 gets another submission and that the previous cut remains playable until **Review cut** opens the completed film.
 
 To check assembly recovery, trim a shot in a completed film, select **Apply trims**, and stop the studio while the replacement assembles. Reopen the project with the same startup command. The old cut remains playable. The studio finishes the trimmed export from its saved takes and publishes it after FFmpeg verifies the film.
 

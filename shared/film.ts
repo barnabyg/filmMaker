@@ -58,6 +58,12 @@ export interface ContinuationImpact {
   downstream: boolean;
 }
 export interface FilmState {
+  unresolved?: {
+    takeId: string;
+    shot: number;
+    revision: number;
+    checking: boolean;
+  };
   boardEdit?: { revision: number; affected: ContinuationImpact[] };
   affected?: ContinuationImpact[];
   latest?: Cut;

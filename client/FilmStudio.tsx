@@ -97,10 +97,12 @@ export function FilmStudio({
     };
   }, [endpoint, pending]);
   const { current, latest } = film;
-  const uncertain =
-    film.progress?.findIndex((take) => take.status === "review") ?? -1;
+  const { unresolved } = film;
+  const retryable = latest?.status === "failed" && !unresolved;
   const jobAction =
-    uncertain >= 0 || (latest?.status === "rendering" && latest.pauseRequested);
+    retryable ||
+    unresolved ||
+    (latest?.status === "rendering" && latest.pauseRequested);
   useEffect(
     () =>
       setCut((previous) => (previous?.id === current?.id ? previous : current)),
@@ -135,7 +137,9 @@ export function FilmStudio({
     ? error || "Loading film export."
     : busy
       ? "Wait for the current film job to finish."
-      : generationBlocker;
+      : unresolved
+        ? "Resolve the unconfirmed submission before rendering again."
+        : generationBlocker;
   const needsSave = !blocker && (dirty || revision < 1);
   const reason =
     blocker ||
@@ -379,7 +383,7 @@ export function FilmStudio({
               mark={mark}
               playhead={() => player.current?.currentTime ?? 0}
               candidates={film.candidates}
-              busy={busy || review?.data.cutId === current.id}
+              busy={busy || !!unresolved || review?.data.cutId === current.id}
               submit={(data) => submit({ ...data, cutId: current.id })}
             />
           )}
@@ -394,7 +398,24 @@ export function FilmStudio({
                 revision={revision}
                 dirty={dirty}
                 cut={latest}
-                uncertain={uncertain}
+                retry={
+                  retryable
+                    ? () => {
+                        onGenerationStart();
+                        void submit(
+                          {
+                            action: "retry",
+                            cutId: latest.id,
+                            revision,
+                            settings: output,
+                          },
+                          onGenerationFailure,
+                        );
+                      }
+                    : undefined
+                }
+                retryDisabled={!!reason || disabled}
+                unresolved={unresolved}
                 progress={film.progress}
                 pending={pending}
                 submit={(action) => submit({ action, cutId: latest.id })}
@@ -409,10 +430,10 @@ export function FilmStudio({
   );
 }
 
-function filmStatus({ latest, progress = [] }: FilmState) {
+function filmStatus({ latest, progress = [], unresolved }: FilmState) {
   if (latest?.cancelRequested) return "Cancelling";
   if (latest?.status === "assembling") return "Assembling";
-  if (latest?.status === "failed") return "Needs attention";
+  if (unresolved || latest?.status === "failed") return "Needs attention";
   if (latest?.status !== "rendering") return "";
   if (
     progress.some((take) =>

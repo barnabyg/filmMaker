@@ -56,6 +56,8 @@ Keep backend operations narrow: discover capabilities, stage assets, submit a re
 
 ## Retakes, assembly and overnight recovery
 
+On Generate, use **Recheck shot** after an unconfirmed submission to look up the existing job in the generator queue or history. After a confirmed failure, save corrections and choose **Retry film** to reuse compatible completed takes. A changed source take or frame requires a new continuation. Open **Review cut** after a successful recovery.
+
 Use a React and TypeScript web UI, a local TypeScript service with one background render worker, SQLite for project state and jobs, and ordinary project folders for reference media, takes and exports. Configure the scenario-planning model separately from the video backend. Once the shot plan is saved, rendering and assembling that revision can run without another language-model call.
 
 - **Retakes are additive.** Save each take with its prompt, seed, profile version, settings, asset versions, and any exact upstream take and frame it consumed. Offer same-seed and new-seed retakes. For a selected batch, allow automatic use of the successful set or comparison first. Keep the current cut playable until the replacement is complete.

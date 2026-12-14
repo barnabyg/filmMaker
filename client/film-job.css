@@ -21,6 +21,9 @@
 .job-phase strong[data-failed="true"] {
   color: #ffc3a8;
 }
+.film-job > button {
+  scroll-margin-block: 8px;
+}
 .film-job p {
   color: #e1edee;
 }

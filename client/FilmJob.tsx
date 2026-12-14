@@ -30,18 +30,22 @@ export function FilmJob({
   dirty,
   cut,
   progress,
-  uncertain,
+  unresolved,
   pending,
   submit,
   recheck,
+  retry,
+  retryDisabled,
 }: {
   primary?: string;
   revision: number;
   dirty: boolean;
   cut: Cut;
-  uncertain: number;
+  unresolved: FilmState["unresolved"];
   progress: NonNullable<FilmState["progress"]>;
   pending: boolean;
+  retry?: () => void;
+  retryDisabled: boolean;
   recheck: (takeId: string) => void;
   submit: (action: "pause" | "resume" | "cancel") => void;
 }) {
@@ -69,7 +73,7 @@ export function FilmJob({
     assembling: "Assembling film",
     ready: "Film complete",
     review: "Retakes ready",
-    failed: uncertain >= 0 ? "Needs review" : "Needs attention",
+    failed: unresolved ? "Needs review" : "Needs attention",
   }[cut.status];
   return (
     <section aria-label="Film job" className="film-job">
@@ -116,7 +120,7 @@ export function FilmJob({
       {running && queued && !pausing && (
         <button
           type="button"
-          className={cut.pauseRequested && uncertain < 0 ? primary : undefined}
+          className={cut.pauseRequested && !unresolved ? primary : undefined}
           disabled={pending}
           onClick={() => submit(cut.pauseRequested ? "resume" : "pause")}
         >
@@ -139,17 +143,39 @@ export function FilmJob({
           Cancel remaining shots
         </button>
       )}
-      {uncertain >= 0 && (
+      {unresolved && (
+        <p role="alert">
+          Shot {unresolved.shot} submission unconfirmed · revision{" "}
+          {unresolved.revision}. Restore the generator and recheck the existing
+          job without submitting again.
+        </p>
+      )}
+      {unresolved && (
         <button
           type="button"
           className={primary}
-          disabled={pending}
-          onClick={() => recheck(cut.takeIds[uncertain])}
+          disabled={pending || unresolved.checking || !!cut.cancelRequested}
+          onClick={() => recheck(unresolved.takeId)}
         >
-          Recheck shot {uncertain + 1}
+          Recheck shot {unresolved.shot}
         </button>
       )}
-      {cut.status === "failed" && <p role="alert">Film failed · {cut.error}</p>}
+      {retry && (
+        <button
+          type="button"
+          className={primary}
+          disabled={retryDisabled}
+          onClick={retry}
+        >
+          Retry film
+        </button>
+      )}
+      {retry && (
+        <p>Retry the saved storyboard and reuse compatible completed takes.</p>
+      )}
+      {cut.status === "failed" && !unresolved && (
+        <p role="alert">Film failed · {cut.error}</p>
+      )}
       <dialog aria-label="Job details" ref={details}>
         <button type="button" onClick={() => details.current?.close()}>
           Close job details

@@ -10,21 +10,84 @@ import {
   startStudio,
 } from "./studio.ts";
 
-async function makeFilm(page: Page, url: string) {
+async function makeFilm(
+  page: Page,
+  url: string,
+  prompts = ["Silent red light"],
+) {
   await page.goto(url);
   await page.getByLabel("Project name").fill("Restored edit");
   await page.getByRole("button", { name: "Create project" }).click();
   await page.getByLabel("Project workflow").selectOption("wan-text@1");
-  await page.getByRole("button", { name: "Add shot", exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "Render prompt", exact: true })
-    .fill("Silent red light");
+  for (const prompt of prompts) {
+    await page.getByRole("button", { name: "Add shot", exact: true }).click();
+    await page
+      .getByRole("textbox", { name: "Render prompt", exact: true })
+      .fill(prompt);
+  }
   await page
     .getByRole("button", { name: "Save storyboard", exact: true })
     .click();
   await generateFilm(page);
   return new URL(page.url()).search;
 }
+
+test("retry after a restart reuses the first shot and ignores a stale second retry", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  generator.outputOverrides.set(2, Buffer.from("damaged media"));
+  const library = info.outputPath("library");
+  let studio = await startStudio(library, generator.url);
+  try {
+    const query = await makeFilm(page, studio.url, [
+      "Silent red light",
+      "Blue bell rings",
+    ]);
+    const job = page.getByRole("region", { name: "Film job" });
+    await expect(job.getByRole("alert")).toContainText("Film failed · Shot 2", {
+      timeout: 30000,
+    });
+    await studio.stop();
+    studio = await startStudio(library, generator.url);
+    await page.goto(studio.url + query);
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    const endpoint =
+      studio.url +
+      "/api/projects/" +
+      new URLSearchParams(query).get("project") +
+      "/films";
+    const failed = (await (await page.request.get(endpoint)).json()).latest;
+    const retry = page.getByRole("button", { name: "Retry film", exact: true });
+    await expect(retry).toBeVisible();
+    await checkJobLayout(retry, info);
+    await retry.click();
+    const review = page.getByRole("button", { name: "Review cut" });
+    await expect(review).toBeVisible({ timeout: 30000 });
+    await review.click();
+    await expect(page.getByLabel("Film player")).toBeVisible();
+    const stale = await page.request.post(endpoint, {
+      data: {
+        action: "retry",
+        cutId: failed.id,
+        revision: failed.board.revision,
+        settings: failed.settings,
+      },
+    });
+    expect(stale.ok()).toBe(false);
+    const { current } = await (await page.request.get(endpoint)).json();
+    expect(current.takeIds[0]).toBe(failed.takeIds[0]);
+    expect(current.takeIds[1]).not.toBe(failed.takeIds[1]);
+    expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
+      "Silent red light",
+      "Blue bell rings",
+      "Blue bell rings",
+    ]);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
 
 test("restart after the generator accepts a shot recovers the queued render and its film", async ({
   page,
@@ -127,16 +190,43 @@ test("an unconfirmed submission can be checked again against history without dup
       "Needs review",
     );
     expect(generator.submissions).toHaveLength(1);
+    const endpoint = `${studio.url}/api/projects/${new URL(page.url()).searchParams.get("project")}/films`;
+    const { latest } = await (await page.request.get(endpoint)).json();
+    const request = {
+      revision: latest.board.revision,
+      settings: latest.settings,
+    };
+    for (const data of [
+      request,
+      { ...request, action: "retry", cutId: latest.id },
+    ]) {
+      const response = await page.request.post(endpoint, { data });
+      expect(response.ok()).toBe(false);
+      expect(await response.text()).toContain("Recheck");
+    }
+    await expect(
+      page.getByRole("button", { name: "Generate film", exact: true }),
+    ).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Retry film" })).toHaveCount(
+      0,
+    );
     generator.faults.revealHistory = true;
     await page.reload();
     await page.getByRole("button", { name: "Brief", exact: true }).click();
     await expect(generate).toHaveAccessibleDescription("Needs attention");
     await generate.click();
     const job = page.getByRole("region", { name: "Film job" });
-    await expect(job.getByRole("alert")).toContainText("Film failed");
+    await expect(job.getByRole("alert")).toContainText(
+      "Shot 1 submission unconfirmed",
+    );
     const recover = job.getByRole("button", { name: "Recheck shot 1" });
     await checkJobLayout(recover, info);
     await recover.click();
+    const repeated = await page.request.post(
+      endpoint.replace(/films$/, "takes"),
+      { data: { action: "recheck", takeId: latest.takeIds[0] } },
+    );
+    expect(repeated.ok()).toBe(false);
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();

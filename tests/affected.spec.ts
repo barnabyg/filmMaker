@@ -76,6 +76,59 @@ async function cyclist(page: Page, url: string, extra: Shot[] = []) {
   return endpoint;
 }
 
+test("retry waits for saved edits and rebuilds a changed source and its continuation", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    const endpoint = await cyclist(page, studio.url);
+    generator.outputOverrides.set(6, Buffer.from("invalid footage"));
+    await generateFilm(page);
+    const retry = page.getByRole("button", { name: "Retry film", exact: true });
+    await expect(retry).toBeEnabled({ timeout: 30000 });
+    const { latest } = await (
+      await page.request.get(`${endpoint}/films`)
+    ).json();
+    const tab = (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await tab("Storyboard");
+    await page.getByRole("button", { name: /^1\. Cyclist stops/ }).click();
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("Cyclist turns");
+    await tab("Generate");
+    await expect(retry).toBeDisabled();
+    await tab("Storyboard");
+    await tab("Save storyboard");
+    await tab("Generate");
+    const stale = await page.request.post(`${endpoint}/films`, {
+      data: {
+        action: "retry",
+        cutId: latest.id,
+        revision: latest.board.revision,
+        settings: latest.settings,
+      },
+    });
+    expect(stale.status()).toBe(409);
+    await retry.click();
+    await expect(page.getByRole("button", { name: "Review cut" })).toBeVisible({
+      timeout: 30000,
+    });
+    expect(
+      generator.submissions.slice(6).map((g) => g["5"].inputs.text),
+    ).toEqual([
+      "Cyclist turns",
+      "Cyclist dismounts",
+      "Cyclist enters the station",
+    ]);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
 test("a cyclist source replacement can keep or rebuild the dismount while the independent station take stays byte-identical", async ({
   page,
 }, info) => {
@@ -167,6 +220,18 @@ test("a cyclist source replacement can keep or rebuild the dismount while the in
       .click();
     await expect(film).toHaveAttribute("src", previous ?? "");
     expect(await media(previous ?? "")).toEqual(complete);
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Retry film" }).click();
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
+    await nextCut();
+    const recovered = await current();
+    expect(recovered.trims?.source?.tail).toBe(1);
+    expect(recovered.takeIds[0]).toBe(revised.takeIds[0]);
+    expect(recovered.takeIds[2]).toBe(initial.takeIds[2]);
+    expect(generator.submissions).toHaveLength(7);
+    expect(await media(previous ?? "")).not.toEqual(complete);
   } finally {
     await studio.stop();
     await generator.stop();
