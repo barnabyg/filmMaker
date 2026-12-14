@@ -22,6 +22,7 @@ export function FilmStudio({
   navigation: { stage, setCut, navigate },
   projectId,
   check,
+  returnToStoryboard,
   checkSummary,
   bar,
   disabled,
@@ -36,7 +37,6 @@ export function FilmStudio({
   onGenerationStart,
   onGenerationFailure,
   saveMessage,
-  save,
 }: {
   board: Storyboard;
   setPreset: (preset: FilmPreset) => void;
@@ -49,15 +49,15 @@ export function FilmStudio({
   bar: HTMLDivElement | null;
   disabled: boolean;
   workflow: string;
+  returnToStoryboard: () => void;
   checkSummary?: ReactNode;
-  check?: (settings: ExportSettings) => Promise<void>;
+  check: ReactNode;
   revision: number;
   dirty: boolean;
   generationBlocker: string;
   onGenerationStart: () => void;
   onGenerationFailure: (error: unknown) => Promise<void>;
   saveMessage: string;
-  save: () => Promise<void>;
 }) {
   const player = useRef<HTMLVideoElement>(null);
   const endpoint = `/api/projects/${projectId}/films`;
@@ -213,11 +213,48 @@ export function FilmStudio({
   );
   return (
     <section aria-label="Film export">
-      {stage === "Rendering" && (
-        <Rendering key={latest?.id} film={film} navigate={navigate} />
+      {stage === "Generate" && (
+        <>
+          <Rendering key={latest?.id} film={film} navigate={navigate} />
+          <section
+            id="film-generation"
+            tabIndex={-1}
+            aria-label="Film generation"
+            className="production-pane render-empty"
+          >
+            <h2>Generate film</h2>
+            <div className="generation-state" data-blocked={!!reason}>
+              <div role="status" aria-label="Workflow check">
+                <span id="generation-readiness">{reason || workflow}</span>
+              </div>
+              {checkSummary}
+            </div>
+            <div className="generation-actions">
+              <button type="button" onClick={returnToStoryboard}>
+                Go to storyboard
+              </button>
+              {check}
+              <button
+                type="button"
+                aria-describedby={reason ? "generation-readiness" : undefined}
+                disabled={!!reason || disabled}
+                className={reason || jobAction ? undefined : primary}
+                onClick={() => {
+                  onGenerationStart();
+                  void submit(
+                    { revision, settings: output },
+                    onGenerationFailure,
+                  );
+                }}
+              >
+                Generate film
+              </button>
+            </div>
+          </section>
+        </>
       )}
       <div
-        hidden={stage === "Rendering"}
+        hidden={stage === "Generate"}
         className={reviewing ? "review-grid" : undefined}
       >
         <div className={reviewing ? "production-pane current-cut" : undefined}>
@@ -229,7 +266,7 @@ export function FilmStudio({
                   Save your storyboard and generate a film to compare takes,
                   trim shots and download your MP4.
                 </p>
-                <button type="button" onClick={() => navigate("Storyboard")}>
+                <button type="button" onClick={returnToStoryboard}>
                   Go to storyboard
                 </button>
               </div>
@@ -320,56 +357,10 @@ export function FilmStudio({
       {bar &&
         createPortal(
           <>
-            <div className="generation-state" data-blocked={!!reason}>
-              <span>Generation</span>
-              <div role="status" aria-label="Workflow check">
-                <span id="generation-readiness">{reason || workflow}</span>
-              </div>
-              {checkSummary}
-            </div>
-            <div className="generation-actions">
-              <button
-                type="button"
-                disabled={disabled}
-                className={dirty && !jobAction ? primary : undefined}
-                onClick={save}
-              >
-                Save storyboard
-              </button>
-              <button
-                type="button"
-                id="board-check"
-                disabled={disabled || !loaded || !check}
-                onClick={() => check?.(output)}
-              >
-                Check storyboard
-              </button>
-              <button
-                type="button"
-                aria-describedby={reason ? "generation-readiness" : undefined}
-                disabled={!!reason || disabled}
-                className={
-                  reason || jobAction || (reviewing && current)
-                    ? undefined
-                    : primary
-                }
-                onClick={() => {
-                  onGenerationStart();
-                  void submit(
-                    { revision, settings: output },
-                    onGenerationFailure,
-                  );
-                }}
-              >
-                Generate film
-              </button>
-            </div>
             {latest && film.progress && (
               <FilmJob
                 openMonitor={
-                  stage === "Rendering"
-                    ? undefined
-                    : () => navigate("Rendering")
+                  stage === "Generate" ? undefined : () => navigate("Generate")
                 }
                 primary={primary}
                 cut={latest}

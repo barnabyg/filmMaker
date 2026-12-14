@@ -4,7 +4,11 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { startGenerator } from "./generator.ts";
 import { audioPeaks, planCyclist, playFilm } from "./cyclist.ts";
-import { openStandaloneTestRender, startStudio } from "./studio.ts";
+import {
+  openStandaloneTestRender,
+  generateFilm,
+  startStudio,
+} from "./studio.ts";
 
 function footage(color: string, seconds: number, audio: boolean) {
   return execFileSync(
@@ -112,7 +116,7 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
     await planCyclist(page, studio.url);
     const url = page.url(),
       projectId = new URL(url).searchParams.get("project");
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await expect.poll(() => generator.submissions.length).toBe(1);
     await page.context().close();
     generator.release();

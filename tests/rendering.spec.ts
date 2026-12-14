@@ -15,7 +15,7 @@ test("follow the submitted queue and play a finished shot while the next renders
     await page.getByLabel("Project name").fill("Night train");
     await button("Create project").click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
-    await button("Rendering").click();
+    await button("Generate").click();
     await button("Go to storyboard").click();
     for (const prompt of ["Platform", "Arrival", "Departure"]) {
       await button("Add shot").click();
@@ -23,8 +23,8 @@ test("follow the submitted queue and play a finished shot while the next renders
     }
     await button("Save storyboard").click();
     generator.faults.holdSecond = true;
+    await button("Continue to generation").click();
     await button("Generate film").click();
-    await button("View queue").click();
     const monitor = page.getByRole("region", { name: "Rendering monitor" });
     await expect(monitor.getByText("33%")).toBeVisible({ timeout: 30000 });
     await expect(monitor.getByText(/Estimated remaining/)).toBeVisible();
@@ -46,7 +46,7 @@ test("follow the submitted queue and play a finished shot while the next renders
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Edited later");
-    await button("Rendering").click();
+    await button("Generate").click();
     await expect(
       monitor.getByText("3. Departure", { exact: true }),
     ).toBeVisible();

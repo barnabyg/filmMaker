@@ -267,6 +267,17 @@ export function Storyboard({
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "center", inline: "nearest" });
   }
+  const restoreRef = useRef<HTMLButtonElement>(null);
+  function returnToStoryboard() {
+    flushSync(() => navigate("Storyboard"));
+    if (draft) restoreRef.current?.focus();
+    else if (libraryOpen)
+      (
+        document.getElementById("reference-name") ?? closeButton.current
+      )?.focus();
+    else if (shot) focusEditor();
+    else firstShotRef.current?.focus();
+  }
   function openShot(id: string, shots?: Shot[]) {
     flushSync(() => {
       if (shots) edit({ ...board, shots });
@@ -496,6 +507,7 @@ export function Storyboard({
     if (correction) return correction.message;
     return workflowCheck ? "" : "Checking storyboard workflows…";
   }
+  const blocker = generationBlocker();
   const pendingDraft = useRef<Board | null>(null);
   pendingDraft.current = dirty ? board : draft;
   const [preview, setPreview] = useState<"shot" | "reference">("shot");
@@ -556,6 +568,32 @@ export function Storyboard({
   const disabled = !!busy || !saved || !!draft;
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const showDetails = correction && !disabled && !proposal;
+  const checkSummary =
+    proposal && stage !== "Brief" ? (
+      <button type="button" onClick={openBrief}>
+        Review proposal
+      </button>
+    ) : (
+      showDetails && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          Generation details
+        </button>
+      )
+    );
+  const checkButton = (
+    <button
+      type="button"
+      id="board-check"
+      disabled={disabled || !board.shots.length || !!proposal}
+      onClick={preflight}
+    >
+      Check storyboard
+    </button>
+  );
   const references = (
     <div className="reference-heading">
       <strong>References</strong>
@@ -583,7 +621,7 @@ export function Storyboard({
   );
   const content = (
     <section className="production storyboard">
-      {draft && (
+      {draft && (editing || stage === "Brief") && (
         <section aria-label="Storyboard draft">
           <p aria-live="polite">
             Unsaved draft based on revision {draft.revision}. Saved revision{" "}
@@ -599,6 +637,7 @@ export function Storyboard({
           <button
             type="button"
             disabled={!!busy}
+            ref={restoreRef}
             onClick={() => resolveDraft(true)}
           >
             Restore draft
@@ -862,7 +901,7 @@ export function Storyboard({
         </fieldset>
         <div
           hidden={
-            !editing && stage !== "Review & export" && stage !== "Rendering"
+            !editing && stage !== "Review & export" && stage !== "Generate"
           }
           ref={tools}
           onScroll={(event) =>
@@ -1062,7 +1101,7 @@ export function Storyboard({
               />
             )}
           </fieldset>
-          <fieldset disabled={disabled}>
+          <fieldset disabled={disabled && stage !== "Generate"}>
             <section className="production-pane project-settings">
               <FilmStudio
                 board={board}
@@ -1072,30 +1111,15 @@ export function Storyboard({
                 disabled={disabled || !!proposal}
                 workflow={workflowCheck}
                 navigation={navigation}
-                checkSummary={
-                  proposal && stage !== "Brief" ? (
-                    <button type="button" onClick={openBrief}>
-                      Review proposal
-                    </button>
-                  ) : (
-                    showDetails && (
-                      <button
-                        type="button"
-                        aria-expanded={expanded}
-                        onClick={() => setExpanded(!expanded)}
-                      >
-                        Generation details
-                      </button>
-                    )
-                  )
-                }
+                returnToStoryboard={returnToStoryboard}
+                checkSummary={checkSummary}
                 onOutput={onOutput}
                 marked={marked}
                 mark={mark}
                 projectId={projectId}
                 revision={board.revision}
                 dirty={dirty}
-                generationBlocker={generationBlocker()}
+                generationBlocker={blocker}
                 onGenerationStart={() => setSubmissionFailure("")}
                 onGenerationFailure={async (error) => {
                   if (error instanceof ApiError && error.status === 409) {
@@ -1117,10 +1141,7 @@ export function Storyboard({
                     ? `Saving this restored draft replaces saved revision ${saved.revision}.`
                     : "")
                 }
-                save={save}
-                check={
-                  board.shots.length > 0 && !proposal ? preflight : undefined
-                }
+                check={checkButton}
               />
             </section>
           </fieldset>
@@ -1134,6 +1155,42 @@ export function Storyboard({
             {status}
           </p>
         </div>
+        {(editing || stage === "Brief" || stage === "Review & export") && (
+          <>
+            <div className="generation-state" data-blocked={!!blocker}>
+              <span>Storyboard check</span>
+              <div role="status" aria-label="Workflow check">
+                {blocker || workflowCheck}
+              </div>
+              {checkSummary}
+            </div>
+            <div className="generation-actions">
+              <button
+                type="button"
+                disabled={disabled || !!proposal}
+                className={dirty && stage !== "Brief" ? "primary" : undefined}
+                onClick={save}
+              >
+                Save storyboard
+              </button>
+              {checkButton}
+              {editing && (
+                <button
+                  type="button"
+                  className={
+                    !dirty && board.shots.length ? "primary" : undefined
+                  }
+                  onClick={() => {
+                    flushSync(() => navigate("Generate"));
+                    document.getElementById("film-generation")?.focus();
+                  }}
+                >
+                  Continue to generation
+                </button>
+              )}
+            </div>
+          </>
+        )}
         <div ref={setBar} className="generation-controls" />
         {gpu}
         {unreadableDraft && (

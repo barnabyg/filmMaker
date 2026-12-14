@@ -1,7 +1,11 @@
 import { backend } from "../server/generator.ts";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { openStandaloneTestRender, startStudio } from "../tests/studio.ts";
+import {
+  openStandaloneTestRender,
+  generateFilm,
+  startStudio,
+} from "../tests/studio.ts";
 
 test("two adjacent Wan shots show the cyclist stopping and dismounting at the station", async ({
   page,
@@ -48,7 +52,7 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();

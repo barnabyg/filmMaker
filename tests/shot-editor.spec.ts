@@ -1,5 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
-import { startStudio } from "./studio.ts";
+import { generateFilm, startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
 const test = base.extend<{ editor: Page }>({
@@ -80,7 +80,7 @@ for (const viewport of [
       add,
       page.getByRole("button", { name: "Save storyboard", exact: true }),
       page.getByRole("button", { name: "Check storyboard", exact: true }),
-      page.getByRole("button", { name: "Generate film", exact: true }),
+      page.getByRole("button", { name: "Continue to generation", exact: true }),
     ]) {
       await expect(item).toBeInViewport({ ratio: 1 });
     }
@@ -150,7 +150,8 @@ test("a saved take that cannot play is distinct from a new shot", async ({
   await page.route("**/api/takes/*/media", (route) =>
     route.fulfill({ status: 404 }),
   );
-  await page.getByRole("button", { name: "Generate film" }).click();
+  await generateFilm(page);
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   const preview = page.getByLabel("Preview of shot 1");
   await expect(preview.getByText("Media unavailable")).toBeVisible({
     timeout: 30000,

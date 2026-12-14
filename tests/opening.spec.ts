@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { writeFile, rename } from "node:fs/promises";
-import { openStandaloneTestRender, startStudio } from "./studio.ts";
+import {
+  openStandaloneTestRender,
+  generateFilm,
+  startStudio,
+} from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
 test("a blank opening frame generates a reusable project image from the prompt and seed", async ({
@@ -213,7 +217,8 @@ test("a shot can override a project opening and compare the saved reference with
     );
     await page.reload();
     await expect(thumbnail).toBeVisible();
-    await button("Generate film").click();
+    await generateFilm(page);
+    await button("Storyboard").click();
     const player = page.getByLabel("Selected shot preview");
     await expect(player).toBeVisible({ timeout: 30000 });
     await button("View reference").click();

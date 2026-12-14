@@ -2,7 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { writeFile, readFile } from "node:fs/promises";
 import { startGenerator } from "./generator.ts";
-import { openStandaloneTestRender, startStudio } from "./studio.ts";
+import {
+  openStandaloneTestRender,
+  generateFilm,
+  startStudio,
+} from "./studio.ts";
 
 async function firstCut(
   page: Page,
@@ -20,7 +24,7 @@ async function firstCut(
   await page
     .getByRole("button", { name: "Save storyboard", exact: true })
     .click();
-  await page.getByRole("button", { name: "Generate film" }).click();
+  await generateFilm(page);
   await page
     .getByRole("button", { name: "Review & export", exact: true })
     .click();

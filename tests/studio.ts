@@ -2,6 +2,13 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import type { Page } from "@playwright/test";
 
+export async function generateFilm(page: Page) {
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Generate film", exact: true })
+    .click();
+}
+
 export async function openStandaloneTestRender(page: Page) {
   await page.getByText("Standalone test render", { exact: true }).click();
 }

@@ -4,7 +4,11 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
-import { openStandaloneTestRender, startStudio } from "./studio.ts";
+import {
+  openStandaloneTestRender,
+  generateFilm,
+  startStudio,
+} from "./studio.ts";
 
 async function makeFilm(page: Page, url: string) {
   await page.goto(url);
@@ -18,7 +22,7 @@ async function makeFilm(page: Page, url: string) {
   await page
     .getByRole("button", { name: "Save storyboard", exact: true })
     .click();
-  await page.getByRole("button", { name: "Generate film" }).click();
+  await generateFilm(page);
   return new URL(page.url()).search;
 }
 

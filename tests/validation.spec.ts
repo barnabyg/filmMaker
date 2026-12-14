@@ -24,6 +24,56 @@ const test = base.extend<{
   },
 });
 
+test("Generate preserves the selected draft shot until an explicit save and submits only the new revision", async ({
+  page,
+  project,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const prompt = page.getByLabel("Render prompt", { exact: true });
+  await button("Add shot").click();
+  await prompt.fill("Old ending");
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await prompt.fill("New ending");
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      /\/(storyboard|films)$/.test(request.url())
+    )
+      writes.push(request.url());
+  });
+  for (const entry of ["Generate", "Continue to generation"]) {
+    await button(entry).press("Enter");
+    await expect(button("Generate film")).toBeDisabled();
+    await expect(button("Generate film")).toHaveAccessibleDescription(
+      /save.*storyboard/i,
+    );
+    await button("Go to storyboard").press("Enter");
+    await expect(prompt).toBeFocused();
+    await expect(prompt).toHaveValue("New ending");
+  }
+  expect(writes).toHaveLength(0);
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 2",
+  );
+  await button("Continue to generation").press("Enter");
+  await button("Generate film").click();
+  await expect(button("Review cut")).toBeVisible({ timeout: 60000 });
+  await button("Review cut").click();
+  await expect(page.getByLabel("Film player")).toBeVisible();
+  expect(writes.filter((url) => url.endsWith("/films"))).toHaveLength(1);
+  expect(project.submissions.map((graph) => graph["5"].inputs.text)).toEqual([
+    "Moon above the lake",
+    "New ending",
+  ]);
+});
+
 test("a duration correction opens the failing shot and checks without rendering", async ({
   page,
   project,
@@ -185,9 +235,11 @@ test("an incomplete second shot blocks generation but permits saving on reopenin
   );
   await page.reload();
   await page.getByLabel("Render prompt").fill("Moon on the horizon");
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
   const generate = page.getByRole("button", { name: "Generate film" });
   await expect(generate).toHaveAccessibleDescription(/Shot 2.*character/i);
   await expect(generate).toBeDisabled();
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Save storyboard", exact: true }),
   ).toBeEnabled();
@@ -207,6 +259,7 @@ test("a stale generation opens the newly saved revision before the next render",
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",
   );
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
   const generate = page.getByRole("button", { name: "Generate film" });
   await expect(generate).toBeEnabled();
   const other = await browser.newPage();
@@ -220,11 +273,13 @@ test("a stale generation opens the newly saved revision before the next render",
       "Saved revision 2",
     );
     await generate.click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(page.getByLabel("Render prompt")).toHaveValue("Clouds part");
     await expect(page.getByLabel("Storyboard status")).toContainText(
       /revision 2/i,
     );
     expect(project.submissions).toHaveLength(0);
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
     await generate.click();
     await expect.poll(() => project.submissions.length).toBe(1);
     expect(project.submissions[0]["5"].inputs.text).toBe("Clouds part");

@@ -143,6 +143,7 @@ export function ReferenceLibrary({
           <label>
             Reference name
             <input
+              id="reference-name"
               value={card.name}
               maxLength={255}
               onChange={(e) => change({ name: e.target.value })}

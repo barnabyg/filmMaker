@@ -57,20 +57,7 @@ export function Rendering({
           8;
     }
   }, [active]);
-  if (!cut || !progress?.length)
-    return (
-      <div className="production-pane render-empty">
-        <h2>No film job yet</h2>
-        <p>Generate a film from Storyboard to follow each shot here.</p>
-        <button
-          type="button"
-          className="primary"
-          onClick={() => navigate("Storyboard")}
-        >
-          Go to storyboard
-        </button>
-      </div>
-    );
+  if (!cut || !progress?.length) return null;
   const now = Date.now();
   const completed = progress.filter((p) => p.status === "ready").length;
   const current = progress[active];

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { blankShot, type Shot } from "../shared/storyboard.ts";
 import { startGenerator } from "./generator.ts";
-import { startStudio } from "./studio.ts";
+import { generateFilm, startStudio } from "./studio.ts";
 
 async function cyclist(page: Page, url: string, extra: Shot[] = []) {
   await page.goto(url);
@@ -68,7 +68,7 @@ async function cyclist(page: Page, url: string, extra: Shot[] = []) {
   });
   expect(result.ok()).toBeTruthy();
   await page.reload();
-  await page.getByRole("button", { name: "Generate film" }).click();
+  await generateFilm(page);
   await page
     .getByRole("button", { name: "Review & export", exact: true })
     .click();
@@ -212,7 +212,7 @@ test("trims follow the displayed source frame through a chain while exact frames
     await page.reload();
     await page.getByText("Film format", { exact: true }).click();
     await page.getByLabel("Film frame rate").fill("32");
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();

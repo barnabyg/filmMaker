@@ -1,4 +1,4 @@
-[data-stage="Rendering"] .project-settings {
+[data-stage="Generate"] .project-settings {
   padding: 0;
   border: 0;
   background: none;
@@ -12,6 +12,15 @@
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   font-variant-numeric: tabular-nums;
+}
+.render-empty .generation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.render-empty .generation-state {
+  max-width: 36rem;
 }
 .render-empty {
   justify-items: center;
@@ -186,13 +195,13 @@
   accent-color: #83caff;
 }
 @media (min-width: 960px) and (min-height: 640px) {
-  [data-stage="Rendering"] .production-tools > fieldset,
-  [data-stage="Rendering"] [aria-label="Film export"],
+  [data-stage="Generate"] .production-tools > fieldset,
+  [data-stage="Generate"] [aria-label="Film export"],
   .render-monitor,
-  .render-empty {
+  .render-empty:only-of-type {
     height: 100%;
   }
-  [data-stage="Rendering"] .production-tools > fieldset,
+  [data-stage="Generate"] .production-tools > fieldset,
   .render-monitor {
     grid-template-rows: minmax(0, 1fr);
   }

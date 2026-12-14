@@ -3,7 +3,7 @@ import { expect, test, type Browser, type TestInfo } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { startGenerator } from "./generator.ts";
-import { startStudio } from "./studio.ts";
+import { generateFilm, startStudio } from "./studio.ts";
 
 async function exportWhileAway(
   browser: Browser,
@@ -38,10 +38,11 @@ async function exportWhileAway(
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await expect(
       page.getByText("Rendering film", { exact: false }),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByRole("button", { name: "Move up" }).click();
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
@@ -125,7 +126,7 @@ async function exportWhileAway(
           await other
             .getByRole("button", { name: "Save storyboard", exact: true })
             .click();
-          await other.getByRole("button", { name: "Generate film" }).click();
+          await generateFilm(other);
           await other
             .getByRole("button", { name: "Review & export", exact: true })
             .click();
@@ -286,7 +287,7 @@ test("a failed replacement leaves the last verified film playable", async ({
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
     await page.getByLabel("Film frame rate").fill("24");
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();
@@ -301,7 +302,7 @@ test("a failed replacement leaves the last verified film playable", async ({
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();

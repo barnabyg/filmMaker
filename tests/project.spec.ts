@@ -1,7 +1,11 @@
 import { test, expect } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { startGenerator } from "./generator.ts";
-import { openStandaloneTestRender, startStudio } from "./studio.ts";
+import {
+  openStandaloneTestRender,
+  generateFilm,
+  startStudio,
+} from "./studio.ts";
 test("a filmmaker can create a project and return to it", async ({
   page,
 }, info) => {
@@ -56,7 +60,7 @@ test("deletion protects running jobs and removes only the confirmed project", as
       .click();
     const id = new URL(page.url()).searchParams.get("project");
     const endpoint = `${projects}/${id}`;
-    await page.getByRole("button", { name: "Generate film" }).click();
+    await generateFilm(page);
     await expect
       .poll(() => generator.mediaRequests, { timeout: 30000 })
       .toBeGreaterThan(0);
