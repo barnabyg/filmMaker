@@ -50,6 +50,12 @@
   border: 1px solid #40525e;
   border-radius: 6px;
 }
+.shot-changes li > strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .shot-changes h4 {
   margin: 16px 0 0;
   color: #bfd0da;

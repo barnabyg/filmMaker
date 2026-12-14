@@ -54,7 +54,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
   page,
 }, info) => {
   let calls = 0;
-  let response: "invalid" | "long" | "normal" | "wrongWorkflow" =
+  let response: "invalid" | "long" | "normal" | "reduced" | "wrongWorkflow" =
     "wrongWorkflow";
   const planner = createServer(async (req, res) => {
     let request = "";
@@ -104,6 +104,11 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
             ? Array.from({ length: 30 }, (_, i) => ({
                 ...ready[0],
                 action: `Cyclist at mile ${i === 1 ? 1 : i + 1}`,
+                ...((i === 2 || i === 3) && {
+                  action: "",
+                  prompt:
+                    i === 2 ? "Go" : "A distant train approaches. ".repeat(100),
+                }),
                 ...(i === 1 && {
                   profile: "h3-ref2va@1",
                   inputs: null,
@@ -114,25 +119,27 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
                 }),
                 dialogue: i === 29 ? "The last line." : "",
               }))
-            : !context.shots.length
-              ? ready
-              : ready.map((s, i) => ({
-                  ...s,
-                  id: context.shots[i].id,
-                  ...(i === 2 && {
-                    prompt: {
-                      ...cyclistPrompt("ref1", "ref2"),
-                      description: longDescription,
-                    },
-                  }),
-                  action:
-                    i === 0
-                      ? "Replace locked action"
-                      : i === 1
-                        ? "Coast to the door"
-                        : s.action,
-                  duration: i === 1 && !context.repair ? 9 : s.duration,
-                }));
+            : response === "reduced"
+              ? [{ ...ready[2], id: context.shots[2].id, action: "" }]
+              : !context.shots.length
+                ? ready
+                : ready.map((s, i) => ({
+                    ...s,
+                    id: context.shots[i].id,
+                    ...(i === 2 && {
+                      prompt: {
+                        ...cyclistPrompt("ref1", "ref2"),
+                        description: longDescription,
+                      },
+                    }),
+                    action:
+                      i === 0
+                        ? "Replace locked action"
+                        : i === 1
+                          ? "Coast to the door"
+                          : s.action,
+                    duration: i === 1 && !context.repair ? 9 : s.duration,
+                  }));
     res.writeHead(200, { "content-type": "application/json" }).end(
       JSON.stringify({
         choices: [
@@ -216,6 +223,10 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
           review.getByText(/Shot 1 · Cyclist at mile 1$/),
         ).toBeInViewport();
         const cards = changes.getByRole("listitem");
+        await expect(cards.nth(2)).toContainText("Shot 3 · Go");
+        expect((await bounds(cards.nth(3))).height).toEqual(
+          (await bounds(cards.nth(2))).height,
+        );
         const short = cards.nth(0);
         const long = cards.nth(1);
         const toggle = long.getByRole("button", {
@@ -379,6 +390,19 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     }
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.getByRole("button", { name: "Discard proposal" }).click();
+    response = "reduced";
+    await plan.click();
+    const moved = changes.getByRole("listitem").nth(1);
+    await expect(moved).toContainText("previously shot 3");
+    await expect(moved).toContainText("Step into the waiting room → (cleared)");
+    await expect(changes).toContainText(
+      "Remove shot 2 · Brake beside the station",
+    );
+    await expect(changes.getByRole("button")).toHaveCount(0);
+    await expect(
+      review.getByRole("button", { name: "Expand all prompts" }),
+    ).toHaveCount(0);
+    await discard.click();
     planner.close();
     await once(planner, "close");
     await plan.press("Enter");
@@ -403,7 +427,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(page.getByLabel("Supplied dialogue")).toHaveValue(line);
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
-    expect(calls).toBe(8);
+    expect(calls).toBe(9);
   } finally {
     planner.close();
     await studio.stop();

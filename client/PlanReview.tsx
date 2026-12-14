@@ -150,9 +150,21 @@ export function PlanReview({
   const previous = new Map(
     original.map((shot, index) => [shot.id, { shot, index }]),
   );
-  const promptIds = shots
-    .filter((s) => s.prompt !== previous.get(s.id)?.shot.prompt)
-    .map((s) => s.id);
+  const proposals = shots.map((s) => {
+    const prior = previous.get(s.id);
+    const old = prior?.shot;
+    const changes = (Object.keys(fields) as (keyof typeof fields)[]).filter(
+      (key) => !old || old[key] !== s[key],
+    );
+    return {
+      s,
+      prior,
+      old,
+      changes,
+      promptChanged: changes.includes("prompt"),
+    };
+  });
+  const promptIds = proposals.filter((p) => p.promptChanged).map((p) => p.s.id);
   const removed = original.filter(
     (prev) => !shots.some((next) => prev.id === next.id),
   );
@@ -189,14 +201,7 @@ export function PlanReview({
         ref={reviewRef}
       >
         <ol>
-          {shots.map((s, i) => {
-            const prior = previous.get(s.id);
-            const old = prior?.shot;
-            const changes = Object.keys(fields).filter(
-              (k) =>
-                !old ||
-                old[k as keyof typeof fields] !== s[k as keyof typeof fields],
-            ) as (keyof typeof fields)[];
+          {proposals.map(({ s, prior, old, changes, promptChanged }, i) => {
             const open = expanded.includes(s.id);
             const words = s.prompt.match(/\S+/g)?.length ?? 0;
             return (
@@ -214,7 +219,7 @@ export function PlanReview({
                         ? "Revised"
                         : "Retained"}
                   {old &&
-                    changes.includes("prompt") &&
+                    promptChanged &&
                     (s.prompt.trim()
                       ? " · Prompt changed"
                       : " · Prompt cleared")}
@@ -243,7 +248,7 @@ export function PlanReview({
                       </div>
                     ))}
                 </dl>
-                {changes.includes("prompt") && (
+                {promptChanged && (
                   <>
                     <button
                       type="button"
