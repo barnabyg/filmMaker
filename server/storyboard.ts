@@ -1,4 +1,10 @@
-import { nativePresets } from "../shared/native.ts";
+import {
+  h3Size,
+  h3SizeMessage,
+  h3SizeTarget,
+  nativePresets,
+  type H3Resolution,
+} from "../shared/native.ts";
 import { InputError } from "./http.ts";
 import { parseSettings, dictionary, parseCard } from "./production.ts";
 import { effectiveInputs } from "../shared/production.ts";
@@ -130,6 +136,20 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
     .find((p) => p === data.filmPreset);
   if (data.filmPreset !== undefined && !filmPreset)
     throw new StoryboardError("Choose a film format");
+  let h3Resolution: H3Resolution | undefined;
+  if (data.h3Resolution !== undefined) {
+    const r = record(data.h3Resolution);
+    if (r.mode === "target" && typeof r.megapixels === "number")
+      h3Resolution = { mode: r.mode, megapixels: r.megapixels };
+    if (
+      r.mode === "custom" &&
+      typeof r.width === "number" &&
+      typeof r.height === "number"
+    )
+      h3Resolution = { mode: r.mode, width: r.width, height: r.height };
+    if (!filmPreset || !h3Resolution || !h3Size(filmPreset, h3Resolution))
+      throw new StoryboardError(h3SizeMessage, h3SizeTarget(h3Resolution));
+  }
   const shots = data.shots.map((raw, index) => {
     try {
       return parseShot(raw);
@@ -144,6 +164,7 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
   return {
     revision: Number(data.revision),
     filmPreset,
+    h3Resolution,
     brief: parseBrief(data.brief),
     defaults: parseSettings(data.defaults, { scope: "project" }),
     scenes: dictionary(data.scenes, (x, scene) => {

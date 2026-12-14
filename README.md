@@ -97,7 +97,9 @@ New films start in Landscape at Draft quality. Choose Landscape, Portrait or Squ
 | Wan opening | 640 × 368     | 768 × 432 or 1280 × 720 | 432 × 768 or 720 × 1280 | 480 or 640 px |
 | MiniMax H3  | 640 × 352     | 512 × 288 or 1024 × 576 | 288 × 512 or 576 × 1024 | 480 or 640 px |
 
-When workflows differ, the smallest size in the selected column and quality applies to the entire film. For example, Wan opening and MiniMax H3 together use 512 × 288 for Landscape at Draft quality. Check the displayed dimensions after changing workflows. Older projects keep their original sizes until you choose an aspect ratio. Existing cuts keep their recorded dimensions.
+For an H3-only film, open **Film format → Generation quality**. Choose **Target megapixels** to enter a pixel budget (1 MP = 1,000,000 pixels) for the selected aspect ratio, or **Custom resolution** to enter a width and height from 32 to 4096 pixels. H3 rounds each side to the nearest multiple of 32, so the actual aspect ratio and pixel count can vary slightly. Check the displayed size before saving. For example, 1 MP in Landscape gives 1344 × 736, while entering 1344 × 768 directly gives 1.032 MP.
+
+When workflows differ, the smallest size in the selected preset column and quality applies to the entire film. For example, Wan opening and MiniMax H3 together use 512 × 288 for Landscape at Draft quality. The H3 override becomes inactive until all shots use H3 again. Choosing a new preset clears the override. Older projects keep their original sizes until you choose an aspect ratio. Existing cuts keep their recorded dimensions.
 
 High renders more pixels. Memory requirements depend on clip length, model weights, references and ComfyUI memory management. The dedicated installation supports dynamic weight loading, offloading and tiled VAE retries. These can reduce peak VRAM use at a cost in speed. Only the model defaults have been hardware-qualified.
 

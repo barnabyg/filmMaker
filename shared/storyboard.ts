@@ -1,4 +1,4 @@
-import type { FilmPreset } from "./native.ts";
+import type { FilmPreset, H3Resolution } from "./native.ts";
 import type { ProductionSettings, ReferenceCard } from "./production.ts";
 import { h3Profile } from "./h3.ts";
 import { openingProfile } from "./opening.ts";
@@ -33,6 +33,7 @@ export interface Brief {
 }
 export interface Storyboard {
   filmPreset?: FilmPreset;
+  h3Resolution?: H3Resolution;
   revision: number;
   brief: Brief;
   defaults?: ProductionSettings;

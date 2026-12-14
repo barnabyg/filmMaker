@@ -12,6 +12,7 @@ import {
   type CheckTarget,
 } from "../shared/storyboard.ts";
 import { effectiveInputs } from "../shared/production.ts";
+import { h3SizeMessage, h3SizeTarget } from "../shared/native.ts";
 import { api, ApiError } from "./api.ts";
 function checkProblem(error: unknown, board: Board, output: ExportSettings) {
   return {
@@ -97,6 +98,11 @@ export function useStoryboardChecks(endpoint: string, board: Board) {
   function localProblem():
     | { target: CheckTarget; message: string }
     | undefined {
+    if (invalidExport && invalidExport !== "fps")
+      return {
+        target: h3SizeTarget(board.h3Resolution),
+        message: h3SizeMessage,
+      };
     if (invalidExport)
       return {
         target: { field: `export-${invalidExport}` },
