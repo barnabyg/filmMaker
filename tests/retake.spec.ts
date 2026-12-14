@@ -347,9 +347,13 @@ test("a failed automatic batch retains the playable cut and its successful candi
       await page.getByLabel(`Retake shot ${n}`, { exact: true }).check();
     await page.getByLabel("After batch succeeds").selectOption("automatic");
     await page.getByRole("button", { name: "Render 2 marked shots" }).click();
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(page.getByText(/Film failed · Shot 2/)).toBeVisible({
       timeout: 60000,
     });
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(page.getByLabel("Film player")).toHaveAttribute(
       "src",
       original,

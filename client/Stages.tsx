@@ -8,6 +8,7 @@ export function useStages() {
   const [selected, select] = useState<Stage>("Storyboard");
   const [testing, setTesting] = useState(false);
   const [cut, setCut] = useState<Cut>();
+  const [jobStatus, setJobStatus] = useState<HTMLElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   function navigate(next: Stage) {
     select(next);
@@ -22,6 +23,7 @@ export function useStages() {
     navigate,
     cut,
     setCut,
+    jobStatus,
     header: (
       <>
         <nav aria-label="Project stages">
@@ -29,10 +31,15 @@ export function useStages() {
             <button
               key={name}
               type="button"
+              aria-label={name}
+              aria-describedby={name === "Generate" ? "film-status" : undefined}
               aria-current={!testing && selected === name ? "step" : undefined}
               onClick={() => navigate(name)}
             >
               {name}
+              {name === "Generate" && (
+                <small id="film-status" ref={setJobStatus} aria-live="polite" />
+              )}
               {name === "Review & export" && cut && (
                 <small aria-hidden="true">Cut ready</small>
               )}
@@ -58,5 +65,5 @@ export function useStages() {
 }
 export type Navigation = Pick<
   ReturnType<typeof useStages>,
-  "stage" | "navigate" | "cut" | "setCut"
+  "stage" | "navigate" | "cut" | "setCut" | "jobStatus"
 >;

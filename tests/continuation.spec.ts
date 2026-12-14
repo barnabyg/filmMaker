@@ -202,7 +202,7 @@ test("a failed source holds its continuation and independent shots can finish", 
         hasText: /Source take .* is failed. Frame 4 is unavailable/,
       }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
     await page.getByRole("button", { name: "Job details" }).click();
     const shots = page
       .getByRole("region", { name: "Film job" })

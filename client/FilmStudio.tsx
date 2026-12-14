@@ -19,7 +19,7 @@ import { api } from "./api.ts";
 export function FilmStudio({
   board,
   setPreset,
-  navigation: { stage, setCut, navigate },
+  navigation: { stage, setCut, navigate, jobStatus },
   projectId,
   check,
   returnToStoryboard,
@@ -213,6 +213,7 @@ export function FilmStudio({
   );
   return (
     <section aria-label="Film export">
+      {jobStatus && createPortal(filmStatus(film), jobStatus)}
       {stage === "Generate" && (
         <>
           <Rendering key={latest?.id} film={film} navigate={navigate} />
@@ -357,11 +358,8 @@ export function FilmStudio({
       {bar &&
         createPortal(
           <>
-            {latest && film.progress && (
+            {stage === "Generate" && latest && film.progress && (
               <FilmJob
-                openMonitor={
-                  stage === "Generate" ? undefined : () => navigate("Generate")
-                }
                 primary={primary}
                 cut={latest}
                 uncertain={uncertain}
@@ -377,4 +375,21 @@ export function FilmStudio({
         )}
     </section>
   );
+}
+
+function filmStatus({ latest, progress = [] }: FilmState) {
+  if (latest?.status === "assembling") return "Assembling";
+  if (latest?.status === "failed") return "Needs attention";
+  if (latest?.status !== "rendering") return "";
+  if (
+    progress.some((take) =>
+      ["failed", "review", "blocked"].includes(take.status),
+    )
+  )
+    return "Needs attention";
+  const active = progress.findIndex((take) => take.status === "rendering");
+  if (latest.pauseRequested) return active >= 0 ? "Pausing" : "Paused";
+  return active >= 0
+    ? `Rendering ${active + 1} of ${progress.length}`
+    : "Queued";
 }

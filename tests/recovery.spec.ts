@@ -117,6 +117,12 @@ test("an unconfirmed submission can be checked again against history without dup
     const recheck = page.getByRole("button", { name: "Recheck generator" });
     await expect(recheck).toBeVisible({ timeout: 20000 });
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    const generate = page.getByRole("button", {
+      name: "Generate",
+      exact: true,
+    });
+    await expect(generate).toHaveAccessibleDescription("Needs attention");
+    await generate.click();
     await expect(page.getByRole("region", { name: "Film job" })).toContainText(
       "Needs review",
     );
@@ -124,6 +130,8 @@ test("an unconfirmed submission can be checked again against history without dup
     generator.faults.revealHistory = true;
     await page.reload();
     await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await expect(generate).toHaveAccessibleDescription("Needs attention");
+    await generate.click();
     const job = page.getByRole("region", { name: "Film job" });
     await expect(job.getByRole("alert")).toContainText("Film failed");
     const recover = job.getByRole("button", { name: "Recheck shot 1" });
@@ -137,6 +145,8 @@ test("an unconfirmed submission can be checked again against history without dup
     await expect
       .poll(() => player.evaluate((el: HTMLVideoElement) => el.videoWidth))
       .toBe(512);
+    await expect(generate).toHaveAccessibleDescription("");
+    await generate.click();
     await expect(job.getByRole("status")).toContainText("Film complete");
     await expect(recover).toHaveCount(0);
     expect(generator.submissions).toHaveLength(1);
@@ -179,8 +189,8 @@ test("interrupting assembly keeps the complete film playable and rebuilds the tr
       await page.getByLabel("Trim start (frames)").fill("4");
       await page.getByRole("button", { name: "Apply trims" }).click();
       await expect(
-        page.getByRole("region", { name: "Film job" }).getByRole("status"),
-      ).toContainText("Assembling film");
+        page.getByRole("button", { name: "Generate", exact: true }),
+      ).toHaveAccessibleDescription("Assembling");
       await killed;
     } finally {
       watcher.close();

@@ -24,7 +24,6 @@ export function elapsed(ms: number) {
 }
 
 export function FilmJob({
-  openMonitor,
   primary,
   cut,
   progress,
@@ -33,7 +32,6 @@ export function FilmJob({
   submit,
   recheck,
 }: {
-  openMonitor?: () => void;
   primary?: string;
   cut: Cut;
   uncertain: number;
@@ -94,11 +92,6 @@ export function FilmJob({
             : "Unavailable"}
         </p>
       </div>
-      {openMonitor && running && (
-        <button type="button" onClick={openMonitor}>
-          View queue
-        </button>
-      )}
       <button
         type="button"
         aria-haspopup="dialog"

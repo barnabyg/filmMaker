@@ -158,9 +158,13 @@ test("a cyclist source replacement can keep or rebuild the dismount while the in
     await effects
       .getByRole("button", { name: "Regenerate affected continuations" })
       .click();
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(page.getByText(/Film failed · Shot 2/)).toBeVisible({
       timeout: 60000,
     });
+    await page
+      .getByRole("button", { name: "Review & export", exact: true })
+      .click();
     await expect(film).toHaveAttribute("src", previous ?? "");
     expect(await media(previous ?? "")).toEqual(complete);
   } finally {

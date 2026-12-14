@@ -40,7 +40,7 @@ Design for a wide desktop display with a large preview. A 2560 × 1440 layout is
 | Right  | Selected shot's action, prompt, duration, workflow, references and LoRA strengths. Show inherited settings and expose seed and sampling controls on demand. |
 | Bottom | Full-width storyboard with thumbnails, durations and job states. Multi-select for retakes. Show affected continuations when changing a take.                |
 
-The main actions are **Generate film**, **Rerun selected**, and **Use this take**. During an overnight run, show the active shot, elapsed time, last backend update, completed count, and any blocked shot. Offer pause-after-current so work already on the GPU can finish.
+The main actions are **Generate film**, **Rerun selected**, and **Use this take**. Follow the current shot, pause, assembly or **Needs attention** indicator beside **Generate** from any tab. Open **Generate** after a reload to see the same submitted revision, elapsed time, last backend update, completed count and any blocked shots. The previous cut stays available in **Review & export**. Offer pause-after-current so work already on the GPU can finish.
 
 ## Local ComfyUI integration
 
