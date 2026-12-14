@@ -26,9 +26,8 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
     await page.getByRole("button", { name: "Plan from a brief" }).click();
 
     const alert = page.getByRole("alert");
-    const activity = page.getByRole("status", { name: "GPU activity" });
-    const header = page.getByRole("status", { name: "Planner and Qwen4" });
-    await expect(header).toContainText("Local · Qwen4 35B");
+    const activity = page.getByRole("status", { name: "Studio status" });
+    await expect(activity).toContainText("Local · Qwen4 35B");
     const plan = async () => {
       await page.getByRole("button", { name: "Brief", exact: true }).click();
       await page
@@ -41,7 +40,7 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
       await expect(activity).toContainText("Loading Qwen4", {
         timeout: 180000,
       });
-      await expect(header).toContainText("Qwen4 loading");
+      await expect(activity).toContainText("Qwen4 loading");
       await expect(
         page.getByRole("button", { name: "Planning shots…" }),
       ).toBeDisabled();
@@ -49,7 +48,7 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
       await expect(proposal.or(alert)).toBeVisible({ timeout: 30 * 60 * 1000 });
       if (await alert.count()) throw Error(await alert.innerText());
       await expect(activity).toContainText("Idle");
-      await expect(header).toContainText("Qwen4 loaded");
+      await expect(activity).toContainText("Qwen4 loaded");
       expect((await settings()).localModel).toContain("koboldcpp/Qwen4");
     };
     if (!(await settings()).localModel) {
@@ -69,10 +68,10 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
     await page.getByLabel("Seed", { exact: true }).fill("3417");
     await page.getByRole("button", { name: "Render test take" }).click();
     await expect(activity).toContainText("Unloading Qwen4", { timeout: 60000 });
-    await expect(header).toContainText("Qwen4 unloading");
-    await expect(page.getByLabel("Take monitor")).toContainText(
-      "Unloading Qwen4",
-    );
+    await expect(activity).toContainText("Qwen4 unloading");
+    await expect(activity).toContainText("Wan 2.2 · Video", {
+      timeout: 180000,
+    });
     const player = page.getByLabel("Take player");
     await expect(player.or(alert)).toBeVisible({ timeout: 2 * 60 * 60 * 1000 });
     if (await alert.count()) throw Error(await alert.innerText());
@@ -80,7 +79,7 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
       .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoWidth))
       .toBe(480);
     expect((await settings()).localModel).toBeUndefined();
-    await expect(header).toContainText("Qwen4 unloaded");
+    await expect(activity).toContainText("Qwen4 unloaded");
     await expect(activity).toContainText("Idle");
     console.log("Wan video ready, Qwen4 offline");
     await plan();

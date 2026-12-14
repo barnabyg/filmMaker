@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type {
   GpuActivity,
+  StudioActivity,
   PlannerConfiguration,
 } from "../shared/configuration.ts";
 import { api } from "./api.ts";
@@ -14,7 +15,7 @@ function selection(config: PlannerConfiguration) {
   return `Local · ${model ?? (config.managedQwen ? "Qwen4 35B" : "KoboldCpp")}`;
 }
 
-export function PlannerStatus({ phase }: { phase: GpuActivity["phase"] }) {
+function PlannerStatus({ phase }: { phase: GpuActivity["phase"] }) {
   const [config, setConfig] = useState<PlannerConfiguration>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -54,12 +55,7 @@ export function PlannerStatus({ phase }: { phase: GpuActivity["phase"] }) {
         ? "unknown"
         : (config?.qwenState ?? "checking");
   return (
-    <div
-      className="planner-status"
-      role="status"
-      aria-label="Planner and Qwen4"
-      aria-atomic="true"
-    >
+    <div className="planner-status">
       <span className="planner-choice">
         <span>Planner</span>{" "}
         {failed ? "Unavailable" : config ? selection(config) : "Checking…"}
@@ -68,5 +64,70 @@ export function PlannerStatus({ phase }: { phase: GpuActivity["phase"] }) {
         Qwen4 {state === "unknown" ? "status unknown" : state}
       </span>
     </div>
+  );
+}
+
+const messages = {
+  releasing: "Freeing ComfyUI memory for Qwen4",
+  loading: "Loading Qwen4",
+  unloading: "Unloading Qwen4",
+};
+
+export function StudioStatus({
+  job,
+  operation,
+  onJob,
+}: {
+  job: string;
+  operation: string;
+  onJob: () => void;
+}) {
+  const [state, setState] = useState<StudioActivity>();
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const events = new EventSource("/api/gpu-activity");
+    events.onmessage = (event) => {
+      setState(JSON.parse(event.data));
+      setOffline(false);
+    };
+    events.onerror = () => {
+      setState(undefined);
+      setOffline(true);
+    };
+    return () => events.close();
+  }, []);
+  const phase = state?.handoff.phase ?? "idle";
+  const tasks = state?.tasks ?? [];
+  const pending = !state
+    ? offline
+      ? "Activity unavailable · Reconnecting…"
+      : "Connecting…"
+    : operation;
+  return (
+    <footer className="studio-status">
+      <div role="status" aria-label="Studio status" aria-atomic="true">
+        <div className="current-activity">
+          {(phase !== "idle" || tasks.length > 0 || operation) && (
+            <span className="gpu-spinner" aria-hidden="true" />
+          )}
+          {phase !== "idle" ? (
+            <strong>{messages[phase]}</strong>
+          ) : tasks.length ? (
+            tasks.map(({ id, activity, model }) => (
+              <span key={id}>
+                <strong>{activity}</strong>
+                {model && <b>{model}</b>}
+              </span>
+            ))
+          ) : pending || !job ? (
+            <strong>{pending || "Idle"}</strong>
+          ) : null}
+          <button type="button" id="film-status" hidden={!job} onClick={onJob}>
+            {job}
+          </button>
+        </div>
+        <PlannerStatus phase={phase} />
+      </div>
+    </footer>
   );
 }

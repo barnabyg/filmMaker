@@ -47,7 +47,7 @@ import { useStoryboardChecks } from "./useStoryboardChecks.ts";
 const operationLabels = {
   loading: "Loading storyboard…",
   planning: "Planning shots…",
-  references: "Creating references with Wan 2.2…",
+  references: "Preparing reference images…",
   drafting: "Drafting image prompts…",
   checking: "Checking storyboard…",
   reconciling: "Checking the latest saved revision…",
@@ -66,11 +66,11 @@ export function Storyboard({
   takes,
   assets,
   children,
-  gpu,
+  onOperation,
 }: {
   navigation: Navigation;
   children: (projectWorkflow?: string) => ReactNode;
-  gpu: ReactNode;
+  onOperation: (label: string) => void;
   projectId: string;
   projectName: string;
   takes: Take[];
@@ -135,6 +135,7 @@ export function Storyboard({
   const [operation, setOperation] =
     useState<keyof typeof operationLabels>("loading");
   const busy = operationLabels[operation];
+  useEffect(() => onOperation(busy), [busy, onOperation]);
   const [submissionFailure, setSubmissionFailure] = useState("");
   const [saveError, setSaveError] = useState("");
   const [planError, setPlanError] = useState("");
@@ -361,7 +362,6 @@ export function Storyboard({
     setOperation("planning");
     setPlanError("");
     setError("");
-    setStatus(operationLabels.planning);
     try {
       const result = await api<{ shots: Shot[] }>(`${endpoint}/plan`, board);
       setProposal(result.shots);
@@ -1204,7 +1204,6 @@ export function Storyboard({
           </>
         )}
         <div ref={setBar} className="generation-controls" />
-        {gpu}
         {unreadableDraft && (
           <p role="status">An unreadable draft was kept in browser storage.</p>
         )}

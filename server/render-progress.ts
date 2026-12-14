@@ -1,3 +1,8 @@
+import { beginTask } from "./activity.ts";
+import { h3Profile } from "../shared/h3.ts";
+import stillGraph from "../profiles/wan-opening-still-v1.json" with {
+  type: "json",
+};
 import type { ShotProgress } from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
 import { backend, type WorkflowGraph } from "./generator.ts";
@@ -30,6 +35,9 @@ function describe(type: string) {
 
 // Steps are transient and scoped to a single node. HTTP history remains authoritative.
 export function trackRender(take: Take) {
+  const task = beginTask("Preparing video inputs");
+  const videoModel =
+    take.profile === h3Profile.id ? "MiniMax H3" : "Wan 2.2 · Video";
   let socket: WebSocket | undefined;
   let lastNode = "";
   function report(operation: string, step?: Activity["step"]) {
@@ -42,6 +50,9 @@ export function trackRender(take: Take) {
   }
   report("Preparing inputs");
   function connect(graph: WorkflowGraph) {
+    const combined = videoModel !== "MiniMax H3" && Object.hasOwn(graph, "113");
+    if (combined) task.update("Generating opening image and video", "Wan 2.2");
+    else task.update("Generating video", videoModel);
     if (!take.shotId) return;
     report("Waiting for ComfyUI");
     try {
@@ -77,8 +88,13 @@ export function trackRender(take: Take) {
       const node = String(info.node);
       if (!Object.hasOwn(graph, node)) return;
       const operation = describe(graph[node].class_type);
-      if (event.type === "progress" || event.type === "executing")
+      if (event.type === "progress" || event.type === "executing") {
         take.lastBackendUpdate = Date.now();
+        if (combined && Object.hasOwn(stillGraph, node))
+          task.update("Generating opening image", "Wan 2.2 · Image");
+        else if (combined && ["7", "10", "11", "12", "13", "14"].includes(node))
+          task.update("Generating video", videoModel);
+      }
       if (event.type === "executing") {
         lastNode = node;
         report(operation);
@@ -114,13 +130,16 @@ export function trackRender(take: Take) {
     connect,
     collecting() {
       close();
+      task.update("Retrieving media");
       report("Retrieving media");
     },
     verifying() {
+      task.update("Verifying media");
       report("Verifying media");
     },
     stop() {
       close();
+      task.stop();
       live.delete(take.id);
     },
   };

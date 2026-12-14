@@ -9,8 +9,7 @@ import { useProjectTakes } from "./useProjectTakes.ts";
 import { useProjectImages } from "./ImagePicker.tsx";
 import { ShotStudio } from "./ShotStudio.tsx";
 import { Storyboard } from "./Storyboard.tsx";
-import { GpuNotice, useGpuActivity } from "./GpuActivity.tsx";
-import { PlannerStatus } from "./PlannerStatus.tsx";
+import { StudioStatus } from "./StudioStatus.tsx";
 import { useStages } from "./Stages.tsx";
 function App() {
   const [projects, setProjects] = useState<Project[]>([]),
@@ -53,8 +52,8 @@ function App() {
   );
   const inProject = project && location.pathname !== "/configuration";
   const takeState = useProjectTakes(project?.id, setError);
-  const { header, back, ...navigation } = useStages();
-  const activity = useGpuActivity();
+  const { header, back, jobStatus, ...navigation } = useStages();
+  const [operation, setOperation] = useState("");
   const assets = useProjectImages(project?.id, setError, takeState.takes);
   return (
     <>
@@ -66,9 +65,6 @@ function App() {
           </h1>
         )}
         {inProject && header}
-        {!inProject && location.pathname !== "/configuration" && (
-          <PlannerStatus phase={activity.phase} />
-        )}
         <a className="settings-link" href="/configuration">
           Configuration
         </a>
@@ -79,14 +75,7 @@ function App() {
         ) : project ? (
           <Storyboard
             navigation={navigation}
-            gpu={
-              <>
-                <GpuNotice activity={activity} />
-                {navigation.stage !== "Generate" && (
-                  <PlannerStatus phase={activity.phase} />
-                )}
-              </>
-            }
+            onOperation={setOperation}
             projectId={project.id}
             projectName={project.name}
             takes={takeState.takes}
@@ -106,9 +95,6 @@ function App() {
                   project={project}
                   assets={assets}
                   {...takeState}
-                  unloadingTake={
-                    activity.phase === "unloading" ? activity.takeId : undefined
-                  }
                 />
               </section>
             )}
@@ -157,6 +143,11 @@ function App() {
         )}
         {error && <p role="alert">{error}</p>}
       </main>
+      <StudioStatus
+        job={jobStatus}
+        operation={operation}
+        onJob={() => navigation.navigate("Generate")}
+      />
     </>
   );
 }

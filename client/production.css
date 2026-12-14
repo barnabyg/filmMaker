@@ -119,7 +119,7 @@ header:has(.project-title) :focus-visible {
   #root:has(.project-studio) {
     height: 100dvh;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
   }
   .project-studio {
     display: flex;
@@ -184,7 +184,7 @@ header:has(.project-title) :focus-visible {
   flex-wrap: wrap;
   gap: 16px;
   border-top: 1px solid #394448;
-  padding: 16px 24px;
+  padding: 8px 24px;
   background: #1b2227;
 }
 .board-save button {
