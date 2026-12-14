@@ -14,14 +14,16 @@ export function ReferenceCreator({
   endpoint,
   edit,
   creating,
-  setCreating,
+  drafting,
+  setOperation,
 }: {
   board: Storyboard;
   assets: ReturnType<typeof useProjectImages>;
   endpoint: string;
   edit: (board: Storyboard) => void;
   creating: boolean;
-  setCreating: (active: boolean) => void;
+  drafting: boolean;
+  setOperation: (operation: "drafting" | "references" | "idle") => void;
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
@@ -45,26 +47,28 @@ export function ReferenceCreator({
     (role) => !existing || role !== existingRole,
   );
   const { scenario, style } = board.brief;
-  function prompt(role: ReferenceRole) {
-    const direction =
-      role === "Character"
-        ? "Portrait of the main character, clearly showing face and clothing against a plain background."
-        : "Wide view of the main location, showing architecture, lighting and surroundings. Empty scene, no people.";
-    return (
-      prompts[role] ??
-      [direction, style.trim(), scenario.trim()]
-        .filter(Boolean)
-        .join(" ")
-        .slice(0, 12000)
-    );
+  async function draft() {
+    setOperation("drafting");
+    setError("");
+    try {
+      const result = await api<Partial<Record<ReferenceRole, string>>>(
+        `${endpoint}/reference-prompts`,
+        { scenario, style, roles: missing },
+      );
+      setPrompts((current) => ({ ...current, ...result }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOperation("idle");
+    }
   }
   async function create() {
-    setCreating(true);
+    setOperation("references");
     setError("");
     try {
       const result = await api<{ created: TakeReference[]; error: string }>(
         `${endpoint}/references`,
-        Object.fromEntries(missing.map((role) => [role, prompt(role)])),
+        Object.fromEntries(missing.map((role) => [role, prompts[role]])),
       );
       setError(result.error);
       if (!result.created.length) return;
@@ -98,7 +102,7 @@ export function ReferenceCreator({
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setCreating(false);
+      setOperation("idle");
     }
   }
   if (assets.images.length >= 2 && !completed.length) return null;
@@ -155,6 +159,22 @@ export function ReferenceCreator({
                   </select>
                 </label>
               )}
+              <p>
+                Send the scenario and visual style to your configured planner,
+                or write your own prompts. Review them before generating 960 ×
+                544 stills.
+              </p>
+              <button
+                type="button"
+                disabled={!scenario.trim() || drafting}
+                onClick={draft}
+              >
+                {drafting
+                  ? "Drafting image prompts…"
+                  : missing.some((role) => prompts[role]?.trim())
+                    ? "Replace prompts with planner drafts"
+                    : "Draft image prompts"}
+              </button>
               <div className="shot-fields">
                 {missing.map((role) => (
                   <label key={role}>
@@ -162,7 +182,7 @@ export function ReferenceCreator({
                     <textarea
                       rows={5}
                       maxLength={12000}
-                      value={prompt(role)}
+                      value={prompts[role] ?? ""}
                       onChange={(e) =>
                         setPrompts({ ...prompts, [role]: e.target.value })
                       }
@@ -173,7 +193,7 @@ export function ReferenceCreator({
               <button
                 type="button"
                 disabled={
-                  creating || missing.some((role) => !prompt(role).trim())
+                  creating || missing.some((role) => !prompts[role]?.trim())
                 }
                 onClick={create}
               >

@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
 
@@ -17,6 +19,9 @@ test("retry only the missing setting after the second still fails", async ({
     await button("Plan from a brief").click();
     await page.getByLabel("Scenario").fill("A rider arrives at the station.");
     await button("Create missing references").click();
+    await page
+      .getByLabel("Character image prompt")
+      .fill("Rider with white helmet");
     await page.getByLabel("Setting image prompt").fill("An empty station");
     await button("Generate 2 images").click();
     await expect(
@@ -45,7 +50,34 @@ for (const imported of [false, true]) {
     page,
   }, info) => {
     const generator = await startGenerator(info.outputPath("backend"));
-    const studio = await startStudio(info.outputPath("library"), generator.url);
+    const requests: { role: string; content: string }[][] = [];
+    const planner = createServer(async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      requests.push(JSON.parse(body).messages);
+      const content = JSON.stringify(
+        requests.length > 1
+          ? { Character: "Duplicate", Setting: "Duplicate" }
+          : {
+              Character: "Watercolour portrait of a cyclist",
+              ...(!imported && { Setting: "Empty signal box in watercolour" }),
+            },
+      );
+      res.end(JSON.stringify({ choices: [{ message: { content } }] }));
+    });
+    planner.listen(0, "127.0.0.1");
+    await once(planner, "listening");
+    const address = planner.address();
+    if (!address || typeof address === "string")
+      throw Error("Missing planner port");
+    const studio = await startStudio(
+      info.outputPath("library"),
+      generator.url,
+      {
+        FILMMAKER_PLANNER_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
+        FILMMAKER_PLANNER_API_KEY: "",
+      },
+    );
     try {
       await page.goto(studio.url);
       await page.getByLabel("Project name").fill("Signal box");
@@ -75,8 +107,29 @@ for (const imported of [false, true]) {
         await expect(page.getByLabel("Setting image prompt")).toHaveCount(0);
       }
       const prompt = page.getByLabel("Character image prompt");
-      await expect(prompt).toHaveValue(/Watercolour.*cyclist/);
+      await expect(prompt).toHaveValue("");
+      expect(requests).toHaveLength(0);
+      await button("Draft image prompts").click();
+      await expect(prompt).toHaveValue("Watercolour portrait of a cyclist");
+      expect(requests).toHaveLength(1);
+      expect(JSON.parse(requests[0][1].content)).toEqual({
+        scenario: "A cyclist approaches a signal box.",
+        style: "Watercolour",
+      });
+      expect(requests[0][0].content).toContain("Character:");
+      if (imported) expect(requests[0][0].content).not.toContain("Setting:");
+      else
+        await expect(page.getByLabel("Setting image prompt")).toHaveValue(
+          "Empty signal box in watercolour",
+        );
       await prompt.fill("A rider in a yellow raincoat");
+      if (!imported) {
+        await button("Replace prompts with planner drafts").click();
+        await expect(
+          page.getByText(/distinct prompt for each image/),
+        ).toBeVisible();
+        await expect(prompt).toHaveValue("A rider in a yellow raincoat");
+      }
       expect(generator.submissions).toHaveLength(0);
       const generate = button(
         imported ? "Generate 1 image" : "Generate 2 images",
@@ -125,6 +178,18 @@ for (const imported of [false, true]) {
         "A rider in a yellow raincoat",
       );
       for (const graph of generator.submissions) {
+        expect(graph["107"].inputs).toMatchObject({ width: 960, height: 544 });
+        expect(graph["110"].inputs).toMatchObject({
+          steps: 20,
+          start_at_step: 0,
+          end_at_step: 10,
+        });
+        expect(graph["111"].inputs).toMatchObject({
+          steps: 20,
+          start_at_step: 10,
+          end_at_step: 20,
+          noise_seed: graph["110"].inputs.noise_seed,
+        });
         expect(graph["113"].class_type).toBe("SaveImage");
         expect(graph["107"].inputs.length).toBe(1);
         expect(graph["14"]).toBeUndefined();
@@ -154,6 +219,7 @@ for (const imported of [false, true]) {
         button(imported ? "signal-box.jpg" : "Setting reference.png"),
       ).toBeVisible();
     } finally {
+      planner.close();
       generator.release();
       await studio.stop();
       await generator.stop();

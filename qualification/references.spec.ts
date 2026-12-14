@@ -5,7 +5,7 @@ import { startStudio } from "../tests/studio.ts";
 test("Wan stills release GPU memory before local planning for MiniMax H3", async ({
   page,
 }, info) => {
-  test.setTimeout(3 * 60 * 60 * 1000);
+  test.setTimeout(4 * 60 * 60 * 1000);
   const studio = await startStudio(info.outputPath("library"), backend);
   try {
     const config = `${studio.url}/api/configuration/planner`;
@@ -27,17 +27,26 @@ test("Wan stills release GPU memory before local planning for MiniMax H3", async
         "One five-second shot. A cyclist in a yellow raincoat walks through a railway station at dusk. We hear footsteps.",
       );
     await page.getByLabel("Target runtime").fill("5");
+    await page
+      .getByLabel("Visual style")
+      .fill("Naturalistic cinematic photography");
     await button("Create missing references").click();
-    await page
-      .getByLabel("Character image prompt")
-      .fill(
-        "Portrait of an adult cyclist in a yellow raincoat and white helmet, plain grey background, natural light.",
-      );
-    await page
-      .getByLabel("Setting image prompt")
-      .fill(
-        "An empty Victorian railway station at dusk, warm lamps, rain on the platform, wide angle photograph.",
-      );
+    const drafted = page.waitForResponse(
+      (r) => r.url().endsWith("/storyboard/reference-prompts"),
+      { timeout: 45 * 60 * 1000 },
+    );
+    await button("Draft image prompts").click();
+    const draft = await drafted;
+    expect(draft.ok(), await draft.text()).toBe(true);
+    const prompts = await draft.json();
+    await expect(page.getByLabel("Character image prompt")).toHaveValue(
+      prompts.Character,
+    );
+    await expect(page.getByLabel("Setting image prompt")).toHaveValue(
+      prompts.Setting,
+    );
+    expect(prompts.Character).not.toBe(prompts.Setting);
+    console.log("Qwen4 prompts", prompts);
     const generated = page.waitForResponse(
       (r) => r.url().endsWith("/storyboard/references"),
       { timeout: 90 * 60 * 1000 },
@@ -57,9 +66,15 @@ test("Wan stills release GPU memory before local planning for MiniMax H3", async
         .poll(() =>
           page
             .getByRole("img", { name })
-            .evaluate((img: HTMLImageElement) => img.naturalWidth),
+            .evaluate((img: HTMLImageElement) => [
+              img.naturalWidth,
+              img.naturalHeight,
+            ]),
         )
-        .toBe(640);
+        .toEqual([960, 544]);
+    expect(
+      (await (await page.request.get(config)).json()).localModel,
+    ).toBeUndefined();
     const { devices } = await (
       await page.request.get(`${backend}/system_stats`)
     ).json();
@@ -75,6 +90,9 @@ test("Wan stills release GPU memory before local planning for MiniMax H3", async
     await button("Plan shots").click();
     const response = await planned;
     expect(response.ok(), await response.text()).toBe(true);
+    expect(
+      (await (await page.request.get(config)).json()).localModel,
+    ).toContain("koboldcpp/Qwen4");
     await expect(
       page.getByRole("region", { name: "Proposed changes" }),
     ).toContainText("MiniMax H3");
