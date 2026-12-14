@@ -41,6 +41,7 @@ async function koboldCount(path: string, data?: unknown): Promise<number> {
 
 export async function localReplyLimit(
   messages: { role: string; content: string }[],
+  cap: number,
 ) {
   const [context, used] = await Promise.all([
     koboldCount("/api/v1/config/max_context_length"),
@@ -59,7 +60,7 @@ export async function localReplyLimit(
     throw new InputError(
       `The storyboard uses about ${used} tokens of KoboldCpp's ${context}-token context. Shorten the brief or storyboard to leave room for the proposal.`,
     );
-  return Math.min(4096, remaining);
+  return Math.min(cap, remaining);
 }
 
 async function probeModel(

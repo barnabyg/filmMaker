@@ -104,11 +104,14 @@ async function withPlanner<T>(request: (target: PlannerTarget) => Promise<T>) {
   return provider === "local" && qwen ? qwen.plan(rendering(), run) : run();
 }
 
+class ReplyLimitError extends StoryboardError {}
+
 async function complete(
   { provider, base, key, model }: PlannerTarget,
   system: string,
   context: object,
   schema: object,
+  replyCap: number,
 ) {
   const url = new URL(base);
   url.pathname = `${url.pathname.replace(/\/$/, "")}/chat/completions`;
@@ -117,12 +120,16 @@ async function complete(
     { role: "user", content: JSON.stringify(context) },
   ];
   let response: Response;
+  const limit =
+    provider === "local"
+      ? await localReplyLimit(messages, replyCap)
+      : undefined;
   const body = JSON.stringify({
     model,
     messages,
     ...(provider === "local"
       ? {
-          max_tokens: await localReplyLimit(messages),
+          max_tokens: limit,
           temperature: 0.3,
           chat_template_kwargs: { enable_thinking: false },
         }
@@ -164,8 +171,8 @@ async function complete(
     provider === "local" &&
     envelope?.choices?.[0]?.finish_reason === "length"
   )
-    throw new StoryboardError(
-      "KoboldCpp reached the reply limit. Shorten the storyboard or request fewer shots.",
+    throw new ReplyLimitError(
+      `KoboldCpp reached the reply limit of ${limit} tokens. Increase the model context size or shorten the brief or storyboard.`,
     );
 
   if (typeof envelope?.choices?.[0]?.message?.content !== "string") return "";
@@ -226,7 +233,13 @@ export async function draftReferencePrompts({
     },
   };
   return withPlanner(async (target) => {
-    const content = await complete(target, system, { scenario, style }, schema);
+    const content = await complete(
+      target,
+      system,
+      { scenario, style },
+      schema,
+      4096,
+    );
     let result: Record<string, unknown> | null;
     try {
       result = JSON.parse(content);
@@ -274,11 +287,15 @@ async function requestPlan(
   const catalog = new Map(
     images.map((image, index) => [`ref${index + 1}`, image]),
   );
-  const guidance = [
-    instructions,
-    profiles.some((p) => p.id !== h3Profile.id) ? wanGuide : "",
-    profiles.some((p) => p.id === h3Profile.id) ? h3Guide : "",
-  ].join("\n");
+  const guidance = (concise: boolean) =>
+    [
+      instructions,
+      profiles.some((p) => p.id !== h3Profile.id) ? wanGuide : "",
+      profiles.some((p) => p.id === h3Profile.id) ? h3Guide(concise) : "",
+      concise
+        ? "Return compact JSON. Keep all requested shots, dialogue and required fields. Use short phrases for metadata and concise prompts."
+        : "",
+    ].join("\n");
   const context = {
     brief: board.brief,
     profiles,
@@ -296,18 +313,30 @@ async function requestPlan(
     shots: board.shots,
   };
   let repair: { problem: string; previous: unknown } | undefined;
+  let concise = false;
   for (;;) {
-    const content = await complete(
-      target,
-      provider === "local"
-        ? `${guidance} Always include both "continuity" (a description string, e.g. "Cut") and "continuation" (null or a frame link). Return JSON only.`
-        : guidance,
-      { ...context, ...(repair ? { repair } : {}) },
-      plannerSchema(
-        [...catalog.keys()],
-        profiles.map((p) => p.id),
-      ),
-    );
+    let content: string;
+    try {
+      const system = guidance(concise);
+      content = await complete(
+        target,
+        provider === "local"
+          ? `${system} Always include both "continuity" (a description string, e.g. "Cut") and "continuation" (null or a frame link). Return JSON only.`
+          : system,
+        { ...context, ...(repair ? { repair } : {}) },
+        plannerSchema(
+          [...catalog.keys()],
+          profiles.map((p) => p.id),
+        ),
+        8192,
+      );
+    } catch (error) {
+      if (!(error instanceof ReplyLimitError) || concise) throw error;
+      concise = true;
+      // A full invalid proposal in the repair prompt can crowd out its replacement.
+      if (repair) repair.previous = undefined;
+      continue;
+    }
     let proposed: unknown;
     try {
       try {
