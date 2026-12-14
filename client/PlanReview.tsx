@@ -6,9 +6,8 @@ import {
   type Brief,
   type Shot,
 } from "../shared/storyboard.ts";
-import { type ReactNode, type Ref, useEffect, useRef } from "react";
+import { type Ref, useEffect, useRef } from "react";
 export function FilmBrief({
-  children,
   scenarioRef,
   brief,
   change,
@@ -17,7 +16,6 @@ export function FilmBrief({
   reviewing,
   error,
 }: {
-  children?: ReactNode;
   scenarioRef: Ref<HTMLTextAreaElement>;
   brief: Brief;
   change: (next: Brief) => void;
@@ -34,7 +32,7 @@ export function FilmBrief({
     wasReviewing.current = reviewing;
   }, [error, reviewing]);
   return (
-    <section className="brief">
+    <section className="production-pane brief">
       <h2>Film brief</h2>
       <div className="shot-fields">
         <label>
@@ -43,27 +41,29 @@ export function FilmBrief({
             ref={scenarioRef}
             value={brief.scenario}
             maxLength={12000}
-            rows={3}
+            rows={2}
             onChange={(e) => change({ ...brief, scenario: e.target.value })}
           />
         </label>
-        <CheckField field="runtime" label="Target runtime (seconds)">
-          <input
-            type="number"
-            step="any"
-            min="0.001"
-            max="3600"
-            value={brief.runtime || ""}
-            onChange={(e) =>
-              change({ ...brief, runtime: Number(e.target.value) })
-            }
-          />
-        </CheckField>
+        <div className="brief-runtime">
+          <CheckField field="runtime" label="Target runtime (seconds)">
+            <input
+              type="number"
+              step="any"
+              min="0.001"
+              max="3600"
+              value={brief.runtime || ""}
+              onChange={(e) =>
+                change({ ...brief, runtime: Number(e.target.value) })
+              }
+            />
+          </CheckField>
+        </div>
         <label>
           Visual style
           <textarea
             value={brief.style}
-            rows={3}
+            rows={2}
             maxLength={12000}
             onChange={(e) => change({ ...brief, style: e.target.value })}
           />
@@ -72,7 +72,7 @@ export function FilmBrief({
           Supplied dialogue
           <textarea
             value={brief.dialogue}
-            rows={3}
+            rows={2}
             maxLength={12000}
             onChange={(e) => change({ ...brief, dialogue: e.target.value })}
           />
@@ -92,7 +92,6 @@ export function FilmBrief({
       >
         {planning ? "Planning shots…" : "Plan shots"}
       </button>
-      {children}
     </section>
   );
 }
