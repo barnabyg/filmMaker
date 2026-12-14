@@ -122,6 +122,10 @@ export function CutEditor({
             ))}
           </select>
         </label>
+        <details>
+          <summary>Prompt for shot {index + 1}</summary>
+          <div className="prompt-text">{cut.board.shots[index].prompt}</div>
+        </details>
         <TakeComparison
           key={shotId + seek.serial}
           cut={cut}

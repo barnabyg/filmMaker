@@ -223,8 +223,16 @@ async function exportWhileAway(
         reopened.getByRole("button", { name: "Generate", exact: true }),
       ).toHaveAccessibleDescription("");
       if (pause) {
-        const review = reopened.getByLabel("Review shot");
+        const cut = reopened.getByRole("region", { name: "Cut editor" });
+        const review = cut.getByLabel("Review shot");
+        await reopened
+          .getByText("Prompt for shot 1", { exact: true })
+          .press("Space");
+        await expect(
+          cut.getByText("Blue bell rings", { exact: true }),
+        ).toBeVisible();
         await review.selectOption({ index: 1 });
+        await expect(cut.getByText(longPrompt, { exact: true })).toBeVisible();
         await expect(review.locator("option:checked")).toHaveText(
           /^2\. subject_definitions: .{1,80}…$/,
         );
@@ -348,7 +356,7 @@ test("a failed replacement leaves the last verified film playable", async ({
       name: "Render prompt",
       exact: true,
     });
-    await prompt.fill("Silent red light");
+    await prompt.fill(longPrompt);
     await page.getByText("Film format", { exact: true }).click();
     await page.getByLabel("Aspect ratio").selectOption("portrait");
     await page
@@ -398,6 +406,14 @@ test("a failed replacement leaves the last verified film playable", async ({
     await expect
       .poll(() => player.evaluate((e: HTMLVideoElement) => e.videoWidth))
       .toBe(288);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByText("Prompt for shot 1", { exact: true }).press("Enter");
+    const submitted = page.getByText(longPrompt, { exact: true });
+    await expect(submitted).toBeVisible();
+    expect(await submitted.innerText()).toBe(longPrompt);
+    expect(
+      await submitted.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
     expect(await (await page.request.get(mediaUrl)).body()).toEqual(before);
     expect(generator.submissions).toHaveLength(2);
   } finally {
