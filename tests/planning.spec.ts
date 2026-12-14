@@ -637,7 +637,8 @@ test("local planning retries a truncated four-shot H3 proposal with concise desc
         action: `Cyclist beat ${i + 1}`,
         duration: 5,
         inputs: null,
-        continuation: null,
+        continuity: i === 1 ? "Continue the ride" : "Cut",
+        continuation: i === 1 ? { sourceShot: 1, frame: "cut-end" } : null,
         prompt: cyclistPrompt("ref1", "ref2"),
       })),
     });
@@ -662,7 +663,16 @@ test("local planning retries a truncated four-shot H3 proposal with concise desc
     await page
       .getByLabel("Scenario")
       .fill("Four shots of a cyclist entering a station.");
+    const response = page.waitForResponse("**/storyboard/plan");
     await page.getByRole("button", { name: "Plan shots" }).click();
+    const proposal = await (await response).json();
+    expect(proposal.error).toBeUndefined();
+    expect(proposal.shots[1]).toMatchObject({
+      profile: "h3-ref2va@1",
+      continuity: "Continue the ride",
+      inputs: { references: [{ role: "Character" }, { role: "Setting" }] },
+    });
+    expect(proposal.shots[1]).not.toHaveProperty("continuation");
     await expect(
       page.getByRole("region", { name: "Proposed changes" }),
     ).toContainText("Cyclist beat 4");

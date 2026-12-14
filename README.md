@@ -119,7 +119,7 @@ After rendering, **Check planner** leaves Qwen4 unloaded. The next local request
 
 The shot inspector checks edited inputs against the available generator workflows. Standalone renders check the graph, files and model inventory before entering the queue. Viewing, manually editing and saving a storyboard work offline.
 
-**Plan shots** uses the **Project workflow** selected in Storyboard for unlocked shots, unless their scene specifies another workflow. New projects use MiniMax H3. For a mix of Wan and H3 shots, select **Automatic planning** under **Project workflow**. In this mode, manually added shots default to Wan text.
+**Plan shots** uses the **Project workflow** selected in Storyboard for unlocked shots, unless their scene specifies another workflow. New projects use MiniMax H3. H3 shots use separate cuts. Plan shots keeps the continuity notes and image references but ignores any frame link proposed for an H3 shot. For an exact opening frame from an earlier shot, use Wan opening for the receiving shot. For a mix of Wan and H3 shots, select **Automatic planning** under **Project workflow**. In this mode, manually added shots default to Wan text.
 
 On desktop, **Brief** shows reference prompts and generated images beside the film brief. A shot proposal opens in the same space. On narrow screens these panels appear below the brief.
 
