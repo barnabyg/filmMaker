@@ -5,6 +5,10 @@ import {
   type TakeReference,
 } from "../shared/h3.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
+import {
+  defaultReferenceQuality,
+  referencePresets,
+} from "../shared/opening.ts";
 import type { useProjectImages } from "./ImagePicker.tsx";
 import { api } from "./api.ts";
 
@@ -26,6 +30,7 @@ export function ReferenceCreator({
   setOperation: (operation: "drafting" | "references" | "idle") => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [quality, setQuality] = useState<string>(defaultReferenceQuality);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<ReferenceRole>();
   const [prompts, setPrompts] = useState<
@@ -68,7 +73,10 @@ export function ReferenceCreator({
     try {
       const result = await api<{ created: TakeReference[]; error: string }>(
         `${endpoint}/references`,
-        Object.fromEntries(missing.map((role) => [role, prompts[role]])),
+        {
+          quality,
+          ...Object.fromEntries(missing.map((role) => [role, prompts[role]])),
+        },
       );
       setError(result.error);
       if (!result.created.length) return;
@@ -166,8 +174,8 @@ export function ReferenceCreator({
               )}
               <p>
                 Draft from the scenario and visual style with your planner, or
-                write your own prompts. Review before generating 960 × 544
-                stills with Wan 2.2.
+                write your own prompts. Review before generating stills with Wan
+                2.2.
               </p>
               <button
                 type="button"
@@ -195,6 +203,20 @@ export function ReferenceCreator({
                   </label>
                 ))}
               </div>
+              <label>
+                Reference image quality
+                <select
+                  value={quality}
+                  disabled={creating}
+                  onChange={(e) => setQuality(e.target.value)}
+                >
+                  {referencePresets.map(({ quality, label, width, height }) => (
+                    <option key={quality} value={quality}>
+                      {label} · {width} × {height}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button
                 type="button"
                 className="primary"

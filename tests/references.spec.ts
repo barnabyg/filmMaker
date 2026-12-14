@@ -19,6 +19,9 @@ test("retry only the missing setting after the second still fails", async ({
     await button("Plan from a brief").click();
     await page.getByLabel("Scenario").fill("A rider arrives at the station.");
     await button("Create missing references").click();
+    const quality = page.getByLabel("Reference image quality");
+    await expect(quality).toHaveValue("medium");
+    await quality.selectOption("low");
     await page
       .getByLabel("Character image prompt")
       .fill("Rider with white helmet");
@@ -37,11 +40,14 @@ test("retry only the missing setting after the second still fails", async ({
       "An empty station",
     );
     generator.faults.rejectSetting = false;
+    await expect(quality).toHaveValue("low");
     await button("Generate 1 image").click();
     await expect(page.getByText("References ready for MiniMax H3")).toBeVisible(
       { timeout: 30000 },
     );
     expect(generator.submissions).toHaveLength(2);
+    for (const graph of generator.submissions)
+      expect(graph["107"].inputs).toMatchObject({ width: 640, height: 368 });
     expect(generator.submissions[1]["5"].inputs.text).toBe("An empty station");
   } finally {
     await studio.stop();
@@ -111,6 +117,18 @@ for (const imported of [false, true]) {
       const position = await plan.boundingBox();
       await expect(plan).toBeInViewport({ ratio: 1 });
       await button("Create missing references").click();
+      const quality = page.getByLabel("Reference image quality");
+      await expect(quality).toHaveValue("medium");
+      if (!imported) {
+        const invalid = await page.request.post(
+          `${project}/storyboard/references`,
+          {
+            data: { Character: "Rider", Setting: "Station", quality: "ultra" },
+          },
+        );
+        expect(await invalid.text()).toContain("Choose low, medium or high");
+        await quality.selectOption("high");
+      }
       if (imported) {
         await page.getByLabel(/Use signal-box.jpg as/).selectOption("Setting");
         await expect(page.getByLabel("Setting image prompt")).toHaveCount(0);
@@ -203,7 +221,9 @@ for (const imported of [false, true]) {
         "A rider in a yellow raincoat",
       );
       for (const graph of generator.submissions) {
-        expect(graph["107"].inputs).toMatchObject({ width: 960, height: 544 });
+        expect(graph["107"].inputs).toMatchObject(
+          imported ? { width: 960, height: 544 } : { width: 1280, height: 720 },
+        );
         expect(graph["110"].inputs).toMatchObject({
           steps: 20,
           start_at_step: 0,

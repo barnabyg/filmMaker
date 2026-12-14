@@ -1,3 +1,10 @@
+export const referencePresets = [
+  { quality: "low", label: "Low", width: 640, height: 368 },
+  { quality: "medium", label: "Medium", width: 960, height: 544 },
+  { quality: "high", label: "High", width: 1280, height: 720 },
+] as const;
+export const defaultReferenceQuality = "medium";
+
 export interface ImageAsset {
   id: string;
   name: string;
