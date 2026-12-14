@@ -54,10 +54,17 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
   await page.getByLabel("Project workflow").selectOption("wan-opening@1");
   await page.getByLabel("Edit settings for").selectOption("scene");
   await page.getByLabel("Scene workflow").selectOption("wan-text@1");
+  await page.getByRole("button", { name: "Expand editor" }).click();
+  const editor = page.getByRole("dialog", { name: "Shot 2 prompt editor" });
+  await editor.getByRole("textbox").fill("Dark ticket office");
+  await editor.getByRole("button", { name: "Close editor" }).click();
+  await expect(
+    page.getByRole("button", {
+      name: /^2\. Platform · Dark ticket office/,
+      pressed: true,
+    }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Move up" }).click();
-  await page
-    .getByLabel("Render prompt", { exact: true })
-    .fill("Dark ticket office");
   await page.reload();
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",

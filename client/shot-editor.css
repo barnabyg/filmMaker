@@ -13,6 +13,7 @@
   font-size: 1.125rem;
   flex: 1;
 }
+.prompt-dialog,
 .shot-options {
   width: min(24rem, 90vw);
   border-radius: 8px;
@@ -21,6 +22,7 @@
   color: inherit;
   padding: 24px;
 }
+.prompt-dialog::backdrop,
 .shot-options::backdrop {
   background: #05090bc0;
 }
@@ -115,4 +117,63 @@
 }
 .shot-rail .rail-copy {
   flex: 1;
+}
+
+.prompt-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.prompt-editor output {
+  color: #bed0d9;
+  font-size: 0.875rem;
+}
+.prompt-dialog[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(64rem, 94vw);
+  height: 90dvh;
+  grid-template-rows: minmax(8rem, 1fr) auto;
+  padding: clamp(12px, 2vw, 24px);
+  gap: 16px;
+}
+.prompt-dialog label {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.prompt-dialog textarea {
+  resize: none;
+  min-height: 0;
+  height: 100%;
+}
+.prompt-editor textarea {
+  overflow-wrap: anywhere;
+}
+
+.prompt-editor {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+}
+.prompt-editor > label {
+  display: contents;
+}
+.prompt-editor > label textarea {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.prompt-editor > .field-error {
+  grid-column: 1 / -1;
+}
+.prompt-editor > button[aria-haspopup="dialog"] {
+  grid-row: 1;
+  grid-column: 3;
+  padding: 4px 6px;
+}
+.prompt-editor > .prompt-editor output {
+  grid-row: 1;
+  grid-column: 2;
+  font-size: 0.8rem;
 }
