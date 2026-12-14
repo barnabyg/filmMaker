@@ -74,6 +74,24 @@ test("Generate preserves the selected draft shot until an explicit save and subm
   ]);
 });
 
+test("film summary rounds the cut to export frames and withholds duration at invalid frame rates", async ({
+  page,
+  project,
+}) => {
+  await page
+    .getByLabel("Cut duration (seconds)", { exact: true })
+    .fill("0.0625");
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  await page.getByText("Film format", { exact: true }).click();
+  const rate = page.getByLabel("Film frame rate");
+  const summary = page.getByLabel("Film summary");
+  await rate.fill("10");
+  await expect(summary).toContainText("1 shot · 0.1 s");
+  await rate.clear();
+  await expect(summary).toContainText("1 shot · —");
+  expect(project.submissions).toHaveLength(0);
+});
+
 test("an old success cannot clear a newer connection failure on Generate", async ({
   page,
   project,

@@ -8,6 +8,8 @@ import type { Navigation } from "./Stages.tsx";
 import { CheckField } from "./CheckField.tsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
+  cutTimeline,
+  invalidExportField,
   defaultExport,
   type FilmState,
   type ExportSettings,
@@ -176,6 +178,9 @@ export function FilmStudio({
   const reviewing = stage === "Review & export";
   const [formatOpen, setFormatOpen] = useState(false);
   const outputLabel = `${width} × ${height} · ${fps || "—"} fps`;
+  const durationLabel = invalidExportField(output)
+    ? "—"
+    : `${Number(((cutTimeline({ board, settings: output }).at(-1)?.endFrame ?? 0) / fps).toFixed(3))} s`;
   const settings = (
     <details
       className="export-settings"
@@ -269,13 +274,7 @@ export function FilmStudio({
             </p>
             <p>
               {board.shots.length} {board.shots.length === 1 ? "shot" : "shots"}{" "}
-              ·{" "}
-              {Number(
-                board.shots
-                  .reduce((sum, shot) => sum + shot.duration, 0)
-                  .toFixed(3),
-              )}{" "}
-              s
+              · {durationLabel}
             </p>
             <p aria-live="polite">{outputLabel}</p>
           </section>
