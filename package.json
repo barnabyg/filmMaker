@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=24.13.0"
   },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  },
   "scripts": {
     "build": "esbuild client/main.tsx --bundle --minify --outdir=dist --entry-names=app",
     "start": "npm run build && node server/main.ts",
