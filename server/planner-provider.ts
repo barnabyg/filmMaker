@@ -4,7 +4,7 @@ import type {
   PlannerConfiguration,
   PlannerProvider,
 } from "../shared/configuration.ts";
-import { managedQwen } from "./qwen.ts";
+import { kobold, localOrigin, managedQwen } from "./kobold.ts";
 import { plannerProvider, savePlanner } from "./configuration.ts";
 import { InputError } from "./http.ts";
 
@@ -18,8 +18,7 @@ const openAIModel = custom ? "gpt-4.1-mini" : model;
 const openAIKey =
   (!custom && process.env.FILMMAKER_PLANNER_API_KEY) ||
   process.env.OPENAI_API_KEY;
-const localPort = Number(process.env.KOBOLDCPP_PORT ?? 5001);
-const localOrigin = `http://127.0.0.1:${localPort}`;
+const localPort = kobold.port;
 const localBase = `${localOrigin}/v1`;
 
 async function koboldCount(path: string, data?: unknown): Promise<number> {

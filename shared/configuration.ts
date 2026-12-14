@@ -16,6 +16,19 @@ export interface PlannerConfiguration {
   localModel?: string;
 }
 
+export interface KoboldSettings {
+  directory: string;
+  preset: string;
+  port: number;
+  manage: boolean;
+}
+
+export interface KoboldConfiguration {
+  settings: KoboldSettings;
+  restart: boolean;
+  limitation: string;
+}
+
 export interface Configuration {
   portable: string;
   problem: string;
