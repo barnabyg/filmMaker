@@ -25,7 +25,12 @@ export type WorkflowGraph = Record<
   string,
   { class_type: string; inputs: Record<string, unknown> }
 >;
-export function referenceGraph(prompt: string, seed: number, id: string) {
+export function referenceGraph(
+  prompt: string,
+  seed: number,
+  id: string,
+  { width, height }: { width: number; height: number },
+) {
   // The versioned still graph shares its encoder, VAE and conditioning with Wan opening.
   const nodes: WorkflowGraph = structuredClone({
     "3": openingGraph["3"],
@@ -35,8 +40,7 @@ export function referenceGraph(prompt: string, seed: number, id: string) {
     ...stillGraph,
   });
   nodes["5"].inputs.text = prompt;
-  // H3 references need more detail than the opening frame embedded in a Wan take.
-  Object.assign(nodes["107"].inputs, { width: 960, height: 544 });
+  Object.assign(nodes["107"].inputs, { width, height });
   Object.assign(nodes["110"].inputs, {
     noise_seed: seed,
     steps: 20,

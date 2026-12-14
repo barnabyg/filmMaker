@@ -1,5 +1,9 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { h3Profile, type TakeReference } from "../shared/h3.ts";
+import {
+  defaultReferenceQuality,
+  referencePresets,
+} from "../shared/opening.ts";
 import { importImage, projectImages } from "./assets.ts";
 import { checkGraph, inventory } from "./capabilities.ts";
 import { freeGenerator, referenceGraph, renderReference } from "./generator.ts";
@@ -9,8 +13,11 @@ import { withReferenceRender } from "./takes.ts";
 
 export function createReferences(
   projectId: string,
-  prompts: Record<string, unknown>,
+  { quality = defaultReferenceQuality, ...prompts }: Record<string, unknown>,
 ) {
+  const preset = referencePresets.find((entry) => entry.quality === quality);
+  if (!preset)
+    throw new InputError("Choose low, medium or high reference image quality.");
   const jobs = h3Profile.roles
     .filter((role) => role in prompts)
     .map((role) => {
@@ -23,7 +30,7 @@ export function createReferences(
       return {
         role,
         id,
-        graph: referenceGraph(prompt.trim(), randomInt(2 ** 32), id),
+        graph: referenceGraph(prompt.trim(), randomInt(2 ** 32), id, preset),
       };
     });
   if (!jobs.length || jobs.length + projectImages(projectId).length !== 2)
