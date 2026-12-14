@@ -138,7 +138,9 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
       "Rider waits under the station clock.",
     );
-    const card = page.getByRole("button", { name: /^1\. Rider waits/ });
+    const card = page.getByRole("button", {
+      name: /^1\. Station · Rider waits/,
+    });
     const thumbnail = card.getByRole("img", { name: "Night rider" });
     await expect(thumbnail).toBeInViewport({ ratio: 1 });
     await expect(thumbnail).toHaveJSProperty("naturalWidth", 1);

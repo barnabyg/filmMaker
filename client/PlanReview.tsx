@@ -1,3 +1,4 @@
+import { shotTitle } from "./shotTitle.ts";
 import { CheckField } from "./CheckField.tsx";
 import {
   planningProfiles,
@@ -164,7 +165,7 @@ export function PlanReview({
             return (
               <li key={s.id}>
                 <strong>
-                  Shot {i + 1} · {s.action || s.prompt}
+                  Shot {i + 1} · {shotTitle(s)}
                 </strong>
                 <p>
                   {s.locked
@@ -204,7 +205,9 @@ export function PlanReview({
           })}
         </ol>
         {removed.map((s) => (
-          <p key={s.id}>Remove shot · {s.action || s.prompt}</p>
+          <p key={s.id}>
+            Remove shot {original.indexOf(s) + 1} · {shotTitle(s)}
+          </p>
         ))}
         {dialogueNotes(shots, brief).map((note) => (
           <p key={note} role="alert">

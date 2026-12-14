@@ -1,3 +1,4 @@
+import { shotTitle } from "./shotTitle.ts";
 import { CheckField } from "./CheckField.tsx";
 import { useState, useEffect, useCallback } from "react";
 import type { Shot } from "../shared/storyboard.ts";
@@ -71,7 +72,7 @@ export function OpeningTransition({
               )}
               {earlier.map((s, i) => (
                 <option key={s.id} value={s.id}>
-                  {i + 1}. {s.action || s.prompt || "Untitled shot"}
+                  {i + 1}. {shotTitle(s)}
                 </option>
               ))}
             </select>

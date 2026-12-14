@@ -1,3 +1,4 @@
+import { shotTitle } from "./shotTitle.ts";
 import { useEffect, useRef, useState } from "react";
 import type { FilmState, ShotProgress } from "../shared/film.ts";
 import type { Navigation } from "./Stages.tsx";
@@ -85,17 +86,16 @@ export function Rendering({
     now - (current.lastBackendUpdate ?? current.renderStartedAt ?? now);
   const quiet =
     current && now - (current.advancedAt ?? current.renderStartedAt ?? now);
-  const scene = cut.board.shots[active]?.scene;
-  const shotTitle = current
-    ? `Rendering shot ${active + 1}${scene ? ` · ${scene}` : ""}`
+  const renderingTitle = current
+    ? `Rendering shot ${active + 1} · ${shotTitle(cut.board.shots[active])}`
     : "Preparing shots";
   const heading = {
     idle: "",
     cancelling: "Cancelling film",
-    pausing: shotTitle,
+    pausing: renderingTitle,
     paused: "Paused",
     cancelled: "Film cancelled",
-    rendering: shotTitle,
+    rendering: renderingTitle,
     assembling: "Assembling film",
     ready: "Film complete",
     review: "Retakes ready",
@@ -235,8 +235,7 @@ export function Rendering({
                 >
                   <span className="render-line">
                     <strong>
-                      {i + 1}. {shot.scene && `${shot.scene} · `}
-                      {shot.action || shot.prompt}
+                      {i + 1}. {shotTitle(shot)}
                     </strong>
                     {ms !== undefined && <time>{elapsed(ms)}</time>}
                   </span>

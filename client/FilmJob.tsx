@@ -1,3 +1,4 @@
+import { shotTitle } from "./shotTitle.ts";
 import { useRef } from "react";
 import "./film-job.css";
 import type { Cut, FilmState } from "../shared/film.ts";
@@ -129,7 +130,7 @@ export function FilmJob({
         </p>
         {active >= 0 && (
           <div className="job-shot">
-            Active shot {active + 1} · {cut.board.shots[active].prompt}
+            Active shot {active + 1} · {shotTitle(cut.board.shots[active])}
           </div>
         )}
       </div>

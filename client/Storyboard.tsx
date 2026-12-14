@@ -1,3 +1,4 @@
+import { shotTitle } from "./shotTitle.ts";
 import type { Navigation } from "./Stages.tsx";
 import { CheckField, FieldIssue } from "./CheckField.tsx";
 import { FilmStudio } from "./FilmStudio.tsx";
@@ -55,9 +56,6 @@ const operationLabels = {
   refreshing: "Opening the latest saved revision…",
   idle: "",
 };
-function shotTitle(shot: Shot) {
-  return shot.action.trim() || shot.prompt.trim() || "Untitled shot";
-}
 
 export function Storyboard({
   navigation,

@@ -1,0 +1,15 @@
+# Verify long shot labels
+
+On a [configured Windows PC](dedicated-comfyui.md), start the dedicated generator on port 8189. From the repository root, run this in PowerShell 7 to copy the six-section sample prompt and launch the studio. This replaces the clipboard contents.
+
+```powershell
+$env:COMFYUI_URL = 'http://127.0.0.1:8189'
+node --input-type=module -e "import {longPrompt} from './tests/long-prompt.ts'; process.stdout.write(longPrompt)" | Set-Clipboard
+pwsh -File ./scripts/start-studio.ps1
+```
+
+1. Open [the studio](http://127.0.0.1:4173), create a project and choose **Wan 2.2 · Text to video**. The sample uses H3 formatting to test presentation. Wan can submit it as plain text without reference images.
+2. Add three shots. Paste the sample into the first two **Render prompt** fields. Leave shot 1 without an action. In **Advanced shot inputs** for shot 2, use **Station courtyard beneath the old railway bridge** for the scene and **The cyclist waits for the signal before pedalling past the station and turning into the narrow lane** for the action. Use **Blue bell rings** for shot 3.
+3. Select each shot. Check the number, short excerpt or scene and action, and duration. The full prompt should still include the dialogue, the long string of Xs and the final music section. Save, reload and check again.
+4. Choose **Generate** then **Generate film**. This submits real renders. At 1366 × 768 and 1920 × 1080 the job bar should fit while shots 1 and 2 render. At 390 × 844 and 683 × 384, reach **Job details**, **Pause after active shot** and **Cancel remaining shots** by scrolling vertically. Open and close **Job details** without interrupting rendering. Play shot 1 from the queue while shot 2 renders.
+5. After completion, switch between shots in **Review & export** using **Review shot**. The numbered labels should match the storyboard.

@@ -91,7 +91,7 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
     "Unsaved changes",
   );
   await expect(
-    page.getByRole("button", { name: /^1\. Dark ticket office/ }),
+    page.getByRole("button", { name: /^1\. Platform · Dark ticket office/ }),
   ).toBeVisible();
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
     "Dark ticket office",

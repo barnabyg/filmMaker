@@ -94,6 +94,7 @@
   margin: 0;
 }
 .render-screen {
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   align-items: center;
   justify-items: center;
@@ -106,6 +107,7 @@
   overflow-wrap: anywhere;
 }
 .render-screen span {
+  white-space: pre-wrap;
   padding: 20px;
 }
 .render-screen video {

@@ -1,3 +1,4 @@
+import { shotTitle } from "./shotTitle.ts";
 import { TakeComparison } from "./TakeComparison.tsx";
 import { type ReactNode, useState } from "react";
 import { cutTimeline, type Cut, type FilmState } from "../shared/film.ts";
@@ -67,7 +68,7 @@ export function CutEditor({
                   checked={marked.includes(shot.id)}
                   onChange={(e) => mark(shot.id, e.target.checked)}
                 />
-                {i + 1}. {shot.action || shot.prompt}
+                {i + 1}. {shotTitle(shot)}
               </label>
             ))}
           </div>
@@ -116,7 +117,7 @@ export function CutEditor({
           >
             {cut.board.shots.map((s, i) => (
               <option key={s.id} value={s.id}>
-                {i + 1}. {s.action || s.prompt}
+                {i + 1}. {shotTitle(s)}
               </option>
             ))}
           </select>

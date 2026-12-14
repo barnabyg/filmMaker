@@ -167,9 +167,12 @@ test("on a phone, the storyboard follows the preview and card editing has a keyb
   await page.keyboard.press("Tab");
   await expect(back).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(card).toBeFocused();
-  await expect(card).toBeInViewport({ ratio: 1 });
-  await expect(card).toContainText("2 s");
+  const renamed = page.getByRole("button", {
+    name: /^1\. Platform · Station clock strikes/,
+  });
+  await expect(renamed).toBeFocused();
+  await expect(renamed).toBeInViewport({ ratio: 1 });
+  await expect(renamed).toContainText("2 s");
 });
 
 test("on a laptop the prompt, duration and save action stay together while settings retain their values", async ({

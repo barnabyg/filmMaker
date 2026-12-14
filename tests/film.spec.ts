@@ -1,3 +1,4 @@
+import { longPrompt } from "./long-prompt.ts";
 import { checkJobLayout } from "./job-layout.ts";
 import { expect, test, type Browser, type TestInfo } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -24,7 +25,8 @@ async function exportWhileAway(
     await page.getByLabel("Project name").fill("Rain and thunder");
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
-    for (const prompt of ["Silent red light", "Blue bell rings"]) {
+    const firstPrompt = pause ? longPrompt : "Silent red light";
+    for (const prompt of [firstPrompt, "Blue bell rings"]) {
       await page.getByRole("button", { name: "Add shot", exact: true }).click();
       await page
         .getByRole("textbox", { name: "Render prompt", exact: true })
@@ -67,6 +69,11 @@ async function exportWhileAway(
         name: "Pause after active shot",
       });
       await checkJobLayout(pauseButton, info);
+      await expect(
+        page.getByRole("button", {
+          name: /^1\. subject_definitions: .{1,80}….*Rendering/,
+        }),
+      ).toBeVisible();
       await progress
         .getByRole("button", { name: "Job details" })
         .press("Enter");
@@ -78,7 +85,7 @@ async function exportWhileAway(
         progress.getByRole("button", { name: "Job details" }),
       ).toBeFocused();
       await expect(
-        progress.getByText("Active shot 1 · Silent red light"),
+        progress.getByText(/^Active shot 1 · subject_definitions: .{1,80}…$/),
       ).toBeVisible();
       await pauseButton.click();
       await expect(generate).toHaveAccessibleDescription("Pausing");
@@ -170,7 +177,7 @@ async function exportWhileAway(
           await other.close();
         }
         expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
-          "Silent red light",
+          firstPrompt,
           "Independent green light",
         ]);
         expect(await update.getAttribute("datetime")).toBe(lastUpdate);
@@ -187,7 +194,7 @@ async function exportWhileAway(
         .toBe(512);
       if (pause)
         expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
-          "Silent red light",
+          firstPrompt,
           "Independent green light",
           "Blue bell rings",
         ]);
@@ -197,6 +204,13 @@ async function exportWhileAway(
       await expect(
         reopened.getByRole("button", { name: "Generate", exact: true }),
       ).toHaveAccessibleDescription("");
+      if (pause) {
+        const review = reopened.getByLabel("Review shot");
+        await review.selectOption({ index: 1 });
+        await expect(review.locator("option:checked")).toHaveText(
+          /^2\. subject_definitions: .{1,80}…$/,
+        );
+      }
       const src = `/api/films/${frozen.id}/media`;
       await expect(player).not.toHaveAttribute("src", src);
       const { current } = await (
