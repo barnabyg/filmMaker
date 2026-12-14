@@ -128,10 +128,9 @@ export function FilmStudio({
     () => onOutput({ width, height, fps }),
     [onOutput, width, height, fps],
   );
-  const busy =
-    pending ||
-    latest?.status === "rendering" ||
-    latest?.status === "assembling";
+  const monitoring =
+    latest?.status === "rendering" || latest?.status === "assembling";
+  const busy = pending || monitoring;
   const blocker = !loaded
     ? error || "Loading film export."
     : busy
@@ -243,64 +242,68 @@ export function FilmStudio({
   return (
     <section aria-label="Film export">
       {jobStatus && createPortal(filmStatus(film), jobStatus)}
-      {stage === "Generate" && (
-        <>
-          <Rendering key={latest?.id} film={film} navigate={navigate} />
-          <section
-            id="film-generation"
-            tabIndex={-1}
-            aria-label="Film generation"
-            className="production-pane render-empty"
-          >
-            <h2>Generate film</h2>
-            <section className="film-summary" aria-label="Film summary">
-              <strong>{projectName}</strong>
-              <p>
-                {dirty && <strong>Unsaved draft · </strong>}
-                {revision ? `Saved revision ${revision}` : "No saved revision"}
-              </p>
-              <p>
-                {board.shots.length}{" "}
-                {board.shots.length === 1 ? "shot" : "shots"} ·{" "}
-                {Number(
-                  board.shots
-                    .reduce((sum, shot) => sum + shot.duration, 0)
-                    .toFixed(3),
-                )}{" "}
-                s
-              </p>
-              <p aria-live="polite">{outputLabel}</p>
-            </section>
-            {settings}
-            <div className="generation-state" data-blocked={!!reason}>
-              <div role="status" aria-label="Workflow check">
-                <span id="generation-readiness">{reason || workflow}</span>
-              </div>
-              {checkSummary}
-            </div>
-            <div className="generation-actions">
-              <button type="button" onClick={returnToStoryboard}>
-                Go to storyboard
-              </button>
-              {check}
-              <button
-                type="button"
-                aria-describedby={reason ? "generation-readiness" : undefined}
-                disabled={!!reason || disabled}
-                className={reason || jobAction ? undefined : primary}
-                onClick={() => {
-                  onGenerationStart();
-                  void submit(
-                    { revision, settings: output },
-                    onGenerationFailure,
-                  );
-                }}
-              >
-                Generate film
-              </button>
-            </div>
+      <Rendering
+        key={latest?.id}
+        visible={stage === "Generate"}
+        monitoring={monitoring}
+        film={film}
+        navigate={navigate}
+      />
+      {stage === "Generate" && !monitoring && (
+        <section
+          id="film-generation"
+          tabIndex={-1}
+          aria-label="Film generation"
+          className="production-pane render-empty"
+        >
+          <h2>Generate film</h2>
+          <section className="film-summary" aria-label="Film summary">
+            <strong>{projectName}</strong>
+            <p>
+              {dirty && <strong>Unsaved draft · </strong>}
+              {revision ? `Saved revision ${revision}` : "No saved revision"}
+            </p>
+            <p>
+              {board.shots.length} {board.shots.length === 1 ? "shot" : "shots"}{" "}
+              ·{" "}
+              {Number(
+                board.shots
+                  .reduce((sum, shot) => sum + shot.duration, 0)
+                  .toFixed(3),
+              )}{" "}
+              s
+            </p>
+            <p aria-live="polite">{outputLabel}</p>
           </section>
-        </>
+          {settings}
+          <div className="generation-state" data-blocked={!!reason}>
+            <div role="status" aria-label="Workflow check">
+              <span id="generation-readiness">{reason || workflow}</span>
+            </div>
+            {checkSummary}
+          </div>
+          <div className="generation-actions">
+            <button type="button" onClick={returnToStoryboard}>
+              Go to storyboard
+            </button>
+            {check}
+            <button
+              type="button"
+              aria-describedby={reason ? "generation-readiness" : undefined}
+              disabled={!!reason || disabled}
+              className={reason || jobAction ? undefined : primary}
+              onClick={() => {
+                onGenerationStart();
+                void submit(
+                  { revision, settings: output },
+                  onGenerationFailure,
+                );
+              }}
+            >
+              Generate film
+            </button>
+          </div>
+        </section>
       )}
       <div
         hidden={stage === "Generate"}
@@ -388,6 +391,8 @@ export function FilmStudio({
             {stage === "Generate" && latest && film.progress && (
               <FilmJob
                 primary={primary}
+                revision={revision}
+                dirty={dirty}
                 cut={latest}
                 uncertain={uncertain}
                 progress={film.progress}

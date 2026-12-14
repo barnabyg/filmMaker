@@ -26,6 +26,8 @@ export function elapsed(ms: number) {
 
 export function FilmJob({
   primary,
+  revision,
+  dirty,
   cut,
   progress,
   uncertain,
@@ -34,6 +36,8 @@ export function FilmJob({
   recheck,
 }: {
   primary?: string;
+  revision: number;
+  dirty: boolean;
   cut: Cut;
   uncertain: number;
   progress: NonNullable<FilmState["progress"]>;
@@ -74,6 +78,12 @@ export function FilmJob({
           <strong data-failed={cut.status === "failed"}>{phase}</strong> ·
           storyboard revision {cut.board.revision}
         </div>
+        <p>
+          {cut.settings.width} × {cut.settings.height} · {cut.settings.fps} fps
+          {revision !== cut.board.revision &&
+            ` · Latest saved revision ${revision}`}
+          {dirty && " · Unsaved edits excluded"}
+        </p>
         {active >= 0 && (
           <div className="job-shot">
             Active shot {active + 1} · {cut.board.shots[active].prompt}

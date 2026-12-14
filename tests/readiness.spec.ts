@@ -46,9 +46,8 @@ test("Generate can submit a saved revision without a planner", async ({
     );
     await button("Generate").click();
     await expect(generate).toBeEnabled();
-    await expect(controls.getByLabel("Planner and Qwen4")).toContainText(
-      "Unavailable",
-    );
+    await expect(controls.getByLabel("Planner and Qwen4")).toBeHidden();
+    await expect(controls.getByLabel("Storyboard status")).toBeHidden();
     await expect(controls.getByLabel("GPU activity")).toContainText(
       "GPU handoff",
     );
@@ -84,8 +83,10 @@ test("Generate can submit a saved revision without a planner", async ({
     ).toBeVisible();
     await expect.poll(() => generator.submissions.length).toBe(1);
     expect(generator.submissions[0]["5"].inputs.text).toBe("Red light");
-    await expect(generate).toBeDisabled();
-    await expect(generate).toHaveAccessibleDescription(/current film job/i);
+    await expect(setup).toBeHidden();
+    await expect(page.getByRole("region", { name: "Film job" })).toContainText(
+      "512 × 288 · 16 fps",
+    );
   } finally {
     generator.release();
     await studio.stop();

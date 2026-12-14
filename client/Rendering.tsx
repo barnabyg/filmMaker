@@ -40,15 +40,19 @@ function estimate(progress: ShotProgress[], start: number, now: number) {
 export function Rendering({
   film: { latest: cut, progress },
   navigate,
+  visible,
+  monitoring,
 }: {
   film: FilmState;
+  visible: boolean;
+  monitoring: boolean;
   navigate: Navigation["navigate"];
 }) {
   const [selected, select] = useState<number>();
   const active = progress?.findIndex((p) => p.status === "rendering") ?? -1;
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
-    if (active >= 0 && row.current) {
+    if (visible && active >= 0 && row.current) {
       const list = row.current.parentElement;
       if (list && list.scrollHeight > list.clientHeight)
         list.scrollTop +=
@@ -56,8 +60,8 @@ export function Rendering({
           list.getBoundingClientRect().top -
           8;
     }
-  }, [active]);
-  if (!cut || !progress?.length) return null;
+  }, [active, visible]);
+  if (!visible || !cut || !progress?.length) return null;
   const now = Date.now();
   const completed = progress.filter((p) => p.status === "ready").length;
   const current = progress[active];
@@ -84,7 +88,12 @@ export function Rendering({
     current && now - (current.advancedAt ?? current.renderStartedAt ?? now);
   const scene = cut.board.shots[active]?.scene;
   return (
-    <section className="render-monitor" aria-label="Rendering monitor">
+    <section
+      tabIndex={-1}
+      id={monitoring ? "film-generation" : undefined}
+      className="render-monitor"
+      aria-label="Rendering monitor"
+    >
       <div className="production-pane render-watch">
         <div className="render-line">
           <h2>
@@ -106,6 +115,16 @@ export function Rendering({
                           ? "Retakes ready"
                           : "Film complete"}
           </h2>
+          {!monitoring && (
+            <button
+              type="button"
+              onClick={() =>
+                document.getElementById("film-generation")?.focus()
+              }
+            >
+              Prepare another run
+            </button>
+          )}
           {(cut.status === "ready" || cut.status === "review") && (
             <button type="button" onClick={() => navigate("Review & export")}>
               Review cut

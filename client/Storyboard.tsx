@@ -1152,12 +1152,14 @@ export function Storyboard({
         {children(board.defaults?.profile)}
       </div>
       <section className="board-save" aria-label="Storyboard controls">
-        <div className="revision-state">
-          <span>Storyboard</span>
-          <p role="status" aria-label="Storyboard status">
-            {status}
-          </p>
-        </div>
+        {stage !== "Generate" && (
+          <div className="revision-state">
+            <span>Storyboard</span>
+            <p role="status" aria-label="Storyboard status">
+              {status}
+            </p>
+          </div>
+        )}
         {(editing || stage === "Brief" || stage === "Review & export") && (
           <>
             <div className="generation-state" data-blocked={!!blocker}>

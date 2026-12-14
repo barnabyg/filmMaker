@@ -75,6 +75,12 @@ test("Generate summarises the draft and submits the shared output for the saved 
     await expect(cut).toBeVisible({ timeout: 60000 });
     await page.reload();
     await button("Generate").click();
+    await expect(button("Prepare another run")).toBeVisible();
+    await button("Prepare another run").press("Enter");
+    await expect(
+      page.getByRole("region", { name: "Film generation" }),
+    ).toBeFocused();
+    await expect(button("Generate film")).toBeInViewport();
     await expect(summary).toContainText("288 × 512 · 32 fps");
     await page.getByText("Film format", { exact: true }).click();
     await rate.fill("25");

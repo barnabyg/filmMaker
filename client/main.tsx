@@ -82,7 +82,9 @@ function App() {
             gpu={
               <>
                 <GpuNotice activity={activity} />
-                <PlannerStatus phase={activity.phase} />
+                {navigation.stage !== "Generate" && (
+                  <PlannerStatus phase={activity.phase} />
+                )}
               </>
             }
             projectId={project.id}

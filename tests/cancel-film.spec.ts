@@ -60,7 +60,7 @@ test("cancelling a replacement survives restart, finishes only the active shot a
     });
     await cancel.click();
     await expect(job).toContainText("Cancelling after the active shot");
-    await expect(button(page, "Generate film")).toBeDisabled();
+    await expect(button(page, "Generate film")).toBeHidden();
     await expect(button(page, "Generate")).toHaveAccessibleDescription(
       "Cancelling",
     );

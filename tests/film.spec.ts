@@ -61,6 +61,8 @@ async function exportWhileAway(
       await expect(
         progress.getByText("Rendering film · storyboard revision 1"),
       ).toBeInViewport({ ratio: 1 });
+      await expect(progress).toContainText("Latest saved revision 2");
+      await expect(page.getByText(/Estimated remaining/)).toHaveCount(0);
       const pauseButton = progress.getByRole("button", {
         name: "Pause after active shot",
       });

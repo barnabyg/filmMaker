@@ -247,9 +247,11 @@ Each submission freezes the storyboard revision and the ordered take selections.
 
 ### Monitor and pause a film
 
-Start a two-shot film with fresh prompts as described above. Switch to **Storyboard** while the first shot renders. Expect **Rendering 1 of 2** beside **Generate**. Reload, then select the status. Check that the same job continues with its original revision, even if you edit and save the storyboard. Choose **Pause after active shot** before the second shot starts. Close the browser and leave the studio service running. Once the first shot finishes, reopen the project and select **Generate** beside **Paused**. Open **Job details** to verify the first shot is complete and the second is queued.
+Use the launch command and prerequisites above. Start a two-shot film with fresh prompts as described above. Switch to **Storyboard** while the first shot renders. Expect **Rendering 1 of 2** beside **Generate**. Reload, then select the status. Check that the same job continues with its original revision, even if you edit and save the storyboard. Choose **Pause after active shot** before the second shot starts. Close the browser and leave the studio service running. Once the first shot finishes, reopen the project and select **Generate** beside **Paused**. Open **Job details** to verify the first shot is complete and the second is queued.
 
 Other projects can render while this film is paused. Select **Resume film** and play the export. Both shots appear in storyboard order and the completed shot keeps its original take.
+
+For a preview check, start a fresh film with three distinct Wan text shots. Setup collapses to the submitted revision, size and frame rate. During shot 2, select shot 1 in the queue, play it and choose **Pause after active shot**. Resume after shot 2 completes. Shot 1 stays selected through assembly, including if you visit **Storyboard** and return. Choose **Follow latest** to see shot 3, then **Review cut** to play all three shots. Return to **Generate** and choose **Prepare another run** to focus the settings without starting a job.
 
 ### Cancel remaining shots
 
