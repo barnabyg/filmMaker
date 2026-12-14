@@ -172,7 +172,7 @@
   grid-column: 3;
   padding: 4px 6px;
 }
-.prompt-editor > .prompt-editor output {
+.prompt-editor > output {
   grid-row: 1;
   grid-column: 2;
   font-size: 0.8rem;

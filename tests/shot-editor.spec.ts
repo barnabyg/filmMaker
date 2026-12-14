@@ -226,9 +226,18 @@ for (const viewport of promptViewports) {
     await page.setViewportSize(viewport);
     await page.getByRole("button", { name: "Add first shot" }).click();
     const inline = page.getByLabel("Render prompt", { exact: true });
+    const open = page.getByRole("button", { name: "Expand editor" });
+    const count = page.getByRole("status", { name: "Prompt characters" });
+    await expect(count).toHaveText("0 / 12000");
+    const counter = await count.boundingBox();
+    const button = await open.boundingBox();
+    if (!counter || !button) throw Error("Missing prompt controls");
+    expect(counter.y + counter.height / 2).toBeCloseTo(
+      button.y + button.height / 2,
+      0,
+    );
     await inline.fill(longPrompt);
     const height = await inline.evaluate((el) => el.clientHeight);
-    const open = page.getByRole("button", { name: "Expand editor" });
     await open.scrollIntoViewIfNeeded();
     await expect(open).toBeInViewport({ ratio: 1 });
     await open.click();
