@@ -1,6 +1,7 @@
 import { retryTransfer, NeedsReview, temporary } from "./retry.ts";
 import { existsSync } from "node:fs";
 import { qwen } from "./qwen.ts";
+import { InputError } from "./http.ts";
 import { h3Profile } from "../shared/h3.ts";
 import { h3Loaders } from "./h3.ts";
 import { mkdir, rename, rm } from "node:fs/promises";
@@ -19,6 +20,7 @@ import {
   downloadImage,
   submit,
   findSubmission,
+  finishReferenceRender,
   RejectedSubmission,
   type WorkflowGraph,
 } from "./generator.ts";
@@ -87,6 +89,20 @@ export function saveTake(take: Take) {
 let running = false;
 export function rendering() {
   return running;
+}
+// Share the take worker's GPU slot. Takes queued during the batch resume on release.
+export async function withReferenceRender<T>(run: () => Promise<T>) {
+  if (running)
+    throw new InputError(
+      "Wait for rendering to finish before creating references.",
+    );
+  running = true;
+  try {
+    return await run();
+  } finally {
+    running = false;
+    drain();
+  }
 }
 async function work() {
   while (true) {
@@ -200,6 +216,7 @@ async function work() {
           );
         }
         await qwen?.beforeSubmit(take.id);
+        await finishReferenceRender();
         monitor.connect(graph);
         submission.sentAt = Date.now();
         saveTake(take);

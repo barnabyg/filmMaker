@@ -6,8 +6,9 @@ import {
   type Brief,
   type Shot,
 } from "../shared/storyboard.ts";
-import { type Ref, useEffect, useRef } from "react";
+import { type ReactNode, type Ref, useEffect, useRef } from "react";
 export function FilmBrief({
+  children,
   scenarioRef,
   brief,
   change,
@@ -16,6 +17,7 @@ export function FilmBrief({
   reviewing,
   error,
 }: {
+  children?: ReactNode;
   scenarioRef: Ref<HTMLTextAreaElement>;
   brief: Brief;
   change: (next: Brief) => void;
@@ -90,6 +92,7 @@ export function FilmBrief({
       >
         {planning ? "Planning shots…" : "Plan shots"}
       </button>
+      {children}
     </section>
   );
 }

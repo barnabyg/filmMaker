@@ -1,0 +1,199 @@
+import { useState } from "react";
+import {
+  h3Profile,
+  type ReferenceRole,
+  type TakeReference,
+} from "../shared/h3.ts";
+import type { Storyboard } from "../shared/storyboard.ts";
+import type { useProjectImages } from "./ImagePicker.tsx";
+import { api } from "./api.ts";
+
+export function ReferenceCreator({
+  board,
+  assets,
+  endpoint,
+  edit,
+  creating,
+  setCreating,
+}: {
+  board: Storyboard;
+  assets: ReturnType<typeof useProjectImages>;
+  endpoint: string;
+  edit: (board: Storyboard) => void;
+  creating: boolean;
+  setCreating: (active: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState<ReferenceRole>();
+  const [prompts, setPrompts] = useState<
+    Partial<Record<ReferenceRole, string>>
+  >({});
+  const [completed, setCompleted] = useState<TakeReference[]>([]);
+  const existing = assets.images.length === 1 ? assets.images[0] : undefined;
+  const assigned = board.defaults?.references?.find(
+    (r) => r.imageId === existing?.id,
+  )?.role;
+  const existingRole =
+    selected ??
+    (assigned === "Setting" || assigned === "Character"
+      ? assigned
+      : existing && board.library?.[existing.id]?.category === "Location"
+        ? "Setting"
+        : "Character");
+  const missing = h3Profile.roles.filter(
+    (role) => !existing || role !== existingRole,
+  );
+  const { scenario, style } = board.brief;
+  function prompt(role: ReferenceRole) {
+    const direction =
+      role === "Character"
+        ? "Portrait of the main character, clearly showing face and clothing against a plain background."
+        : "Wide view of the main location, showing architecture, lighting and surroundings. Empty scene, no people.";
+    return (
+      prompts[role] ??
+      [direction, style.trim(), scenario.trim()]
+        .filter(Boolean)
+        .join(" ")
+        .slice(0, 12000)
+    );
+  }
+  async function create() {
+    setCreating(true);
+    setError("");
+    try {
+      const result = await api<{ created: TakeReference[]; error: string }>(
+        `${endpoint}/references`,
+        Object.fromEntries(missing.map((role) => [role, prompt(role)])),
+      );
+      setError(result.error);
+      if (!result.created.length) return;
+      const library = { ...board.library };
+      const pair = [...result.created];
+      if (existing) pair.push({ role: existingRole, image: existing });
+      for (const { role, image } of result.created) {
+        assets.onImport(image);
+        library[image.id] = {
+          name: image.name,
+          category: role === "Setting" ? "Location" : "Character",
+          details: "",
+          scenes: {},
+        };
+      }
+      const references = h3Profile.roles.flatMap((role) => {
+        const match = pair.find((r) => r.role === role);
+        return match ? [{ role, imageId: match.image.id }] : [];
+      });
+      edit({
+        ...board,
+        library,
+        ...(!board.shots.length &&
+          references.length === 2 && {
+            defaults: { ...board.defaults, references },
+          }),
+      });
+      setSelected(undefined);
+      if (pair.length === 2)
+        setCompleted(pair.sort((a, b) => a.role.localeCompare(b.role)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCreating(false);
+    }
+  }
+  if (assets.images.length >= 2 && !completed.length) return null;
+  return (
+    <section className="reference-creator" aria-label="MiniMax H3 references">
+      {completed.length ? (
+        <>
+          <strong>References ready for MiniMax H3</strong>
+          <div className="shot-fields">
+            {completed.map(({ role, image }) => (
+              <div key={role}>
+                <img
+                  alt={`${role} reference`}
+                  src={`${assets.endpoint}/${image.id}`}
+                />
+                {role}
+              </div>
+            ))}
+          </div>
+          <p>
+            Images saved in the library.{" "}
+            {!error && "Choose Plan shots to continue."}
+          </p>
+        </>
+      ) : (
+        <>
+          <strong>MiniMax H3 needs a character and a setting</strong>
+          <p>
+            Import images in Storyboard or create the missing{" "}
+            {existing ? "image" : "images"} with Wan 2.2. Your project stays on
+            H3.
+          </p>
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Hide reference prompts" : "Create missing references"}
+          </button>
+          {open && (
+            <>
+              {existing && (
+                <label>
+                  Use {board.library?.[existing.id]?.name || existing.name} as
+                  <select
+                    value={existingRole}
+                    onChange={(e) =>
+                      setSelected(e.target.value as ReferenceRole)
+                    }
+                  >
+                    {h3Profile.roles.map((role) => (
+                      <option key={role}>{role}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div className="shot-fields">
+                {missing.map((role) => (
+                  <label key={role}>
+                    {role} image prompt
+                    <textarea
+                      rows={5}
+                      maxLength={12000}
+                      value={prompt(role)}
+                      onChange={(e) =>
+                        setPrompts({ ...prompts, [role]: e.target.value })
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={
+                  creating || missing.some((role) => !prompt(role).trim())
+                }
+                onClick={create}
+              >
+                {creating
+                  ? "Creating references…"
+                  : existing
+                    ? "Generate 1 image"
+                    : "Generate 2 images"}
+              </button>
+              {creating && (
+                <p role="status">
+                  Wan 2.2 is creating stills. Keep this page open while the
+                  models switch.
+                </p>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}

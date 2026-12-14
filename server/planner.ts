@@ -81,7 +81,7 @@ export async function propose(
     throw new StoryboardError("Enter a scenario before planning shots");
   if (board.defaults?.profile === h3Profile.id && images.length < 2)
     throw new StoryboardError(
-      "MiniMax H3 needs two reference images. Import a character and a setting in the library or change Project workflow in Storyboard.",
+      "MiniMax H3 needs two reference images. Choose Create missing references or import images in Storyboard.",
     );
   const provider = await selectedPlanner();
   const run = () => requestPlan(project, board, images, provider);

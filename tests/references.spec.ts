@@ -1,0 +1,162 @@
+import { test, expect } from "@playwright/test";
+import { startGenerator } from "./generator.ts";
+import { startStudio } from "./studio.ts";
+
+test("retry only the missing setting after the second still fails", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    generator.faults.rejectSetting = true;
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Retry");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await button("Create project").click();
+    await button("Plan from a brief").click();
+    await page.getByLabel("Scenario").fill("A rider arrives at the station.");
+    await button("Create missing references").click();
+    await page.getByLabel("Setting image prompt").fill("An empty station");
+    await button("Generate 2 images").click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Setting generation failed" }),
+    ).toBeVisible({ timeout: 30000 });
+    expect(generator.gpuEvents.slice(-2)).toEqual(["free", "released"]);
+    await expect(page.getByLabel("Character image prompt")).toHaveCount(0);
+    await expect(page.getByLabel("Setting image prompt")).toHaveValue(
+      "An empty station",
+    );
+    generator.faults.rejectSetting = false;
+    await button("Generate 1 image").click();
+    await expect(page.getByText("References ready for MiniMax H3")).toBeVisible(
+      { timeout: 30000 },
+    );
+    expect(generator.submissions).toHaveLength(2);
+    expect(generator.submissions[1]["5"].inputs.text).toBe("An empty station");
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
+for (const imported of [false, true]) {
+  test(`create ${imported ? "one missing reference" : "both references"} without switching the H3 project`, async ({
+    page,
+  }, info) => {
+    const generator = await startGenerator(info.outputPath("backend"));
+    const studio = await startStudio(info.outputPath("library"), generator.url);
+    try {
+      await page.goto(studio.url);
+      await page.getByLabel("Project name").fill("Signal box");
+      const button = (name: string) =>
+        page.getByRole("button", { name, exact: true });
+      await button("Create project").click();
+      await expect(page.getByLabel("Project workflow")).toHaveValue(
+        "h3-ref2va@1",
+      );
+      const project = `${studio.url}/api/projects/${new URL(page.url()).searchParams.get("project")}`;
+      if (imported) {
+        await button("Open library").click();
+        await page
+          .getByLabel("Import reference")
+          .setInputFiles("examples/cyclist/signal-box.jpg");
+        await expect(button("signal-box.jpg")).toBeVisible();
+        await button("Close library").click();
+      }
+      await button("Plan from a brief").click();
+      await page
+        .getByLabel("Scenario")
+        .fill("A cyclist approaches a signal box.");
+      await page.getByLabel("Visual style").fill("Watercolour");
+      await button("Create missing references").click();
+      if (imported) {
+        await page.getByLabel(/Use signal-box.jpg as/).selectOption("Setting");
+        await expect(page.getByLabel("Setting image prompt")).toHaveCount(0);
+      }
+      const prompt = page.getByLabel("Character image prompt");
+      await expect(prompt).toHaveValue(/Watercolour.*cyclist/);
+      await prompt.fill("A rider in a yellow raincoat");
+      expect(generator.submissions).toHaveLength(0);
+      const generate = button(
+        imported ? "Generate 1 image" : "Generate 2 images",
+      );
+      if (imported) {
+        generator.faults.missingNode = "SaveImage";
+        await generate.click();
+        await expect(page.getByText(/ComfyUI node unavailable/)).toBeVisible();
+        expect(generator.gpuEvents).toEqual([]);
+        generator.faults.missingNode = "";
+        generator.faults.busyQueue = true;
+        await generate.click();
+        await expect(page.getByText(/ComfyUI is busy/)).toBeVisible();
+        expect(generator.gpuEvents).toEqual([]);
+        generator.faults.busyQueue = false;
+      }
+      generator.faults.holdResponse = true;
+      await generate.click();
+      await expect
+        .poll(() => generator.submissions.length, { timeout: 30000 })
+        .toBe(1);
+      await expect(button("Plan shots")).toBeDisabled();
+      const concurrent = await page.request.post(
+        `${project}/storyboard/references`,
+        {
+          data: imported
+            ? { Character: "Another" }
+            : { Character: "Another", Setting: "Somewhere" },
+        },
+      );
+      expect(await concurrent.text()).toContain("Wait for rendering");
+      generator.release();
+      await expect(
+        page.getByText("References ready for MiniMax H3"),
+      ).toBeVisible({ timeout: 30000 });
+      await expect(button("Plan shots")).toBeEnabled();
+      expect(generator.gpuEvents).toEqual([
+        "free",
+        "released",
+        "submit",
+        ...(imported ? [] : ["submit"]),
+        "free",
+        "released",
+      ]);
+      expect(generator.submissions[0]["5"].inputs.text).toBe(
+        "A rider in a yellow raincoat",
+      );
+      for (const graph of generator.submissions) {
+        expect(graph["113"].class_type).toBe("SaveImage");
+        expect(graph["107"].inputs.length).toBe(1);
+        expect(graph["14"]).toBeUndefined();
+        expect(graph["101"].inputs.unet_name).toContain("Wan2_2-T2V");
+      }
+      await button("Storyboard").click();
+      await expect(page.getByLabel("Project workflow")).toHaveValue(
+        "h3-ref2va@1",
+      );
+      await button("Save storyboard").click();
+      await expect(page.getByLabel("Storyboard status")).toHaveText(
+        /Saved revision 1/,
+      );
+      const board = await (
+        await page.request.get(`${project}/storyboard`)
+      ).json();
+      const images = await (await page.request.get(`${project}/images`)).json();
+      expect(images).toHaveLength(2);
+      expect(board.defaults.references).toEqual([
+        { role: "Character", imageId: images[imported ? 1 : 0].id },
+        { role: "Setting", imageId: images[imported ? 0 : 1].id },
+      ]);
+      await page.reload();
+      await button("Open library").click();
+      await expect(button("Character reference.png")).toBeVisible();
+      await expect(
+        button(imported ? "signal-box.jpg" : "Setting reference.png"),
+      ).toBeVisible();
+    } finally {
+      generator.release();
+      await studio.stop();
+      await generator.stop();
+    }
+  });
+}

@@ -76,6 +76,8 @@ export async function startGenerator(
     Record<string, { class_type: string; inputs: Record<string, unknown> }>
   > = [];
   const faults = {
+    busyQueue: false,
+    rejectSetting: false,
     missingNode: "",
     holdResponse: false,
     dropResponse: false,
@@ -92,10 +94,24 @@ export async function startGenerator(
     submissions.map((graph, i) => [i, String(i + 1), graph, {}, []]);
   const inputs = new Map<string, Buffer>();
   const uploads: string[] = [];
+  const gpuEvents: string[] = [];
   const observers = new Map<string, Duplex>();
   let clientId = "";
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
+    if (url.pathname === "/free") {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const data = JSON.parse(Buffer.concat(chunks).toString());
+      if (!data.unload_models || !data.free_memory)
+        return res.writeHead(400).end();
+      gpuEvents.push("free");
+      return res.end("{}");
+    }
+    if (url.pathname === "/system_stats") {
+      gpuEvents.push("released");
+      return res.end(JSON.stringify({ devices: [{ torch_vram_total: 0 }] }));
+    }
     if (req.method === "POST" && url.pathname === "/upload/image") {
       if (faults.unavailableUploads > 0) {
         faults.unavailableUploads--;
@@ -180,6 +196,8 @@ export async function startGenerator(
       const body = JSON.parse(Buffer.concat(chunks).toString());
       clientId = body.client_id;
       const graph: (typeof submissions)[number] = body.prompt;
+      if (faults.rejectSetting && submissions.length === 1 && graph["113"])
+        return res.writeHead(400).end("Setting generation failed");
       // This backend can resolve only the input bytes received through HTTP.
       if (
         Object.values(graph).some(
@@ -193,6 +211,7 @@ export async function startGenerator(
         return;
       }
       submissions.push(graph);
+      gpuEvents.push("submit");
       const prompt = graph["5"]?.inputs.text;
       if (prompt === "Cyclist stops") {
         current = execFileSync(
@@ -262,8 +281,12 @@ export async function startGenerator(
     if (url.pathname === "/queue") {
       res.end(
         JSON.stringify({
-          queue_running: faults.unavailableQueue ? [] : entries(),
-          queue_pending: [],
+          queue_running: faults.unavailableQueue
+            ? []
+            : entries().filter(
+                (_, i) => submissions[i]["14"] || submissions[i]["92"],
+              ),
+          queue_pending: faults.busyQueue ? [[1, "another-render", {}]] : [],
         }),
       );
       return;
@@ -416,6 +439,7 @@ export async function startGenerator(
   return {
     url: `http://127.0.0.1:${address.port}`,
     submissions,
+    gpuEvents,
     faults,
     get mediaRequests() {
       return mediaRequests;

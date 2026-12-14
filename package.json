@@ -21,7 +21,8 @@
     "qualify:opening": "npm run build && playwright test --config qualification.config.ts opening.spec.ts",
     "check:dependencies": "npm audit && npm ls --all",
     "check:secrets": "secretlint \"**/*\"",
-    "qualify:h3": "npm run build && playwright test --config qualification.config.ts h3.spec.ts"
+    "qualify:h3": "npm run build && playwright test --config qualification.config.ts h3.spec.ts",
+    "qualify:references": "npm run build && playwright test --config qualification.config.ts references.spec.ts"
   },
   "dependencies": {
     "react": "19.3.1",
