@@ -17,7 +17,7 @@ test("reordering same-named character and setting images preserves prompt meanin
     await expect(workflow.locator('option[value="h3-ref2va@1"]')).toHaveCount(
       1,
     );
-    await workflow.selectOption("h3-ref2va@1");
+    await expect(workflow).toHaveValue("h3-ref2va@1");
     const render = page.getByRole("button", { name: "Render test take" });
     await expect(render).toBeDisabled();
     const bytes = (color: string) =>

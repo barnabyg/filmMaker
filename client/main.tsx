@@ -89,23 +89,26 @@ function App() {
             takes={takeState.takes}
             assets={assets}
           >
-            <section
-              hidden={navigation.stage !== "Standalone test render"}
-              className="take-workbench"
-            >
-              {back}
-              <p>
-                Try a prompt and save the result as a separate project take.
-              </p>
-              <ShotStudio
-                project={project}
-                assets={assets}
-                {...takeState}
-                unloadingTake={
-                  activity.phase === "unloading" ? activity.takeId : undefined
-                }
-              />
-            </section>
+            {(projectWorkflow) => (
+              <section
+                hidden={navigation.stage !== "Standalone test render"}
+                className="take-workbench"
+              >
+                {back}
+                <p>
+                  Try a prompt and save the result as a separate project take.
+                </p>
+                <ShotStudio
+                  projectWorkflow={projectWorkflow}
+                  project={project}
+                  assets={assets}
+                  {...takeState}
+                  unloadingTake={
+                    activity.phase === "unloading" ? activity.takeId : undefined
+                  }
+                />
+              </section>
+            )}
           </Storyboard>
         ) : (
           <>

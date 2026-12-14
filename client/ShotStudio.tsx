@@ -19,12 +19,14 @@ import type { useProjectImages } from "./ImagePicker.tsx";
 import { api } from "./api.ts";
 export function ShotStudio({
   project,
+  projectWorkflow,
   takes,
   setTakes,
   unloadingTake,
   assets,
 }: {
   project: Project;
+  projectWorkflow?: string;
   unloadingTake?: string;
   assets: ReturnType<typeof useProjectImages>;
 } & ReturnType<typeof useProjectTakes>) {
@@ -32,7 +34,8 @@ export function ShotStudio({
     [seed, setSeed] = useState(() =>
       String(crypto.getRandomValues(new Uint32Array(1))[0]),
     ),
-    [workflowId, setWorkflowId] = useState<string>(textProfile.id),
+    [workflowOverride, setWorkflowId] = useState<string>(),
+    workflowId = workflowOverride || projectWorkflow || textProfile.id,
     [preset, setPreset] = useState<NativePreset>("default"),
     [h3Length, setH3Length] = useState(10),
     [pictures, setPictures] = useState<PictureAssignment[]>(() =>
@@ -232,6 +235,16 @@ export function ShotStudio({
                 <option value={openingProfile.id}>{openingProfile.name}</option>
               </select>
             </label>
+            <label>
+              {opening ? "Motion prompt" : "Shot prompt"}
+              <textarea
+                rows={4}
+                required
+                maxLength={12000}
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+              />
+            </label>
             <NativeControls
               profile={workflowId}
               value={preset}
@@ -266,16 +279,6 @@ export function ShotStudio({
                 onError={setError}
               />
             )}
-            <label>
-              {opening ? "Motion prompt" : "Shot prompt"}
-              <textarea
-                rows={4}
-                required
-                maxLength={12000}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-              />
-            </label>
             <label>
               Seed
               <input

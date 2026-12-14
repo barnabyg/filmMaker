@@ -12,6 +12,7 @@ async function firstCut(
   await page.goto(url);
   await page.getByLabel("Project name").fill("Take comparisons");
   await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByLabel("Project workflow").selectOption("wan-text@1");
   for (const prompt of prompts) {
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     await page.getByLabel("Render prompt", { exact: true }).fill(prompt);
@@ -551,6 +552,7 @@ test("shared export settings stay reachable before the first cut and focus inval
       page.getByRole("button", { name, exact: true });
     await page.getByLabel("Project name").fill("Train");
     await button("Create project").click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await button("Add shot").click();
     await page
       .getByLabel("Render prompt", { exact: true })

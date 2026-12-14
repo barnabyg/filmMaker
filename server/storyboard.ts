@@ -10,9 +10,6 @@ import {
   type Shot,
   type Storyboard,
 } from "../shared/storyboard.ts";
-db.exec(
-  "CREATE TABLE IF NOT EXISTS storyboards(project_id TEXT PRIMARY KEY REFERENCES projects(id), revision INTEGER NOT NULL, content TEXT NOT NULL)",
-);
 export class StoryboardError extends InputError {}
 export class StoryboardConflict extends StoryboardError {}
 export function readStoryboard(projectId: string): Storyboard {

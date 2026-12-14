@@ -3,6 +3,8 @@ import { mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { blankStoryboard } from "../shared/storyboard.ts";
+import { h3Profile } from "../shared/h3.ts";
 import type { Project } from "../shared/types.ts";
 export const library = path.resolve(
   process.env.FILMMAKER_LIBRARY ?? "projects",
@@ -26,6 +28,9 @@ db.exec(
 db.exec(
   "CREATE TABLE IF NOT EXISTS cuts(id INTEGER PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), status TEXT NOT NULL, record TEXT NOT NULL)",
 );
+db.exec(
+  "CREATE TABLE IF NOT EXISTS storyboards(project_id TEXT PRIMARY KEY REFERENCES projects(id), revision INTEGER NOT NULL, content TEXT NOT NULL)",
+);
 export function projects(): Project[] {
   return db
     .prepare("SELECT id,name FROM projects ORDER BY rowid DESC")
@@ -34,10 +39,22 @@ export function projects(): Project[] {
 }
 export function createProject(name: string) {
   const project = { id: randomUUID(), name };
-  db.prepare("INSERT INTO projects(id,name) VALUES(?,?)").run(
-    project.id,
-    project.name,
-  );
+  const board = blankStoryboard();
+  board.defaults = { profile: h3Profile.id };
+  db.exec("BEGIN");
+  try {
+    db.prepare("INSERT INTO projects(id,name) VALUES(?,?)").run(
+      project.id,
+      name,
+    );
+    db.prepare(
+      "INSERT INTO storyboards(project_id,revision,content) VALUES(?,?,?)",
+    ).run(project.id, board.revision, JSON.stringify(board));
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
   return project;
 }
 

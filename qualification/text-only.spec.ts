@@ -12,6 +12,9 @@ test("the installed GPU renders a text-only take that plays in the browser", asy
     await page.getByRole("button", { name: "Create project" }).click();
     await openStandaloneTestRender(page);
     await page
+      .getByLabel("Workflow", { exact: true })
+      .selectOption("wan-text@1");
+    await page
       .getByLabel("Shot prompt")
       .fill(
         "A yellow bicycle stands beside a red brick signal box at dusk. A leaf drifts past the camera.",

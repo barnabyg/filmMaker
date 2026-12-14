@@ -102,6 +102,9 @@ test("an undecodable generator output reports a media failure and cannot be play
     await page.getByLabel("Project name").fill("Corrupt output");
     await page.getByRole("button", { name: "Create project" }).click();
     await openStandaloneTestRender(page);
+    await page
+      .getByLabel("Workflow", { exact: true })
+      .selectOption("wan-text@1");
     await page.getByLabel("Shot prompt").fill("A red signal");
     await page.getByRole("button", { name: "Render test take" }).click();
     await expect(page.getByRole("alert")).toContainText(
@@ -124,6 +127,9 @@ test("an empty storyboard keeps standalone footage in the take monitor", async (
     await page.getByLabel("Project name").fill("Empty platform");
     await page.getByRole("button", { name: "Create project" }).click();
     await openStandaloneTestRender(page);
+    await page
+      .getByLabel("Workflow", { exact: true })
+      .selectOption("wan-text@1");
     await page.getByLabel("Shot prompt").fill("A train passes");
     await page.getByRole("button", { name: "Render test take" }).click();
     await expect(

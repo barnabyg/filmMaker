@@ -12,6 +12,7 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Last train");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     const open = page.getByRole("button", { name: "Open library" });
     await expect(open).toBeVisible();
     await open.press("Enter");
@@ -102,6 +103,7 @@ test("preflight checks the final shot before GPU submission and freezes register
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Night signals");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     for (const prompt of ["Establish station", "Follow rider"]) {
       await page.getByRole("button", { name: "Add shot", exact: true }).click();
       await page.getByLabel("Render prompt", { exact: true }).fill(prompt);
@@ -205,6 +207,7 @@ test("a long reference library keeps the last keyboard selection, preview and ge
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     await button("Create project").click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await button("Add first shot").click();
     await page
       .getByLabel("Render prompt", { exact: true })
