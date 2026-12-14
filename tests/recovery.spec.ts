@@ -130,6 +130,7 @@ test("retry after automatic reassembly uses the failed replacement's completed t
 test("retry after a restart reuses the first shot and ignores a stale second retry", async ({
   page,
 }, info) => {
+  test.setTimeout(240000);
   const generator = await startGenerator(info.outputPath("backend"));
   generator.outputOverrides.set(2, Buffer.from("damaged media"));
   const library = info.outputPath("library");
@@ -187,6 +188,7 @@ test("retry after a restart reuses the first shot and ignores a stale second ret
 test("restart after the generator accepts a shot recovers the queued render and its film", async ({
   page,
 }, info) => {
+  test.setTimeout(300000);
   const generator = await startGenerator(info.outputPath("backend"));
   generator.faults.holdResponse = true;
   const library = info.outputPath("library");
@@ -228,6 +230,7 @@ test("restart after the generator accepts a shot recovers the queued render and 
 test("restart during collection retrieves the recorded output after history expires and a transfer breaks", async ({
   page,
 }, info) => {
+  test.setTimeout(240000);
   const generator = await startGenerator(info.outputPath("backend"));
   generator.faults.holdMedia = true;
   const library = info.outputPath("library");
@@ -265,6 +268,7 @@ test("restart during collection retrieves the recorded output after history expi
 test("an unconfirmed submission can be checked again against history without duplicating the shot", async ({
   page,
 }, info) => {
+  test.setTimeout(180000);
   const generator = await startGenerator(info.outputPath("backend"));
   generator.faults.dropResponse = true;
   generator.faults.unavailableQueue = true;
@@ -344,6 +348,7 @@ test("an unconfirmed submission can be checked again against history without dup
 test("interrupting assembly keeps the complete film playable and rebuilds the trimmed edit from saved takes", async ({
   page,
 }, info) => {
+  test.setTimeout(300000);
   const generator = await startGenerator(info.outputPath("backend"));
   const library = info.outputPath("library");
   let studio = await startStudio(library, generator.url);

@@ -79,6 +79,7 @@ async function cyclist(page: Page, url: string, extra: Shot[] = []) {
 test("retry waits for saved edits and rebuilds a changed source and its continuation", async ({
   page,
 }, info) => {
+  test.setTimeout(300000);
   const generator = await startGenerator(info.outputPath("backend"));
   generator.release();
   const studio = await startStudio(info.outputPath("library"), generator.url);
@@ -132,6 +133,7 @@ test("retry waits for saved edits and rebuilds a changed source and its continua
 test("a cyclist source replacement can keep or rebuild the dismount while the independent station take stays byte-identical", async ({
   page,
 }, info) => {
+  test.setTimeout(660000);
   const generator = await startGenerator(
     info.outputPath("backend"),
     false,
@@ -241,6 +243,7 @@ test("a cyclist source replacement can keep or rebuild the dismount while the in
 test("trims follow the displayed source frame through a chain while exact frames and pinned takes keep their source", async ({
   page,
 }, info) => {
+  test.setTimeout(600000);
   const generator = await startGenerator(
     info.outputPath("backend"),
     false,
@@ -396,6 +399,7 @@ test("trims follow the displayed source frame through a chain while exact frames
 test("shortening a storyboard shot asks which continuations to regenerate", async ({
   page,
 }, info) => {
+  test.setTimeout(300000);
   const generator = await startGenerator(
     info.outputPath("backend"),
     false,

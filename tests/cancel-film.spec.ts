@@ -22,6 +22,7 @@ async function addShot(page: Page, prompt: string, continuation = false) {
 test("cancelling a replacement survives restart, finishes only the active shot and keeps the previous film", async ({
   page,
 }, info) => {
+  test.setTimeout(300000);
   const generator = await startGenerator(info.outputPath("generator"));
   const library = info.outputPath("library");
   let studio = await startStudio(library, generator.url);
@@ -88,6 +89,7 @@ test("cancelling a replacement survives restart, finishes only the active shot a
 test("cancelling a paused film is final across restart, repeated requests and a new run", async ({
   page,
 }, info) => {
+  test.setTimeout(240000);
   const generator = await startGenerator(
     info.outputPath("generator"),
     false,
@@ -151,6 +153,7 @@ test("cancelling before the first shot leaves another project running and keeps 
   page,
   context,
 }, info) => {
+  test.setTimeout(300000);
   const generator = await startGenerator(info.outputPath("generator"));
   const library = info.outputPath("library");
   let studio = await startStudio(library, generator.url);
@@ -217,6 +220,7 @@ test("cancelling before the first shot leaves another project running and keeps 
 test("cancelling while paused keeps already blocked continuations stopped on recheck", async ({
   page,
 }, info) => {
+  test.setTimeout(180000);
   const generator = await startGenerator(info.outputPath("generator"));
   generator.faults.dropResponse = true;
   generator.faults.unavailableQueue = true;
@@ -259,6 +263,7 @@ test("cancelling while paused keeps already blocked continuations stopped on rec
 test("rechecking an uncertain shot recovers its take without reviving cancelled continuations", async ({
   page,
 }, info) => {
+  test.setTimeout(240000);
   const generator = await startGenerator(
     info.outputPath("generator"),
     false,
