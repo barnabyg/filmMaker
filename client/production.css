@@ -27,6 +27,7 @@ header:has(.project-title) a:hover {
   margin-right: 8px;
 }
 .project-studio {
+  min-width: 0;
   margin: 0;
   background: #111518;
   overflow-wrap: anywhere;

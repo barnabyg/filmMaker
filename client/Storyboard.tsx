@@ -1,3 +1,5 @@
+import { shotTitle } from "./shotTitle.ts";
+import { PromptEditor } from "./PromptEditor.tsx";
 import type { Navigation } from "./Stages.tsx";
 import { CheckField, FieldIssue } from "./CheckField.tsx";
 import { FilmStudio } from "./FilmStudio.tsx";
@@ -55,9 +57,6 @@ const operationLabels = {
   refreshing: "Opening the latest saved revision…",
   idle: "",
 };
-function shotTitle(shot: Shot) {
-  return shot.action.trim() || shot.prompt.trim() || "Untitled shot";
-}
 
 export function Storyboard({
   navigation,
@@ -981,16 +980,12 @@ export function Storyboard({
                     </dialog>
                   </div>
                   <fieldset className="shot-fields" disabled={shot.locked}>
-                    <CheckField field="prompt" label="Render prompt">
-                      <textarea
-                        ref={promptRef}
-                        aria-label="Render prompt"
-                        rows={4}
-                        maxLength={12000}
-                        value={shot.prompt}
-                        onChange={(e) => updateShot({ prompt: e.target.value })}
-                      />
-                    </CheckField>
+                    <PromptEditor
+                      ref={promptRef}
+                      number={index + 1}
+                      prompt={shot.prompt}
+                      update={(prompt) => updateShot({ prompt })}
+                    />
                     <div className="shot-duration">
                       <CheckField
                         field="duration"

@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
+import { longPrompt, promptViewports } from "./long-prompt.ts";
 import { generateFilm, startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
@@ -172,4 +173,128 @@ test("a saved take that cannot play is distinct from a new shot", async ({
   await expect(
     page.getByRole("button", { name: /1\. The train leaves.*Take ready/ }),
   ).toBeVisible();
+});
+
+test("expanded prompt keeps the selected shot draft until an explicit save", async ({
+  editor: page,
+}) => {
+  const inline = page.getByLabel("Render prompt", { exact: true });
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  await inline.fill("Night train");
+  const save = page.getByRole("button", {
+    name: "Save storyboard",
+    exact: true,
+  });
+  const status = page.getByLabel("Storyboard status");
+  await save.click();
+  await expect(status).toHaveText("Saved revision 1");
+  const open = page.getByRole("button", { name: "Expand editor" });
+  await open.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Shot 1 prompt editor" });
+  const expanded = dialog.getByRole("textbox", { name: "Render prompt" });
+  await expect(expanded).toBeFocused();
+  await expect(expanded).toHaveValue("Night train");
+  await expect(dialog.getByRole("status")).toHaveText("11 / 12000 characters");
+  await expanded.press("Escape");
+  await expect(open).toBeFocused();
+  await expect(status).toHaveText("Saved revision 1");
+  await inline.fill(longPrompt);
+  await open.press("Enter");
+  await expect(expanded).toHaveValue(longPrompt);
+  const edited = longPrompt.replace("Rain falls.", "Rain drums on the roof.");
+  await expanded.fill(edited);
+  await expect(dialog.getByRole("status")).toHaveText(
+    `${edited.length} / 12000 characters`,
+  );
+  await dialog.getByRole("button", { name: "Close editor" }).press("Enter");
+  await expect(open).toBeFocused();
+  await expect(inline).toHaveValue(edited);
+  await expect(status).toHaveText("Unsaved changes");
+  await open.press("Enter");
+  await expect(expanded).toHaveValue(edited);
+  await expanded.press("Escape");
+  await save.click();
+  await expect(status).toHaveText("Saved revision 2");
+  await page.reload();
+  await expect(inline).toHaveValue(edited);
+});
+
+for (const viewport of promptViewports) {
+  test(`expanded prompt wraps without clipping at ${viewport.width}`, async ({
+    editor: page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.getByRole("button", { name: "Add first shot" }).click();
+    const inline = page.getByLabel("Render prompt", { exact: true });
+    const open = page.getByRole("button", { name: "Expand editor" });
+    const count = page.getByRole("status", { name: "Prompt characters" });
+    await expect(count).toHaveText("0 / 12000");
+    const counter = await count.boundingBox();
+    const button = await open.boundingBox();
+    if (!counter || !button) throw Error("Missing prompt controls");
+    expect(counter.y + counter.height / 2).toBeCloseTo(
+      button.y + button.height / 2,
+      0,
+    );
+    await inline.fill(longPrompt);
+    const height = await inline.evaluate((el) => el.clientHeight);
+    await open.scrollIntoViewIfNeeded();
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await open.click();
+    const dialog = page.getByRole("dialog", { name: "Shot 1 prompt editor" });
+    const expanded = dialog.getByRole("textbox");
+    await expect(expanded).toBeFocused();
+    expect(await expanded.evaluate((el) => el.clientHeight)).toBeGreaterThan(
+      height,
+    );
+    for (const control of [
+      dialog,
+      expanded,
+      dialog.getByRole("status"),
+      dialog.getByRole("button", { name: "Close editor" }),
+    ]) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+      expect(
+        await control.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+    }
+    await expanded.press("Escape");
+    await expect(open).toBeFocused();
+    await expect(open).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(viewport.width);
+    expect(
+      await inline.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  });
+}
+
+test("expanded prompt shows the same validation and limit as the inline field", async ({
+  editor: page,
+}) => {
+  await page.setViewportSize({ width: 683, height: 384 });
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  const prompt = page.getByRole("textbox", {
+    name: "Render prompt",
+    exact: true,
+  });
+  const open = page.getByRole("button", { name: "Expand editor" });
+  await expect(prompt).toHaveAccessibleDescription("Enter a render prompt");
+  await open.click();
+  await expect(prompt).toHaveAccessibleDescription("Enter a render prompt");
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByText("Enter a render prompt", { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  const limit = "a".repeat(12000);
+  await prompt.fill(`${limit}!`);
+  await expect(prompt).toHaveValue(limit);
+  await expect(prompt).toHaveAccessibleDescription("");
+  await prompt.press("Escape");
+  await expect(open).toBeFocused();
+  await prompt.press("Control+End");
+  await prompt.press("b");
+  await expect(prompt).toHaveValue(limit);
 });

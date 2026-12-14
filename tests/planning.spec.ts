@@ -1,9 +1,16 @@
+import { longDescription, promptViewports } from "./long-prompt.ts";
 import { cyclistPrompt } from "./h3-draft.ts";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
+async function bounds(locator: Locator) {
+  const box = await locator.boundingBox();
+  if (!box) throw Error(`Missing bounds for ${locator}`);
+  return box;
+}
+
 async function importReferences(page: Page) {
   await page.getByRole("button", { name: "Open library" }).click();
   for (const name of ["rider.png", "station.png"]) {
@@ -47,7 +54,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
   page,
 }, info) => {
   let calls = 0;
-  let response: "invalid" | "long" | "normal" | "wrongWorkflow" =
+  let response: "invalid" | "long" | "normal" | "reduced" | "wrongWorkflow" =
     "wrongWorkflow";
   const planner = createServer(async (req, res) => {
     let request = "";
@@ -96,23 +103,43 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
           : response === "long"
             ? Array.from({ length: 30 }, (_, i) => ({
                 ...ready[0],
-                action: `Cyclist at mile ${i + 1}`,
-                prompt: "A".repeat(250),
+                action: `Cyclist at mile ${i === 1 ? 1 : i + 1}`,
+                ...((i === 2 || i === 3) && {
+                  action: "",
+                  prompt:
+                    i === 2 ? "Go" : "A distant train approaches. ".repeat(100),
+                }),
+                ...(i === 1 && {
+                  profile: "h3-ref2va@1",
+                  inputs: null,
+                  prompt: {
+                    ...cyclistPrompt("ref1", "ref2"),
+                    description: longDescription,
+                  },
+                }),
                 dialogue: i === 29 ? "The last line." : "",
               }))
-            : !context.shots.length
-              ? ready
-              : ready.map((s, i) => ({
-                  ...s,
-                  id: context.shots[i].id,
-                  action:
-                    i === 0
-                      ? "Replace locked action"
-                      : i === 1
-                        ? "Coast to the door"
-                        : s.action,
-                  duration: i === 1 && !context.repair ? 9 : s.duration,
-                }));
+            : response === "reduced"
+              ? [{ ...ready[2], id: context.shots[2].id, action: "" }]
+              : !context.shots.length
+                ? ready
+                : ready.map((s, i) => ({
+                    ...s,
+                    id: context.shots[i].id,
+                    ...(i === 2 && {
+                      prompt: {
+                        ...cyclistPrompt("ref1", "ref2"),
+                        description: longDescription,
+                      },
+                    }),
+                    action:
+                      i === 0
+                        ? "Replace locked action"
+                        : i === 1
+                          ? "Coast to the door"
+                          : s.action,
+                    duration: i === 1 && !context.repair ? 9 : s.duration,
+                  }));
     res.writeHead(200, { "content-type": "application/json" }).end(
       JSON.stringify({
         choices: [
@@ -179,12 +206,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     const apply = review.getByRole("button", { name: "Apply proposal" });
     const discard = review.getByRole("button", { name: "Discard proposal" });
     await expect(changes).toBeFocused();
-    for (const [width, height] of [
-      [1366, 768],
-      [1920, 1080],
-      [390, 844],
-      [683, 384],
-    ]) {
+    for (const { width, height } of promptViewports) {
       await page.setViewportSize({ width, height });
       await test.step(String(width), async () => {
         if (width < 960) await review.scrollIntoViewIfNeeded();
@@ -194,6 +216,57 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
         await expect(
           review.getByText(/Shot 1 · Cyclist at mile 1$/),
         ).toBeInViewport();
+        const cards = changes.getByRole("listitem");
+        await expect(cards.nth(2)).toContainText("Shot 3 · Go");
+        expect((await bounds(cards.nth(3))).height).toEqual(
+          (await bounds(cards.nth(2))).height,
+        );
+        const short = cards.nth(0);
+        const long = cards.nth(1);
+        const toggle = long.getByRole("button", {
+          name: /Shot 2 render prompt/i,
+        });
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await expect(toggle).toHaveText(/4\d\d words/);
+        await expect(long).toContainText("5 s");
+        await expect(long.getByText(/Ready now/)).toBeHidden();
+        expect(
+          Math.abs((await bounds(short)).height - (await bounds(long)).height),
+        ).toBeLessThan(24);
+        await toggle.press("Enter");
+        await expect(toggle).toBeFocused();
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+        const text = long.getByText(/Ready now/);
+        expect(await text.innerText()).toContain(
+          `${longDescription}\n\noverall_soundscape:`,
+        );
+        expect((await bounds(text)).width).toBeGreaterThan(
+          (await bounds(long)).width * 0.85,
+        );
+        for (const area of [changes, text])
+          expect(
+            await area.evaluate((el) => el.scrollWidth <= el.clientWidth),
+          ).toBe(true);
+        await toggle.press("Space");
+        await expect(text).toBeHidden();
+        const expand = review.getByRole("button", {
+          name: "Expand all prompts",
+        });
+        const collapse = review.getByRole("button", {
+          name: "Collapse all prompts",
+        });
+        await expect(expand).toBeVisible();
+        await expand.press("Enter");
+        await expect(
+          changes.getByRole("button", { expanded: true }),
+        ).toHaveCount(30);
+        await expect(text).toBeVisible();
+        await expect(apply).toBeInViewport({ ratio: 1 });
+        await collapse.press("Space");
+        await expect(
+          changes.getByRole("button", { expanded: false }),
+        ).toHaveCount(30);
+        await expect(text).toBeHidden();
         await expect(apply).toBeInViewport({ ratio: 1 });
         await changes.press("End");
         await expect
@@ -218,14 +291,24 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     }
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.keyboard.press("Tab");
+    await expect(changes.getByRole("button").first()).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(discard).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
     await expect(apply).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(discard).toBeFocused();
-    await page.keyboard.press("Enter");
+    await review
+      .getByRole("button", { name: "Expand all prompts" })
+      .press("Enter");
+    await discard.press("Enter");
     await expect(plan).toBeFocused();
     response = "normal";
     await plan.press("Enter");
     await expect(review).toContainText("Pedal past the gate");
+    await expect(changes.getByRole("button", { expanded: false })).toHaveCount(
+      3,
+    );
     await expect(review).toContainText("Continue from shot 1 ending frame");
     await expect(review).toContainText(
       "Use rider portrait and station interior references",
@@ -243,10 +326,16 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(review).toBeVisible();
     await expect(review).toContainText("Shot 1 dialogue");
     await expect(changes).toBeFocused();
+    await review
+      .getByRole("button", { name: "Expand all prompts" })
+      .press("Space");
     await apply.press("Enter");
     await expect(
       page.getByLabel("Render prompt", { exact: true }),
     ).toBeFocused();
+    await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
+      actions[0],
+    );
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Unsaved changes",
     );
@@ -267,7 +356,47 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(review).not.toContainText("Replace locked action");
     await expect(review).toContainText("Coast to the door");
     await expect(review).not.toContainText("Shot 2: Duration");
+    for (const { width, height } of promptViewports) {
+      await page.setViewportSize({ width, height });
+      const cards = changes.getByRole("listitem");
+      await expect(cards.first()).toContainText("Locked");
+      await expect(cards.first()).toContainText("5 s");
+      const revised = cards.nth(2);
+      await expect(revised).toContainText("Prompt changed");
+      await expect(revised).toContainText("10 s");
+      const toggle = revised.getByRole("button", {
+        name: /Shot 3 render prompt/i,
+      });
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await toggle.press("Enter");
+      const previous = revised.getByLabel("Previous prompt");
+      const proposed = revised.getByLabel("Proposed prompt");
+      await expect(previous).toContainText("A slow pan follows <Subject 1>");
+      await expect(proposed).toContainText(longDescription);
+      const before = await bounds(previous);
+      expect((await bounds(proposed)).y).toBeGreaterThanOrEqual(
+        before.y + before.height,
+      );
+      expect(
+        await changes.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await toggle.press("Space");
+    }
+    await page.setViewportSize({ width: 1366, height: 768 });
     await page.getByRole("button", { name: "Discard proposal" }).click();
+    response = "reduced";
+    await plan.click();
+    const moved = changes.getByRole("listitem").nth(1);
+    await expect(moved).toContainText("previously shot 3");
+    await expect(moved).toContainText("Step into the waiting room → (cleared)");
+    await expect(changes).toContainText(
+      "Remove shot 2 · Brake beside the station",
+    );
+    await expect(changes.getByRole("button")).toHaveCount(0);
+    await expect(
+      review.getByRole("button", { name: "Expand all prompts" }),
+    ).toHaveCount(0);
+    await discard.click();
     planner.close();
     await once(planner, "close");
     await plan.press("Enter");
@@ -292,7 +421,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(page.getByLabel("Supplied dialogue")).toHaveValue(line);
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
-    expect(calls).toBe(8);
+    expect(calls).toBe(9);
   } finally {
     planner.close();
     await studio.stop();

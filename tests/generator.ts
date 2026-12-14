@@ -31,6 +31,10 @@ export async function startGenerator(
     { timeout: 60000 },
   );
   const media = readFileSync(clip);
+  let releaseFirst = () => {};
+  const firstHeld = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -87,6 +91,7 @@ export async function startGenerator(
     lostMediaResponses: 0,
     forgetHistory: false,
     holdMedia: false,
+    holdFirst: false,
     holdSecond: false,
   };
   let mediaRequests = 0;
@@ -304,6 +309,7 @@ export async function startGenerator(
       return;
     }
     if (/^\/history\/\d+$/.test(url.pathname)) {
+      if (faults.holdFirst && url.pathname === "/history/1") await firstHeld;
       if (faults.holdSecond && url.pathname === "/history/2") {
         // Send one matching step followed by an unrelated job on the same stream.
         for (const prompt_id of ["2", "other"]) {
@@ -451,6 +457,7 @@ export async function startGenerator(
       return mediaRequests;
     },
     outputOverrides,
+    releaseFirst,
     release,
     inputs,
     uploads,

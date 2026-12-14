@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { shotTitle } from "./shotTitle.ts";
+import { type Ref, useImperativeHandle, useRef } from "react";
 import "./film-job.css";
 import type { Cut, FilmState } from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
@@ -67,6 +68,7 @@ export function describeJob({
 export type JobSummary = ReturnType<typeof describeJob>;
 export function FilmJob({
   job: { active, completed, phase },
+  viewPrompt,
   primary,
   revision,
   dirty,
@@ -80,6 +82,7 @@ export function FilmJob({
   retryDisabled,
 }: {
   job: JobSummary;
+  viewPrompt: Ref<(index: number) => void>;
   primary?: string;
   revision: number;
   dirty: boolean;
@@ -101,7 +104,16 @@ export function FilmJob({
     0,
   );
   const running = cut.status === "rendering";
+  const detailsButton = useRef<HTMLButtonElement>(null);
   const details = useRef<HTMLDialogElement>(null);
+  useImperativeHandle(viewPrompt, () => (index) => {
+    const dialog = details.current;
+    if (!dialog) return;
+    const prompt = dialog.querySelectorAll("details")[index];
+    prompt.open = true;
+    dialog.showModal();
+    prompt.querySelector("summary")?.focus();
+  });
   const heading = {
     idle: "",
     cancelling: "Cancelling after the active shot",
@@ -129,7 +141,7 @@ export function FilmJob({
         </p>
         {active >= 0 && (
           <div className="job-shot">
-            Active shot {active + 1} · {cut.board.shots[active].prompt}
+            Active shot {active + 1} · {shotTitle(cut.board.shots[active])}
           </div>
         )}
       </div>
@@ -151,6 +163,7 @@ export function FilmJob({
       </div>
       <button
         type="button"
+        ref={detailsButton}
         aria-haspopup="dialog"
         onClick={() => details.current?.showModal()}
       >
@@ -215,7 +228,14 @@ export function FilmJob({
       {cut.status === "failed" && !unresolved && (
         <p role="alert">Film failed · {cut.error}</p>
       )}
-      <dialog aria-label="Job details" ref={details}>
+      <dialog
+        aria-label="Job details"
+        ref={details}
+        onClose={() => {
+          // The first take may have replaced the View prompt button.
+          if (completed > 0 || active < 0) detailsButton.current?.focus();
+        }}
+      >
         <button type="button" onClick={() => details.current?.close()}>
           Close job details
         </button>
@@ -233,8 +253,12 @@ export function FilmJob({
         <ol>
           {progress.map((take, index) => (
             <li key={cut.board.shots[index].id}>
-              {cut.board.shots[index].prompt} · {labels[take.status]}
+              {shotTitle(cut.board.shots[index])} · {labels[take.status]}
               {take.error && ` · ${take.error}`}
+              <details>
+                <summary>Prompt for shot {index + 1}</summary>
+                <p>{cut.board.shots[index].prompt}</p>
+              </details>
             </li>
           ))}
         </ol>
