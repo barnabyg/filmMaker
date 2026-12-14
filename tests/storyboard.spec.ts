@@ -1,4 +1,4 @@
-import { longPrompt } from "./long-prompt.ts";
+import { longPrompt, promptViewports } from "./long-prompt.ts";
 import { test, expect } from "@playwright/test";
 import { startStudio } from "./studio.ts";
 
@@ -32,12 +32,7 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
     await expect(title).toHaveText(
       /^Shot 1 · Courtyard.{1,40}… · Lights flicker.{1,80}…$/,
     );
-    for (const [width, height] of [
-      [390, 844],
-      [683, 384],
-      [1920, 1080],
-      [1366, 768],
-    ]) {
+    for (const { width, height } of promptViewports) {
       await page.setViewportSize({ width, height });
       await page
         .getByRole("button", { name: /^1\. Courtyard.*… · Lights flicker.*…/ })

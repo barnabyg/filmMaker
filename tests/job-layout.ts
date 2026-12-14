@@ -1,13 +1,9 @@
+import { promptViewports } from "./long-prompt.ts";
 import { expect, type Locator, type TestInfo } from "@playwright/test";
 
 export async function checkJobLayout(action: Locator, info: TestInfo) {
   const page = action.page();
-  for (const [width, height] of [
-    [390, 844],
-    [683, 384],
-    [1920, 1080],
-    [1366, 768],
-  ]) {
+  for (const { width, height } of promptViewports) {
     await page.setViewportSize({ width, height });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),

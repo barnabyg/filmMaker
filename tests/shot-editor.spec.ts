@@ -1,5 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
-import { longPrompt } from "./long-prompt.ts";
+import { longPrompt, promptViewports } from "./long-prompt.ts";
 import { generateFilm, startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
@@ -219,12 +219,7 @@ test("expanded prompt keeps the selected shot draft until an explicit save", asy
   await expect(inline).toHaveValue(edited);
 });
 
-for (const viewport of [
-  { width: 390, height: 844 },
-  { width: 683, height: 384 },
-  { width: 1366, height: 768 },
-  { width: 1920, height: 1080 },
-]) {
+for (const viewport of promptViewports) {
   test(`expanded prompt wraps without clipping at ${viewport.width}`, async ({
     editor: page,
   }) => {

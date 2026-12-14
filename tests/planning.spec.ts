@@ -1,4 +1,4 @@
-import { longDescription } from "./long-prompt.ts";
+import { longDescription, promptViewports } from "./long-prompt.ts";
 import { cyclistPrompt } from "./h3-draft.ts";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -206,13 +206,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     const apply = review.getByRole("button", { name: "Apply proposal" });
     const discard = review.getByRole("button", { name: "Discard proposal" });
     await expect(changes).toBeFocused();
-    const viewports = [
-      [1366, 768],
-      [1920, 1080],
-      [390, 844],
-      [683, 384],
-    ];
-    for (const [width, height] of viewports) {
+    for (const { width, height } of promptViewports) {
       await page.setViewportSize({ width, height });
       await test.step(String(width), async () => {
         if (width < 960) await review.scrollIntoViewIfNeeded();
@@ -362,7 +356,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(review).not.toContainText("Replace locked action");
     await expect(review).toContainText("Coast to the door");
     await expect(review).not.toContainText("Shot 2: Duration");
-    for (const [width, height] of viewports) {
+    for (const { width, height } of promptViewports) {
       await page.setViewportSize({ width, height });
       const cards = changes.getByRole("listitem");
       await expect(cards.first()).toContainText("Locked");

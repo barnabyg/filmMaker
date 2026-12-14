@@ -1,23 +1,33 @@
-import { longPrompt } from "./long-prompt.ts";
+import { longPrompt, promptViewports } from "./long-prompt.ts";
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
 test("follow the submitted queue and play a finished shot while the next renders", async ({
-  page,
+  browser,
 }, info) => {
-  const short = await renderQueue(page, info, "Platform", "Arrival");
-  const long = await renderQueue(page, info, longPrompt, longPrompt);
+  // Allow 60 s for studio startup, 195 s of render waits and time for UI and teardown.
+  test.setTimeout(360000);
+  const results = await Promise.allSettled(
+    (["short", "long"] as const).map(async (run) => {
+      const page = await browser.newPage();
+      try {
+        return await renderQueue(page, info, run);
+      } finally {
+        await page.close();
+      }
+    }),
+  );
+  const [short, long] = results.map((result) => {
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  });
   expect(long).toEqual(short);
 });
 
-async function renderQueue(
-  page: Page,
-  info: TestInfo,
-  first: string,
-  second: string,
-) {
-  const run = first === longPrompt ? "long" : "short";
+async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
+  const [first, second] =
+    run === "short" ? ["Platform", "Arrival"] : [longPrompt, longPrompt];
   const generator = await startGenerator(info.outputPath(run, "generator"));
   const studio = await startStudio(
     info.outputPath(run, "library"),
@@ -44,15 +54,9 @@ async function renderQueue(
     await button("Generate film").click();
     const monitor = page.getByRole("region", { name: "Rendering monitor" });
     const preview = monitor.getByRole("region", { name: "Shot preview" });
-    const sizes = [
-      [390, 844],
-      [683, 384],
-      [1920, 1080],
-      [1366, 768],
-    ];
     async function measure() {
       const bounds = [];
-      for (const [width, height] of sizes) {
+      for (const { width, height } of promptViewports) {
         await page.setViewportSize({ width, height });
         await page.evaluate(() => window.scrollTo(0, 0));
         expect(
@@ -77,7 +81,7 @@ async function renderQueue(
       .first()
       .getByText(first, { exact: true });
     await expect(submitted).toBeVisible();
-    for (const [width, height] of sizes) {
+    for (const { width, height } of promptViewports) {
       await page.setViewportSize({ width, height });
       for (const area of [dialog, submitted]) {
         expect(
@@ -140,7 +144,7 @@ async function renderQueue(
     await expect(
       monitor.getByText("3. Departure", { exact: true }),
     ).toBeVisible();
-    for (const [width, height] of sizes) {
+    for (const { width, height } of promptViewports) {
       await page.setViewportSize({ width, height });
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
