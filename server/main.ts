@@ -37,6 +37,7 @@ import {
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
 import { propose } from "./planner.ts";
+import { koboldConfiguration } from "./kobold.ts";
 import { qwen } from "./qwen.ts";
 import { plannerConfiguration } from "./planner-provider.ts";
 import {
@@ -131,10 +132,17 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   }
   if (
     url.pathname === "/api/configuration" ||
+    url.pathname === "/api/configuration/kobold" ||
     url.pathname === "/api/configuration/planner"
   ) {
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? ""))
       return json(res, { error: "Local access required" }, 403);
+    if (url.pathname.endsWith("/kobold")) {
+      if (req.method === "GET") return json(res, await koboldConfiguration());
+      if (req.method === "POST")
+        return json(res, await koboldConfiguration(await body(req)));
+      return json(res, { error: "Use GET or POST" }, 405);
+    }
     if (url.pathname.endsWith("/planner")) {
       if (req.method === "GET") return json(res, await plannerConfiguration());
       if (req.method === "POST")

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type {
   Configuration,
+  KoboldConfiguration,
+  KoboldSettings,
   PlannerConfiguration,
   PlannerProvider,
 } from "../shared/configuration.ts";
@@ -109,6 +111,140 @@ function PlannerSettings() {
   );
 }
 
+function KoboldSetup() {
+  const [draft, setDraft] = useState<KoboldSettings>();
+  const [busy, setBusy] = useState(true);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const check = useCallback(async (update?: KoboldSettings) => {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await api<KoboldConfiguration>(
+        "/api/configuration/kobold",
+        update,
+      );
+      setDraft(result.settings);
+      setMessage(
+        [
+          result.restart
+            ? "KoboldCpp settings saved. Restart the studio to apply them."
+            : update
+              ? "KoboldCpp settings saved."
+              : "",
+          result.settings.manage ? result.limitation : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void check();
+  }, [check]);
+  function change(fields: Partial<KoboldSettings>) {
+    if (draft) setDraft({ ...draft, ...fields });
+    setMessage("");
+    setError("");
+  }
+  return (
+    <>
+      <h2>KoboldCpp</h2>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void check(draft);
+        }}
+      >
+        {draft && (
+          <>
+            <label>
+              KoboldCpp port
+              <input
+                type="number"
+                required
+                min={1}
+                max={65535}
+                disabled={busy}
+                value={draft.port || ""}
+                onChange={(event) =>
+                  change({ port: Number(event.target.value) })
+                }
+              />
+            </label>
+            <label>
+              Startup
+              <select
+                disabled={busy}
+                value={draft.manage ? "auto" : "manual"}
+                onChange={(event) =>
+                  change({ manage: event.target.value === "auto" })
+                }
+              >
+                <option value="manual">Start KoboldCpp myself</option>
+                <option value="auto">Let filmMaker manage Qwen4</option>
+              </select>
+            </label>
+            {draft.manage ? (
+              <>
+                <span>
+                  On Windows with ComfyUI at 127.0.0.1:8189, filmMaker starts
+                  Qwen4 for local planning and closes it when idle before
+                  rendering. Only use an installation you trust.
+                </span>
+                <label>
+                  KoboldCpp folder
+                  <input
+                    required
+                    disabled={busy}
+                    value={draft.directory}
+                    onChange={(event) =>
+                      change({ directory: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Preset filename
+                  <input
+                    required
+                    disabled={busy}
+                    value={draft.preset}
+                    onChange={(event) => change({ preset: event.target.value })}
+                  />
+                </label>
+                <span>
+                  Keep koboldcpp.exe, the .kcpps preset and
+                  Qwen4-35B-A3B-Uncensored-Q4_K_M.gguf in this folder. The
+                  preset must use the port above.
+                </span>
+              </>
+            ) : (
+              <span>
+                Start KoboldCpp with a model loaded on 127.0.0.1 at this port.
+                Select Local LLM above to plan shots.
+              </span>
+            )}
+          </>
+        )}
+        <button disabled={busy} type="submit">
+          {busy
+            ? "Checking KoboldCpp…"
+            : draft
+              ? "Save KoboldCpp settings"
+              : "Retry"}
+        </button>
+        {error && <span role="alert">{error}</span>}
+        {message && <span role="status">{message}</span>}
+      </form>
+    </>
+  );
+}
+
 export function ConfigurationPage() {
   const [folder, setFolder] = useState("");
   const [report, setReport] = useState<Configuration>();
@@ -145,6 +281,7 @@ export function ConfigurationPage() {
       <a href="/">← Projects</a>
       <h1>Configuration</h1>
       <PlannerSettings />
+      <KoboldSetup />
       <h2>ComfyUI</h2>
       <form
         onSubmit={(event) => {

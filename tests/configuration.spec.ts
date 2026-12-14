@@ -61,3 +61,53 @@ test("configure a portable install offline, repair missing models and reopen", a
     await studio.stop();
   }
 });
+
+test("validate and persist a managed KoboldCpp installation without launching it", async ({
+  page,
+}, info) => {
+  const folder = info.outputPath("Local models");
+  const preset = "My Qwen.kcpps";
+  const model = path.join(folder, "Qwen4-35B-A3B-Uncensored-Q4_K_M.gguf");
+  await mkdir(folder, { recursive: true });
+  const start = () => startStudio(info.outputPath("library"));
+  let studio = await start();
+  try {
+    await page.goto(`${studio.url}/configuration`);
+    const mode = page.getByLabel("Startup");
+    await mode.selectOption("auto");
+    const directory = page.getByLabel("KoboldCpp folder");
+    await directory.fill(folder);
+    const filename = page.getByLabel("Preset filename");
+    await filename.fill("../bad.kcpps");
+    const save = page.getByRole("button", { name: "Save KoboldCpp settings" });
+    const error = page.getByRole("alert");
+    await save.click();
+    await expect(error).toContainText("filename");
+    await filename.fill(preset);
+    await save.click();
+    await expect(error).toContainText("koboldcpp.exe");
+    await writeFile(path.join(folder, "koboldcpp.exe"), "fixture");
+    await writeFile(
+      path.join(folder, preset),
+      JSON.stringify({ port: 5010, model_param: model }),
+    );
+    await save.click();
+    await expect(error).toContainText("preset port");
+    await page.getByLabel("KoboldCpp port").fill("5010");
+    await save.click();
+    await expect(error).toContainText(".gguf");
+    await writeFile(model, "fixture");
+    await save.click();
+    await expect(page.getByText(/Restart the studio/)).toBeVisible();
+    await studio.stop();
+    studio = await start();
+    await page.goto(`${studio.url}/configuration`);
+    await expect(mode).toHaveValue("auto");
+    await expect(directory).toHaveValue(folder);
+    await expect(filename).toHaveValue(preset);
+    await expect(page.getByText(/Restart the studio/)).toHaveCount(0);
+    await expect(page.getByText(/Automatic Qwen4 requires/)).toBeVisible();
+  } finally {
+    await studio.stop();
+  }
+});

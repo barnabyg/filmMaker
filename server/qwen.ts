@@ -1,31 +1,28 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, writeFile, unlink, rmdir } from "node:fs/promises";
+import { mkdtemp, writeFile, unlink, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { existsSync } from "node:fs";
+import {
+  kobold,
+  localOrigin,
+  managedQwen,
+  modelName,
+  readPreset,
+} from "./kobold.ts";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { backend, freeGenerator } from "./generator.ts";
+import { freeGenerator } from "./generator.ts";
 import { InputError } from "./http.ts";
 import type { GpuActivity } from "../shared/configuration.ts";
 
-const directory = "D:/kobold";
-const preset = "qwen4-35B-A3B.kcpps";
-const modelName = "Qwen4-35B-A3B-Uncensored-Q4_K_M";
+const { directory, preset, port } = kobold;
 const executable = path.join(directory, "koboldcpp.exe");
-export const managedQwen =
-  process.platform === "win32" &&
-  backend === "http://127.0.0.1:8189" &&
-  Number(process.env.KOBOLDCPP_PORT ?? 5001) === 5001 &&
-  process.env.FILMMAKER_MANAGE_QWEN !== "0" &&
-  existsSync(path.join(directory, preset)) &&
-  existsSync(executable);
 
 async function loadedModel(): Promise<string | undefined> {
   try {
-    const response = await fetch("http://127.0.0.1:5001/v1/models", {
+    const response = await fetch(`${localOrigin}/v1/models`, {
       signal: AbortSignal.timeout(15000),
       redirect: "error",
     });
@@ -39,25 +36,12 @@ async function loadedModel(): Promise<string | undefined> {
       return;
   }
   throw new InputError(
-    "Cannot verify the model on port 5001. Check KoboldCpp before switching GPU use.",
+    "Cannot verify the model on the configured port. Check KoboldCpp before switching GPU use.",
   );
 }
 
 async function startQwen() {
-  const config = JSON.parse(
-    (await readFile(path.join(directory, preset), "utf8")).replace(
-      /^\uFEFF/,
-      "",
-    ),
-  );
-  if (
-    Number(config.port) !== 5001 ||
-    path.resolve(config.model_param) !==
-      path.resolve(directory, `${modelName}.gguf`)
-  )
-    throw new InputError(
-      "Check the Qwen4 preset model and port before planning.",
-    );
+  const config = await readPreset(kobold);
   const temp = await mkdtemp(path.join(tmpdir(), "filmMaker-"));
   const file = path.join(temp, preset);
   try {
@@ -115,6 +99,12 @@ async function control(action: "Start" | "Stop") {
         "-NonInteractive",
         "-File",
         fileURLToPath(new URL("../scripts/qwen.ps1", import.meta.url)),
+        "-Directory",
+        directory,
+        "-PresetName",
+        preset,
+        "-Port",
+        String(port),
       ],
       { windowsHide: true, timeout: 7 * 60 * 1000 },
     );

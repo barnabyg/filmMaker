@@ -337,7 +337,7 @@ test("switch planners across restarts without sharing credentials or falling bac
   if (!addr || typeof addr === "string") throw Error("Missing local address");
   const start = () =>
     startStudio(info.outputPath("library"), undefined, {
-      KOBOLDCPP_PORT: String(addr.port),
+      KOBOLDCPP_PORT: "1",
       OPENAI_API_KEY: "",
       FILMMAKER_PLANNER_API_KEY: "fixture",
       FILMMAKER_PLANNER_BASE_URL: "http://127.0.0.1:1/v1",
@@ -348,6 +348,15 @@ test("switch planners across restarts without sharing credentials or falling bac
     const save = page.getByRole("button", { name: "Save planner" });
     await page.goto(`${studio.url}/configuration`);
     await expect(select).toHaveValue("custom");
+    await page.getByLabel("KoboldCpp port").fill(String(addr.port));
+    await page.getByRole("button", { name: "Save KoboldCpp settings" }).click();
+    await expect(page.getByText(/Restart the studio/)).toBeVisible();
+    await studio.stop();
+    studio = await start();
+    await page.goto(`${studio.url}/configuration`);
+    await expect(page.getByLabel("KoboldCpp port")).toHaveValue(
+      String(addr.port),
+    );
     await select.selectOption("local");
     await save.click();
     await expect(

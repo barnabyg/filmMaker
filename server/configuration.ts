@@ -12,7 +12,7 @@ import opening from "../profiles/wan-opening-v1.json" with { type: "json" };
 import still from "../profiles/wan-opening-still-v1.json" with { type: "json" };
 import h3 from "../profiles/h3-ref2va-v1.json" with { type: "json" };
 
-const settings = path.join(
+export const settings = path.join(
   process.env.LOCALAPPDATA || homedir(),
   "filmMaker",
   "portable.txt",
@@ -33,7 +33,7 @@ for (const graph of [text, opening, still, h3]) {
   }
 }
 
-async function present(file: string) {
+export async function present(file: string) {
   try {
     const info = await stat(file);
     return info.isFile() && info.size > 0;
@@ -91,7 +91,7 @@ export async function saveConfiguration(value: unknown) {
   return result;
 }
 
-async function saveSetting(file: string, value: string) {
+export async function saveSetting(file: string, value: string) {
   await mkdir(path.dirname(file), { recursive: true });
   const temporary = `${file}.${randomUUID()}`;
   await writeFile(temporary, value);
