@@ -214,6 +214,14 @@ test("a failed source holds its continuation and independent shots can finish", 
     await expect(shots.nth(2)).toHaveText(
       /Independent station interior · Completed/,
     );
+    const failed = shots.first();
+    await failed.getByText("Prompt for shot 1").press("Enter");
+    await expect(
+      failed.getByText("Damaged source", { exact: true }),
+    ).toBeVisible();
+    await expect(shots.nth(1)).toContainText(
+      /Frame 4 is unavailable.*Prompt for shot 2/,
+    );
     expect(generator.submissions).toHaveLength(2);
   } finally {
     await studio.stop();

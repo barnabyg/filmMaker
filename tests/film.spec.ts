@@ -87,6 +87,24 @@ async function exportWhileAway(
       await expect(
         progress.getByText(/^Active shot 1 · subject_definitions: .{1,80}…$/),
       ).toBeVisible();
+      const view = page.getByRole("button", { name: "View prompt for shot 1" });
+      await expect(view).toBeVisible();
+      await view.press("Enter");
+      const details = page.getByRole("dialog", { name: "Job details" });
+      const first = details.getByText("Prompt for shot 1", { exact: true });
+      await expect(first).toBeFocused();
+      const submitted = details.getByText(longPrompt, { exact: true });
+      await expect(submitted).toBeVisible();
+      expect(await submitted.innerText()).toBe(longPrompt);
+      await details
+        .getByText("Prompt for shot 2", { exact: true })
+        .press("Space");
+      await expect(
+        details.getByText("Blue bell rings", { exact: true }),
+      ).toBeVisible();
+      await expect(submitted).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(view).toBeFocused();
       await pauseButton.click();
       await expect(generate).toHaveAccessibleDescription("Pausing");
       await expect(

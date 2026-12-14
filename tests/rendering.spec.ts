@@ -1,12 +1,28 @@
-import { test, expect } from "@playwright/test";
+import { longPrompt } from "./long-prompt.ts";
+import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
 test("follow the submitted queue and play a finished shot while the next renders", async ({
   page,
 }, info) => {
-  const generator = await startGenerator(info.outputPath("generator"));
-  const studio = await startStudio(info.outputPath("library"), generator.url);
+  const short = await renderQueue(page, info, "Platform", "Arrival");
+  const long = await renderQueue(page, info, longPrompt, longPrompt);
+  expect(long).toEqual(short);
+});
+
+async function renderQueue(
+  page: Page,
+  info: TestInfo,
+  first: string,
+  second: string,
+) {
+  const run = first === longPrompt ? "long" : "short";
+  const generator = await startGenerator(info.outputPath(run, "generator"));
+  const studio = await startStudio(
+    info.outputPath(run, "library"),
+    generator.url,
+  );
   try {
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto(studio.url);
@@ -17,15 +33,67 @@ test("follow the submitted queue and play a finished shot while the next renders
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await button("Generate").click();
     await button("Go to storyboard").click();
-    for (const prompt of ["Platform", "Arrival", "Departure"]) {
+    for (const prompt of [first, second, "Departure"]) {
       await button("Add shot").click();
       await page.getByLabel("Render prompt", { exact: true }).fill(prompt);
     }
     await button("Save storyboard").click();
+    generator.faults.holdFirst = true;
     generator.faults.holdSecond = true;
     await button("Continue to generation").click();
     await button("Generate film").click();
     const monitor = page.getByRole("region", { name: "Rendering monitor" });
+    const preview = monitor.getByRole("region", { name: "Shot preview" });
+    const sizes = [
+      [390, 844],
+      [683, 384],
+      [1920, 1080],
+      [1366, 768],
+    ];
+    async function measure() {
+      const bounds = [];
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBe(width);
+        bounds.push(
+          await preview.boundingBox(),
+          await button("Pause after active shot").boundingBox(),
+        );
+      }
+      return bounds;
+    }
+    const view = button("View prompt for shot 1");
+    await expect(view).toBeVisible({ timeout: 30000 });
+    const before = await measure();
+    await view.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Job details" });
+    const inspected = dialog.getByText("Prompt for shot 1", { exact: true });
+    await expect(inspected).toBeFocused();
+    const submitted = dialog
+      .getByRole("listitem")
+      .first()
+      .getByText(first, { exact: true });
+    await expect(submitted).toBeVisible();
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      for (const area of [dialog, submitted]) {
+        expect(
+          await area.evaluate((el) => el.scrollWidth <= el.clientWidth),
+        ).toBe(true);
+      }
+    }
+    generator.releaseFirst();
+    await expect(dialog.getByRole("listitem").nth(1)).toContainText(
+      "Rendering",
+      { timeout: 30000 },
+    );
+    await expect(inspected).toBeFocused();
+    await expect(submitted).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(button("Job details")).toBeFocused();
     await expect(monitor.getByText("33%")).toBeVisible({ timeout: 30000 });
     await expect(monitor.getByText(/Estimated remaining/)).toBeVisible();
     await expect(monitor.getByText("Queued")).toBeVisible();
@@ -36,13 +104,25 @@ test("follow the submitted queue and play a finished shot while the next renders
     ).toHaveJSProperty("value", 1);
     await expect(monitor.getByText("Step 3 of 8 · 38%")).toBeVisible();
     await expect(monitor.getByText(/Sampling/)).toBeVisible();
+    const during = await measure();
+    if (run === "short") return { before, during };
     await page.clock.setFixedTime(Date.now() + 90000);
     await expect(monitor.getByText(/No generator response/)).toBeVisible();
     await page.clock.setFixedTime(Date.now());
-    await monitor.getByRole("button", { name: /1\. Platform/ }).click();
+    await monitor
+      .getByRole("button", { name: /1\. subject_definitions:/ })
+      .click();
+    await video.evaluate((element: HTMLVideoElement) => element.play());
+    await expect
+      .poll(() =>
+        video.evaluate((element: HTMLVideoElement) => element.currentTime),
+      )
+      .toBeGreaterThan(0);
     await button("Storyboard").click();
     await expect(
-      page.getByRole("button", { name: /1\. Platform/ }).locator("video"),
+      page
+        .getByRole("button", { name: /1\. subject_definitions:/ })
+        .locator("video"),
     ).toBeVisible();
     await page
       .getByLabel("Render prompt", { exact: true })
@@ -52,15 +132,15 @@ test("follow the submitted queue and play a finished shot while the next renders
     await expect(page.getByLabel("Film job")).toContainText(
       "Unsaved edits excluded",
     );
+    await button("Job details").click();
+    await inspected.press("Enter");
+    await expect(submitted).toBeVisible();
+    await button("Close job details").click();
     await expect(button("Follow latest")).toBeVisible();
     await expect(
       monitor.getByText("3. Departure", { exact: true }),
     ).toBeVisible();
-    for (const [width, height] of [
-      [1366, 768],
-      [1920, 1080],
-      [390, 844],
-    ]) {
+    for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
@@ -86,9 +166,11 @@ test("follow the submitted queue and play a finished shot while the next renders
     await expect(monitor.getByLabel("Rendered shot 3")).toBeVisible();
     await button("Review cut").click();
     await expect(page.getByLabel("Film player")).toBeVisible();
+    return { before, during };
   } finally {
+    generator.releaseFirst();
     generator.release();
     await studio.stop();
     await generator.stop();
   }
-});
+}

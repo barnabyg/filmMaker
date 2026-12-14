@@ -44,11 +44,13 @@ export function Rendering({
   navigate,
   visible,
   monitoring,
+  viewPrompt,
 }: {
   film: FilmState;
   job: JobSummary;
   visible: boolean;
   monitoring: boolean;
+  viewPrompt: (index: number) => void;
   navigate: Navigation["navigate"];
 }) {
   const [selected, select] = useState<number>();
@@ -165,7 +167,7 @@ export function Rendering({
             )}
           </div>
         )}
-        <div className="render-screen">
+        <section className="render-screen" aria-label="Shot preview">
           {preview >= 0 ? (
             <video
               key={cut.takeIds[preview]}
@@ -177,14 +179,24 @@ export function Rendering({
             >
               <track kind="captions" />
             </video>
+          ) : current ? (
+            <div>
+              <p>
+                Shot {active + 1} · {shotTitle(cut.board.shots[active])}
+              </p>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label={`View prompt for shot ${active + 1}`}
+                onClick={() => viewPrompt(active)}
+              >
+                View prompt
+              </button>
+            </div>
           ) : (
-            <span>
-              {current
-                ? cut.board.shots[active].prompt
-                : "No completed shots yet"}
-            </span>
+            <span>No completed shots yet</span>
           )}
-        </div>
+        </section>
         <div className="render-line">
           <span>
             {preview >= 0
