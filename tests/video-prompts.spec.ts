@@ -27,10 +27,41 @@ test("H3 numbers pictures by shot order and preserves spoken language", () => {
   expect(() => compileH3(draft, catalog, "Bonjour")).toThrow(/verbatim/);
 });
 
-test("H3 rejects unused, unknown and misnumbered references before review", () => {
+test("H3 allows a setting to first appear in the detailed action", () => {
+  const draft = cyclistPrompt("ref2", "ref1");
+  draft.summary = "<Subject 1> arrives.";
+  const { prompt, references } = compileH3(draft, catalog, "");
+  expect(references).toHaveLength(2);
+  expect(prompt).toContain(`[Shot 1] ${draft.description}`);
+});
+
+test("H3 carries a summary-only setting into the shot using the planner's words", () => {
+  const draft = cyclistPrompt("ref2", "ref1");
+  draft.description = "A slow pan follows <Subject 1> through the door.";
+  const { prompt, references } = compileH3(draft, catalog, "");
+  expect(references).toHaveLength(2);
+  expect(prompt).toContain(`[Shot 1] ${draft.summary} ${draft.description}`);
+});
+
+test("H3 drops an unmentioned portrait and renumbers the remaining setting", () => {
+  const draft = cyclistPrompt("ref2", "ref1");
+  draft.summary = "Sunrise at <Subject 2>.";
+  draft.description = "Morning light fills <Subject 2>.";
+  const { prompt, references } = compileH3(draft, catalog, "");
+  expect(references).toEqual([{ role: "Setting", imageId: "station" }]);
+  expect(prompt).toContain(
+    "<Subject 1> is the station interior in <Picture 1>.",
+  );
+  expect(prompt).toContain("Morning light fills <Subject 1>.");
+  expect(prompt).not.toMatch(/Subject 2|Picture 2|cyclist|raincoat/);
+  draft.summary = "Sunrise.";
+  draft.description = "Light fills the room.";
+  expect(() => compileH3(draft, catalog, "")).toThrow(/reference/i);
+});
+
+test("H3 rejects unknown and misnumbered references before review", () => {
   const draft = cyclistPrompt("ref2", "ref1");
   for (const description of [
-    "Only <Subject 2> is visible.",
     "<Subject 3> enters <Subject 2>.",
     "<Picture 1> enters <Subject 2>.",
     `${draft.description} [Shot 2] Cut.`,
