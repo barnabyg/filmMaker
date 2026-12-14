@@ -233,6 +233,9 @@ for (const imported of [false, true]) {
       ).json();
       const images = await (await page.request.get(`${project}/images`)).json();
       expect(images).toHaveLength(2);
+      expect(board.library[images[imported ? 1 : 0].id].details).toBe(
+        "A rider in a yellow raincoat",
+      );
       expect(board.defaults.references).toEqual([
         { role: "Character", imageId: images[imported ? 1 : 0].id },
         { role: "Setting", imageId: images[imported ? 0 : 1].id },

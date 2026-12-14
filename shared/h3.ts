@@ -42,15 +42,17 @@ export function pictureValidation(
   pictures: PictureAssignment[],
   prompt: string,
 ) {
-  const missing = h3Profile.roles.find(
-    (role) => !pictures.some((p) => p.role === role && p.imageId),
-  );
-  if (missing || pictures.length !== 2)
+  if (
+    !pictures.length ||
+    pictures.length > 2 ||
+    pictures.some((p) => !p.imageId) ||
+    new Set(pictures.map((p) => p.role)).size !== pictures.length
+  )
     return {
-      field: missing ? `reference-${missing}` : "references",
-      message: "Choose a character image and a setting image.",
+      field: "reference-Character",
+      message: "Choose a character image or a setting image, or one of each.",
     };
-  if (pictures[0].imageId === pictures[1].imageId)
+  if (pictures[0].imageId === pictures[1]?.imageId)
     return {
       field: "reference-Setting",
       message: "Choose a different image for the character and setting.",
@@ -59,7 +61,7 @@ export function pictureValidation(
     if (!pictures.some((_, index) => pictureLabel(index) === match[0]))
       return {
         field: "prompt",
-        message: `Replace ${match[0]} with <Picture 1> or <Picture 2>.`,
+        message: `Replace ${match[0]} with ${pictures.map((_, i) => pictureLabel(i)).join(" or ")}.`,
       };
   }
 }

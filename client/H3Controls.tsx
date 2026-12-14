@@ -23,10 +23,12 @@ export function H3Controls({
       {pictures.map(({ role, imageId }, i) => (
         <fieldset key={role}>
           <legend>
-            {pictureLabel(i)} · {role}
+            {imageId && `${pictureLabel(pictures[0].imageId ? i : 0)} · `}
+            {role}
           </legend>
           <ImagePicker
             {...assets}
+            optionalChoice="None"
             selected={imageId}
             onSelect={(id) => onSelect(role, id)}
             onError={onError}
@@ -36,7 +38,11 @@ export function H3Controls({
           />
         </fieldset>
       ))}
-      <button type="button" onClick={onSwap}>
+      <button
+        type="button"
+        disabled={pictures.some((p) => !p.imageId)}
+        onClick={onSwap}
+      >
         Swap picture order
       </button>
     </>

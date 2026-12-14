@@ -80,7 +80,7 @@ export function ReferenceCreator({
         library[image.id] = {
           name: image.name,
           category: role === "Setting" ? "Location" : "Character",
-          details: "",
+          details: prompts[role]?.trim() ?? "",
           scenes: {},
         };
       }

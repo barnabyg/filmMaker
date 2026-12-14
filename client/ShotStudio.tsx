@@ -51,7 +51,8 @@ export function ShotStudio({
   const take = takes.find((t) => t.id === selected) ?? takes[0],
     opening = workflowId === openingProfile.id,
     h3 = workflowId === h3Profile.id,
-    issue = h3 ? pictureIssue(pictures, prompt) : "",
+    assigned = pictures.filter((p) => p.imageId),
+    issue = h3 ? pictureIssue(assigned, prompt) : "",
     settings = {
       ...(h3
         ? h3SettingsForDuration(h3Length)
@@ -210,7 +211,7 @@ export function ShotStudio({
                         loraStrength: strength,
                       }
                     : {}),
-                  ...(h3 ? { references: pictures } : {}),
+                  ...(h3 ? { references: assigned } : {}),
                   settings,
                 });
                 setSelected(take.id);
