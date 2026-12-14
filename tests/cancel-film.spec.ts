@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { generateFilm, startStudio } from "./studio.ts";
+import { generateFilm, restartInGenerate, startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
 function button(page: Page, name: string) {
@@ -66,10 +66,13 @@ test("cancelling a replacement survives restart, finishes only the active shot a
       "Cancelling",
     );
     const query = new URL(page.url()).search;
-    await studio.stop();
-    studio = await startStudio(library, generator.url);
-    await page.goto(studio.url + query);
-    await button(page, "Generate").click();
+    studio = await restartInGenerate(
+      page,
+      studio,
+      library,
+      generator.url,
+      query,
+    );
     await expect(job).toContainText("Cancelling after the active shot");
     generator.release();
     await expect(job).toContainText("Film cancelled", { timeout: 30000 });
@@ -125,10 +128,13 @@ test("cancelling a paused film is final across restart, repeated requests and a 
     });
     await button(page, "Cancel remaining shots").click();
     await expect(job).toContainText("Film cancelled");
-    await studio.stop();
-    studio = await startStudio(library, generator.url);
-    await page.goto(studio.url + query);
-    await button(page, "Generate").click();
+    studio = await restartInGenerate(
+      page,
+      studio,
+      library,
+      generator.url,
+      query,
+    );
     await expect(job).toContainText("Film cancelled");
     await expect(button(page, "Resume film")).toHaveCount(0);
     const repeated = await page.request.post(studio.url + endpoint, { data });
@@ -202,10 +208,13 @@ test("cancelling before the first shot leaves another project running and keeps 
     });
 
     const query = new URL(page.url()).search;
-    await studio.stop();
-    studio = await startStudio(library, generator.url);
-    await page.goto(studio.url + query);
-    await button(page, "Generate").click();
+    studio = await restartInGenerate(
+      page,
+      studio,
+      library,
+      generator.url,
+      query,
+    );
     await expect(job).toContainText("Film cancelled");
     await button(page, "Review & export").click();
     await expect(player).toHaveAttribute("src", original);

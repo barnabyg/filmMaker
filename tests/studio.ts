@@ -13,6 +13,25 @@ export async function openStandaloneTestRender(page: Page) {
   await page.getByText("Standalone test render", { exact: true }).click();
 }
 
+export async function restartInGenerate(
+  page: Page,
+  studio: Awaited<ReturnType<typeof startStudio>>,
+  library: string,
+  backend: string,
+  query: string,
+) {
+  await studio.stop();
+  const restarted = await startStudio(library, backend);
+  try {
+    await page.goto(restarted.url + query);
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    return restarted;
+  } catch (error) {
+    await restarted.stop();
+    throw error;
+  }
+}
+
 export async function startStudio(
   library: string,
   backend?: string,

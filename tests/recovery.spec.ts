@@ -6,6 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import {
   openStandaloneTestRender,
+  restartInGenerate,
   generateFilm,
   startStudio,
 } from "./studio.ts";
@@ -144,10 +145,13 @@ test("retry after a restart reuses the first shot and ignores a stale second ret
     await expect(job.getByRole("alert")).toContainText("Film failed · Shot 2", {
       timeout: 30000,
     });
-    await studio.stop();
-    studio = await startStudio(library, generator.url);
-    await page.goto(studio.url + query);
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    studio = await restartInGenerate(
+      page,
+      studio,
+      library,
+      generator.url,
+      query,
+    );
     const endpoint =
       studio.url +
       "/api/projects/" +
