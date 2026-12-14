@@ -241,7 +241,15 @@ $env:COMFYUI_URL = 'http://127.0.0.1:8189'; pwsh -File ./scripts/start-studio.ps
 
 Open [filmMaker](http://127.0.0.1:4173), create a project and add two Wan text shots with distinct prompts. Set each cut duration to 1 second. In the bottom bar, choose **Save storyboard**. The saved revision advances and the generator queue stays empty. Edit the second prompt and press Enter on **Continue to generation**. The summary shows the project name, **Unsaved draft**, saved revision 1 and **2 shots · 2 s**. Open **Film format** with Enter. Tab through the controls to choose Portrait, Draft and 24 fps. Switch to **Review & export** and back to **Generate**. Confirm the summary still shows **288 × 512 · 24 fps**. **Generate film** stays disabled and the queue stays empty. Choose **Go to storyboard** and check that the edited second prompt has focus. Choose **Save storyboard**, open **Generate** and choose **Generate film** once the workflow check finishes. When the job completes, choose **Review cut** and confirm the player shows storyboard revision 2, 288 × 512 and 24 fps. The active job names the saved revision. You can close the browser and reopen the project to play or download the two-second MP4.
 
-If the generator reports a missing workflow, correct its installation and choose **Check storyboard** to refresh readiness.
+### Correct a missing reference on Generate
+
+Use the same launch command above with the [H3 workflow installed](docs/dedicated-comfyui.md). Create a new project and add a shot. Set **Cut duration** to 4 seconds and enter “The rider opens the workshop door.” Under **Advanced shot inputs**, choose **MiniMax H3 · Ref2VA** for **Planned workflow** and **Choose or omit references** for **Reference overrides**. Save the storyboard without selecting images.
+
+Open **Generate**, set **Film frame rate** to 25 under **Film format** and choose **Check storyboard**. **Generate film** stays disabled. Press Enter on the character image error. In Storyboard, **Character input** receives focus. Open the library, import `examples/cyclist/rider.jpg` and `examples/cyclist/signal-box.jpg`, then close the library. Assign them to **Character input** and **Setting input**, respectively. Save and choose **Continue to generation**. The summary should still show 25 fps.
+
+Set the frame rate to 121. Choose **Check storyboard** and follow the frame-rate error. Focus should return to the frame rate on Generate. Enter 25 and wait for **Workflow ready**. Double-click **Generate film** and verify a single film job starts.
+
+If a connection fails or the generator reports a missing workflow, restore the connection or installation and choose **Check storyboard** to retry. The studio checks again before starting a job.
 
 Each submission freezes the storyboard revision and the ordered take selections. The service renders one GPU job at a time, fits each picture inside the export frame, preserves available audio and inserts silence for silent takes. The project keeps its previous playable film during a replacement render and after any failure. Versioned exports are stored under `<library>/<project ID>/exports/`.
 

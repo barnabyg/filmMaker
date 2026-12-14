@@ -471,8 +471,11 @@ export function Storyboard({
     );
   function correct(target: CheckTarget) {
     flushSync(() => {
-      if (!(stage === "Review & export" && target.field.startsWith("export-")))
-        navigate(target.field === "runtime" ? "Brief" : "Storyboard");
+      const localOutput =
+        target.field.startsWith("export-") &&
+        (stage === "Review & export" || stage === "Generate");
+      if (target.field === "runtime") navigate("Brief");
+      else if (!localOutput && target.field !== "check") navigate("Storyboard");
       setLibraryOpen(!!target.assetId);
       if (target.shotId) {
         select(target.shotId);
@@ -504,8 +507,7 @@ export function Storyboard({
     if (draft) return "Restore or discard the storyboard draft.";
     if (proposal) return "Apply or discard the proposed shots.";
     if (!board.shots.length) return "Add a shot to the storyboard.";
-    if (checked)
-      return `${checked.message} Run Check storyboard to check again.`;
+    if (checked) return `${checked.message} Retry with Check storyboard.`;
     if (correction) return correction.message;
     return workflowCheck ? "" : "Checking storyboard workflows…";
   }
@@ -586,11 +588,13 @@ export function Storyboard({
         </button>
       )
     );
+  const checkDisabled = disabled || !board.shots.length || !!proposal;
   const checkButton = (
     <button
       type="button"
       id="board-check"
-      disabled={disabled || !board.shots.length || !!proposal}
+      disabled={checkDisabled}
+      aria-describedby={checkDisabled ? "generation-readiness" : undefined}
       onClick={preflight}
     >
       Check storyboard
@@ -1164,7 +1168,11 @@ export function Storyboard({
           <>
             <div className="generation-state" data-blocked={!!blocker}>
               <span>Storyboard check</span>
-              <div role="status" aria-label="Workflow check">
+              <div
+                role="status"
+                id="generation-readiness"
+                aria-label="Workflow check"
+              >
                 {blocker || workflowCheck}
               </div>
               {checkSummary}

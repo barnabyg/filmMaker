@@ -107,6 +107,14 @@ test("export controls explain invalid settings, incomplete shots and pending che
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Night");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    const check = page.getByRole("button", { name: "Check storyboard" });
+    await expect(check).toBeDisabled();
+    await expect(check).toHaveAccessibleDescription(/add a shot/i);
+    await page.getByRole("button", { name: "Go to storyboard" }).press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Add first shot" }),
+    ).toBeFocused();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     const controls = page.getByRole("region", { name: "Storyboard controls" });
     const generate = page.getByRole("button", { name: "Generate film" });
@@ -148,9 +156,12 @@ test("export controls explain invalid settings, incomplete shots and pending che
     await page.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(generate).toBeDisabled();
     await expect(generate).toHaveAccessibleDescription(/a whole frame rate/i);
-    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await page.getByText("Film format", { exact: true }).click();
+    await page.getByRole("button", { name: "Check storyboard" }).click();
+    await page.getByRole("link", { name: /whole frame rate/i }).press("Enter");
+    await expect(page.getByLabel("Film frame rate")).toBeFocused();
+    await expect(generate).toBeVisible();
     await page.getByLabel("Film frame rate").fill("16");
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(generate).toBeEnabled();
     expect(generator.submissions).toHaveLength(0);
   } finally {

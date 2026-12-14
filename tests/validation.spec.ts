@@ -74,6 +74,56 @@ test("Generate preserves the selected draft shot until an explicit save and subm
   ]);
 });
 
+test("an old success cannot clear a newer connection failure on Generate", async ({
+  page,
+  project,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Save storyboard").click();
+  await button("Generate").click();
+  const generate = button("Generate film");
+  await expect(generate).toBeEnabled();
+  await page.getByText("Film format", { exact: true }).click();
+  const rate = page.getByLabel("Film frame rate");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/storyboard/preflight", async (route) => {
+    if (route.request().postDataJSON().settings.fps === 25) {
+      const response = await route.fetch();
+      await held;
+      await route.fulfill({ response });
+    } else {
+      await route.abort("connectionfailed");
+    }
+  });
+  const old = page.waitForRequest("**/storyboard/preflight");
+  await rate.fill("25");
+  const request = await old;
+  try {
+    await rate.fill("26");
+    await expect(generate).toHaveAccessibleDescription(
+      /could not reach the studio.*Check storyboard/i,
+    );
+  } finally {
+    release();
+  }
+  const response = await request.response();
+  expect(response?.ok()).toBe(true);
+  await response?.finished();
+  await page.unroute("**/storyboard/preflight");
+  await button("Generation details").click();
+  await page.getByRole("link", { name: /resolve the problem/i }).press("Enter");
+  await expect(button("Check storyboard")).toBeFocused();
+  await expect(generate).toBeDisabled();
+  await button("Check storyboard").press("Enter");
+  await expect(generate).toBeEnabled();
+  await expect(rate).toHaveValue("26");
+  expect(project.submissions).toHaveLength(0);
+});
+
 test("a duration correction opens the failing shot and checks without rendering", async ({
   page,
   project,
@@ -159,7 +209,7 @@ test("a locked shot correction focuses the unlock action", async ({
   expect(project.submissions).toHaveLength(0);
 });
 
-test("an incomplete H3 shot reopens the missing reference input", async ({
+test("Generate keeps the frame rate while correcting a missing H3 reference and submits once", async ({
   page,
   project,
 }) => {
@@ -169,6 +219,17 @@ test("an incomplete H3 shot reopens the missing reference input", async ({
   await page.getByLabel("Planned workflow").selectOption("h3-ref2va@1");
   await page.getByLabel("Reference overrides").selectOption("custom");
   await advanced.click();
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await button("Continue to generation").click();
+  await page.getByText("Film format", { exact: true }).click();
+  await page.getByLabel("Film frame rate").fill("25");
+  const generate = button("Generate film");
+  await expect(generate).toBeDisabled();
   await page.getByRole("button", { name: "Check storyboard" }).click();
   await page
     .getByRole("link", { name: /Shot 1.*character image/i })
@@ -176,7 +237,34 @@ test("an incomplete H3 shot reopens the missing reference input", async ({
   const character = page.getByLabel("Character input");
   await expect(character).toBeFocused();
   await expect(character).toHaveAccessibleDescription(/character image/i);
+  await button("Open library").click();
+  for (const image of ["rider.jpg", "signal-box.jpg"]) {
+    await page
+      .getByLabel("Import reference")
+      .setInputFiles(`examples/cyclist/${image}`);
+    await expect(page.getByLabel("Reference name")).toHaveValue(image);
+  }
+  await button("Close library").click();
+  await character.selectOption({ label: "rider.jpg" });
+  await page
+    .getByLabel("Setting input")
+    .selectOption({ label: "signal-box.jpg" });
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 2",
+  );
+  await button("Continue to generation").click();
+  await expect(page.getByLabel("Film summary")).toContainText("25 fps");
+  await expect(generate).toBeEnabled();
   expect(project.submissions).toHaveLength(0);
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/films"))
+      requests.push(request.url());
+  });
+  await generate.dblclick();
+  await expect.poll(() => project.submissions.length).toBe(1);
+  expect(requests).toHaveLength(1);
 });
 
 test("export timing changes the shortest supported cut at the current shot boundary", async ({
@@ -210,7 +298,7 @@ test("a project-wide check reveals the film brief and focuses the invalid runtim
   await page.getByRole("button", { name: "Brief", exact: true }).click();
   const runtime = page.getByLabel("Target runtime (seconds)");
   await runtime.fill("0");
-  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
   await page.getByRole("button", { name: "Check storyboard" }).click();
   await page.getByRole("link", { name: /Target runtime must/ }).press("Enter");
   await expect(runtime).toBeFocused();
@@ -373,6 +461,7 @@ test("a reference card correction opens the card with the overlong details", asy
     const card = Object.values(board.library ?? {})[0];
     card.details = "x".repeat(12001);
   });
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
   await page.getByRole("button", { name: "Check storyboard" }).click();
   await page.getByRole("alert").getByRole("link").press("Enter");
   const details = page.getByLabel("Persistent details");

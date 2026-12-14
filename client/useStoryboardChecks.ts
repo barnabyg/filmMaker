@@ -16,7 +16,12 @@ import { api, ApiError } from "./api.ts";
 function checkProblem(error: unknown, board: Board, output: ExportSettings) {
   return {
     target: (error instanceof ApiError && error.target) || { field: "check" },
-    message: error instanceof Error ? error.message : String(error),
+    message:
+      error instanceof TypeError
+        ? "Could not reach the studio. Check your connection."
+        : error instanceof Error
+          ? error.message
+          : String(error),
     board,
     output,
   };
