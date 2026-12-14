@@ -150,7 +150,7 @@ async function exportWhileAway(
       await expect(player).toBeVisible({ timeout: 60000 });
       await expect
         .poll(() => player.evaluate((el: HTMLVideoElement) => el.videoWidth))
-        .toBe(480);
+        .toBe(512);
       if (pause)
         expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
           "Silent red light",
@@ -184,8 +184,8 @@ async function exportWhileAway(
           (s: { codec_type: string }) => s.codec_type === "video",
         ),
       ).toMatchObject({
-        width: 480,
-        height: 320,
+        width: 512,
+        height: 288,
         r_frame_rate: "16/1",
         nb_frames: "32",
       });
@@ -280,12 +280,12 @@ test("a failed replacement leaves the last verified film playable", async ({
       exact: true,
     });
     await prompt.fill("Silent red light");
+    await page.getByText("Film format", { exact: true }).click();
+    await page.getByLabel("Aspect ratio").selectOption("portrait");
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    await page.getByText("Export settings", { exact: true }).click();
-    await page.getByLabel("Export width").fill("320");
-    await page.getByLabel("Export frame rate").fill("24");
+    await page.getByLabel("Film frame rate").fill("24");
     await page.getByRole("button", { name: "Generate film" }).click();
     await page
       .getByRole("button", { name: "Review & export", exact: true })
@@ -320,7 +320,7 @@ test("a failed replacement leaves the last verified film playable", async ({
     await expect(player).toHaveAttribute("src", original);
     await expect
       .poll(() => player.evaluate((e: HTMLVideoElement) => e.videoWidth))
-      .toBe(320);
+      .toBe(288);
     expect(await (await page.request.get(mediaUrl)).body()).toEqual(before);
     expect(generator.submissions).toHaveLength(2);
   } finally {

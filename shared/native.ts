@@ -12,6 +12,8 @@ export const nativePresets = [
 ] as const;
 export type NativePreset = (typeof nativePresets)[number];
 
+export type FilmPreset = Exclude<NativePreset, "default">;
+
 // Both axes must fit a 32 px grid for H3 and a 16 px grid for Wan.
 const sizes = [
   { model: textProfile, wide: 512, large: 1280, square: 384 },

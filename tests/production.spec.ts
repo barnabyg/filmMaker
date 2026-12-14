@@ -1,6 +1,70 @@
 import { expect, test } from "@playwright/test";
 import { startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
+import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
+
+test("a legacy shot keeps its preset until a film format replaces it", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    const { id } = await (
+      await page.request.post(`${studio.url}/api/projects`, {
+        data: { name: "Archive" },
+      })
+    ).json();
+    const endpoint = `${studio.url}/api/projects/${id}`;
+    const legacy = {
+      ...blankStoryboard(),
+      shots: [
+        {
+          ...blankShot(),
+          prompt: "Train arrives",
+          inputs: { nativePreset: "portrait" },
+        },
+      ],
+    };
+    const saved = await page.request.post(`${endpoint}/storyboard`, {
+      data: legacy,
+    });
+    expect(saved.ok()).toBeTruthy();
+    await page.goto(`${studio.url}?project=${id}`);
+    await page.getByText("Film format", { exact: true }).click();
+    await expect(page.getByLabel("Aspect ratio")).toHaveValue("");
+    await expect(page.getByLabel("Generation quality")).toHaveCount(0);
+    await page.getByLabel("Aspect ratio").selectOption("square");
+    await page.getByLabel("Generation quality").selectOption("square-large");
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    await page.reload();
+    await page.getByText("Film format", { exact: true }).click();
+    await expect(page.getByLabel("Generation quality")).toHaveValue(
+      "square-large",
+    );
+    // A stale client's dimensions cannot override the saved format.
+    const result = await page.request.post(`${endpoint}/films`, {
+      data: { revision: 2, settings: { width: 480, height: 320, fps: 24 } },
+    });
+    expect((await result.json()).latest.settings).toEqual({
+      width: 640,
+      height: 640,
+      fps: 24,
+    });
+    await expect.poll(() => generator.submissions.length).toBe(1);
+    expect(generator.submissions[0]["7"].inputs).toMatchObject({
+      width: 640,
+      height: 640,
+    });
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
 
 test("a character's shot inherits the project opening image and scene workflow, then pins its edited prompt", async ({
   page,
@@ -38,8 +102,8 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page.getByText("Advanced shot inputs", { exact: true }).click();
     await page.getByLabel("Scene name").fill("Station");
     await page.getByLabel("Edit settings for").selectOption("project");
-    const size = page.getByRole("combobox", { name: /Native resolution/ });
-    await size.selectOption("portrait");
+    await page.getByText("Film format", { exact: true }).click();
+    await page.getByLabel("Aspect ratio").selectOption("portrait");
     await page.getByLabel("Reference overrides").selectOption("custom");
     await page
       .getByLabel("Opening image input")
@@ -47,12 +111,15 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page.getByLabel("Edit settings for").selectOption("scene");
     await page.getByLabel("Scene workflow").selectOption("wan-opening@1");
     await page.getByLabel("Edit settings for").selectOption("shot");
-    await expect(size.locator("option:checked")).toHaveText(
-      "Inherit · 9:16 · 432 × 768",
+    const quality = page.getByLabel("Generation quality");
+    await expect(quality.locator("option:checked")).toHaveText(
+      "Draft · 432 × 768",
     );
-    await size.selectOption("wide-large");
-    await expect(size).toHaveAccessibleDescription(/High GPU memory risk/);
-    await size.selectOption("");
+    await quality.selectOption("portrait-large");
+    await expect(quality.locator("option:checked")).toHaveText(
+      "High · 720 × 1280",
+    );
+    await quality.selectOption("portrait");
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Rider waits under the station clock.");
@@ -111,8 +178,8 @@ test("preflight checks the final shot before GPU submission and freezes register
     await page.getByLabel("Cut duration (seconds)", { exact: true }).fill("5");
     const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
     await duration.fill("0.0625");
-    await page.getByText("Export settings", { exact: true }).click();
-    await page.getByLabel("Export frame rate").fill("1");
+    await page.getByText("Film format", { exact: true }).click();
+    await page.getByLabel("Film frame rate").fill("1");
     await expect(
       page.getByRole("status", { name: "Workflow check" }),
     ).toContainText("Duration is less than one export frame");
@@ -122,12 +189,10 @@ test("preflight checks the final shot before GPU submission and freezes register
       "Shot 2: Duration is less than one export frame",
     );
     await duration.fill("5");
-    await page.getByLabel("Export frame rate").fill("16");
+    await page.getByLabel("Film frame rate").fill("16");
     await page.getByText("Advanced shot inputs", { exact: true }).click();
     await page.getByLabel("LoRA overrides").selectOption("custom");
-    await page
-      .getByRole("combobox", { name: /Native resolution/ })
-      .selectOption("square");
+    await page.getByLabel("Aspect ratio").selectOption("square");
     await page.getByRole("button", { name: "Register installed LoRA" }).click();
     await page.getByLabel("Installed LoRA file").fill("missing.safetensors");
     await page.getByLabel("Compatible workflow").selectOption("wan-text@1");
@@ -178,8 +243,8 @@ test("preflight checks the final shot before GPU submission and freezes register
     expect(gen.submissions[1]["5"].inputs.text).toBe("Follow rider NIGHTRIDER");
     expect(gen.submissions[1]["7"].inputs.length).toBe(81);
     expect(gen.submissions[0]["7"].inputs).toMatchObject({
-      width: 480,
-      height: 320,
+      width: 384,
+      height: 384,
     });
     expect(gen.submissions[1]["7"].inputs).toMatchObject({
       width: 384,

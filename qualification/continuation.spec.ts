@@ -48,9 +48,6 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    await page.getByText("Export settings", { exact: true }).click();
-    await page.getByLabel("Export width").fill("640");
-    await page.getByLabel("Export height").fill("368");
     await page.getByRole("button", { name: "Generate film" }).click();
     await page
       .getByRole("button", { name: "Review & export", exact: true })

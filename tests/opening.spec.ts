@@ -18,7 +18,7 @@ test("a blank opening frame generates a reusable project image from the prompt a
     await workflow.selectOption("wan-opening@1");
     await page
       .getByRole("form", { name: "Test take settings" })
-      .getByRole("combobox", { name: /Native resolution/ })
+      .getByRole("combobox", { name: /Test render size/ })
       .selectOption("square-large");
     const prompt = "A yellow bicycle outside a station. Leaves blow past.";
     await page.getByLabel("Motion prompt").fill(prompt);

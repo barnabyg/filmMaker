@@ -21,22 +21,20 @@ function describe(profile: string, preset: NativePreset) {
 export function NativeControls({
   profile,
   value,
-  inherited,
   onChange,
 }: {
   profile: string;
   value?: NativePreset;
-  inherited?: NativePreset;
   onChange: (value?: NativePreset) => void;
 }) {
   const id = useId();
   const base = nativeSize(profile);
-  const size = nativeSize(profile, value ?? inherited);
+  const size = nativeSize(profile, value);
   const factor = (size.width * size.height) / (base.width * base.height);
   return (
     <div className="native-controls">
       <label>
-        Native resolution &amp; aspect ratio
+        Test render size
         <select
           aria-describedby={id}
           value={value ?? ""}
@@ -44,9 +42,6 @@ export function NativeControls({
             onChange(nativePresets.find((p) => p === e.target.value))
           }
         >
-          {inherited && (
-            <option value="">Inherit · {describe(profile, inherited)}</option>
-          )}
           {nativePresets.map((p) => (
             <option key={p} value={p}>
               {describe(profile, p)}
@@ -54,21 +49,14 @@ export function NativeControls({
           ))}
         </select>
       </label>
-      <p
-        id={id}
-        aria-live="polite"
-        className={factor > 1 ? "memory-warning" : undefined}
-      >
+      <p id={id} aria-live="polite">
         {factor > 1 ? (
           <>
-            <strong>
-              {factor >= 2 ? "High GPU memory risk" : "More GPU memory needed"}
-            </strong>{" "}
-            · {factor.toFixed(2)}× the default pixels per frame. If rendering
-            runs out of VRAM, choose a smaller size.
+            {factor.toFixed(2)}× the default pixels per frame. VRAM use also
+            depends on clip length and ComfyUI memory management.
           </>
         ) : (
-          "Sets the generated frame. Export size is separate."
+          "Only affects this standalone test render."
         )}
       </p>
     </div>

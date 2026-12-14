@@ -366,7 +366,7 @@ header:has(.project-title) :focus-visible {
 }
 .export-settings fieldset {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(11.5rem, 100%), 1fr));
   gap: 0.75rem;
 }
 
@@ -458,4 +458,12 @@ header:has(.project-title) :focus-visible {
   font-variant-numeric: tabular-nums;
   font-size: 0.82rem;
   line-height: 1.2;
+}
+
+.format-note {
+  grid-column: 1 / -1;
+  order: 1;
+  font-size: 0.875rem;
+  color: #bed0d9;
+  margin: 0;
 }

@@ -1,4 +1,4 @@
-import type { NativePreset } from "./native.ts";
+import { nativeSize, type FilmPreset, type NativePreset } from "./native.ts";
 import type {
   CheckTarget,
   InputScope,
@@ -90,6 +90,7 @@ export function effectiveInputs(board: Storyboard, shot: Shot) {
   return {
     profile,
     nativePreset:
+      board.filmPreset ??
       shot.inputs?.nativePreset ??
       scene.nativePreset ??
       defaults.nativePreset ??
@@ -109,4 +110,15 @@ export function effectiveInputs(board: Storyboard, shot: Shot) {
       defaults.loras ??
       pair,
   };
+}
+
+// Use one size across all workflows in a film.
+export function filmSize(board: Storyboard, preset: FilmPreset) {
+  const profiles = new Set(
+    board.shots.map((shot) => effectiveInputs(board, shot).profile),
+  );
+  if (!profiles.size) profiles.add(board.defaults?.profile || textProfile.id);
+  return Array.from(profiles, (profile) => nativeSize(profile, preset)).reduce(
+    (a, b) => (a.width <= b.width ? a : b),
+  );
 }

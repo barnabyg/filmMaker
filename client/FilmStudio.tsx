@@ -1,3 +1,7 @@
+import { FilmFormat } from "./FilmFormat.tsx";
+import { filmSize } from "../shared/production.ts";
+import type { Storyboard } from "../shared/storyboard.ts";
+import type { FilmPreset } from "../shared/native.ts";
 import "./review.css";
 import { createPortal } from "react-dom";
 import type { Navigation } from "./Stages.tsx";
@@ -13,6 +17,8 @@ import { Rendering } from "./Rendering.tsx";
 import { CutEditor, type ReorderCut } from "./CutEditor.tsx";
 import { api } from "./api.ts";
 export function FilmStudio({
+  board,
+  setPreset,
   navigation: { stage, setCut, navigate },
   projectId,
   check,
@@ -32,6 +38,8 @@ export function FilmStudio({
   saveMessage,
   save,
 }: {
+  board: Storyboard;
+  setPreset: (preset: FilmPreset) => void;
   navigation: Navigation;
   projectId: string;
   onOutput: (settings: ExportSettings) => void;
@@ -54,7 +62,7 @@ export function FilmStudio({
   const player = useRef<HTMLVideoElement>(null);
   const endpoint = `/api/projects/${projectId}/films`;
   const [film, setFilm] = useState<FilmState>({});
-  const [settings, change] = useState<ExportSettings | null>(null);
+  const [rate, change] = useState<number>();
   const [error, setError] = useState("");
   const [editReview, setReview] = useState<{
     data: Record<string, unknown>;
@@ -108,7 +116,11 @@ export function FilmStudio({
           affected: film.boardEdit.affected,
         }
       : null);
-  const output = settings ?? latest?.settings ?? defaultExport;
+  const previous = latest?.settings ?? defaultExport;
+  const output = {
+    ...(board.filmPreset ? filmSize(board, board.filmPreset) : previous),
+    fps: rate ?? previous.fps,
+  };
   const { width, height, fps } = output;
   useEffect(
     () => onOutput({ width, height, fps }),
@@ -264,28 +276,24 @@ export function FilmStudio({
           )}
           <details className="export-settings">
             <summary data-output={`${width} × ${height} · ${fps} fps`}>
-              Export settings
+              Film format
             </summary>
-            <fieldset disabled={busy} aria-label="Project export settings">
-              {(["width", "height", "fps"] as const).map((key) => (
-                <CheckField
-                  key={key}
-                  field={`export-${key}`}
-                  label={key === "fps" ? "Export frame rate" : `Export ${key}`}
-                >
-                  <input
-                    type="number"
-                    min={key === "fps" ? 1 : 2}
-                    max={key === "fps" ? 120 : 4096}
-                    step={key === "fps" ? 1 : 2}
-                    value={output[key] || ""}
-                    required
-                    onChange={(e) =>
-                      change({ ...output, [key]: Number(e.target.value) })
-                    }
-                  />
-                </CheckField>
-              ))}
+            <fieldset
+              disabled={busy || disabled}
+              aria-label="Film format settings"
+            >
+              <FilmFormat board={board} setPreset={setPreset} />
+              <CheckField field="export-fps" label="Film frame rate">
+                <input
+                  type="number"
+                  min={1}
+                  max={120}
+                  step={1}
+                  value={fps || ""}
+                  required
+                  onChange={(e) => change(Number(e.target.value))}
+                />
+              </CheckField>
             </fieldset>
           </details>
         </div>

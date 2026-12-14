@@ -1,3 +1,5 @@
+import { filmSize } from "../shared/production.ts";
+import type { Storyboard } from "../shared/storyboard.ts";
 import {
   defaultExport,
   exportSettingsMessage,
@@ -103,11 +105,24 @@ export function films(projectId: string): FilmState {
     candidates,
   };
 }
-export function exportSettings(value: unknown = defaultExport): ExportSettings {
-  const settings = value as ExportSettings;
+export function exportSettings(
+  board: Storyboard,
+  value: unknown = defaultExport,
+): ExportSettings {
+  const settings = board.filmPreset
+    ? {
+        ...filmSize(board, board.filmPreset),
+        fps: (value as ExportSettings)?.fps,
+      }
+    : (value as ExportSettings);
   const invalid = invalidExportField(settings);
   if (invalid)
-    throw new FilmError(exportSettingsMessage, { field: `export-${invalid}` });
+    throw new FilmError(
+      invalid === "fps"
+        ? exportSettingsMessage
+        : "Use even dimensions from 2 to 4096 pixels.",
+      { field: `export-${invalid}` },
+    );
   const { width, height, fps } = settings;
   return { width, height, fps };
 }
@@ -127,6 +142,7 @@ export async function generateFilm(
     );
   const previous = latest(project.id);
   const settings = exportSettings(
+    board,
     requested ?? previous?.settings ?? defaultExport,
   );
   const prepared = await prepareShots(project, board, settings);

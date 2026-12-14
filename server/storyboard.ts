@@ -1,3 +1,4 @@
+import { nativePresets } from "../shared/native.ts";
 import { InputError } from "./http.ts";
 import { parseSettings, dictionary, parseCard } from "./production.ts";
 import { effectiveInputs } from "../shared/production.ts";
@@ -124,6 +125,11 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
     data.shots.length > 200
   )
     throw new StoryboardError("Expected a revision and up to 200 shots");
+  const filmPreset = nativePresets
+    .filter((p) => p !== "default")
+    .find((p) => p === data.filmPreset);
+  if (data.filmPreset !== undefined && !filmPreset)
+    throw new StoryboardError("Choose a film format");
   const shots = data.shots.map((raw, index) => {
     try {
       return parseShot(raw);
@@ -137,6 +143,7 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
     throw new StoryboardError("Shot identities must be unique");
   return {
     revision: Number(data.revision),
+    filmPreset,
     brief: parseBrief(data.brief),
     defaults: parseSettings(data.defaults, { scope: "project" }),
     scenes: dictionary(data.scenes, (x, scene) => {

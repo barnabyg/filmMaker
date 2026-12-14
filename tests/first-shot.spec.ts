@@ -201,8 +201,8 @@ test("on a laptop the prompt, duration and save action stay together while setti
   await brief.click();
   await expect(scenario).toHaveValue("Steam rises above the platform.");
   await page.getByRole("button", { name: "Storyboard", exact: true }).click();
-  const settings = page.getByText("Export settings", { exact: true });
-  const rate = page.getByLabel("Export frame rate");
+  const settings = page.getByText("Film format", { exact: true });
+  const rate = page.getByLabel("Film frame rate");
   await expect(rate).toBeHidden();
   await settings.click();
   await rate.fill("24");

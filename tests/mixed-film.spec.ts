@@ -131,6 +131,12 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
     try {
       await page.goto(url);
       await playFilm(page);
+      for (const [i, graph] of generator.submissions.entries()) {
+        expect(graph[i === 2 ? "136" : "7"].inputs).toMatchObject({
+          width: 512,
+          height: 288,
+        });
+      }
       const colors = await page
         .getByLabel("Film player")
         .evaluate(async (video: HTMLVideoElement) => {

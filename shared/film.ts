@@ -6,7 +6,7 @@ export interface ExportSettings {
   fps: number;
 }
 export const exportSettingsMessage =
-  "Use even export dimensions from 2–4096 pixels and a frame rate from 1–120 fps.";
+  "Use a whole frame rate from 1 to 120 fps.";
 
 export function invalidExportField(
   settings: Partial<ExportSettings> | null | undefined,

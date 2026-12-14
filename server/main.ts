@@ -229,7 +229,7 @@ async function projectRoute(
       const takes = await prepareShots(
         { id, name: "" },
         board,
-        exportSettings(data.settings ?? films(id).latest?.settings),
+        exportSettings(board, data.settings ?? films(id).latest?.settings),
         typeof data.shotId === "string" ? data.shotId : undefined,
       );
       return json(res, { shots: takes.length });
