@@ -14,7 +14,7 @@ import {
   type FilmState,
   type ExportSettings,
 } from "../shared/film.ts";
-import { FilmJob } from "./FilmJob.tsx";
+import { FilmJob, describeJob } from "./FilmJob.tsx";
 import { Rendering } from "./Rendering.tsx";
 import { CutEditor, type ReorderCut } from "./CutEditor.tsx";
 import { api } from "./api.ts";
@@ -102,6 +102,7 @@ export function FilmStudio({
   }, [endpoint, pending]);
   const { current, latest } = film;
   const { unresolved } = film;
+  const job = describeJob(film);
   const retryable = latest?.status === "failed" && !unresolved;
   const jobAction =
     retryable ||
@@ -252,11 +253,12 @@ export function FilmStudio({
   );
   return (
     <section aria-label="Film export">
-      {jobStatus && createPortal(filmStatus(film), jobStatus)}
+      {jobStatus && createPortal(job.navigation, jobStatus)}
       <Rendering
         key={latest?.id}
         visible={stage === "Generate"}
         monitoring={monitoring}
+        job={job}
         film={film}
         navigate={navigate}
       />
@@ -395,6 +397,7 @@ export function FilmStudio({
           <>
             {stage === "Generate" && latest && film.progress && (
               <FilmJob
+                job={job}
                 primary={primary}
                 revision={revision}
                 dirty={dirty}
@@ -430,22 +433,4 @@ export function FilmStudio({
         )}
     </section>
   );
-}
-
-function filmStatus({ latest, progress = [], unresolved }: FilmState) {
-  if (latest?.cancelRequested) return "Cancelling";
-  if (latest?.status === "assembling") return "Assembling";
-  if (unresolved || latest?.status === "failed") return "Needs attention";
-  if (latest?.status !== "rendering") return "";
-  if (
-    progress.some((take) =>
-      ["failed", "review", "blocked"].includes(take.status),
-    )
-  )
-    return "Needs attention";
-  const active = progress.findIndex((take) => take.status === "rendering");
-  if (latest.pauseRequested) return active >= 0 ? "Pausing" : "Paused";
-  return active >= 0
-    ? `Rendering ${active + 1} of ${progress.length}`
-    : "Queued";
 }

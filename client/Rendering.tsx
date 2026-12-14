@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FilmState, ShotProgress } from "../shared/film.ts";
 import type { Navigation } from "./Stages.tsx";
-import { elapsed, labels } from "./FilmJob.tsx";
+import { elapsed, labels, type JobSummary } from "./FilmJob.tsx";
 import "./rendering.css";
 
 function duration(p: ShotProgress, now: number) {
@@ -39,17 +39,19 @@ function estimate(progress: ShotProgress[], start: number, now: number) {
 
 export function Rendering({
   film: { latest: cut, progress },
+  job: { active, completed, phase },
   navigate,
   visible,
   monitoring,
 }: {
   film: FilmState;
+  job: JobSummary;
   visible: boolean;
   monitoring: boolean;
   navigate: Navigation["navigate"];
 }) {
   const [selected, select] = useState<number>();
-  const active = progress?.findIndex((p) => p.status === "rendering") ?? -1;
+
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (visible && active >= 0 && row.current) {
@@ -63,7 +65,7 @@ export function Rendering({
   }, [active, visible]);
   if (!visible || !cut || !progress?.length) return null;
   const now = Date.now();
-  const completed = progress.filter((p) => p.status === "ready").length;
+
   const current = progress[active];
   const preview =
     selected ??
@@ -75,10 +77,7 @@ export function Rendering({
         : latest;
     }, -1);
   const remaining =
-    cut.status === "rendering" &&
-    !cut.pauseRequested &&
-    !cut.cancelRequested &&
-    cut.startedAt
+    phase === "rendering" && cut.startedAt
       ? estimate(progress, cut.startedAt, now)
       : undefined;
   const age =
@@ -87,6 +86,21 @@ export function Rendering({
   const quiet =
     current && now - (current.advancedAt ?? current.renderStartedAt ?? now);
   const scene = cut.board.shots[active]?.scene;
+  const shotTitle = current
+    ? `Rendering shot ${active + 1}${scene ? ` · ${scene}` : ""}`
+    : "Preparing shots";
+  const heading = {
+    idle: "",
+    cancelling: "Cancelling film",
+    pausing: shotTitle,
+    paused: "Paused",
+    cancelled: "Film cancelled",
+    rendering: shotTitle,
+    assembling: "Assembling film",
+    ready: "Film complete",
+    review: "Retakes ready",
+    failed: "Job interrupted",
+  }[phase];
   return (
     <section
       tabIndex={-1}
@@ -96,25 +110,7 @@ export function Rendering({
     >
       <div className="production-pane render-watch">
         <div className="render-line">
-          <h2>
-            {cut.status === "cancelled"
-              ? "Film cancelled"
-              : cut.cancelRequested
-                ? "Cancelling film"
-                : current
-                  ? `Rendering shot ${active + 1}${scene ? ` · ${scene}` : ""}`
-                  : cut.status === "assembling"
-                    ? "Assembling film"
-                    : cut.status === "rendering"
-                      ? cut.pauseRequested
-                        ? "Paused"
-                        : "Preparing shots"
-                      : cut.status === "failed"
-                        ? "Job interrupted"
-                        : cut.status === "review"
-                          ? "Retakes ready"
-                          : "Film complete"}
-          </h2>
+          <h2>{heading}</h2>
           {!monitoring && (
             <button
               type="button"
@@ -219,9 +215,7 @@ export function Rendering({
           <small>
             {remaining
               ? `Estimated remaining · ${remaining}`
-              : cut.status === "rendering" &&
-                  !cut.pauseRequested &&
-                  !cut.cancelRequested
+              : phase === "rendering"
                 ? "Estimating render time…"
                 : ""}
           </small>

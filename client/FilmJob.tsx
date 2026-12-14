@@ -24,7 +24,49 @@ export function elapsed(ms: number) {
     .join(":");
 }
 
+export function describeJob({
+  latest: cut,
+  progress = [],
+  unresolved,
+}: FilmState) {
+  const active = progress.findIndex((take) => take.status === "rendering");
+  const completed = progress.filter((take) => take.status === "ready").length;
+  const phase = cut?.cancelRequested
+    ? "cancelling"
+    : cut?.status === "rendering" && cut.pauseRequested
+      ? active >= 0
+        ? "pausing"
+        : "paused"
+      : (cut?.status ?? "idle");
+  const interrupted =
+    cut?.status === "rendering" &&
+    progress.some((take) =>
+      ["failed", "review", "blocked"].includes(take.status),
+    );
+  const status = {
+    idle: "",
+    cancelling: "Cancelling",
+    pausing: "Pausing",
+    paused: "Paused",
+    cancelled: "",
+    rendering:
+      active >= 0 ? `Rendering ${active + 1} of ${progress.length}` : "Queued",
+    assembling: "Assembling",
+    ready: "",
+    review: "",
+    failed: "Needs attention",
+  }[phase];
+  const navigation =
+    phase !== "cancelling" &&
+    phase !== "assembling" &&
+    (unresolved || interrupted)
+      ? "Needs attention"
+      : status;
+  return { active, completed, phase, navigation } as const;
+}
+export type JobSummary = ReturnType<typeof describeJob>;
 export function FilmJob({
+  job: { active, completed, phase },
   primary,
   revision,
   dirty,
@@ -37,6 +79,7 @@ export function FilmJob({
   retry,
   retryDisabled,
 }: {
+  job: JobSummary;
   primary?: string;
   revision: number;
   dirty: boolean;
@@ -49,37 +92,33 @@ export function FilmJob({
   recheck: (takeId: string) => void;
   submit: (action: "pause" | "resume" | "cancel") => void;
 }) {
-  const active = progress.findIndex((take) => take.status === "rendering");
   const queued = progress.some(
     (take) => take.status === "queued" || take.status === "waiting",
   );
-  const completed = progress.filter((take) => take.status === "ready").length;
+
   const lastUpdate = progress.reduce(
     (latest, take) => Math.max(latest, take.lastBackendUpdate ?? 0),
     0,
   );
   const running = cut.status === "rendering";
   const details = useRef<HTMLDialogElement>(null);
-  const pausing = running && cut.pauseRequested && active >= 0;
-  const phase = {
+  const heading = {
+    idle: "",
+    cancelling: "Cancelling after the active shot",
+    pausing: "Pausing after the active shot",
+    paused: "Paused",
     cancelled: "Film cancelled",
-    rendering: cut.cancelRequested
-      ? "Cancelling after the active shot"
-      : cut.pauseRequested
-        ? pausing
-          ? "Pausing after the active shot"
-          : "Paused"
-        : "Rendering film",
+    rendering: "Rendering film",
     assembling: "Assembling film",
     ready: "Film complete",
     review: "Retakes ready",
     failed: unresolved ? "Needs review" : "Needs attention",
-  }[cut.status];
+  }[phase];
   return (
     <section aria-label="Film job" className="film-job">
       <div className="job-phase">
         <div role="status">
-          <strong data-failed={cut.status === "failed"}>{phase}</strong> ·
+          <strong data-failed={cut.status === "failed"}>{heading}</strong> ·
           storyboard revision {cut.board.revision}
         </div>
         <p>
@@ -117,7 +156,7 @@ export function FilmJob({
       >
         Job details
       </button>
-      {running && queued && !pausing && (
+      {running && queued && phase !== "pausing" && (
         <button
           type="button"
           className={cut.pauseRequested && !unresolved ? primary : undefined}
