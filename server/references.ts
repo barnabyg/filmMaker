@@ -1,16 +1,43 @@
 import { beginTask } from "./activity.ts";
 import { randomInt, randomUUID } from "node:crypto";
-import { h3Profile, type TakeReference } from "../shared/h3.ts";
+import { h3Profile } from "../shared/h3.ts";
+import type { Binding } from "../shared/production.ts";
+import type { ImageAsset } from "../shared/opening.ts";
 import {
   defaultReferenceQuality,
   referencePresets,
 } from "../shared/opening.ts";
-import { importImage, projectImages } from "./assets.ts";
+import { projectImages } from "./assets.ts";
 import { checkGraph, inventory } from "./capabilities.ts";
-import { freeGenerator, referenceGraph, renderReference } from "./generator.ts";
+import { backend, freeGenerator, referenceGraph } from "./generator.ts";
+import {
+  collectReference,
+  guidedReference,
+  saveGuidedReference,
+  type SaveReference,
+} from "./reference-submission.ts";
 import { InputError } from "./http.ts";
 import { qwen } from "./qwen.ts";
 import { withReferenceRender } from "./takes.ts";
+
+export async function resumeGuidedReference(projectId: string) {
+  const pending = guidedReference(projectId);
+  if (!pending) return;
+  await withReferenceRender(async () => {
+    try {
+      await collectReference(
+        projectId,
+        pending,
+        saveGuidedReference(projectId),
+      );
+      await freeGenerator("releasing Wan");
+    } catch (error) {
+      throw new InputError(
+        `Could not recover ${pending.subject}. ${(error as Error).message}`,
+      );
+    }
+  });
+}
 
 export function createReferences(
   projectId: string,
@@ -27,42 +54,82 @@ export function createReferences(
         throw new InputError(
           `Enter a ${role} prompt of up to 12,000 characters.`,
         );
-      const id = randomUUID();
       return {
         role,
-        id,
-        graph: referenceGraph(prompt.trim(), randomInt(2 ** 32), id, preset),
+        subject: `${role} reference.png`,
+        details: prompt.trim(),
+        prompt: prompt.trim(),
       };
     });
   if (!jobs.length || jobs.length + projectImages(projectId).length !== 2)
     throw new InputError(
       "The reference library has changed. Reload the project and check the missing images.",
     );
+  return renderBatch(projectId, jobs, preset);
+}
+
+export interface Picture {
+  role: Binding["role"];
+  subject: string;
+  details: string;
+}
+
+function renderBatch<R extends Binding["role"]>(
+  projectId: string,
+  requests: (Picture & { role: R; prompt: string })[],
+  preset: (typeof referencePresets)[number],
+  onStart?: () => void,
+  save?: SaveReference,
+) {
+  const jobs = requests.map(({ subject, role, prompt, details }) => {
+    const id = randomUUID();
+    const seed = randomInt(2 ** 32);
+    const { width, height } = preset;
+    return {
+      id,
+      subject,
+      role,
+      graph: referenceGraph(prompt, seed, id, preset),
+      generated: {
+        role,
+        details,
+        prompt,
+        seed,
+        width,
+        height,
+        profile: "wan-opening-still@1" as const,
+      },
+    };
+  });
   return withReferenceRender(async () => {
+    onStart?.();
     const task = beginTask("Preparing reference images");
     try {
       const catalog = await inventory();
       for (const job of jobs) checkGraph(job.graph, catalog, []);
       await qwen?.beforeSubmit(jobs[0].id);
       await freeGenerator("creating references");
-      const created: TakeReference[] = [];
+      const created: { role: R; image: ImageAsset }[] = [];
       const errors: string[] = [];
       try {
-        for (const { role, graph } of jobs) {
+        for (const { role, graph, subject, generated, id } of jobs) {
           task.update(
-            `Generating reference image · ${role}`,
+            `Generating reference image · ${role} · ${subject}`,
             "Wan 2.2 · Image",
           );
-          const bytes = await renderReference(graph);
-          const image = await importImage(
+          const image = await collectReference(
             projectId,
-            `${role} reference.png`,
-            bytes,
+            { id, subject, generated, backend },
+            save,
+            graph,
           );
           created.push({ role, image });
         }
       } catch (error) {
-        errors.push(`Reference generation failed. ${(error as Error).message}`);
+        const failed = jobs[created.length];
+        errors.push(
+          `Reference generation failed for ${failed.role} · ${failed.subject}. ${(error as Error).message}`,
+        );
       } finally {
         try {
           task.update("Releasing Wan 2.2");
@@ -79,4 +146,33 @@ export function createReferences(
       task.stop();
     }
   });
+}
+
+export async function generatePictures(
+  projectId: string,
+  pictures: Picture[],
+  onStart?: () => void,
+  save?: SaveReference,
+) {
+  const framing = {
+    Character: "Single portrait on a plain background",
+    Setting: "Wide view of an empty location, no people",
+    "Opening image": "Opening frame",
+  };
+  const jobs = pictures.map((p) => ({
+    ...p,
+    prompt: `${framing[p.role]}: ${p.subject}. ${p.details}`,
+  }));
+  const preset = referencePresets.find(
+    (p) => p.quality === defaultReferenceQuality,
+  );
+  if (!preset) throw new InputError("Missing reference image preset.");
+  const result = await renderBatch(
+    projectId,
+    jobs,
+    preset,
+    onStart,
+    save ?? saveGuidedReference(projectId),
+  );
+  if (result.error) throw new InputError(result.error);
 }

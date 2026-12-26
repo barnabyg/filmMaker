@@ -6,14 +6,13 @@ import type {
   KoboldConfiguration,
 } from "../shared/configuration.ts";
 import { settings, present, saveSetting } from "./configuration.ts";
+import { qwen } from "./workstation.ts";
 import { backend } from "./generator.ts";
 import { InputError } from "./http.ts";
 
 const file = path.join(path.dirname(settings), "kobold.json");
 export const modelName = "Qwen4-35B-A3B-Uncensored-Q4_K_M";
-const directory = "D:/kobold";
-const preset = "qwen4-35B-A3B.kcpps";
-const port = Number(process.env.KOBOLDCPP_PORT ?? 5001);
+const port = Number(process.env.KOBOLDCPP_PORT ?? qwen.port);
 const limitation =
   process.platform !== "win32"
     ? "Automatic Qwen4 requires Windows."
@@ -59,6 +58,15 @@ function initial(): KoboldSettings {
   try {
     return parse(JSON.parse(readFileSync(file, "utf8")));
   } catch (error) {
+    const detected = [
+      qwen,
+      { directory: "D:/kobold", preset: "qwen4-35B-A3B.kcpps" },
+    ].find(
+      ({ directory, preset }) =>
+        existsSync(path.join(directory, preset)) &&
+        existsSync(path.join(directory, "koboldcpp.exe")),
+    );
+    const { directory, preset } = detected ?? qwen;
     return {
       directory,
       preset,
@@ -66,9 +74,8 @@ function initial(): KoboldSettings {
       manage:
         (error as NodeJS.ErrnoException).code === "ENOENT" &&
         !limitation &&
-        port === 5001 &&
-        existsSync(path.join(directory, preset)) &&
-        existsSync(path.join(directory, "koboldcpp.exe")),
+        port === qwen.port &&
+        !!detected,
     };
   }
 }

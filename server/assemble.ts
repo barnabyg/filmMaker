@@ -9,10 +9,13 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
-import { cutTimeline, type Cut } from "../shared/film.ts";
+import { fitsSource, cutTimeline, type Cut } from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
 import { inspectMedia } from "./media.ts";
+import { mixFilters } from "./mix.ts";
+import { ambienceSource } from "../shared/audio.ts";
 import { library } from "./store.ts";
 import { takePath } from "./takes.ts";
 const run = promisify(execFile);
@@ -25,6 +28,83 @@ async function ffmpeg(args: string[], cwd: string) {
     { cwd, timeout: 60 * 60 * 1000, windowsHide: true },
   );
 }
+// A browser seeking native footage by time can show a different frame from
+// FFmpeg's fps filter. Cache one small, seekable preview per take/export rate
+// so moving the in-point or looping a join never needs another encode.
+const previews = new Map<string, Promise<string>>();
+export async function previewPath(take: Take, fps: number) {
+  const source = takePath(take);
+  if (take.media?.fps === fps) return source;
+  const target = `${source}.${fps}.mp4`;
+  if (existsSync(target)) return target;
+  const active = previews.get(target);
+  if (active) return active;
+  const pending = (async () => {
+    const temp = `${target}.part`;
+    try {
+      await ffmpeg(
+        [
+          "-y",
+          "-i",
+          source,
+          "-map",
+          "0:v:0",
+          "-map",
+          "0:a:0?",
+          "-vf",
+          `fps=${fps},scale=w='min(640,iw)':h=-2,setsar=1`,
+          "-c:v",
+          "libx264",
+          "-preset",
+          "veryfast",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-af",
+          "aresample=48000,asetpts=PTS-STARTPTS",
+          "-f",
+          "mp4",
+          temp,
+        ],
+        path.dirname(source),
+      );
+      await rename(temp, target);
+      return target;
+    } finally {
+      previews.delete(target);
+      await rm(temp, { force: true });
+    }
+  })();
+  previews.set(target, pending);
+  return pending;
+}
+
+// A lingering encoder or indexer can lock a file after an interrupted build.
+// Cleanup runs separately so it cannot delay or invalidate a verified export.
+async function discardBuild(directory: string) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await rm(directory, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? "";
+      if (
+        attempt > 8 ||
+        !["EPERM", "EBUSY", "EACCES", "ENOTEMPTY"].includes(code)
+      ) {
+        console.error(
+          "Could not remove temporary film directory",
+          directory,
+          error,
+        );
+        return;
+      }
+      await sleep(attempt * 250);
+    }
+  }
+}
+
 export async function assemble(cut: Cut, takes: Take[]) {
   const { width, height, fps } = cut.settings;
   const target = filmPath(cut);
@@ -51,47 +131,59 @@ export async function assemble(cut: Cut, takes: Take[]) {
       entry.isDirectory() &&
       new RegExp(`^build-${cut.id}-[a-zA-Z0-9]{6}$`).test(entry.name),
   );
-  async function cleanAbandoned() {
-    for (const entry of abandoned)
-      await rm(path.join(directory, entry.name), {
-        recursive: true,
-        force: true,
-        maxRetries: 8,
-        retryDelay: 250,
-      });
-  }
+  for (const entry of abandoned)
+    void discardBuild(path.join(directory, entry.name));
   // The final rename follows verification. A crash between rename and the
   // database update can therefore reuse the already published cut.
   if (existsSync(target)) {
-    const media = await verify(target);
-    await cleanAbandoned();
-    return media;
+    return verify(target);
   }
   const workspace = await mkdtemp(path.join(directory, `build-${cut.id}-`));
   try {
     const manifest: string[] = [];
     for (const [index, take] of takes.entries()) {
-      const { startFrame, head, endFrame } = timeline[index];
+      const { startFrame, sourceStart, sourceEnd, offset, endFrame } =
+        timeline[index];
       const frameCount = endFrame - startFrame;
       const duration = frameCount / fps;
       if (frameCount < 1)
         throw Error(`Shot ${index + 1} must keep at least one export frame.`);
-      if (!take.media || take.media.duration + 1 / fps < head / fps + duration)
+      if (!take.media || !fitsSource(take.media, fps, timeline[index]))
         throw Error(`Shot ${index + 1} is shorter than its cut duration.`);
       const input = ["-i", takePath(take)];
       const sound = take.media.streams.includes("audio");
-      if (!sound) input.push("-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo");
+      const shotId = cut.board.shots[index].id;
+      const source = cut.mix?.[shotId]?.carryFrom;
+      let audioStart = sourceStart;
+      if (source) {
+        const donor = takes[index - 1];
+        const range = ambienceSource(cut, index, donor?.media, take.media);
+        if (!range || range.id !== source)
+          throw Error(
+            `Shot ${index + 1} no longer has continuous ambience. Reset its sound before changing the selection.`,
+          );
+        input.push("-i", takePath(donor));
+        audioStart = range.start;
+      } else if (!sound)
+        input.push("-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo");
       const file = `shot-${index}.mov`;
       const video = [
         `fps=${fps}`,
         `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
         `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
         "setsar=1",
-        "tpad=stop_mode=clone:stop_duration=1",
-        `trim=start_frame=${head}:end_frame=${head + frameCount}`,
+        ...(offset ? [] : ["tpad=stop_mode=clone:stop_duration=1"]),
+        `trim=start_frame=${sourceStart}:end_frame=${sourceEnd}`,
         "setpts=PTS-STARTPTS",
       ].join(",");
-      const audio = `aresample=48000,apad,atrim=start_sample=${Math.round((head * 48000) / fps)}:end_sample=${Math.round((head * 48000) / fps) + Math.round((endFrame * 48000) / fps) - Math.round((startFrame * 48000) / fps)},asetpts=PTS-STARTPTS`;
+      const firstSample = Math.round((audioStart * 48000) / fps);
+      const sampleCount =
+        Math.round((endFrame * 48000) / fps) -
+        Math.round((startFrame * 48000) / fps);
+      const audio = [
+        `aresample=48000,apad,atrim=start_sample=${firstSample}:end_sample=${firstSample + sampleCount},asetpts=PTS-STARTPTS`,
+        ...mixFilters(cut, index, sampleCount),
+      ].join(",");
       // PCM intermediates avoid inserting AAC encoder delay at each join.
       await ffmpeg(
         [
@@ -157,9 +249,8 @@ export async function assemble(cut: Cut, takes: Take[]) {
     const result = path.join(workspace, "film.mp4");
     const media = await verify(result);
     await rename(result, target);
-    await cleanAbandoned();
     return media;
   } finally {
-    await rm(workspace, { recursive: true, force: true });
+    void discardBuild(workspace);
   }
 }

@@ -1,6 +1,11 @@
 import { shotTitle } from "./shotTitle.ts";
+import { cutPreview } from "./cutPreview.ts";
 import { useEffect, useRef, useState } from "react";
-import type { FilmState, ShotProgress } from "../shared/film.ts";
+import {
+  pendingPromotion,
+  type FilmState,
+  type ShotProgress,
+} from "../shared/film.ts";
 import type { Navigation } from "./Stages.tsx";
 import { elapsed, labels, type JobSummary } from "./FilmJob.tsx";
 import "./rendering.css";
@@ -93,14 +98,25 @@ export function Rendering({
     : "Preparing shots";
   const heading = {
     idle: "",
+    preparing: cut.firstCut?.stage,
     cancelling: "Cancelling film",
     pausing: renderingTitle,
     paused: "Paused",
     cancelled: "Film cancelled",
     rendering: renderingTitle,
     assembling: "Assembling film",
-    ready: "Film complete",
-    review: "Retakes ready",
+    ready: pendingPromotion(cut)
+      ? "Checking final workflow"
+      : cut.automatic?.cancelledAt
+        ? "Automatic final cancelled"
+        : cut.repair?.attention && !cut.automatic?.acceptedAt
+          ? "Needs attention"
+          : "Film complete",
+    review: cut.repair?.attention
+      ? "Needs attention"
+      : cut.repair?.passed
+        ? "Checks passed"
+        : "Retakes ready",
     failed: "Job interrupted",
   }[phase];
   return (
@@ -112,7 +128,10 @@ export function Rendering({
     >
       <div className="production-pane render-watch">
         <div className="render-line">
-          <h2>{heading}</h2>
+          <h2>
+            {cut.pass === "draft" && "Draft · "}
+            {heading}
+          </h2>
           {!monitoring && (
             <button
               type="button"
@@ -175,7 +194,7 @@ export function Rendering({
               onPlay={() => select(preview)}
               preload="auto"
               aria-label={`Rendered shot ${preview + 1}`}
-              src={`/api/takes/${cut.takeIds[preview]}/media`}
+              src={cutPreview(cut)(cut.takeIds[preview])}
             >
               <track kind="captions" />
             </video>

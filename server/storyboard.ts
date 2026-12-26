@@ -6,6 +6,7 @@ import {
   type H3Resolution,
 } from "../shared/native.ts";
 import { InputError } from "./http.ts";
+import { checkContinuity } from "../shared/continuity.ts";
 import { parseSettings, dictionary, parseCard } from "./production.ts";
 import { effectiveInputs } from "../shared/production.ts";
 import { db } from "./store.ts";
@@ -14,11 +15,57 @@ import {
   shotFields,
   shotIssue,
   type Brief,
+  type Performance,
   type Shot,
   type Storyboard,
 } from "../shared/storyboard.ts";
 export class StoryboardError extends InputError {}
 export class StoryboardConflict extends StoryboardError {}
+export function requireContinuity(
+  shots: Shot[],
+  required?: ReadonlySet<string>,
+) {
+  for (const [i, check] of checkContinuity(shots).entries()) {
+    const shot = shots[i];
+    if (check.message && (!required || required.has(shot.id)))
+      throw new StoryboardError(`Shot ${i + 1}: ${check.message}`, {
+        field: "continuity",
+        shotId: shot.id,
+      });
+  }
+}
+export function parseFacts(raw: unknown) {
+  if (!Array.isArray(raw) || raw.length > 64)
+    throw new StoryboardError("List up to 64 continuity facts per shot.");
+  return raw.map((value) => {
+    const fact = record(value);
+    function field(name: string, optional = false) {
+      // An omitted blank in a planner reply supplies no change or exemption.
+      // Continuity still checks first appearances and every state transition.
+      if (optional && fact[name] == null) return "";
+      const value = textField(fact[name], name).trim();
+      if (value.length > 240 || /[<>\r\n]|\[shot\s+\d+\]/i.test(value))
+        throw new StoryboardError(
+          "Use short continuity phrases without prompt tags.",
+        );
+      return value;
+    }
+    const subject = field("subject"),
+      attribute = field("attribute");
+    if (!subject || !attribute)
+      throw new StoryboardError(
+        "Name the subject and attribute for each continuity fact.",
+      );
+    return {
+      subject,
+      attribute,
+      start: field("start", true),
+      change: field("change", true),
+      end: field("end", true),
+      reason: field("reason", true),
+    };
+  });
+}
 export function readStoryboard(projectId: string): Storyboard {
   const row = db
     .prepare("SELECT content FROM storyboards WHERE project_id=?")
@@ -37,6 +84,29 @@ function textField(value: unknown, name: string) {
     );
   return value;
 }
+function parsePerformance(value: unknown): Performance {
+  const p = record(value);
+  if (
+    typeof p.offScreen !== "boolean" ||
+    typeof p.voice !== "number" ||
+    !Number.isSafeInteger(p.voice) ||
+    p.voice < 1 ||
+    typeof p.start !== "number" ||
+    typeof p.end !== "number" ||
+    !(p.start >= 0 && p.end > p.start && p.end <= 15)
+  )
+    throw new StoryboardError("Invalid dialogue timing or voice.");
+  return {
+    text: textField(p.text, "line"),
+    speaker: textField(p.speaker, "speaker"),
+    language: textField(p.language, "language"),
+    shotId: textField(p.shotId, "shot"),
+    voice: p.voice,
+    offScreen: p.offScreen,
+    start: p.start,
+    end: p.end,
+  };
+}
 export function parseBrief(value: unknown): Brief {
   const b = record(value);
   if (
@@ -49,9 +119,17 @@ export function parseBrief(value: unknown): Brief {
       "Target runtime must be greater than zero and at most 3600 seconds",
       { field: "runtime" },
     );
+  if (b.performances !== undefined && !Array.isArray(b.performances))
+    throw new StoryboardError("Invalid dialogue plan.");
   return {
+    ...(b.performances && {
+      performances: b.performances.map(parsePerformance),
+    }),
     scenario: textField(b.scenario, "scenario"),
     runtime: b.runtime,
+    ...(typeof b.runtimeEdited === "boolean" && {
+      runtimeEdited: b.runtimeEdited,
+    }),
     style: textField(b.style, "style"),
     dialogue: textField(b.dialogue, "dialogue"),
   };
@@ -73,6 +151,7 @@ export function parseShot(value: unknown): Shot {
   const fields = Object.fromEntries(
     Object.keys(shotFields).map((key) => [key, textField(s[key], key)]),
   ) as Pick<Shot, keyof typeof shotFields>;
+  const state = s.state === undefined ? undefined : record(s.state);
   const input: Pick<Shot, "openingImageId" | "loraStrength" | "continuation"> =
     {};
   const isId = (id: unknown): id is string =>
@@ -114,6 +193,13 @@ export function parseShot(value: unknown): Shot {
   return {
     ...input,
     ...fields,
+    ...(state && {
+      state: {
+        facts: parseFacts(state.facts),
+        applied: textField(state.applied, "continuity"),
+        ...(state.preserve === true && { preserve: true }),
+      },
+    }),
     ...(s.scene !== undefined ? { scene: textField(s.scene, "scene") } : {}),
     ...(s.inputs !== undefined
       ? { inputs: parseSettings(s.inputs, { scope: "shot", shotId: s.id }) }

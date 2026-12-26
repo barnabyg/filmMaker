@@ -11,7 +11,7 @@ import type {
   Shot,
   Storyboard,
 } from "./storyboard.ts";
-import { openingProfile, type TakeLora } from "./opening.ts";
+import { openingProfile, type ImageAsset, type TakeLora } from "./opening.ts";
 import { textProfile } from "./types.ts";
 export const maxReferenceDetails = 12000;
 export const maxTriggerLength = 2000;
@@ -19,6 +19,7 @@ export const categories = [
   "Character",
   "Costume",
   "Location",
+  "Opening image",
   "Prop",
   "Style",
 ] as const;
@@ -28,6 +29,18 @@ export interface ReferenceCard {
   category: Category;
   details: string;
   scenes: Record<string, string>;
+}
+export function generatedCard({
+  name,
+  generated,
+}: ImageAsset): ReferenceCard | undefined {
+  if (!generated) return;
+  return {
+    name,
+    category: generated.role === "Setting" ? "Location" : generated.role,
+    details: generated.details,
+    scenes: {},
+  };
 }
 export const inputRoles = ["Opening image", "Character", "Setting"] as const;
 export interface Binding {

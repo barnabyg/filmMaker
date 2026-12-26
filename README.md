@@ -33,7 +33,7 @@ If all five appear, skip to [Configure rendering](#configure-rendering). If Wind
 
 ### Configure rendering
 
-For local rendering, use a dedicated [ComfyUI Portable for Windows](https://docs.comfy.org/installation/comfyui_portable_windows) installation with a compatible GPU and driver. The portable package includes its own Python. You can leave system Python 3.12 unchanged. The workflows were tested with ComfyUI 0.48.0 on an RTX 4090. Allow about 108 GB for the [complete set of model files](docs/dedicated-comfyui.md#copy-the-weights), plus space for ComfyUI, projects and exports.
+For local rendering, use a dedicated [ComfyUI Portable for Windows](https://docs.comfy.org/installation/comfyui_portable_windows) installation with a compatible GPU and driver. The portable package includes its own Python. You can leave system Python 3.12 unchanged. The current workstation uses an RTX 3090 (24 GiB) with ComfyUI 0.48.0. The launcher uses your saved portable folder first, then tries `C:/ai/ComfyUI_windows_portable` and `D:/ComfyUI_windows_portable_filmMaker` in that order if no folder has been saved. Allow about 108 GB for the [complete set of model files](docs/dedicated-comfyui.md#copy-the-weights), plus space for ComfyUI, projects and exports.
 
 From the repository root, run the following in PowerShell 7. The launcher runs `npm.cmd ci` and builds the studio on each launch, so it needs access to the npm registry for any uncached packages.
 
@@ -62,11 +62,40 @@ To try this on a completed film, open one storyboard shot and mark another for a
 
 The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the default port, `FILMMAKER_LIBRARY` to choose the project library (default `projects` in the project root), and `COMFYUI_URL` to change the default generator address of `http://127.0.0.1:8189`. The library contains the SQLite catalogue and project folders with original take media. Stop the service before copying an entire library for backup.
 
+## Make a first cut from a scenario
+
+On the [configured Windows PC](docs/dedicated-comfyui.md), with a working storyboard planner and the Wan still and H3 workflows installed, run this command in PowerShell 7 from the repository root.
+
+```powershell
+./run.bat
+```
+
+1. Create an empty project, open **Brief** and enter “A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.”
+2. Check the guided duration and both sizes. A fresh H3 project uses a 512 × 288 draft and a 1024 × 576 final target at 24 fps in this flow. Override the duration or open **Film format** to change the target and frame rate. The manual storyboard keeps its existing defaults.
+3. Choose **Draft only** or **Draft and review**, then select **Make first cut**. Once **Generate** shows the job, close the browser and leave the studio running. The studio saves the scenario, plans the shots, creates missing references and saves the editable storyboard. It checks both sizes and renders only the draft. [Automatic](docs/automatic.md) requires a qualified combination of workflow, formats and picture and sound checks. No live combination has qualified.
+4. Reopen the project. In **Review & export**, play or download the 20-second draft. In **Storyboard**, check that the submitted actions include extending the telescope and revealing the other ship. Inspect the footage to judge whether those actions are visible.
+
+For a first plan with an empty library, the studio reuses the first H3 portrait of each named character across poses, expressions and scene cuts. A planned change to appearance or costume allows a new portrait. Check the character thumbnails in **Storyboard**. Existing libraries and saved reference batches keep their assignments.
+
+After a restart, open **Generate** to follow the same job. During preparation, **Pause after active task** keeps the current image and waits for **Resume film**. **Cancel preparation** keeps completed images and stops the run permanently. If a reference submission is uncertain, check the displayed job ID or output prefix in ComfyUI and choose **Recheck reference**. This retrieves the original image without submitting it again. A cancelled job stays cancelled. If ComfyUI rejected the request, fix the reported problem and repeat **Make first cut** with the same brief and settings to reuse saved images. Once shots are saved, use **Retry draft** or edit the storyboard. A concurrent save stops preparation. **Make first cut** requires an empty storyboard so it cannot replace an existing plan or locked shots.
+
+Older studios saved the reference preparation stage without the image job ID. If you reopen a project interrupted at that stage, the studio stops. Check ComfyUI for unfinished images before choosing **Make first cut** again.
+
+The [pirate qualification](docs/pirate.md) runs this brief in an isolated library, stops for a human review and checks the approved final against the draft.
+
+The [long-film qualification](docs/long-films.md) checks eligibility for the 40-second cyclist and 60-second courier scenarios before starting any unattended work.
+
 ## Plan and edit a storyboard
+
+Use [local visual review](docs/visual-review.md) to compare an exported cut against the saved action and continuity plan. **Inspect picture** also works without a vision model.
+
+[Check and repair](docs/cut-repairs.md) reports problems and limits extra renders. The local evaluators remain unqualified, so a live check stops for manual review.
+
+In **Review & export**, [check audio and adjust the mix](docs/audio-review.md) to hear suspect dialogue and joins, correct levels, fade edges or carry scene ambience without generating new footage. The optional whisper.cpp transcriber runs on the CPU.
 
 Projects open on **Storyboard**. Use **Brief** for planning, **Generate** to start a film and follow the live shot queue and **Review & export** for playback, retakes, trims and downloads. The header shows **Cut ready** when a playable cut is available. Switching stages preserves your edits, selection, batch marks and proposal. Applying a proposal returns you to **Storyboard**. Choose **Save storyboard** to keep the changes as a revision.
 
-Choose **Continue to generation** or open **Generate**. Both keep the current shot, reference and edits without saving or starting a job. If there are unsaved changes, choose **Go to storyboard**, then **Save storyboard**. Return to **Generate** and choose **Generate film** to start the saved revision. The queue opens here automatically. On any project tab, select the film progress in the footer to return to the job. Each segment represents one shot in the submitted revision. The percentage counts completed shots, including reused takes. The time estimate averages the completed renders from this run and excludes final assembly. Different workflows or shot lengths can make it inaccurate. Select a completed shot to play it, or choose **Follow latest** to preview new results as they arrive.
+Choose **Continue to generation** or open **Generate**. Both keep the current shot, reference and edits without saving or starting a job. If there are unsaved changes, choose **Go to storyboard**, then **Save storyboard**. Return to **Generate** and choose **Generate film** to start the saved revision. The queue opens here automatically. On any project tab, select the film progress in the footer to return to the job. Each segment represents one shot in the submitted revision. The percentage counts completed shots, including reused takes. The time estimate averages the completed renders from this run and excludes final assembly. Different workflows or shot lengths can make it inaccurate. Select a completed shot to play it, or choose **Follow latest** to preview new results as they arrive. Drafts and approved finals show elapsed time and peak device VRAM sampled during rendering. Missing readings show **Unavailable**. Open **Job details** on the final to compare its measurements with the approved draft.
 
 When ComfyUI sends live updates, the step count and percentage refer to the current operation. They can restart for another sampling pass. If the stream is unavailable, the studio continues checking the queue and history. The monitor warns after one minute without a generator response or five minutes without a change in operation or step. A warning does not cancel or resubmit the job.
 
@@ -89,7 +118,7 @@ Add enough shots to fill the storyboard. Each new card scrolls into view beside 
 
 New projects use **MiniMax H3 · Ref2VA**. New H3 shots start at 4 seconds and use a Character image, a Setting image or one of each. For text-only shots, choose **Wan 2.2 · Text to video** under **Project workflow**. **Standalone test render** follows the project workflow until you select another workflow there.
 
-New films start in Landscape at Draft quality. Choose Landscape, Portrait or Square, then Draft or High. Save the storyboard to keep the format and quality. The selected dimensions apply to every shot, generated opening still and the final MP4. Frame rate applies to the next generation. The model defaults below are available in **Standalone test render**.
+Manual storyboards start in Landscape at Draft quality. Choose Landscape, Portrait or Square, then Draft or High. Save the storyboard to keep the format and quality. The selected dimensions apply to every shot, generated opening still and the final MP4. Frame rate applies to the next generation. The model defaults below are available in **Standalone test render**.
 
 | Workflow    | Model default | Landscape (16:9)        | Portrait (9:16)         | Square (1:1)  |
 | ----------- | ------------- | ----------------------- | ----------------------- | ------------- |
@@ -103,9 +132,49 @@ When workflows differ, the smallest size in the selected preset column and quali
 
 High renders more pixels. Memory requirements depend on clip length, model weights, references and ComfyUI memory management. The dedicated installation supports dynamic weight loading, offloading and tiled VAE retries. These can reduce peak VRAM use at a cost in speed. Only the model defaults have been hardware-qualified.
 
+### Render a draft cut
+
+Save the desired final format in the storyboard. Open **Generate** to compare the actual draft and final dimensions and aspect ratios. Both use the displayed running time and frame rate. New H3-only films start at 24 fps. A previous export rate or an explicit change takes precedence. For older projects with individual shot sizes, choose and save a film aspect ratio before using **Draft only**.
+
+**Draft only** checks both sizes and submits just the draft shots. Presets use the smaller size in the table. Custom H3 drafts keep the target ratio where the 32-pixel grid permits it and never enlarge a small target. Matching sizes need just one pass. **Generate film** still starts a fresh single pass at the selected final size.
+
+Choose **Review cut** to play or download the verified MP4. The draft records the saved revision, takes, trims and final target. Unsaved storyboard edits stay separate. Retakes and trims apply to the current cut. The last finished film stays playable alongside a new draft. **Retry draft** reuses compatible completed shots and stays at draft resolution.
+
+### Approve a draft
+
+Choose **Draft and review** in **Brief → First cut mode** before **Make first cut**, or in **Generate** for a saved storyboard. Wait for **Ready for review**. **Draft only** also lets you return later for the final pass. Neither starts final rendering on its own.
+
+In **Review & export**, play the draft. Choose **Use this take** to change a selection and apply any trims, source offsets or sound adjustments. **Render final** approves the displayed cut and saved revision. A newer edit requires a fresh review. Each independent shot uses its selected seed, submitted prompt, ordered images, workflow, sampler and timing at the recorded target size. Shots already at that size need no new render. If a final fails, both the draft and last finished film stay playable. **Generate → Retry final** reuses completed final shots.
+
+In a mixed Wan and H3 film, check the shared dimensions in **Generate** after planning. The film frame rate applies to both cuts. Wan keeps its approved independent opening image, including a generated still. A continuation waits for its final source, then uses the last displayed frame after frame-rate conversion, source offset and trims. An explicit frame number stays fixed. H3 uses its ordered references and starts with a cut.
+
+If a pinned source is smaller than the target, choose a full-size take or clear the pin in **Storyboard**. Unlock a continuation before changing its source. If you kept a continuation after changing its source, confirm the desired binding in **Storyboard**. Save changes and use **Generate → Preview corrections** to update the draft before approval.
+
+For a synthetic mixed-film check from the repository root with dependencies installed, Chrome, FFmpeg and FFprobe available, run the following in PowerShell 7. Watch the cyclist workflow recover from a rejected source without repeating H3. The exported 20-second film should show matching bars across the first join and audible sound in the last ten seconds.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- first-cut.spec.ts -g "mixed cyclist" --headed --output=dist/t
+```
+
+The [RTX 3090 study](docs/h3-pairs-3090.md) verified all ten videos across five pairs. Human scoring is pending. A shared seed can still produce different framing, motion, timing and sound. Compare the result in **Review shot**. Pause the take, then switch between **Show approved draft** and **Show final** at the same time. Use **Preview corrections** to replace one shot independently.
+
+For a guided check with synthetic media, run this command in PowerShell 7 from the repository root with dependencies installed, Chrome, FFmpeg and FFprobe available. Watch a fresh-seed retake start one second into the footage, then compare blue draft and red final at 2.75 seconds after restart. The failure scenario should keep both earlier players and retry only the rejected or wrong-size shot.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- draft-cut.spec.ts -g "H3 promotion|failed final" --headed --workers=1 --output=dist/t
+```
+
+To watch a fixture-only walkthrough, run this from the repository root with the project dependencies installed, Chrome, FFmpeg and FFprobe available.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "chrome"; npm.cmd test -- draft-cut.spec.ts --headed --workers=1
+```
+
+The landscape example reopens an eight-second 512 × 288 draft at 24 fps with sound in its second shot. The final target remains 1024 × 576. No live generator is needed.
+
 Each running studio owns one library exclusively. To start a second studio, choose a different `FILMMAKER_LIBRARY` and port. After a crash, the operating system releases ownership so the studio can recover its jobs.
 
-Choose **Configuration → Storyboard planner → LLM provider**, then **Save planner**. The selection applies to **Plan shots** and **Draft image prompts** in every project and persists in `%LOCALAPPDATA%/filmMaker/planner.txt`. **Plan shots** sends the brief, storyboard and reference metadata, including descriptions. **Draft image prompts** sends the scenario and visual style with instructions for the requested roles. Images stay in the library.
+Choose **Configuration → Storyboard planner → LLM provider**, then **Save planner**. The selection applies to **Make first cut**, **Plan shots**, **Plan timed beats** and **Draft image prompts** in every project and persists in `%LOCALAPPDATA%/filmMaker/planner.txt`. Planning sends the brief, storyboard and reference metadata, including descriptions. **Make first cut** and **Plan timed beats** make multiple requests, including a check of the compiled prompts against the scenario. **Draft image prompts** sends the scenario and visual style with instructions for the requested roles. Images stay in the library.
 
 - **Local LLM (KoboldCpp)** — On the Windows setup below, **Plan shots** starts Qwen4 automatically. Elsewhere, start KoboldCpp with a model loaded. Choose **Check planner** to see the active model. filmMaker reads the model ID from `http://127.0.0.1:5001/v1/models` before planning and calls the same server’s `/v1/chat/completions` without credentials. Change the port under **Configuration → KoboldCpp**. Before each request, filmMaker asks KoboldCpp for its context size and token count, then reserves 32 tokens for formatting and limits the reply to the remaining space. **Plan shots** allows up to 8,192 reply tokens and retries a truncated reply once with more concise descriptions. **Draft image prompts** allows up to 4,096 reply tokens. If planning still reaches the limit, increase the model’s context size or shorten the brief or storyboard. If the local request fails, filmMaker keeps your data local.
 - **OpenAI API** — Set the server-side `OPENAI_API_KEY` before launching the studio. The default model is `gpt-4.1-mini`. The configuration page checks for a key locally. Both **Plan shots** and **Draft image prompts** make API requests when OpenAI is selected.
@@ -113,7 +182,7 @@ Choose **Configuration → Storyboard planner → LLM provider**, then **Save pl
 
 **KoboldCpp setup.** Under **Configuration → KoboldCpp**, enter the local port and choose how to start the server. Choose **Start KoboldCpp myself** for any manually loaded model. For automatic Qwen4 startup, choose **Let filmMaker manage Qwen4**, enter the trusted folder containing `koboldcpp.exe` and the preset filename, and ensure the preset points to `Qwen4-35B-A3B-Uncensored-Q4_K_M.gguf` in that folder with the same port. Choose **Save KoboldCpp settings** and restart the studio. **Check planner** shows the running model after startup. Saving checks the automatic setup without launching it. Saved settings in `%LOCALAPPDATA%/filmMaker/kobold.json` take precedence over `KOBOLDCPP_PORT`.
 
-**Sharing the GPU on Windows.** Automatic management requires the dedicated ComfyUI at `http://127.0.0.1:8189`. With no saved settings, filmMaker detects `koboldcpp.exe` and `qwen4-35B-A3B.kcpps` in `D:/kobold` on port 5001. When management is enabled, filmMaker closes the idle Qwen4 process just before submitting a new render. This also applies to a manually started copy using that preset, even if OpenAI is selected. Closing KoboldCpp clears its in-memory session. A render waits for an active filmMaker plan. If another client is using Qwen4, finish that request and retry the render. Other models are left alone.
+**Sharing the GPU on Windows.** Automatic management requires the dedicated ComfyUI at `http://127.0.0.1:8189`. With no saved settings, filmMaker looks for `koboldcpp.exe` and `qwen4-35b-a3b.kcpps` in `C:/ai/kobold` first, then `D:/kobold` on port 5001. When management is enabled, filmMaker closes the idle Qwen4 process just before submitting a new render. This also applies to a manually started copy using that preset, even if OpenAI is selected. Closing KoboldCpp clears its in-memory session. A render waits for an active filmMaker plan. If another client is using Qwen4, finish that request and retry the render. Other models are left alone.
 
 The **Studio status** footer stays visible as you scroll or switch stages. It shows live work across the studio, including the model handling a plan or prompt draft, Wan 2.2 image or video generation, MiniMax H3 video generation, GPU handoffs and film assembly. Select the current project’s film progress to return to **Generate**. On wider screens the right side shows the configured planner and Qwen4 load state separately. These refresh every five seconds while the tab is visible. Checking the status never starts Qwen4.
 
@@ -135,11 +204,93 @@ This step requires the Wan text weights and the versioned Wan opening still grap
 
 Try a 20-second scenario in which a cyclist rides toward a station for five seconds, continues from the last frame to brake at its door for five seconds, then enters the waiting room for ten seconds. Import the exterior, cyclist portrait and interior before requesting the two Wan opening shots and H3 shot. With an empty library, Wan text can start the film and later shots can continue from an earlier frame. The planner binds structured transitions to shot identities, checks resolved workflows, durations and references, and requests one corrected proposal when those checks fail. Enter a visual style and dialogue. Select **Plan shots**, inspect the proposed workflow, action, duration and continuity for each beat, then choose **Apply proposal** and **Save storyboard**. Dialogue warnings identify unassigned lines and estimate speech time at 150 words/min. The planning ranges cover Wan text, Wan opening-frame and H3 Ref2VA. The installed generator workflows determine which shots can render.
 
+In **Brief**, compare a new proposal with your current storyboard, including unsaved edits. Check **Previous references** and **Proposed references** for the image order, role and thumbnail. Review scene changes, inherited settings, opening and closing states, visible changes and reasons for discontinuities. A continuation identifies its source shot, pinned or selected take and zero-based frame. Last displayed frames include the current cut’s offsets and trims. Before footage exists, the studio uses the workflow frame rate. A changed source can revise later continuations even when their prompts match.
+
+To try this with a simulated planner and generator, run the following from the repository root in PowerShell 7 with dependencies, Chrome, FFmpeg and FFprobe installed.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- plan-review.spec.ts --headed --workers=1 --output=dist/t
+```
+
+Watch the cyclist replan. A portrait swap should show both images and mark the shot **Revised**. The rain shot should stay **Retained**. Shortening the cyclist’s approach from five to four seconds should move the last displayed frame from 79 to 63.
+
 Open a shot card to see its number and action or prompt in the inspector. Use the checkboxes beside the cards to mark shots for batch locking, unlocking or retakes while keeping the same shot open. Lock a shot and request another plan. The review identifies changes and keeps the locked shot. Use Home and End in **Shot changes** to review a long proposal. From **Shot changes**, Tab reaches the first new or changed prompt, if any. Press Enter or Space to show or hide its full text. Revised prompts show the previous text first. Shift+Tab from the first prompt reaches **Discard proposal**, then **Apply proposal**, **Collapse all prompts** and **Expand all prompts**. Applying opens the shot editor with unsaved changes. Discarding keeps the current edit. If planning fails, the scenario stays in **Brief**. Retry with **Plan shots** or continue editing in **Storyboard**. To check duration validation manually, select an unlocked Wan opening-frame shot and enter 9 seconds. The shot inspector identifies the five-second limit, and saving requires a valid duration.
 
 When **Cut ready** appears, open **Review & export** to play the current cut or choose **Download film** for its MP4. Change **Film format**, save the storyboard and open **Generate** to render a new size. Mark shots for a retake, choose **Compare first** and render the marked shots. Choose a **Review shot** and **Review take** to preview a candidate. **Use this take** replaces the selection and can also restore an earlier take. Set start and end trims in frames and choose **Apply trims**. When the shots match the cut, choose **Review shot** and use **Move up** or **Move down** to change its storyboard position. **Save storyboard** applies the new order along with any other edits.
 
 Saving a reorder during a render queues the editorial revision for assembly from the same takes after the active film finishes, including after restart. If a replacement fails, an independent reorder uses the previous playable takes. A submission marked **Needs review** can still be rechecked from its take. Earlier exports remain available. When saving a source duration changes the frame used by a continuation, choose **Review affected continuations** in Storyboard to compare the old and proposed frames. Choose **Keep existing continuations** or **Regenerate affected continuations**. The decision remains available after reopening the project.
+
+### Correct selected scenes
+
+Edit one or more shots and **Save storyboard**. In **Generate**, choose **Preview corrections**. Check the current draft or film, resolution, revision and render count. The preview compares the saved inputs with each take in the playable cut. It shows which shots will reuse footage, which will render and which continuations follow a changed source. A pinned take keeps its source. A reference name change alone costs no renders.
+
+Unlock any affected locked shot and save again before proceeding. Choose **Same seed** to keep the selected seeds or **Fresh seed** for new performances. **Apply corrections** keeps the cut’s frame rate, source offsets and trims. A failed replacement leaves the previous cut playable. After success, open **Review & export** to **Play previous cut** in another tab or compare and restore individual takes. Marked retakes there repeat the selected takes’ inputs. **Generate film** starts a fresh full render.
+
+For a walkthrough with an isolated library and a simulated generator, run this from the repository root in PowerShell 7 with the project dependencies, Chrome, FFmpeg and FFprobe installed.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; npm.cmd test -- retake.spec.ts -g "preview corrections" --headed --output=dist/t
+```
+
+Watch the four-shot train example. Changing the third prompt should submit just one replacement. Restoring its original take should leave all four original takes selected without another render.
+
+### Plan timed beats
+
+In **Brief**, check **Guided target**. An edit to **Target runtime** takes priority over a clear duration in the scenario, such as “a 40-second film”. Otherwise the guided target defaults to 20 seconds. Resolve conflicting times by entering the intended value. Use **Plan timed beats** for 20–60 seconds. **Plan shots** keeps the manual range of more than zero and up to 3,600 seconds.
+
+The guided planner outlines the actions and ending, fits the visible intervals to the film frame rate and expands up to three shots at a time. It keeps locked shots in place and creates independent cuts for unlocked beats. It checks each action against the prompt and asks the selected planner to review the sequence. It can correct affected unlocked shots once. Review the prompts yourself, as the planner can miss a detail and cannot predict what the footage will show.
+
+To try this with a configured planner and the [studio prerequisites](#check-the-studio-prerequisites), run from the repository root in PowerShell 7.
+
+```powershell
+pwsh -File ./scripts/start-studio.ps1
+```
+
+Open [the studio](http://127.0.0.1:4173), create a project and choose **Wan 2.2 · Text to video** under **Project workflow**. Choose **Plan from a brief**, then enter “A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.” Choose **Plan timed beats**. Expect 20 seconds within one film frame, with the extension visible before the reveal. Expand the prompts to check the actions. Choose **Apply proposal**, **Save storyboard**, then reload. The shots and timing should remain editable. Planning and saving do not submit video renders.
+
+### Prepare references while planning
+
+With a configured planner, the [dedicated generator](docs/dedicated-comfyui.md) and the [studio prerequisites](#check-the-studio-prerequisites), launch from the repository root in PowerShell 7.
+
+```powershell
+pwsh -File ./scripts/start-studio.ps1
+```
+
+In [the studio](http://127.0.0.1:4173), create a MiniMax H3 project. Choose **Plan from a brief** and enter “A cyclist in a yellow coat walks into a stone station, then waits at a wooden jetty.” Check **Create missing references with Wan when planning timed beats** and choose **Plan timed beats**. This option can run several local still renders before you review the proposal. Leave it unchecked to plan without generating images.
+
+Expect matching references for the visible subjects, with at most one Character and one Setting per H3 shot. The same cyclist can appear at multiple locations. Wan opening shots can use an Opening image or continue from the last displayed frame of the previous shot. Choose **Apply proposal** and inspect each shot in **Open library**. Expand the Wan entry to check the original prompt, size and seed. Choose a different image and **Use as character** to replace a portrait. Replacing a guided shot's assignment selects **Keep this shot when replanning** in **Continuity facts**. Save and reload to confirm the assignments.
+
+For imported images, set **Reference name**, **Reference category** (Character, Location or Opening image) and **Persistent details**. The planner sees this metadata and scene changes. Matching uses the name, role and description including changes for the scene, ignoring case and repeated whitespace. A different description can produce another still. Check the pictures yourself since the studio cannot confirm their visual content.
+
+Each completed image stays in the project, even if you discard the proposal. If generation fails, reopen the same project, restore the brief draft if prompted and retry **Plan timed beats** with the option checked. If ComfyUI might already have accepted an image, the studio checks the original submission before generating another. Until it can resolve that submission, check the generator queue and history and retry from the same project. An unchanged storyboard and frame rate reuse the pending outline and completed images. Editing the plan requests a new outline.
+
+### Check continuity across cuts
+
+**Plan timed beats** tracks recurring people, costumes, places and props by name. The planner chooses which subjects and attributes matter. When a subject returns, the studio carries its last known facts into the render prompt, even after a cutaway. Check the prompts and footage for details the planner missed or named inconsistently. The check matches recorded values and cannot tell whether a generated performance follows them. Existing storyboards without tracked facts remain editable as before.
+
+In **Storyboard**, open **Continuity facts** on a guided shot. **Starts as** inherits the previous value when blank. Record a **Visible change** and **Ends as** for an event within the shot. For a time jump, change of location or reverse angle, enter the new opening value and give a **Reason for discontinuity** for that attribute. This leaves other checks in force. The advanced opening and closing notes remain descriptive.
+
+Use **Update continuity in prompt** on each affected shot. This changes the generated facts while keeping other prompt text. If you have edited the generated passage directly, the button inserts the revised facts alongside your edits. Remove any duplicates. You can save pending changes, but rendering waits for contradictory or stale shots to be resolved. Editing a guided prompt or fact selects **Keep this shot when replanning**. Clear it to allow a rewrite. Locked shots must also be unlocked.
+
+To check this from the repository root in PowerShell 7 with the [studio prerequisites](#check-the-studio-prerequisites) and a configured planner, run
+
+```powershell
+pwsh -File ./scripts/start-studio.ps1
+```
+
+In [the studio](http://127.0.0.1:4173), create a Wan text project. In **Brief**, enter “A courier carries a red box into a shop, hands it to the watchmaker and leaves. Cut to a clock. The watchmaker opens the box.” Choose **Plan timed beats**, then **Apply proposal**. Check the handover and the owner in the closing shot. Change that shot's opening owner to the courier. Expect a conflict with the previous owner. Enter a reason such as “One year later the courier has bought it back”, update the prompt, save and reload. Confirm the reason and new owner remain. Discard or correct this deliberate test change before rendering.
+
+### Review timed dialogue
+
+In the same studio, create a project with **MiniMax H3** and import `examples/cyclist/signal-box.jpg` as a Location. Try this scenario in **Plan timed beats**.
+
+> Inside the signal box, rain taps the glass. A courier says “This is yours,” repeats “This is yours,” hands over a box and leaves. A watchmaker replies in French from off screen. The last shot is completely silent.
+
+In **Supplied dialogue** enter `Watchmaker [French]: Merci beaucoup !`. The planner reads quoted lines in scenario order, then adds each nonempty supplied line in order. Enter each occurrence once. Speaker and language labels are optional. The planner infers missing labels, so check the proposed speakers, languages and off-screen cues. Times are relative to each shot. The estimate allows 150 words per minute plus 0.25 seconds before each line.
+
+Expect two separate courier lines followed by the French reply. Expand the H3 prompts to check the words, rain and final silence. Apply, save and reload. Change one spoken word in **Render prompt** and choose **Check storyboard**. The studio should identify the affected shot and block generation. Restore the line or replan in **Brief**. Try the same brief with **Wan 2.2 · Text to video** alone and expect a warning that Wan is silent.
+
+Guided planning can move dialogue to a nearby unlocked H3 shot. It checks the planned performance against the visible cut, including trims and source offsets. These checks cover the prompt and available time. Listen to the result to judge the actual words, timing, voice continuity, ambience and silence.
 
 ### Recover a storyboard draft
 
@@ -197,6 +348,8 @@ The qualified five-second shot uses 81 generated frames at 640 × 368 and 16 fps
 
 ## Render with H3 character and setting references
 
+The [five-shot H3 study](docs/h3-pairs.md) compares 512 × 288 drafts with 1024 × 576 finals using the same seeds and references. Human review is required before drawing conclusions.
+
 Start ComfyUI with the four model files below. From the filmMaker repository root in PowerShell 7, run `npm.cmd ci && npm.cmd start`. Open [the local studio](http://127.0.0.1:4173), open **Standalone test render** in a project and select **MiniMax H3 · Ref2VA**. Import the cyclist portrait as **Character** and the green-door workshop interior as **Setting**. Both files can be named `reference.png`. The inspector shows each picture, its numbered label and its content hash.
 
 Enter “The cyclist in <Picture 1> opens the door and steps into the workshop in <Picture 2>. A hinge creaks and rain falls outside.” Choose **Swap picture order**. The room becomes picture 1 and the cyclist picture 2, including in the prompt. Render the shot and play the take with sound. The monitor shows the saved prompt, ordered roles and hashes after reopening the project.
@@ -214,7 +367,7 @@ On 12 December 2026, Chrome drove the complete import, render and playback path 
 
 ## Qualified text-only workflow
 
-[wan-text@1](profiles/wan-text-v1.json) uses Wan 2.2 A14B T2V on ComfyUI 0.48.0 and an NVIDIA GeForce RTX 4090. Install these filenames in the corresponding ComfyUI model directories.
+[wan-text@1](profiles/wan-text-v1.json) uses Wan 2.2 A14B T2V. Its original qualification used ComfyUI 0.48.0 and an NVIDIA GeForce RTX 4090. Install these filenames in the corresponding ComfyUI model directories.
 
 | Directory        | File                                                  |
 | ---------------- | ----------------------------------------------------- |
@@ -226,6 +379,14 @@ On 12 December 2026, Chrome drove the complete import, render and playback path 
 The qualified text graph generates 17 frames for cuts up to 1.0625 s, or 81 frames for longer storyboard cuts up to 5 s. Both lengths were rendered and decoded at 480 × 320 and 16 fps on the RTX 4090, with eight Euler steps split evenly between the high- and low-noise models, CFG 3.5 and shift 8. It accepts a prompt and seed with zero reference images and zero LoRAs. The graph uses stock loader, conditioning, sampling, VAE decode, CreateVideo and SaveVideo nodes. The declared output is node 14. The service downloads its MP4 through ComfyUI's file endpoint and probes and decodes it before enabling playback.
 
 ## Recover an interrupted render or export
+
+To watch recovery without a GPU, run this command in PowerShell 7 from the repository root with Node.js 24.24+, npm dependencies, Chrome, FFmpeg and FFprobe installed. It launches isolated studios with synthetic footage and local test generators.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- first-cut.spec.ts recovery.spec.ts draft-cut.spec.ts -g "pause finishes|cancel during|lost reference|malformed and incomplete|interrupting assembly|H3 promotion freezes" --headed --workers=1 --output=dist/t
+```
+
+Watch **Generate** after each restart. A paused job should show one completed reference and wait for **Resume film**. Cancellation should leave that image in the library. Rechecking an uncertain job should retrieve its original result. In **Review & export**, the selected draft and its final should both play, and a trimmed replacement should be available even while a temporary file is locked.
 
 From the repository root in PowerShell 7, with Node.js, FFmpeg, FFprobe and the [dedicated ComfyUI installation](docs/dedicated-comfyui.md) running on port 8189, launch the studio with the following command.
 
@@ -330,5 +491,9 @@ Open [the studio](http://127.0.0.1:4173) and generate a film with three shots. O
 For the trimming example, open a 16 fps film of two one-second shots. Pause in the second shot and choose **Select shot at playhead**. Rendering repeats the marked shots using their submitted inputs and settings. Choose **Same seed** to reproduce the request, or **Fresh seed** for another variation. **Compare first** leaves the current cut available until you choose a take. **Use all new takes** assembles the replacement only after the whole batch succeeds.
 
 Choose a shot and switch **Review take** at a paused position to compare the same moment. **Loop join** plays the last half-second of the preceding shot and the first half-second of the selected candidate. For the first shot it loops the outgoing join. Choose **Use this take**, then select the earlier take and use it again. Each choice produces a new MP4 from the saved footage.
+
+With a five-second shot from a ten-second take, choose the take marked **in cut** under **Review take**. At 16 fps, enter 32 in **Source offset (frames)** to preview seconds 2–7. At 24 fps, enter 48. **Loop join** previews the new timing. Choose **Apply source offset** to move picture and sound together. The offset is measured before the start trim. Existing trims and the length of the cut stay fixed. Switching candidates discards a pending offset. A saved offset stays with the shot when restoring a take or reordering shots. If the take and film rates differ, the studio caches a smaller preview beside the take for frame-accurate comparison.
+
+An independent shot needs no new render. If the last displayed frame changes, review any affected continuations and choose whether to keep or regenerate them. Exact frame choices stay fixed. Reload the project and check the selected interval in **Review & export** and the downloaded film.
 
 In the second shot, set **Trim start (frames)** to 1 and choose **Apply trims**. A 32-frame cut now contains 31 frames. Select shot 2 again under **Review shot**. Use **Move up** and **Save storyboard** to change its order. Both changes assemble automatically. The previous MP4 remains playable until the new version is ready.

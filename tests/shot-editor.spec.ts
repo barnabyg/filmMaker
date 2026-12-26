@@ -175,6 +175,36 @@ test("a saved take that cannot play is distinct from a new shot", async ({
   ).toBeVisible();
 });
 
+test("rapidly reopening the prompt editor preserves its draft and focus", async ({
+  editor: page,
+}) => {
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  const open = page.getByRole("button", { name: "Expand editor" });
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "Shot 1 prompt editor" });
+  const expanded = dialog.getByRole("textbox", { name: "Render prompt" });
+  await expanded.fill(longPrompt);
+  // Reopen in the same turn before the browser delivers the queued close event.
+  await dialog.evaluate(
+    async (element, opener) => {
+      const closed = new Promise<void>((resolve) =>
+        element.addEventListener("close", () => resolve(), { once: true }),
+      );
+      (element as HTMLDialogElement).close();
+      (opener as HTMLElement).click();
+      await closed;
+      await new Promise(requestAnimationFrame);
+    },
+    await open.elementHandle(),
+  );
+  await expect(expanded).toHaveValue(longPrompt);
+  await expect(expanded).toBeFocused();
+  await expanded.press("Escape");
+  await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
+    longPrompt,
+  );
+});
+
 test("expanded prompt keeps the selected shot draft until an explicit save", async ({
   editor: page,
 }) => {

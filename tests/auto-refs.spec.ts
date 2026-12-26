@@ -1,0 +1,453 @@
+import { expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { generateFilm } from "./studio.ts";
+import { playFilm } from "./cyclist.ts";
+import { footage } from "./footage.ts";
+import { test, beats, rider, station, plan } from "./planning-fixture.ts";
+
+test("repair a missing first location before creating the planned references", async ({
+  page,
+  studio,
+}) => {
+  const fact = {
+    subject: "Cyclist",
+    attribute: "location",
+    start: "",
+    change: "enters the station",
+    end: "inside",
+    reason: "",
+  };
+  let outlines = 0;
+  studio.reply = (request) => {
+    if (request.stage !== "outline") return plan(request);
+    outlines++;
+    const retry = "previous" in request && "problem" in request;
+    // The local planner can omit a blank reason when fixing the opening.
+    const location = retry
+      ? { ...fact, start: "outside", reason: undefined }
+      : fact;
+    return {
+      facts: "The cyclist arrives from outside.",
+      beats: [{ ...beats[0], state: [location] }, beats[1]],
+    };
+  };
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist enters the station and sits down.");
+  await page.getByLabel("Create missing references with Wan").check();
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(
+    page.getByRole("button", { name: "Apply proposal" }),
+  ).toBeVisible();
+  expect(outlines).toBe(2);
+  expect(studio.generator.submissions).toHaveLength(2);
+});
+
+test("a new film keeps one portrait across gestures and cuts until a costume change", async ({
+  page,
+  studio,
+}) => {
+  const outline = [
+    beats[0],
+    {
+      ...beats[1],
+      scene: "Waiting room",
+      pictures: [{ ...rider, details: `${rider.details}, seated, surprised` }],
+    },
+    {
+      ...beats[1],
+      action: "takes off the yellow coat",
+      pictures: [{ ...rider, details: `${rider.details}, standing again` }],
+    },
+    {
+      ...beats[1],
+      action: "waves goodbye",
+      pictures: [{ ...rider, details: "Blue shirt and white helmet" }],
+    },
+  ].map((beat) => ({ ...beat, duration: 5 }));
+  const ids: string[] = [];
+  studio.reply = (request) => {
+    if (request.stage === "outline")
+      return {
+        facts: "A cyclist takes off a coat.",
+        beats: outline.map((beat, i) => ({
+          ...beat,
+          state: [
+            {
+              subject: rider.subject,
+              attribute: i === 1 ? "expression" : "costume",
+              start: ["yellow coat", "neutral", "", ""][i],
+              change: ["", "eyes widen", "removes coat", ""][i],
+              end: ["", "surprised", "blue shirt", ""][i],
+              reason: "",
+            },
+          ],
+        })),
+      };
+    const result = plan(request, outline);
+    if (result.shots)
+      for (const shot of result.shots)
+        ids.push(shot.prompt.references[0].imageId ?? "");
+    return result;
+  };
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist sits down, removes a coat and waves.");
+  await page.getByLabel("Create missing references with Wan").check();
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(
+    page.getByRole("button", { name: "Apply proposal" }),
+  ).toBeVisible();
+  expect(ids).toHaveLength(4);
+  expect(ids).not.toContain("");
+  expect(ids.slice(1, 3)).toEqual([ids[0], ids[0]]);
+  expect(ids[3]).not.toEqual(ids[0]);
+  expect(studio.generator.submissions).toHaveLength(3);
+});
+
+test("stop an impossible H3 assignment before spending time generating images", async ({
+  page,
+  studio,
+}) => {
+  const outline = [
+    beats[0],
+    { ...beats[1], pictures: [rider, { ...rider, subject: "Porter" }] },
+  ];
+  studio.reply = (req) => plan(req, outline);
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page.getByLabel("Scenario").fill("The cyclist meets the porter.");
+  await page.getByLabel("Create missing references with Wan").check();
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: /Shot 2.*Character.*Setting/i }),
+  ).toBeVisible();
+  expect(studio.generator.submissions).toHaveLength(0);
+});
+
+test("reject a prompt that quietly assigns a different picture", async ({
+  page,
+  studio,
+}) => {
+  studio.reply = (req) => {
+    const reply = plan(req);
+    if (reply.shots) reply.shots[1].prompt.references[0].imageId = "ref2";
+    return reply;
+  };
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist enters the station and sits down.");
+  await page.getByLabel("Create missing references with Wan").check();
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: /Shot 2.*Character.*Cyclist/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Apply proposal" }),
+  ).toHaveCount(0);
+  expect(studio.generator.submissions).toHaveLength(2);
+});
+
+test("a Wan opening still starts a continuous move across prompt groups", async ({
+  page,
+  studio,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByLabel("Project workflow").selectOption("wan-opening@1");
+  const opening = {
+    subject: "Station entrance",
+    role: "Opening image",
+    details: "Cyclist in yellow stands in the doorway.",
+  };
+  const outline = [
+    "enters the station",
+    "crosses the hall",
+    "reaches the gate",
+    "opens it",
+  ].map((action, i) => ({
+    ...beats[0],
+    action,
+    duration: 5,
+    profile: "wan-opening@1",
+    pictures: i === 0 ? [opening] : [],
+    continuePrevious: i > 0,
+  }));
+  studio.reply = (req) => {
+    const result = plan(req, outline);
+    if (!result.shots) return result;
+    return {
+      shots: result.shots.map((s, i) => ({
+        ...s,
+        prompt: s.action,
+        inputs: { references: req.beats[i].references },
+      })),
+    };
+  };
+  await button("Plan from a brief").click();
+  await page
+    .getByLabel("Scenario")
+    .fill("Follow a cyclist through the station in one unbroken move.");
+  await page.getByLabel("Create missing references with Wan").check();
+  await button("Plan timed beats").click();
+  await expect(button("Apply proposal")).toBeVisible();
+  await button("Apply proposal").click();
+  await expect(
+    page.getByText("Opening image · Station entrance", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /4\. Platform · opens it/ }).click();
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await expect(
+    page.getByRole("combobox", { name: "Transition", exact: true }),
+  ).toHaveValue("continue");
+  await expect(
+    page
+      .getByRole("combobox", { name: "Source shot", exact: true })
+      .locator("option:checked"),
+  ).toHaveText(/3\. Platform · reaches the gate/);
+  await expect(
+    page.getByRole("combobox", { name: "Source frame", exact: true }),
+  ).toHaveValue("cut-end");
+  expect(studio.generator.submissions).toHaveLength(1);
+  await page.getByRole("button", { name: /1\. Platform · enters/ }).click();
+  await button("Open library").click();
+  await expect(page.getByLabel("Reference category")).toHaveValue(
+    "Opening image",
+  );
+  await page
+    .getByLabel("Import reference")
+    .setInputFiles("examples/cyclist/approach.jpg");
+  await expect(page.getByLabel("Reference name")).toHaveValue("approach.jpg");
+  await button("Use as opening image").click();
+  await expect(
+    page.getByText("Opening image · approach.jpg", { exact: true }),
+  ).toBeVisible();
+  await button("Brief").click();
+  await button("Plan timed beats").click();
+  await expect(button("Apply proposal")).toBeVisible();
+  await button("Apply proposal").click();
+  await expect(
+    page.getByText("Opening image · approach.jpg", { exact: true }),
+  ).toBeVisible();
+  expect(studio.generator.submissions).toHaveLength(1);
+});
+
+test("guided planning rechecks an ambiguous reference on retry after restart", async ({
+  page,
+  studio,
+}) => {
+  const { generator } = studio;
+  generator.faults.dropResponse = true;
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Brief").click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist enters the station and sits down.");
+  await button("Storyboard").click();
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 1",
+  );
+  const guided = async () => {
+    await button("Brief").click();
+    await page.getByLabel("Create missing references with Wan").check();
+    await button("Plan timed beats").click();
+  };
+  await guided();
+  await expect(
+    page.getByRole("alert").filter({ hasText: /reference generation failed/i }),
+  ).toBeVisible({ timeout: 30000 });
+  await studio.restart();
+  await guided();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: /No matching job|reference generation failed/i }),
+  ).toBeVisible({ timeout: 30000 });
+  expect(generator.submissions).toHaveLength(1);
+  generator.faults.dropResponse = false;
+  generator.faults.revealHistory = true;
+  await button("Plan timed beats").click();
+  await expect(button("Apply proposal")).toBeVisible({ timeout: 30000 });
+  expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
+    expect.stringContaining(rider.details),
+    expect.stringContaining(station.details),
+  ]);
+});
+
+test("save the first assigned image even when the second fails", async ({
+  page,
+  studio,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  studio.generator.faults.rejectSetting = true;
+  await button("Plan from a brief").click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist enters the station and sits down.");
+  await button("Storyboard").click();
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 1",
+  );
+  await button("Brief").click();
+  await page.getByLabel("Create missing references with Wan").check();
+  await button("Plan timed beats").click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: /Setting generation failed/ }),
+  ).toBeVisible({ timeout: 30000 });
+  await studio.restart();
+  await button("Open library").click();
+  await button("Cyclist").click();
+  await expect(page.getByLabel("Reference category")).toHaveValue("Character");
+  await expect(page.getByLabel("Persistent details")).toHaveValue(
+    rider.details,
+  );
+  await expect(
+    page.getByLabel("Reference library").getByText(/Wan.*Character.*seed/i),
+  ).toBeVisible();
+  expect(studio.generator.submissions).toHaveLength(1);
+  await button("Close library").click();
+  studio.generator.faults.rejectSetting = false;
+  // A fresh outline might describe the pictures differently after restart.
+  studio.reply = (req) => (req.stage === "outline" ? {} : plan(req));
+  await button("Brief").click();
+  await page.getByLabel("Create missing references with Wan").check();
+  await button("Plan timed beats").click();
+  await expect(button("Apply proposal")).toBeVisible();
+  expect(studio.generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
+    expect.stringContaining(rider.details),
+    expect.stringContaining(station.details),
+  ]);
+  await button("Apply proposal").click();
+  await expect(
+    page.getByText("Setting · Station", { exact: true }),
+  ).toBeVisible();
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 2",
+  );
+  await page.reload();
+  await expect(
+    page.getByText("Character · Cyclist", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Setting · Station", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: /2\. Platform · sits on the bench/ })
+    .click();
+  await expect(
+    page.getByText("Character · Cyclist", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Setting · Station", { exact: true }),
+  ).toHaveCount(0);
+});
+
+test("use the matching portrait among unrelated images and bind places in picture order on replan", async ({
+  page,
+  studio,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const harbour = {
+    subject: "Harbour",
+    role: "Setting",
+    details: "Wooden jetty at dusk",
+  };
+  const outline = [
+    beats[0],
+    {
+      ...beats[1],
+      scene: "Pier",
+      action: "waits at the harbour",
+      pictures: [harbour, rider],
+    },
+  ];
+  studio.reply = (req) => plan(req, outline);
+  await button("Open library").click();
+  for (const [file, subject, category, details] of [
+    ["approach", "Station", "Location", "Bright sun and modern glass"],
+    ["signal-box", "Harbour", "Character", harbour.details],
+    ["rider", rider.subject, "Character", rider.details],
+  ]) {
+    await page
+      .getByLabel("Import reference")
+      .setInputFiles(`examples/cyclist/${file}.jpg`);
+    await expect(page.getByLabel("Reference name")).toHaveValue(`${file}.jpg`);
+    await page.getByLabel("Reference name").fill(subject);
+    await page.getByLabel("Reference category").selectOption(category);
+    await page.getByLabel("Persistent details").fill(details);
+  }
+  await button("Close library").click();
+  await button("Plan from a brief").click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist enters the station then waits at the harbour.");
+  await page.getByLabel("Create missing references with Wan").check();
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass) await button("Brief").click();
+    await button("Plan timed beats").click();
+    await expect(button("Apply proposal")).toBeVisible({ timeout: 30000 });
+    const pier = page.getByLabel("Shot changes").getByRole("listitem").nth(1);
+    const proposed = pier.getByLabel("Proposed references");
+    if (pass) {
+      await expect(pier).toContainText("Retained");
+      await expect(proposed).toHaveCount(0);
+    } else {
+      await expect(proposed).toContainText(
+        /1 · Setting.*Harbour.*2 · Character.*Cyclist/s,
+      );
+      await expect(
+        proposed.getByRole("img", { name: "Harbour" }),
+      ).toBeVisible();
+    }
+    expect(studio.generator.submissions.map((g) => g["5"].inputs.text)).toEqual(
+      [
+        expect.stringContaining(station.details),
+        expect.stringContaining(harbour.details),
+      ],
+    );
+    await button("Apply proposal").click();
+    await page
+      .getByRole("button", { name: /2\. Pier · waits at the harbour/ })
+      .click();
+    const prompt = page.getByLabel("Render prompt", { exact: true });
+    await expect(prompt).toHaveValue(
+      /Harbour in <Picture 1>.*Cyclist in <Picture 2>/s,
+    );
+    await expect(
+      page.getByText("Setting · Harbour", { exact: true }),
+    ).toBeVisible();
+    await button("Open library").click();
+    await expect(page.getByLabel("Persistent details")).toHaveValue(
+      harbour.details,
+    );
+    await expect(page.getByLabel("Reference category")).toHaveValue("Location");
+    await button("Close library").click();
+  }
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 1",
+  );
+  const { generator } = studio;
+  generator.outputOverrides.set(3, footage("blue", 10, true));
+  generator.outputOverrides.set(4, footage("red", 10, true));
+  await generateFilm(page);
+  await playFilm(page);
+  expect(generator.submissions).toHaveLength(4);
+  const portrait = await readFile("examples/cyclist/rider.jpg");
+  for (const [shot, index] of [
+    [2, "137"],
+    [3, "139"],
+  ] as const) {
+    const graph = generator.submissions[shot];
+    const image = String(graph[index].inputs.image);
+    expect(generator.inputs.get(image)?.equals(portrait)).toBe(true);
+  }
+});

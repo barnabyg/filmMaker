@@ -24,9 +24,9 @@ import {
   RejectedSubmission,
   type WorkflowGraph,
 } from "./generator.ts";
-import { sourceFrame } from "./source-frame.ts";
+import { sourceFrame } from "../shared/source-frame.ts";
 import { trackRender } from "./render-progress.ts";
-import { extractFrame, inspectMedia } from "./media.ts";
+import { extractFrame, inspectMedia, nativeMediaProblem } from "./media.ts";
 db.exec(
   "CREATE TABLE IF NOT EXISTS takes(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),record TEXT NOT NULL,graph TEXT NOT NULL,backend_id TEXT)",
 );
@@ -75,8 +75,12 @@ export function newTake(
   };
   return take;
 }
-export function storeTake(take: Take) {
-  const graph = buildGraph(take);
+export function storedGraph(id: string): WorkflowGraph {
+  const row = db.prepare("SELECT graph FROM takes WHERE id=?").get(id);
+  if (!row) throw Error("The approved take graph is missing.");
+  return JSON.parse(String(row.graph));
+}
+export function storeTake(take: Take, graph = buildGraph(take)) {
   db.prepare(
     "INSERT INTO takes(id,project_id,record,graph) VALUES(?,?,?,?)",
   ).run(take.id, take.projectId, JSON.stringify(take), JSON.stringify(graph));
@@ -91,11 +95,13 @@ export function rendering() {
   return running;
 }
 // Share the take worker's GPU slot. Takes queued during the batch resume on release.
-export async function withReferenceRender<T>(run: () => Promise<T>) {
+export const withReferenceRender = withGpuSlot;
+export async function withGpuSlot<T>(
+  run: () => Promise<T>,
+  purpose = "creating references",
+) {
   if (running)
-    throw new InputError(
-      "Wait for rendering to finish before creating references.",
-    );
+    throw new InputError(`Wait for rendering to finish before ${purpose}.`);
   running = true;
   try {
     return await run();
@@ -239,6 +245,7 @@ async function work() {
         if (!submission.output) {
           const outputs = await locateOutputs(
             submission.promptId,
+            take.id,
             outputNode,
             take.profile === openingProfile.id &&
               !take.openingImage &&
@@ -272,6 +279,10 @@ async function work() {
         !take.media.streams.includes("audio")
       )
         throw Error("H3 returned a video without its generated audio stream");
+      if (take.draftTakeId) {
+        const issue = nativeMediaProblem(take);
+        if (issue) throw Error(issue);
+      }
       if (!published) await rename(temp, file);
       take.status = "ready";
     } catch (error) {

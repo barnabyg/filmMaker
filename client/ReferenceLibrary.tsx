@@ -4,6 +4,7 @@ import { CheckField } from "./CheckField.tsx";
 import type { Storyboard, Shot } from "../shared/storyboard.ts";
 import {
   categories,
+  generatedCard,
   maxReferenceDetails,
   effectiveInputs,
   type ReferenceCard,
@@ -54,12 +55,13 @@ export function ReferenceLibrary({
     close();
   }
   const asset = assets.images.find((i) => i.id === selected);
-  const card: ReferenceCard = board.library?.[selected] ?? {
-    name: asset?.name ?? "",
-    category: "Character",
-    details: "",
-    scenes: {},
-  };
+  const card: ReferenceCard = board.library?.[selected] ??
+    (asset && generatedCard(asset)) ?? {
+      name: asset?.name ?? "",
+      category: "Character",
+      details: "",
+      scenes: {},
+    };
   function change(value: Partial<ReferenceCard>) {
     edit({
       ...board,
@@ -109,12 +111,28 @@ export function ReferenceLibrary({
           >
             <img src={`${assets.endpoint}/${i.id}`} alt="" />
             <strong>{board.library?.[i.id]?.name || i.name}</strong>
-            <small>{board.library?.[i.id]?.category ?? "Image"}</small>
+            <small>
+              {board.library?.[i.id]?.category ??
+                generatedCard(i)?.category ??
+                "Image"}
+            </small>
           </button>
         ))}
       </div>
       {asset && (
         <div className="card-fields">
+          {asset.generated && (
+            <details>
+              <summary>
+                Wan 2.2 · {asset.generated.role} · seed {asset.generated.seed}
+              </summary>
+              <p>
+                {asset.generated.profile} · {asset.generated.width} ×{" "}
+                {asset.generated.height}
+              </p>
+              <p>{asset.generated.prompt}</p>
+            </details>
+          )}
           {shot &&
             inputs &&
             (roles.length ? (

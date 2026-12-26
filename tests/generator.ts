@@ -76,13 +76,17 @@ export async function startGenerator(
     short = readFileSync(fragment);
   }
   const outputOverrides = new Map<number, Buffer>();
+  const wanByLength = new Map<number, Buffer>();
   const submissions: Array<
     Record<string, { class_type: string; inputs: Record<string, unknown> }>
   > = [];
   const faults = {
+    freeVram: 2048,
     busyQueue: false,
     rejectSetting: false,
+    rejectSubmission: 0,
     missingNode: "",
+    h3Width: { min: 32, max: 4096 },
     holdResponse: false,
     dropResponse: false,
     revealHistory: false,
@@ -90,9 +94,13 @@ export async function startGenerator(
     unavailableUploads: 0,
     lostMediaResponses: 0,
     forgetHistory: false,
+    malformedHistory: false,
+    incompleteHistory: false,
     holdMedia: false,
     holdFirst: false,
+    holdHistory: 0,
     holdSecond: false,
+    holdInventoryAfter: 0,
   };
   let mediaRequests = 0;
   const entries = () =>
@@ -115,7 +123,17 @@ export async function startGenerator(
     }
     if (url.pathname === "/system_stats") {
       gpuEvents.push("released");
-      return res.end(JSON.stringify({ devices: [{ torch_vram_total: 0 }] }));
+      return res.end(
+        JSON.stringify({
+          devices: [
+            {
+              torch_vram_total: 0,
+              vram_total: 8192,
+              vram_free: faults.freeVram,
+            },
+          ],
+        }),
+      );
     }
     if (req.method === "POST" && url.pathname === "/upload/image") {
       if (faults.unavailableUploads > 0) {
@@ -155,6 +173,12 @@ export async function startGenerator(
       return;
     }
     if (url.pathname === "/object_info") {
+      if (
+        faults.holdInventoryAfter &&
+        submissions.length >= faults.holdInventoryAfter
+      ) {
+        await held;
+      }
       const specs: Record<
         string,
         { input: { required: Record<string, [string[]]> } }
@@ -192,6 +216,9 @@ export async function startGenerator(
         "night-rider.safetensors",
       );
       delete specs[faults.missingNode];
+      const h3 = specs.MiniMaxH3ReferenceToVideo;
+      if (h3)
+        Object.assign(h3.input.required, { width: ["INT", faults.h3Width] });
       res.end(JSON.stringify(specs));
       return;
     }
@@ -216,6 +243,8 @@ export async function startGenerator(
         return;
       }
       submissions.push(graph);
+      if (faults.rejectSubmission === submissions.length)
+        return res.writeHead(400).end("Generator rejected shot");
       gpuEvents.push("submit");
       const prompt = graph["5"]?.inputs.text;
       if (prompt === "Cyclist stops") {
@@ -253,7 +282,9 @@ export async function startGenerator(
             "-i",
             "pipe:0",
             "-vf",
-            "tpad=stop_mode=clone:stop_duration=1,fps=16",
+            "tpad=stop_mode=clone:stop_duration=6,fps=16",
+            "-frames:v",
+            String(graph["7"].inputs.length),
             "-pix_fmt",
             "yuv420p",
             "-c:v",
@@ -309,7 +340,19 @@ export async function startGenerator(
       return;
     }
     if (/^\/history\/\d+$/.test(url.pathname)) {
+      if (faults.malformedHistory) return res.end("{");
+      if (faults.incompleteHistory)
+        return res.end(
+          JSON.stringify({
+            [path.basename(url.pathname)]: {
+              prompt: entries()[Number(path.basename(url.pathname)) - 1],
+              status: { status_str: "success", completed: true },
+              outputs: {},
+            },
+          }),
+        );
       if (faults.holdFirst && url.pathname === "/history/1") await firstHeld;
+      if (url.pathname === `/history/${faults.holdHistory}`) await held;
       if (faults.holdSecond && url.pathname === "/history/2") {
         // Send one matching step followed by an unrelated job on the same stream.
         for (const prompt_id of ["2", "other"]) {
@@ -339,6 +382,7 @@ export async function startGenerator(
       res.end(
         JSON.stringify({
           [url.pathname.split("/").at(-1) as string]: {
+            prompt: entries()[Number(url.pathname.split("/").at(-1)) - 1],
             status: { status_str: "success", completed: true },
             outputs: {
               ...(submissions[Number(url.pathname.split("/").at(-1)) - 1]?.[
@@ -410,6 +454,9 @@ export async function startGenerator(
         broken || submissions.at(-1)?.["5"]?.inputs.text === "Damaged source"
           ? Buffer.from("invalid video")
           : (outputOverrides.get(submissions.length) ??
+              wanByLength.get(
+                Number(submissions.at(-1)?.["7"]?.inputs.length),
+              ) ??
               (url.searchParams.get("filename") === "room.mp4"
                 ? blue
                 : current)),
@@ -457,6 +504,7 @@ export async function startGenerator(
       return mediaRequests;
     },
     outputOverrides,
+    wanByLength,
     releaseFirst,
     release,
     inputs,

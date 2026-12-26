@@ -1,9 +1,11 @@
 import { shotTitle } from "./shotTitle.ts";
 import { PromptEditor } from "./PromptEditor.tsx";
+import { ContinuityEditor } from "./ContinuityEditor.tsx";
 import type { Navigation } from "./Stages.tsx";
 import { CheckField, FieldIssue } from "./CheckField.tsx";
 import { FilmStudio } from "./FilmStudio.tsx";
 import { minimumCutDuration, exportSettingsMessage } from "../shared/film.ts";
+import { cutPreview } from "./cutPreview.ts";
 import {
   type ReactNode,
   useEffect,
@@ -21,11 +23,12 @@ import {
   shotValidation,
   type CheckTarget,
   type Shot,
+  type Brief,
   type Storyboard as Board,
 } from "../shared/storyboard.ts";
 import type { Take } from "../shared/types.ts";
 import { OpeningTransition } from "./OpeningTransition.tsx";
-import { openingProfile } from "../shared/opening.ts";
+import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
 import { h3Profile } from "../shared/h3.ts";
@@ -139,7 +142,10 @@ export function Storyboard({
   const [submissionFailure, setSubmissionFailure] = useState("");
   const [saveError, setSaveError] = useState("");
   const [planError, setPlanError] = useState("");
-  const [proposal, setProposal] = useState<Shot[] | null>(null);
+  const [proposal, setProposal] = useState<{
+    shots: Shot[];
+    brief?: Brief;
+  } | null>(null);
   const [dirty, setDirty] = useState(false);
   const draftKey = projectDraftKey(projectId);
   const [saved, setSaved] = useState<Board>();
@@ -217,6 +223,12 @@ export function Storyboard({
     setError("");
   }
   function updateShot(changes: Partial<Shot>) {
+    if (
+      shot.state &&
+      changes.inputs &&
+      changes.inputs.references !== shot.inputs?.references
+    )
+      changes = { ...changes, state: { ...shot.state, preserve: true } };
     edit({
       ...board,
       shots: board.shots.map((s) =>
@@ -289,9 +301,9 @@ export function Storyboard({
     else if (shot) focusEditor();
     else firstShotRef.current?.focus();
   }
-  function openShot(id: string, shots?: Shot[]) {
+  function openShot(id: string, shots?: Shot[], brief = board.brief) {
     flushSync(() => {
-      if (shots) edit({ ...board, shots });
+      if (shots) edit({ ...board, shots, brief });
       if (!editing) navigate("Storyboard");
       setLibraryOpen(false);
       select(id);
@@ -366,18 +378,29 @@ export function Storyboard({
     select(shot.id);
     edit({ ...board, shots });
   }
-  async function plan() {
+  function refreshImages() {
+    return api<ImageAsset[]>(assets.endpoint)
+      .then((images) => images.forEach(assets.onImport))
+      .catch((e) => setError(String(e)));
+  }
+  async function plan(guided: boolean, prepareReferences = false) {
     setOperation("planning");
     setPlanError("");
     setError("");
     try {
-      const result = await api<{ shots: Shot[] }>(`${endpoint}/plan`, board);
-      setProposal(result.shots);
+      const result = await api<{ shots: Shot[]; brief?: Brief }>(
+        `${endpoint}/plan`,
+        guided
+          ? { ...board, guided, prepareReferences, settings: output }
+          : board,
+      );
+      setProposal(result);
       setStatus("Review the proposed changes");
     } catch (e) {
       setPlanError(e instanceof Error ? e.message : String(e));
       setStatus(dirty ? "Unsaved changes" : `Saved revision ${board.revision}`);
     } finally {
+      if (prepareReferences) await refreshImages();
       setOperation("idle");
     }
   }
@@ -555,6 +578,7 @@ export function Storyboard({
   }, [takes, cut]);
   const take = shot && shotTakes.get(shot.id);
   const readyTake = take?.status === "ready" ? take : undefined;
+  const previewUrl = useMemo(() => cutPreview(cut), [cut]);
   const picture =
     libraryOpen && assetId ? assetId : (resolved?.references[0]?.imageId ?? "");
   function referenceName(id: string) {
@@ -579,6 +603,7 @@ export function Storyboard({
     !shot || (shot.locked && scope.startsWith("scene:"));
   const disabled = !!busy || !saved || !!draft;
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const [firstCut, setFirstCut] = useState<HTMLDivElement | null>(null);
   const showDetails = correction && !disabled && !proposal;
   const checkSummary =
     proposal && stage !== "Brief" ? (
@@ -669,6 +694,7 @@ export function Storyboard({
         <div hidden={stage !== "Brief"} className="planning-stage">
           <fieldset disabled={disabled}>
             <FilmBrief
+              firstCut={setFirstCut}
               scenarioRef={scenarioRef}
               reviewing={!!proposal}
               brief={board.brief}
@@ -691,15 +717,20 @@ export function Storyboard({
             {proposal && (
               <PlanReview
                 reviewRef={reviewRef}
-                shots={proposal}
-                original={board.shots}
-                brief={board.brief}
+                shots={proposal.shots}
+                board={board}
+                assets={assets}
+                cut={cut}
+                output={output}
+                takes={takes}
+                brief={proposal.brief ?? board.brief}
                 apply={() =>
                   openShot(
-                    proposal.some((s) => s.id === selection)
+                    proposal.shots.some((s) => s.id === selection)
                       ? selection
-                      : proposal[0].id,
-                    proposal,
+                      : proposal.shots[0].id,
+                    proposal.shots,
+                    proposal.brief,
                   )
                 }
                 discard={() => {
@@ -763,7 +794,7 @@ export function Storyboard({
                     onLoadedMetadata={() => mediaState(readyTake.id, false)}
                     aria-label="Selected shot preview"
                     key={readyTake.id}
-                    src={`/api/takes/${readyTake.id}/media`}
+                    src={previewUrl(readyTake.id)}
                     controls
                     preload="metadata"
                   >
@@ -865,7 +896,7 @@ export function Storyboard({
                         <video
                           muted
                           preload="metadata"
-                          src={`/api/takes/${shotTake.id}/media#t=0.01`}
+                          src={previewUrl(shotTake.id, true)}
                         >
                           <track kind="captions" />
                         </video>
@@ -993,7 +1024,14 @@ export function Storyboard({
                       ref={promptRef}
                       number={index + 1}
                       prompt={shot.prompt}
-                      update={(prompt) => updateShot({ prompt })}
+                      update={(prompt) =>
+                        updateShot({
+                          prompt,
+                          ...(shot.state && {
+                            state: { ...shot.state, preserve: true },
+                          }),
+                        })
+                      }
                     />
                     <div className="shot-duration">
                       <CheckField
@@ -1028,6 +1066,13 @@ export function Storyboard({
                   </fieldset>
                   {references}
                   <fieldset className="shot-fields" disabled={shot.locked}>
+                    {shot.state && (
+                      <ContinuityEditor
+                        shots={board.shots}
+                        index={index}
+                        update={updateShot}
+                      />
+                    )}
                     <details className="advanced-inputs">
                       <summary>Advanced shot inputs</summary>
                       <div className="shot-fields">
@@ -1114,6 +1159,25 @@ export function Storyboard({
             <section className="production-pane project-settings">
               <FilmStudio
                 board={board}
+                firstCut={firstCut}
+                onImages={refreshImages}
+                onFirstCut={(next, submitted) => {
+                  if (submitted) {
+                    if (
+                      pendingDraft.current !== submitted &&
+                      pendingDraft.current
+                    )
+                      return;
+                    clearMatchingDraft();
+                    setDirty(false);
+                    navigate("Generate");
+                  } else if (disabled || dirty || proposal) return;
+                  invalidate();
+                  setBoard(next);
+                  setSaved(next);
+                  setStatus(`Saved revision ${next.revision}`);
+                  setError("");
+                }}
                 setPreset={(filmPreset, h3Resolution) =>
                   edit({ ...board, filmPreset, h3Resolution })
                 }

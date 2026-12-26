@@ -1,4 +1,5 @@
 import type { FilmPreset, H3Resolution } from "./native.ts";
+import type { Fact } from "./continuity.ts";
 import type { ProductionSettings, ReferenceCard } from "./production.ts";
 import { h3Profile } from "./h3.ts";
 import { openingProfile } from "./opening.ts";
@@ -15,6 +16,7 @@ export const shotFields = {
   dialogue: "Shot dialogue",
 } as const;
 export type Shot = Record<keyof typeof shotFields, string> & {
+  state?: { facts: Fact[]; applied: string; preserve?: boolean };
   id: string;
   profile: string;
   openingImageId?: string;
@@ -25,9 +27,21 @@ export type Shot = Record<keyof typeof shotFields, string> & {
   scene?: string;
   inputs?: ProductionSettings;
 };
+export interface Performance {
+  text: string;
+  speaker: string;
+  language: string;
+  offScreen: boolean;
+  voice: number;
+  start: number;
+  end: number;
+  shotId: string;
+}
 export interface Brief {
+  performances?: Performance[];
   scenario: string;
   runtime: number;
+  runtimeEdited?: boolean;
   style: string;
   dialogue: string;
 }

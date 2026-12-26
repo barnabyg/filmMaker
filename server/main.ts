@@ -1,4 +1,5 @@
 import { nativePresets, nativeSize } from "../shared/native.ts";
+import { awaitingDecision } from "../shared/film.ts";
 import { configuration, saveConfiguration } from "./configuration.ts";
 import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
 import { prepareShots } from "./film-shot.ts";
@@ -11,6 +12,7 @@ import {
 } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createProject, projects, deleteProject } from "./store.ts";
+import { reviewAudio } from "./audio-review.ts";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
@@ -23,9 +25,14 @@ import {
   takes,
 } from "./takes.ts";
 import { editFilm } from "./cut-editor.ts";
-import { filmPath } from "./assemble.ts";
+import { promoteDraft } from "./promotion.ts";
+import { inspectPicture } from "./visual-review.ts";
+import { filmPath, previewPath } from "./assemble.ts";
 import {
   films,
+  acceptReview,
+  makeFirstCut,
+  startRepair,
   generateFilm,
   assembleBoardEdit,
   exportSettings,
@@ -34,11 +41,13 @@ import {
   cancelFilm,
   pauseFilm,
   recheckSubmission,
+  recheckReference,
+  requireAvailableReferences,
 } from "./films.ts";
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
-import { propose, draftReferencePrompts } from "./planner.ts";
-import { createReferences } from "./references.ts";
+import { propose, proposeTimed, draftReferencePrompts } from "./planner.ts";
+import { createReferences, resumeGuidedReference } from "./references.ts";
 import { koboldConfiguration } from "./kobold.ts";
 import { subscribeActivity } from "./activity.ts";
 import { plannerConfiguration } from "./planner-provider.ts";
@@ -229,12 +238,15 @@ async function projectRoute(
         res,
         await draftReferencePrompts(await body(req, 160 * 1024)),
       );
-    if (boardRoute[2] === "/references" && req.method === "POST")
-      return json(res, await createReferences(id, await body(req, 128 * 1024)));
+    if (boardRoute[2] === "/references" && req.method === "POST") {
+      const prompts = await body(req, 128 * 1024);
+      requireAvailableReferences(id);
+      return json(res, await createReferences(id, prompts));
+    }
     if (boardRoute[2] === "/preflight" && req.method === "POST") {
       const data = await body(req, 4 * 1024 * 1024);
       const board = parseBoard(data);
-      const takes = await prepareShots(
+      const { takes } = await prepareShots(
         { id, name: "" },
         board,
         exportSettings(board, data.settings ?? films(id).latest?.settings),
@@ -247,13 +259,25 @@ async function projectRoute(
         json(res, { error: "Use POST to request a proposal" }, 405);
         return;
       }
+      const data = await body(req, 4 * 1024 * 1024);
+      const board = parseBoard(data);
+      const project = { id, name: "" };
+      if (data.guided === true && data.prepareReferences === true) {
+        await resumeGuidedReference(id);
+        requireAvailableReferences(id);
+      }
+      const images = projectImages(id);
       json(
         res,
-        await propose(
-          { id, name: "" },
-          parseBoard(await body(req, 4 * 1024 * 1024)),
-          projectImages(id),
-        ),
+        data.guided === true
+          ? await proposeTimed(
+              project,
+              board,
+              images,
+              exportSettings(board, data.settings).fps,
+              { prepareReferences: data.prepareReferences === true },
+            )
+          : await propose(project, board, images),
       );
     } else if (req.method === "GET") json(res, readStoryboard(id));
     else {
@@ -381,6 +405,16 @@ async function projectRoute(
       return;
     }
   }
+  const picture = /^\/api\/projects\/([\w-]+)\/visual-review$/.exec(
+    url.pathname,
+  );
+  if (picture && req.method === "POST") {
+    const { cutId } = await body(req);
+    const cut = typeof cutId === "number" ? findCut(cutId) : undefined;
+    if (cut?.status !== "ready" || cut.projectId !== picture[1])
+      throw new InputError("Choose a playable cut in this project.");
+    return json(res, await inspectPicture(cut));
+  }
   const projectFilms = /^\/api\/projects\/([\w-]+)\/films$/.exec(url.pathname);
   if (projectFilms) {
     const project = projects().find((p) => p.id === projectFilms[1]);
@@ -393,13 +427,60 @@ async function projectRoute(
       return;
     }
     if (req.method === "POST") {
-      const data = await body(req);
+      const data = await body(req, 4 * 1024 * 1024);
+      if (data.action === "audio-review") {
+        const { current } = films(project.id);
+        if (!current || current.id !== data.cutId)
+          throw new FilmError("The cut changed. Check the latest audio.");
+        return json(res, await reviewAudio(current));
+      }
+      if (data.action === "repair")
+        return json(
+          res,
+          startRepair(project.id, data.cutId, data.ceiling),
+          202,
+        );
+      if (data.action === "accept-review")
+        return json(res, acceptReview(project.id, data.cutId, data.revision));
+      if (data.action === "first-cut")
+        return json(
+          res,
+          makeFirstCut(
+            project,
+            parseBoard(data),
+            data.settings,
+            data.reviewDraft === true,
+            data.automatic === true,
+            data.ceiling,
+          ),
+          202,
+        );
+      if (data.action === "recheck-reference")
+        return json(res, recheckReference(project, data.cutId), 202);
       if (data.action === "cancel") {
         json(res, cancelFilm(project.id, data.cutId));
         return;
       }
+      if (data.action === "promote")
+        return json(
+          res,
+          await promoteDraft(project, data.cutId, data.revision, data.jobId),
+          202,
+        );
+      if (data.action === "preview-corrections" || data.action === "correct") {
+        const preview = data.action === "preview-corrections";
+        return json(
+          res,
+          await generateFilm(project, data.revision, undefined, {
+            correct: data.cutId,
+            seed: data.seed,
+            preview,
+          }),
+          preview ? 200 : 202,
+        );
+      }
       if (data.action === "pause" || data.action === "resume") {
-        json(res, pauseFilm(project.id, data.cutId, data.action === "pause"));
+        json(res, pauseFilm(project, data.cutId, data.action === "pause"));
         return;
       }
       json(
@@ -408,19 +489,31 @@ async function projectRoute(
           ? await generateFilm(project, data.revision, data.settings, {
               cutId: data.cutId,
             })
-          : data.action
-            ? await editFilm(project, data)
-            : await generateFilm(project, data.revision, data.settings),
+          : data.action === "draft" || data.action === "review-draft"
+            ? await generateFilm(project, data.revision, data.settings, {
+                draft: true,
+                review: data.action === "review-draft",
+              })
+            : data.action
+              ? await editFilm(project, data)
+              : await generateFilm(project, data.revision, data.settings),
         202,
       );
 
       return;
     }
   }
-  const exportMedia = /^\/api\/films\/(\d+)\/media$/.exec(url.pathname);
+  const exportMedia = /^\/api\/films\/(\d+)\/(media|preview)$/.exec(
+    url.pathname,
+  );
   if (exportMedia && req.method === "GET") {
     const cut = findCut(Number(exportMedia[1]));
-    if (cut?.status !== "ready") {
+    if (
+      !cut ||
+      (exportMedia[2] === "preview"
+        ? !awaitingDecision(cut)
+        : cut.status !== "ready")
+    ) {
       json(res, { error: "Film is not ready" }, 404);
       return;
     }
@@ -434,7 +527,17 @@ async function projectRoute(
       json(res, { error: "Take is not ready" }, 404);
       return;
     }
-    await serveMedia(req, res, takePath(take));
+    const preview = url.searchParams.get("preview");
+    if (preview) {
+      const cut = findCut(Number(preview));
+      if (
+        !cut ||
+        cut.projectId !== take.projectId ||
+        !cut.board.shots.some((s) => s.id === take.shotId)
+      )
+        throw new InputError("Choose a cut containing this shot.");
+      await serveMedia(req, res, await previewPath(take, cut.settings.fps));
+    } else await serveMedia(req, res, takePath(take));
     return;
   }
   const staticFiles: Record<string, [string, string]> = {

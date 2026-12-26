@@ -54,7 +54,10 @@ export function PromptEditor({
         className="prompt-dialog"
         ref={dialog}
         aria-label={`Shot ${number} prompt editor`}
-        onClose={() => setExpanded(false)}
+        onClose={(event) => {
+          // A queued close event can arrive after the editor has reopened.
+          if (!event.currentTarget.open) setExpanded(false);
+        }}
       >
         {expanded && field}
         <div className="prompt-actions">

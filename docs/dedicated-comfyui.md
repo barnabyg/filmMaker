@@ -1,10 +1,12 @@
 # Dedicated ComfyUI for filmMaker
 
-On Bob's Windows machine, the generator lives in `D:\ComfyUI_windows_portable_filmMaker`. Its stock ComfyUI 0.48.0 installation exposed all 20 node types used by the three filmMaker profiles on the RTX 4090. The profiles are supplied by filmMaker. Only the weights below need copying.
+The current workstation uses an RTX 3090 (24 GiB), ComfyUI 0.48.0 in `C:/ai/ComfyUI_windows_portable` and the filmMaker workflow profiles. The launcher respects saved settings. When unconfigured it checks this portable folder first and falls back to `D:/ComfyUI_windows_portable_filmMaker`.
+
+For guided planning select **Local LLM (KoboldCpp)** in **Configuration**. Install `koboldcpp.exe`, `qwen4-35b-a3b.kcpps` and `Qwen4-35B-A3B-Uncensored-Q4_K_M.gguf` in `C:/ai/kobold`. The preset must point to the model in that folder and use port 5001. An existing `D:/kobold` installation is also recognised. Check your saved settings before switching installations.
 
 ## Copy the weights
 
-Copy from `D:\ComfyUI_windows_portable\ComfyUI\models` to `D:\ComfyUI_windows_portable_filmMaker\ComfyUI\models`, keeping the folder names below. The 12 source files total 108.11 GB (100.69 GiB). The two Wan profiles share the UMT5 encoder and VAE. The two LightX2V LoRAs are part of the default four-step Wan opening and continuation workflow.
+If any weights are missing, copy them from your model library to `C:/ai/ComfyUI_windows_portable/ComfyUI/models`, keeping the folder names below. The 12 source files total 108.11 GB (100.69 GiB). The two Wan profiles share the UMT5 encoder and VAE. The two LightX2V LoRAs are part of the default four-step Wan opening and continuation workflow.
 
 | Workflow                   | Folder           | File                                                        |
 | -------------------------- | ---------------- | ----------------------------------------------------------- |
@@ -24,8 +26,8 @@ Copy from `D:\ComfyUI_windows_portable\ComfyUI\models` to `D:\ComfyUI_windows_po
 To copy the list in PowerShell 7, run this block from the filmMaker implementation checkout containing `profiles`. It reads the filenames from the shipped graphs. Robocopy skips matching files and can resume an interrupted copy.
 
 ```powershell
-$source = 'D:\ComfyUI_windows_portable\ComfyUI\models'
-$destination = 'D:\ComfyUI_windows_portable_filmMaker\ComfyUI\models'
+$source = Read-Host 'Full path to the source models folder'
+$destination = 'C:/ai/ComfyUI_windows_portable/ComfyUI/models'
 $folders = @{ unet_name = 'diffusion_models'; clip_name = 'text_encoders'; vae_name = 'vae'; lora_name = 'loras' }
 $weights = foreach ($profile in (Get-ChildItem ./profiles/*.json -ErrorAction Stop)) {
     $graph = Get-Content -LiteralPath $profile.FullName -Raw | ConvertFrom-Json -AsHashtable
@@ -58,7 +60,7 @@ Double-click **run.bat** in the filmMaker project folder, or run `.\run.bat` fro
 Start the generator in one PowerShell 7 terminal. The stock double-click launcher defaults to port 8188. This command gives the dedicated copy its own address.
 
 ```powershell
-Set-Location 'D:\ComfyUI_windows_portable_filmMaker'
+Set-Location 'C:/ai/ComfyUI_windows_portable'
 .\python_embeded\python.exe -s ComfyUI/main.py --windows-standalone-build --listen 127.0.0.1 --port 8189 --disable-auto-launch
 ```
 

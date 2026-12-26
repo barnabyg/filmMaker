@@ -89,7 +89,7 @@ export async function deleteProject(id: string) {
   if (
     db
       .prepare(
-        "SELECT 1 FROM cuts WHERE project_id=? AND status IN ('rendering','assembling')",
+        "SELECT 1 FROM cuts WHERE project_id=? AND status IN ('preparing','rendering','assembling')",
       )
       .get(id) ||
     db

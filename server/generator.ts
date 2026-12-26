@@ -55,6 +55,22 @@ export function referenceGraph(
   nodes["113"].inputs.filename_prefix = `filmMaker/${id}-reference`;
   return nodes;
 }
+// Keep the approved video graph, including its exact model and sampler inputs.
+// A generated Wan still is now a library image. Never run the still pass again.
+export function finalGraph(nodes: WorkflowGraph, take: Take) {
+  const h3 = take.profile === h3Profile.id;
+  const { width, height } = take.settings;
+  Object.assign(nodes[h3 ? "136" : "7"].inputs, { width, height });
+  nodes[h3 ? "92" : "14"].inputs.filename_prefix = `filmMaker/${take.id}`;
+  if (take.profile === openingProfile.id) {
+    for (const id of Object.keys(stillGraph)) delete nodes[id];
+    nodes["7"].inputs.start_image = ["15", 0];
+    nodes["15"] = structuredClone(openingGraph["15"]);
+    nodes["15"].inputs.image = take.openingImage?.sha256 ?? "";
+  }
+  return nodes;
+}
+
 export function buildGraph(take: Take): WorkflowGraph {
   if (take.profile === h3Profile.id) return h3Graph(take);
   const opening = take.profile === openingProfile.id;
@@ -152,7 +168,30 @@ async function queued(onResponse: () => void): Promise<QueueEntry[]> {
   return [...queue.queue_running, ...queue.queue_pending];
 }
 let referenceReleasePending = false;
-export async function freeGenerator(purpose?: string) {
+/** Total device usage, including other applications. Optional and sampled. */
+export async function usedVram() {
+  try {
+    const response = await request(
+      "/system_stats",
+      () => {},
+      { redirect: "error" },
+      5000,
+    );
+    const { devices } = await response.json();
+    const { vram_total: total, vram_free: free } = devices[0];
+    if (
+      Number.isSafeInteger(total) &&
+      total > 0 &&
+      Number.isSafeInteger(free) &&
+      free >= 0 &&
+      free <= total
+    )
+      return total - free;
+  } catch {
+    // A missing stats endpoint cannot prevent a render.
+  }
+}
+export async function freeGenerator(purpose?: string, minimumVram = 0) {
   const noop = () => {};
   try {
     if ((await queued(noop)).length)
@@ -185,6 +224,16 @@ export async function freeGenerator(purpose?: string) {
       )
     ) {
       if (!(await queued(noop)).length) {
+        if (
+          minimumVram &&
+          !(
+            Number.isFinite(devices[0]?.vram_free) &&
+            devices[0].vram_free >= minimumVram
+          )
+        )
+          throw Error(
+            `Insufficient free GPU memory for ${purpose}. Allow at least ${Math.ceil(minimumVram / 1024 ** 2)} MiB.`,
+          );
         referenceReleasePending = false;
         return;
       }
@@ -239,7 +288,7 @@ export async function submit(
     body: JSON.stringify({ prompt: graph, client_id: clientId }),
   });
   const submission = await res.json();
-  if (typeof submission.prompt_id !== "string")
+  if (typeof submission.prompt_id !== "string" || !submission.prompt_id.trim())
     throw Error("ComfyUI did not return a prompt ID");
   return submission.prompt_id;
 }
@@ -249,8 +298,10 @@ interface Output {
   type?: string;
 }
 interface History {
+  prompt?: QueueEntry;
   status?: {
     status_str?: string;
+    completed?: boolean;
     messages?: [string, { exception_message?: string }][];
   };
   outputs?: Record<string, Record<string, Output[]>>;
@@ -260,16 +311,24 @@ function savedOutput(job: History, node: string, extension: ".mp4" | ".png") {
     .flat()
     .find(
       (item) =>
-        item.type === "output" &&
-        item.filename?.toLowerCase().endsWith(extension),
+        item?.type === "output" &&
+        typeof item.filename === "string" &&
+        item.filename.toLowerCase().endsWith(extension) &&
+        (item.subfolder === undefined || typeof item.subfolder === "string"),
     );
   if (!output)
-    throw Error(
+    throw new NeedsReview(
       `ComfyUI output node ${node} returned no saved ${extension.slice(1).toUpperCase()}`,
     );
   return { filename: output.filename, subfolder: output.subfolder ?? "" };
 }
-async function waitForJob(id: string, onResponse: () => void) {
+export class ExecutionFailed extends Error {}
+async function waitForJob(
+  id: string,
+  node: string,
+  prefix: string,
+  onResponse: () => void,
+) {
   const deadline = Date.now() + 6 * 60 * 60 * 1000;
   while (Date.now() < deadline) {
     const history: Record<string, History> = await retryTransfer(async () => {
@@ -278,6 +337,8 @@ async function waitForJob(id: string, onResponse: () => void) {
         onResponse,
       );
       const history = (await response.json()) as Record<string, History>;
+      if (!history || typeof history !== "object" || Array.isArray(history))
+        throw new NeedsReview(`Malformed ComfyUI history for job ${id}`);
       if (
         !history[id] &&
         !(await queued(onResponse)).some((entry) => entry[1] === id)
@@ -286,40 +347,64 @@ async function waitForJob(id: string, onResponse: () => void) {
           `Job ${id} is missing from the ComfyUI queue and history`,
         );
       return history;
+    }).catch((error) => {
+      throw new NeedsReview(
+        `Cannot confirm history for job ${id}. ${(error as Error).message}`,
+      );
     });
     const job = history[id];
     if (!job) {
       await sleep(1000);
       continue;
     }
-    if (job.status?.status_str === "error") {
-      throw Error(
+    if (
+      job.prompt?.[1] !== id ||
+      job.prompt[2]?.[node]?.inputs?.filename_prefix !== prefix
+    )
+      throw new NeedsReview(
+        `ComfyUI history did not confirm the submitted graph for job ${id}`,
+      );
+    if (job.status?.status_str === "error" && job.status.completed === false) {
+      throw new ExecutionFailed(
         job.status.messages?.find(([name]) => name === "execution_error")?.[1]
           .exception_message ?? "ComfyUI execution failed",
       );
     }
+    if (job.status?.status_str !== "success" || job.status.completed !== true)
+      throw new NeedsReview(`Incomplete ComfyUI history for job ${id}`);
     return job;
   }
   throw new NeedsReview("ComfyUI did not finish the render within six hours");
 }
 export async function locateOutputs(
   id: string,
+  takeId: string,
   outputNode: string,
   generatedOpening: boolean,
   onResponse: () => void,
 ) {
-  const job = await waitForJob(id, onResponse);
+  const job = await waitForJob(
+    id,
+    outputNode,
+    `filmMaker/${takeId}`,
+    onResponse,
+  );
   return {
     output: savedOutput(job, outputNode, ".mp4"),
     stillOutput: generatedOpening ? savedOutput(job, "113", ".png") : undefined,
   };
 }
-export async function renderReference(graph: WorkflowGraph) {
+export async function locateReference(id: string, imageId: string) {
+  return savedOutput(
+    await waitForJob(id, "113", `filmMaker/${imageId}-reference`, () => {}),
+    "113",
+    ".png",
+  );
+}
+export async function submitReference(graph: WorkflowGraph) {
   const noop = () => {};
   referenceReleasePending = true;
-  const id = await submit(graph, noop);
-  const job = await waitForJob(id, noop);
-  return downloadImage(savedOutput(job, "113", ".png"), noop);
+  return submit(graph, noop);
 }
 function requestOutput(
   output: { filename: string; subfolder: string },

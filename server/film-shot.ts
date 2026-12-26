@@ -1,16 +1,24 @@
+import { nativeMediaProblem } from "./media.ts";
 import { isDeepStrictEqual } from "node:util";
 import { existsSync } from "node:fs";
+import { requireContinuity } from "./storyboard.ts";
 import { effectiveInputs, inputTarget } from "../shared/production.ts";
 import { openingProfile } from "../shared/opening.ts";
 import type { Shot, Storyboard } from "../shared/storyboard.ts";
 import type { Project, Take } from "../shared/types.ts";
 
-import { sourceFrame } from "./source-frame.ts";
+import { sourceFrame } from "../shared/source-frame.ts";
 import type { ExportFrame } from "../shared/types.ts";
-import { cutTimeline, defaultExport, type Cut } from "../shared/film.ts";
+import {
+  fitsSource,
+  cutTimeline,
+  defaultExport,
+  type Cut,
+} from "../shared/film.ts";
 import { projectImages } from "./assets.ts";
 import { findTake, takePath } from "./takes.ts";
 import { shotTake } from "./production.ts";
+import { checkSound } from "./sound-plan.ts";
 import { inventory, checkTake } from "./capabilities.ts";
 import { InputError } from "./http.ts";
 import { randomInt } from "node:crypto";
@@ -56,7 +64,11 @@ function continueFrom(
     },
   };
 }
-function renderInputs(take: Take, board: Storyboard, shot: Shot) {
+function renderInputs(
+  take: Take,
+  board: Storyboard,
+  shot: Shot,
+): Record<string, unknown> {
   const {
     projectId,
     shotId,
@@ -68,20 +80,28 @@ function renderInputs(take: Take, board: Storyboard, shot: Shot) {
     continuation,
   } = take;
   return {
-    projectId,
-    shotId,
-    profile,
-    prompt,
-    settings,
-    loras: loras ?? [],
-    references,
+    "Shot identity": [projectId, shotId],
+    "Workflow version": profile,
+    Prompt: prompt,
+    "Render settings": settings,
+    Adapters: (loras ?? []).map(({ file, stage, strength }) => ({
+      file,
+      stage,
+      strength,
+    })),
+    "Ordered references": references?.map(({ role, image }) => [
+      role,
+      image.sha256,
+    ]),
     // Retakes can inherit a generated still from another take. Only an
     // explicit storyboard binding is a changeable opening input.
-    openingImage:
-      profile === openingProfile.id && !continuation
-        ? effectiveInputs(board, shot).references[0]?.imageId
+    "Opening image":
+      profile === openingProfile.id &&
+      !continuation &&
+      effectiveInputs(board, shot).references.length
+        ? take.openingImage?.sha256
         : undefined,
-    continuation: continuation && {
+    "Continuation source": continuation && {
       shotId: continuation.shotId,
       takeId: continuation.takeId,
       pinned: continuation.binding?.pinnedTake,
@@ -95,9 +115,11 @@ export async function prepareShots(
   board: Storyboard,
   settings = defaultExport,
   focus?: string,
-  retry?: Cut,
+  sourceCut?: Cut,
+  target?: typeof settings,
 ) {
   if (!board.shots.length) throw new InputError("Add a shot to the storyboard");
+  checkSound(board, settings.fps, sourceCut);
   const required = new Set<string>();
   if (focus) {
     let source = board.shots.find((s) => s.id === focus);
@@ -110,21 +132,28 @@ export async function prepareShots(
         : undefined;
     }
   }
+  requireContinuity(board.shots, focus ? required : undefined);
   const catalog = await inventory(),
     images = projectImages(project.id),
     sources = new Map<string, Source>(),
     verified = new Set<string>();
   const candidates = new Map(
-    retry?.board.shots.map((shot, i) => [
+    sourceCut?.board.shots.map((shot, i) => [
       shot.id,
-      { shot, id: retry.takeIds[i] },
+      { shot, id: sourceCut.takeIds[i], board: sourceCut.board },
     ]),
   );
   const prepared: Take[] = [];
+  const impacts = [];
   const size = board.filmPreset
     ? { width: settings.width, height: settings.height }
     : undefined;
-  const timeline = cutTimeline({ board, settings, trims: retry?.trims });
+  const timeline = cutTimeline({
+    board,
+    settings,
+    trims: sourceCut?.trims,
+    sourceOffsets: sourceCut?.sourceOffsets,
+  });
   for (const [i, shot] of board.shots.entries()) {
     if (focus && !required.has(shot.id)) continue;
     try {
@@ -152,33 +181,74 @@ export async function prepareShots(
       }
       const candidate = candidates.get(shot.id);
       const previous = candidate && findTake(candidate.id);
-      const compatible =
+      if (previous?.draftTakeId && previous.profile === take.profile)
+        take.draftTakeId = previous.draftTakeId;
+      const before =
         previous &&
-        retry &&
         candidate &&
-        isDeepStrictEqual(
-          renderInputs(previous, retry.board, candidate.shot),
-          renderInputs(take, board, shot),
-        );
-      if (compatible) {
+        renderInputs(previous, candidate.board, candidate.shot);
+      const changes = before
+        ? Object.entries(renderInputs(take, board, shot))
+            .filter(([key, value]) => !isDeepStrictEqual(before[key], value))
+            .map(([key]) => key)
+        : [];
+      const compatible = !!before && !changes.length;
+      if (previous && (sourceCut?.status === "ready" || compatible))
         take.seed = previous.seed;
+      if (compatible && previous) {
         take.openingImage ??= previous.openingImage;
       }
       await checkTake(take, catalog, verified);
+      if (
+        target &&
+        (target.width !== settings.width || target.height !== settings.height)
+      )
+        await checkTake(
+          {
+            ...take,
+            settings: {
+              ...take.settings,
+              width: target.width,
+              height: target.height,
+            },
+          },
+          catalog,
+          verified,
+        );
       const selected =
         previous?.status === "ready" &&
         previous.media &&
-        previous.media.duration * settings.fps + 1 >=
-          timeline[i].frames - timeline[i].tail &&
+        fitsSource(previous.media, settings.fps, timeline[i]) &&
+        (!target || !nativeMediaProblem(previous, settings)) &&
         compatible &&
         existsSync(takePath(previous))
           ? previous
           : take;
+      if (sourceCut?.status === "ready") {
+        const render = selected !== previous;
+        const reason = !render
+          ? "Inputs unchanged"
+          : !previous
+            ? "New shot"
+            : changes.length
+              ? `${changes.join(", ")} changed`
+              : "Selected footage unavailable or too short";
+        const link = take.continuation;
+        const source = link
+          ? board.shots.findIndex((s) => s.id === link.shotId) + 1
+          : 0;
+        impacts.push({
+          render,
+          reason: link
+            ? `${reason} · ${link.binding?.pinnedTake ? "Pinned to" : "Follows"} shot ${source}, ${link.binding?.cutEnd ? "last displayed frame" : `frame ${link.frame}`}`
+            : reason,
+        });
+      }
       sources.set(shot.id, {
         shot,
         take: selected,
         end: {
-          frame: timeline[i].frames - timeline[i].tail - 1,
+          frame: timeline[i].sourceEnd - 1,
           fps: settings.fps,
         },
       });
@@ -194,5 +264,5 @@ export async function prepareShots(
       );
     }
   }
-  return prepared;
+  return { takes: prepared, impacts };
 }
