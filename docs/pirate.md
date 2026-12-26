@@ -56,3 +56,25 @@ Record first-pass outcomes for draft and final separately. Count a pass only wit
 Each pass JSON records the environment, storyboard, take IDs, submitted graphs, generated reference metadata, video render count, elapsed milliseconds, samples and peak device VRAM in bytes. Timing includes browser startup, planning where applicable, rendering, transfer, assembly and polling until completion. Add human review time for total active time. Count approval as one intervention. Divide summed decoded source seconds across both passes by the final delivered seconds only when a usable final exists. On interruption the driver records the latest available job and takes. If `costIncomplete` is true, counts and seconds are known minimums. A null total means no snapshot was available. Failed media without a measured duration contributes no known seconds. Peaks use device total less free memory roughly once per second and can miss spikes.
 
 If a pass fails, times out or has an uncertain submission, inspect its JSON, the saved library and generator queue before taking further action. The driver never retries an approved final automatically. Retain the study directory outside Playwright's disposable output. Report aggregate findings without publishing footage.
+
+## RTX 3090 draft study, 26 December 2026
+
+**Hold for review.** The original single prompt produced a playable draft after three preparation failures. No shot prompts were edited and no images were imported. The run used the setup above with ComfyUI 0.48.0, Qwen4 and Node 24.24. The first attempt failed before any video submission. The recovered draft is the first video selection. No footage repair, human approval or final render has taken place.
+
+| Attempt                                      | Measured time | Outcome                                                                                            |
+| -------------------------------------------- | ------------: | -------------------------------------------------------------------------------------------------- |
+| First launch                                 |    2 min 20 s | The opening location was missing.                                                                  |
+| Fresh retry                                  |          41 s | The planner omitted a blank field for a continuity exception.                                      |
+| Fresh retry                                  |    7 min 36 s | Six stills were saved. A literal action check rejected a paraphrase.                               |
+| Resume from the saved outline and six stills |   12 min 15 s | Four verified H3 takes, 40.5 s of source for 20 s of draft. Peak sampled device use was 23.50 GiB. |
+
+The attempts totalled 22 min 51 s of measured studio time, excluding diagnosis, code changes, service startup and human review. There were three operator retries across the attempts, including one recorded intervention in the recovered study. The studio saved the selection, seeds, ordered image hashes and submitted graphs locally. The 512 × 288 export has 480 frames at 24 fps. All four intervals contain stereo audio, with an overall peak of −18.6 dBFS. Listening review is pending.
+
+| Draft interval |    H3 seed | Observations from sampled frames                                                                                            |
+| -------------- | ---------: | --------------------------------------------------------------------------------------------------------------------------- |
+| 0–5 s          | 4163532923 | The captain scans the horizon at the wheel.                                                                                 |
+| 5–9 s          | 1203149505 | He releases one hand. A sail appears behind him while he looks ahead.                                                       |
+| 9–14 s         |  177641562 | He draws the telescope and brings it to his eye. It is hard to distinguish extension from drawing out an already long tube. |
+| 14–20 s        | 4242914310 | His coat changes to tan and his hair changes. A wheel spoke partly obscures the distant ship.                               |
+
+The planner requested four different character portraits for the same captain. The subsequent portrait reuse change passed a simulated browser test. It has yet to be tested on fresh footage. Keep this study separate from any future run with that change.
