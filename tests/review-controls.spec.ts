@@ -32,6 +32,9 @@ test("the audio report keeps unresolved critical cases separate from missed erro
     missedCritical: 0,
   });
   expect(report.totals.cases).toBe(report.cases.length);
+  expect(report.sources.waveform).toEqual(report.totals);
+  for (const name of ["missing", "late", "truncated"])
+    expect(report.categories[name].hits).toBe(1);
   expect(report.cases).toContainEqual(
     expect.objectContaining({
       id: "missing-line",

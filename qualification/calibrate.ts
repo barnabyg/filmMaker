@@ -14,16 +14,21 @@ interface Result {
 // Only the pre-labelled event counts. A different problem in the same shot
 // cannot earn credit for detecting the error we put in the control.
 function count(rows: Result[]) {
-  const n = (expected: Result["expected"], actual: Result["actual"]) =>
+  const countOutcomes = (
+    expected: Result["expected"],
+    actual: Result["actual"],
+  ) =>
     rows.filter((r) => r.expected === expected && r.actual === actual).length;
   return {
     cases: rows.length,
-    hits: n("fail", "fail"),
-    correctPasses: n("pass", "pass"),
-    missedCritical: n("fail", "pass"),
-    falseAlarms: n("pass", "fail"),
-    unresolved: n("pass", "inconclusive") + n("fail", "inconclusive"),
-    unresolvedCritical: n("fail", "inconclusive"),
+    hits: countOutcomes("fail", "fail"),
+    correctPasses: countOutcomes("pass", "pass"),
+    missedCritical: countOutcomes("fail", "pass"),
+    falseAlarms: countOutcomes("pass", "fail"),
+    unresolved:
+      countOutcomes("pass", "inconclusive") +
+      countOutcomes("fail", "inconclusive"),
+    unresolvedCritical: countOutcomes("fail", "inconclusive"),
   };
 }
 
@@ -62,6 +67,7 @@ async function pictures(dir: string) {
       seconds: evidence && evidence.frame / cut.settings.fps,
       issue: report.issue,
       evaluator: report.score.evaluator,
+      source: report.model ? "vision" : "unavailable",
       sha256: createHash("sha256")
         .update(await readFile(file))
         .digest("hex"),
@@ -88,19 +94,22 @@ const cases =
   mode === "picture"
     ? await pictures(dir)
     : await (await import("./audio-controls.ts")).audioControls(dir, speechDir);
-const categories = Object.fromEntries(
-  [...new Set(cases.map((row) => row.category))].map((name) => [
-    name,
-    count(cases.filter((row) => row.category === name)),
-  ]),
-);
+function groupedBy(field: "source" | "category") {
+  return Object.fromEntries(
+    [...new Set(cases.map((row) => row[field]))].map((name) => [
+      name,
+      count(cases.filter((row) => row[field] === name)),
+    ]),
+  );
+}
 const report = {
-  version: 1,
+  version: 2,
   mode,
   startedAt: new Date(started).toISOString(),
   elapsedMs: Date.now() - started,
   totals: count(cases),
-  categories,
+  categories: groupedBy("category"),
+  sources: groupedBy("source"),
   cases,
 };
 const filename = path.join(dir, `${mode}.json`);
