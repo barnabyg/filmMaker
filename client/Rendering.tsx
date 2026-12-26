@@ -102,7 +102,11 @@ export function Rendering({
     rendering: renderingTitle,
     assembling: "Assembling film",
     ready: "Film complete",
-    review: "Retakes ready",
+    review: cut.repair?.attention
+      ? "Needs attention"
+      : cut.repair?.passed
+        ? "Checks passed"
+        : "Retakes ready",
     failed: "Job interrupted",
   }[phase];
   return (

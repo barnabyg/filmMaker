@@ -183,7 +183,9 @@ test("a low-resolution pin blocks promotion and a replacement full-size pin keep
   expect(submissions).toHaveLength(3);
   await save([first]);
   await button("Generate film").click();
-  await button("Review cut").click({ timeout: 60000 });
+  // The previous draft remains reviewable while its high-resolution replacement renders.
+  await button("Review & export").click();
+  await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
   const [high] = (await current()).takeIds;
   await save([first, pinned(high)]);
   await button("Draft and review").click();

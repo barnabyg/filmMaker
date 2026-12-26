@@ -194,7 +194,12 @@ export async function editFilm(
       visiting.delete(i);
     }
     for (const index of jobs) render(index);
+    const manualSelections = new Set(current.manualSelections);
+    if (data.action === "select" || data.action === "offset")
+      manualSelections.add(String(data.shotId));
+    if (!compareFirst) for (const id of marked) manualSelections.add(id);
     return {
+      manualSelections: [...manualSelections],
       projectId: project.id,
       board,
       settings,
