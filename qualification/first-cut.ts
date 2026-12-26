@@ -2,7 +2,7 @@ import { chromium, expect, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
-import { pendingPromotion, type FilmState } from "../shared/film.ts";
+import { pendingPromotion, type FilmState, type Cut } from "../shared/film.ts";
 import { inspectMedia } from "../server/media.ts";
 import type { WorkflowGraph } from "../server/generator.ts";
 import type { Take } from "../shared/types.ts";
@@ -61,11 +61,16 @@ export async function get<T>(url: string): Promise<T> {
   return r.json();
 }
 
-export async function waitForFilm(projectUrl: string, timeoutMs: number) {
+export async function waitForFilm(
+  projectUrl: string,
+  timeoutMs: number,
+  observe?: (latest: Cut) => Promise<void>,
+) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const { latest } = await get<FilmState>(`${projectUrl}/films`);
     if (!latest) throw Error("Film job missing");
+    await observe?.(latest);
     if (
       (!pendingPromotion(latest) &&
         !["preparing", "rendering", "assembling"].includes(latest.status)) ||

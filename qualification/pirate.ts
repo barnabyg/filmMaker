@@ -39,7 +39,11 @@ const criteria = {
   sound: "",
 };
 
-type Environment = { backend: string; planner?: string };
+type Environment = {
+  backend: string;
+  planner?: string;
+  filmTimeoutMs?: number;
+};
 
 export async function pirateDraft(dir: string, environment: Environment) {
   await mkdir(dir);
@@ -148,6 +152,14 @@ async function run(dir: string, environment: Environment, draft?: Approved) {
   const sampling = sample(backend, stats, stop.signal);
   let cut: Cut | undefined;
   let takes: Take[] = [];
+  let measured = false;
+  let projectUrl: string | undefined;
+  async function snapshot(latest: Cut) {
+    cut = latest;
+    const all = await get<Take[]>(`${projectUrl}/takes`);
+    takes = all.filter((t) => !draft?.cut.takeIds.includes(t.id));
+    measured = true;
+  }
   const report = () => ({
     ...stats,
     elapsedMs: Date.now() - stats.startedAt,
@@ -155,13 +167,24 @@ async function run(dir: string, environment: Environment, draft?: Approved) {
     environment,
     cut,
     takes,
-    videoRenders: takes.filter((t) => t.submission?.promptId).length,
-    generatedSeconds: takes.reduce(
-      (sum, t) =>
-        sum +
-        (t.media?.frames && t.media.fps ? t.media.frames / t.media.fps : 0),
-      0,
-    ),
+    costIncomplete:
+      !measured ||
+      takes.some(
+        (t) =>
+          t.submission?.sentAt &&
+          (!t.submission.promptId || !t.media?.frames || !t.media.fps),
+      ),
+    videoRenders: measured
+      ? takes.filter((t) => t.submission?.promptId).length
+      : null,
+    generatedSeconds: measured
+      ? takes.reduce(
+          (sum, t) =>
+            sum +
+            (t.media?.frames && t.media.fps ? t.media.frames / t.media.fps : 0),
+          0,
+        )
+      : null,
     deliveredSeconds: 0,
   });
   try {
@@ -182,14 +205,16 @@ async function run(dir: string, environment: Environment, draft?: Approved) {
     const job = draft
       ? await promote(app.url, dir, draft)
       : await firstCut(app.url, "Pirate captain", scenario, "Draft and review");
-    const projectUrl = `${app.url}/api/projects/${job.projectId}`;
+    projectUrl = `${app.url}/api/projects/${job.projectId}`;
     cut = job;
-    cut = await waitForFilm(projectUrl, 6 * 60 * 60 * 1000);
+    cut = await waitForFilm(
+      projectUrl,
+      environment.filmTimeoutMs ?? 6 * 60 * 60 * 1000,
+      snapshot,
+    );
     stop.abort();
     await sampling;
     const elapsedMs = Date.now() - stats.startedAt;
-    const all = await get<Take[]>(`${projectUrl}/takes`);
-    takes = all.filter((t) => !draft?.cut.takeIds.includes(t.id));
     if (cut.status !== "ready") throw Error(cut.error ?? cut.status);
     expect(cut.id).toBe(job.id);
     if (draft) expect(cut.approvedDraftId).toBe(draft.cut.id);
@@ -263,8 +288,20 @@ async function run(dir: string, environment: Environment, draft?: Approved) {
       approveFinal: draft ? undefined : false,
     });
   } catch (error) {
+    let snapshotError: string | undefined;
+    if (projectUrl && cut) {
+      try {
+        const state = await get<FilmState>(`${projectUrl}/films`);
+        await snapshot(state.latest ?? cut);
+      } catch (failure) {
+        snapshotError = String(failure);
+      }
+    }
+    const evidence = report();
     await save(dir, `${pass}.json`, {
-      ...report(),
+      ...evidence,
+      snapshotError,
+      costIncomplete: evidence.costIncomplete || !!snapshotError,
       status:
         cut?.pauseRequested || cut?.status === "review" ? "paused" : "failed",
       error: error instanceof Error ? error.message : String(error),

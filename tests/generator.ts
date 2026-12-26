@@ -98,6 +98,7 @@ export async function startGenerator(
     incompleteHistory: false,
     holdMedia: false,
     holdFirst: false,
+    holdHistory: 0,
     holdSecond: false,
     holdInventoryAfter: 0,
   };
@@ -351,6 +352,7 @@ export async function startGenerator(
           }),
         );
       if (faults.holdFirst && url.pathname === "/history/1") await firstHeld;
+      if (url.pathname === `/history/${faults.holdHistory}`) await held;
       if (faults.holdSecond && url.pathname === "/history/2") {
         // Send one matching step followed by an unrelated job on the same stream.
         for (const prompt_id of ["2", "other"]) {

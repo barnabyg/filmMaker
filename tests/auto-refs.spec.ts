@@ -558,6 +558,41 @@ test("pirate qualification rejects scaled draft sources before approval", async 
   expect(generator.submissions).toHaveLength(4);
 });
 
+test("pirate timeout retains the last accepted render and measured seconds", async ({
+  services,
+}, info) => {
+  services.reply = piratePlan;
+  const { generator, planner } = services;
+  await mockDraft(generator);
+  generator.faults.holdHistory = 4;
+  try {
+    await expect(
+      pirateDraft(info.outputPath("run"), {
+        backend: generator.url,
+        planner,
+        filmTimeoutMs: 8000,
+      }),
+    ).rejects.toThrow(/timed out/);
+    const report = JSON.parse(
+      await readFile(info.outputPath("run", "draft.json"), "utf8"),
+    );
+    expect(report).toMatchObject({
+      status: "failed",
+      videoRenders: 2,
+      generatedSeconds: 10.125,
+      costIncomplete: true,
+      cut: { status: "rendering" },
+    });
+    expect(report.takes).toContainEqual(
+      expect.objectContaining({
+        submission: expect.objectContaining({ promptId: "4" }),
+      }),
+    );
+  } finally {
+    generator.release();
+  }
+});
+
 test("pirate qualification flags a silent soundtrack before approval", async ({
   services,
 }, info) => {
@@ -641,6 +676,20 @@ test("pirate qualification stops with local evidence for human review", async ({
     /managed Qwen4/,
   );
   expect(generator.submissions).toHaveLength(4);
+  generator.faults.holdHistory = 6;
+  try {
+    await expect(
+      pirateFinal(dir, { ...environment, filmTimeoutMs: 8000 }),
+    ).rejects.toThrow(/timed out/);
+    expect(await load("final.json")).toMatchObject({
+      status: "failed",
+      videoRenders: 2,
+      generatedSeconds: 10.125,
+      costIncomplete: true,
+    });
+  } finally {
+    generator.release();
+  }
   await promote();
   const finished = await load("final.json");
   expect(finished).toMatchObject({
