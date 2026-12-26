@@ -5,7 +5,7 @@ import { startGenerator } from "./generator.ts";
 import { generateFilm, startStudio } from "./studio.ts";
 import { readFile } from "node:fs/promises";
 import { playFilm } from "./cyclist.ts";
-import { footage } from "./footage.ts";
+import { footage, frameNumbers } from "./footage.ts";
 
 const rider = {
   subject: "Cyclist",
@@ -127,6 +127,217 @@ const test = base.extend<{
       planner.close();
     }
   },
+});
+
+test("Make first cut renders the pirate draft after the filmmaker closes the browser", async ({
+  page,
+  studio,
+}) => {
+  const captain = {
+    subject: "Captain",
+    role: "Character",
+    details: "Pirate in blue",
+  };
+  const sea = {
+    subject: "Sea",
+    role: "Setting",
+    details: "Ship on the horizon",
+  };
+  const outline = [
+    {
+      ...beats[0],
+      scene: "Wheel",
+      action: "spots a sail and extends a brass telescope",
+      pictures: [captain],
+    },
+    {
+      ...beats[1],
+      scene: "Horizon",
+      action: "sees another ship",
+      pictures: [sea],
+    },
+  ];
+  studio.reply = (request) => plan(request, outline);
+  const { generator } = studio;
+  generator.faults.holdFirst = true;
+  generator.outputOverrides.set(3, footage("red", 10, true));
+  generator.outputOverrides.set(4, footage("blue", 10, true));
+  const scenario =
+    "A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.";
+  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  const url = page.url();
+  await page.getByLabel("Scenario").fill(scenario);
+  await expect(page.getByText(/Guided target.*20 s.*scenario/)).toBeVisible();
+  const summary = page.getByLabel("First cut settings");
+  await expect(summary).toContainText(
+    /Draft 512 × 288.*Final 1024 × 576.*24 fps/,
+  );
+  const context = page.context();
+  try {
+    await page.getByRole("button", { name: "Make first cut" }).click();
+    await expect(page.getByLabel("Film job", { exact: true })).toContainText(
+      /Planning|Preparing references/,
+    );
+    await page.close();
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 30000 })
+      .toBe(1);
+  } finally {
+    generator.releaseFirst();
+  }
+  await expect
+    .poll(() => generator.submissions.length, { timeout: 60000 })
+    .toBe(4);
+  const reopened = await context.newPage();
+  await reopened.goto(url);
+  await expect(
+    reopened.getByText("Character · Captain", { exact: true }),
+  ).toBeVisible();
+  await expect(reopened.getByText("Total cut length · 20 s")).toBeVisible();
+  await reopened.getByRole("button", { name: "Review & export" }).click();
+  const player = reopened.getByLabel("Draft player");
+  await expect(player).toBeVisible({ timeout: 60000 });
+  const src = await player.evaluate(async (v: HTMLVideoElement) => {
+    await v.play();
+    return v.currentSrc;
+  });
+  const mp4 = await reopened.request.get(src);
+  expect(
+    Math.abs(frameNumbers(await mp4.body()).length - 480),
+  ).toBeLessThanOrEqual(1);
+  expect(generator.submissions).toHaveLength(4);
+  const shots = generator.submissions.slice(2).map((g) => g["136"].inputs);
+  expect(shots[0].prompt).toContain("extends a brass telescope");
+  expect(shots[1].prompt).toContain("sees another ship");
+  for (const shot of shots)
+    expect(shot).toMatchObject({ width: 512, height: 288 });
+});
+
+test("Make first cut keeps the brief, output and completed references when the next image fails", async ({
+  page,
+  studio,
+}) => {
+  const { generator } = studio;
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  generator.faults.rejectSetting = true;
+  const scenario = "A cyclist enters the station and sits on the bench.";
+  await button("Brief").click();
+  await page.getByLabel("Scenario").fill(scenario);
+  await page.getByText("Film format", { exact: true }).click();
+  await page.getByLabel("Aspect ratio").selectOption("portrait");
+  await page.getByLabel("Film frame rate").fill("16");
+  await expect(page.getByLabel("First cut settings")).toContainText(
+    /Draft 288 × 512.*Final 576 × 1024.*16 fps/,
+  );
+  await button("Make first cut").click();
+  const job = page.getByLabel("Film job", { exact: true });
+  await expect(job).toContainText(
+    /Preparing references.*Setting generation failed.*Brief.*Make first cut/s,
+    { timeout: 30000 },
+  );
+  await button("Storyboard").click();
+  await button("Open library").click();
+  await expect(button("Cyclist")).toBeVisible();
+  await studio.restart();
+  await button("Generate").click();
+  await expect(job).toContainText(/Setting generation failed/);
+  await button("Brief").click();
+  await expect(page.getByLabel("Scenario")).toHaveValue(scenario);
+  await expect(page.getByLabel("First cut settings")).toContainText(
+    /Draft 288 × 512.*Final 576 × 1024.*16 fps/,
+  );
+  generator.faults.rejectSetting = false;
+  generator.outputOverrides.set(3, footage("red", 10, true));
+  generator.outputOverrides.set(4, footage("blue", 10, true));
+  studio.reply = (request) =>
+    request.stage === "outline" ? {} : plan(request);
+  await button("Make first cut").click();
+  await expect(button("Review cut")).toBeVisible({ timeout: 60000 });
+  expect(generator.submissions).toHaveLength(4);
+  expect(generator.submissions[1]["5"].inputs.text).toContain(station.details);
+  await button("Storyboard").click();
+  await expect(
+    page.getByText("Setting · Station", { exact: true }),
+  ).toBeVisible();
+});
+
+test("Make first cut stops for a concurrent locked storyboard without submitting video", async ({
+  page,
+  studio,
+}) => {
+  const { generator } = studio;
+  generator.faults.holdFirst = true;
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Brief").click();
+  await page.getByLabel("Scenario").fill("A cyclist arrives.");
+  try {
+    await button("Make first cut").click();
+    const other = await page.context().newPage();
+    await expect(page.getByLabel("Film job", { exact: true })).toContainText(
+      "Preparing references",
+      { timeout: 30000 },
+    );
+    await other.goto(page.url());
+    const edit = (name: string) =>
+      other.getByRole("button", { name, exact: true });
+    await edit("Add first shot").click();
+    await other
+      .getByLabel("Render prompt", { exact: true })
+      .fill("Keep my opening.");
+    await edit("Lock shot").click();
+    await edit("Save storyboard").click();
+    await expect(other.getByLabel("Storyboard status")).toContainText(
+      "Saved revision 2",
+    );
+    await other.close();
+  } finally {
+    generator.releaseFirst();
+  }
+  const alert = page.getByLabel("Film job", { exact: true }).getByRole("alert");
+  await expect(alert).toContainText(/storyboard changed.*Reload/i, {
+    timeout: 30000,
+  });
+  await expect(alert).not.toContainText("Make first cut");
+  await page.reload();
+  await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
+    "Keep my opening.",
+  );
+  await expect(button("Unlock shot")).toBeVisible();
+  await button("Brief").click();
+  await expect(button("Make first cut")).toHaveCount(0);
+  expect(generator.submissions.every((graph) => !!graph["113"])).toBe(true);
+});
+
+test("Make first cut reports interrupted reference preparation after a studio restart", async ({
+  page,
+  studio,
+}) => {
+  const { generator } = studio;
+  generator.faults.holdFirst = true;
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const scenario = "A cyclist enters a station.";
+  await button("Brief").click();
+  await page.getByLabel("Scenario").fill(scenario);
+  try {
+    await button("Make first cut").click();
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 30000 })
+      .toBe(1);
+    await studio.restart();
+    await button("Generate").click();
+    await expect(page.getByLabel("Film job", { exact: true })).toContainText(
+      /Preparing references.*interrupted.*Check ComfyUI.*Make first cut/s,
+    );
+    await button("Brief").click();
+    await expect(page.getByLabel("Scenario")).toHaveValue(scenario);
+    await expect(button("Make first cut")).toBeEnabled();
+    expect(generator.submissions).toHaveLength(1);
+  } finally {
+    generator.releaseFirst();
+  }
 });
 
 test("stop an impossible H3 assignment before spending time generating images", async ({

@@ -378,6 +378,11 @@ export function Storyboard({
     select(shot.id);
     edit({ ...board, shots });
   }
+  function refreshImages() {
+    return api<ImageAsset[]>(assets.endpoint)
+      .then((images) => images.forEach(assets.onImport))
+      .catch((e) => setError(String(e)));
+  }
   async function plan(guided: boolean, prepareReferences = false) {
     setOperation("planning");
     setPlanError("");
@@ -395,11 +400,7 @@ export function Storyboard({
       setPlanError(e instanceof Error ? e.message : String(e));
       setStatus(dirty ? "Unsaved changes" : `Saved revision ${board.revision}`);
     } finally {
-      if (prepareReferences) {
-        await api<ImageAsset[]>(assets.endpoint)
-          .then((images) => images.forEach(assets.onImport))
-          .catch((e) => setError(String(e)));
-      }
+      if (prepareReferences) await refreshImages();
       setOperation("idle");
     }
   }
@@ -602,6 +603,7 @@ export function Storyboard({
     !shot || (shot.locked && scope.startsWith("scene:"));
   const disabled = !!busy || !saved || !!draft;
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const [firstCut, setFirstCut] = useState<HTMLDivElement | null>(null);
   const showDetails = correction && !disabled && !proposal;
   const checkSummary =
     proposal && stage !== "Brief" ? (
@@ -692,6 +694,7 @@ export function Storyboard({
         <div hidden={stage !== "Brief"} className="planning-stage">
           <fieldset disabled={disabled}>
             <FilmBrief
+              firstCut={setFirstCut}
               scenarioRef={scenarioRef}
               reviewing={!!proposal}
               brief={board.brief}
@@ -1156,6 +1159,25 @@ export function Storyboard({
             <section className="production-pane project-settings">
               <FilmStudio
                 board={board}
+                firstCut={firstCut}
+                onImages={refreshImages}
+                onFirstCut={(next, submitted) => {
+                  if (submitted) {
+                    if (
+                      pendingDraft.current !== submitted &&
+                      pendingDraft.current
+                    )
+                      return;
+                    clearMatchingDraft();
+                    setDirty(false);
+                    navigate("Generate");
+                  } else if (disabled || dirty || proposal) return;
+                  invalidate();
+                  setBoard(next);
+                  setSaved(next);
+                  setStatus(`Saved revision ${next.revision}`);
+                  setError("");
+                }}
                 setPreset={(filmPreset, h3Resolution) =>
                   edit({ ...board, filmPreset, h3Resolution })
                 }

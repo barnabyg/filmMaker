@@ -20,6 +20,7 @@ import {
 import { type Ref, useEffect, useRef, useState } from "react";
 export function FilmBrief({
   scenarioRef,
+  firstCut,
   brief,
   change,
   plan,
@@ -28,6 +29,7 @@ export function FilmBrief({
   error,
 }: {
   scenarioRef: Ref<HTMLTextAreaElement>;
+  firstCut: Ref<HTMLDivElement>;
   brief: Brief;
   change: (next: Brief) => void;
   plan: (guided: boolean, prepareReferences?: boolean) => void;
@@ -140,6 +142,7 @@ export function FilmBrief({
           Create missing references with Wan when planning timed beats
         </label>
       </div>
+      {!reviewing && <div ref={firstCut} className="first-cut" />}
     </section>
   );
 }

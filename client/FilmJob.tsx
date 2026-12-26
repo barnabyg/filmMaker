@@ -46,6 +46,7 @@ export function describeJob({
     );
   const status = {
     idle: "",
+    preparing: cut?.firstCut?.stage ?? "Preparing draft",
     cancelling: "Cancelling",
     pausing: "Pausing",
     paused: "Paused",
@@ -116,6 +117,7 @@ export function FilmJob({
   });
   const heading = {
     idle: "",
+    preparing: cut.firstCut?.stage ?? "Preparing draft",
     cancelling: "Cancelling after the active shot",
     pausing: "Pausing after the active shot",
     paused: "Paused",
@@ -149,14 +151,18 @@ export function FilmJob({
         )}
       </div>
       <div className="job-count">
-        <p>
-          {completed} of {progress.length} shots completed
-        </p>
-        <progress
-          aria-label="Shots completed"
-          value={completed}
-          max={progress.length}
-        />
+        {progress.length > 0 && (
+          <>
+            <p>
+              {completed} of {progress.length} shots completed
+            </p>
+            <progress
+              aria-label="Shots completed"
+              value={completed}
+              max={progress.length}
+            />
+          </>
+        )}
         <p>
           Elapsed ·{" "}
           {cut.startedAt
@@ -229,7 +235,12 @@ export function FilmJob({
         <p>Retry the saved storyboard and reuse compatible completed takes.</p>
       )}
       {cut.status === "failed" && !unresolved && (
-        <p role="alert">Film failed · {cut.error}</p>
+        <p role="alert">
+          {cut.firstCut && !progress.length
+            ? cut.firstCut.stage
+            : "Film failed"}{" "}
+          · {cut.error}
+        </p>
       )}
       <dialog
         aria-label="Job details"

@@ -136,6 +136,20 @@
 .brief-runtime input[type="number"] {
   width: 7rem;
 }
+.first-cut {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  width: 100%;
+  padding-block: 12px;
+  border-block: 1px solid #40525e;
+}
+.first-cut:empty {
+  display: none;
+}
+.first-cut output {
+  color: #bfd0da;
+}
 .reference-creator img {
   display: block;
   width: 100%;

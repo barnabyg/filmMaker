@@ -62,6 +62,21 @@ To try this on a completed film, open one storyboard shot and mark another for a
 
 The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the default port, `FILMMAKER_LIBRARY` to choose the project library (default `projects` in the project root), and `COMFYUI_URL` to change the default generator address of `http://127.0.0.1:8189`. The library contains the SQLite catalogue and project folders with original take media. Stop the service before copying an entire library for backup.
 
+## Make a first cut from a scenario
+
+On the [configured Windows PC](docs/dedicated-comfyui.md), with a working storyboard planner and the Wan still and H3 workflows installed, run this command in PowerShell 7 from the repository root.
+
+```powershell
+./run.bat
+```
+
+1. Create an empty project, open **Brief** and enter “A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.”
+2. Check the guided duration and both sizes. A fresh H3 project uses a 512 × 288 draft and a 1024 × 576 final target at 24 fps in this flow. Override the duration or open **Film format** to change the target and frame rate. The manual storyboard keeps its existing defaults.
+3. Select **Make first cut**. Once **Generate** shows the job, close the browser and leave the studio running. The studio saves the scenario, plans the shots, creates missing references and saves the editable storyboard. It checks both sizes and renders only the draft.
+4. Reopen the project. In **Review & export**, play or download the 20-second draft. In **Storyboard**, check that the submitted actions include extending the telescope and revealing the other ship. Inspect the footage to judge whether those actions are visible.
+
+If the run stops, open **Generate** for the failed stage and recovery instructions. For a failed reference batch, fix the reported problem and repeat **Make first cut** with the same brief and settings to reuse saved images. After a studio interruption, check ComfyUI for unfinished work first. Once shots are saved, use **Retry draft** or edit the storyboard. A concurrent save stops preparation. **Make first cut** requires an empty storyboard so it cannot replace an existing plan or locked shots.
+
 ## Plan and edit a storyboard
 
 Use [local visual review](docs/visual-review.md) to compare an exported cut against the saved action and continuity plan. **Inspect picture** also works without a vision model.
@@ -93,7 +108,7 @@ Add enough shots to fill the storyboard. Each new card scrolls into view beside 
 
 New projects use **MiniMax H3 · Ref2VA**. New H3 shots start at 4 seconds and use a Character image, a Setting image or one of each. For text-only shots, choose **Wan 2.2 · Text to video** under **Project workflow**. **Standalone test render** follows the project workflow until you select another workflow there.
 
-New films start in Landscape at Draft quality. Choose Landscape, Portrait or Square, then Draft or High. Save the storyboard to keep the format and quality. The selected dimensions apply to every shot, generated opening still and the final MP4. Frame rate applies to the next generation. The model defaults below are available in **Standalone test render**.
+Manual storyboards start in Landscape at Draft quality. Choose Landscape, Portrait or Square, then Draft or High. Save the storyboard to keep the format and quality. The selected dimensions apply to every shot, generated opening still and the final MP4. Frame rate applies to the next generation. The model defaults below are available in **Standalone test render**.
 
 | Workflow    | Model default | Landscape (16:9)        | Portrait (9:16)         | Square (1:1)  |
 | ----------- | ------------- | ----------------------- | ----------------------- | ------------- |
@@ -125,7 +140,7 @@ The landscape example reopens an eight-second 512 × 288 draft at 24 fps with so
 
 Each running studio owns one library exclusively. To start a second studio, choose a different `FILMMAKER_LIBRARY` and port. After a crash, the operating system releases ownership so the studio can recover its jobs.
 
-Choose **Configuration → Storyboard planner → LLM provider**, then **Save planner**. The selection applies to **Plan shots**, **Plan timed beats** and **Draft image prompts** in every project and persists in `%LOCALAPPDATA%/filmMaker/planner.txt`. Both planning buttons send the brief, storyboard and reference metadata, including descriptions. **Plan timed beats** makes multiple requests, including a check of the compiled prompts against the scenario. **Draft image prompts** sends the scenario and visual style with instructions for the requested roles. Images stay in the library.
+Choose **Configuration → Storyboard planner → LLM provider**, then **Save planner**. The selection applies to **Make first cut**, **Plan shots**, **Plan timed beats** and **Draft image prompts** in every project and persists in `%LOCALAPPDATA%/filmMaker/planner.txt`. Planning sends the brief, storyboard and reference metadata, including descriptions. **Make first cut** and **Plan timed beats** make multiple requests, including a check of the compiled prompts against the scenario. **Draft image prompts** sends the scenario and visual style with instructions for the requested roles. Images stay in the library.
 
 - **Local LLM (KoboldCpp)** — On the Windows setup below, **Plan shots** starts Qwen4 automatically. Elsewhere, start KoboldCpp with a model loaded. Choose **Check planner** to see the active model. filmMaker reads the model ID from `http://127.0.0.1:5001/v1/models` before planning and calls the same server’s `/v1/chat/completions` without credentials. Change the port under **Configuration → KoboldCpp**. Before each request, filmMaker asks KoboldCpp for its context size and token count, then reserves 32 tokens for formatting and limits the reply to the remaining space. **Plan shots** allows up to 8,192 reply tokens and retries a truncated reply once with more concise descriptions. **Draft image prompts** allows up to 4,096 reply tokens. If planning still reaches the limit, increase the model’s context size or shorten the brief or storyboard. If the local request fails, filmMaker keeps your data local.
 - **OpenAI API** — Set the server-side `OPENAI_API_KEY` before launching the studio. The default model is `gpt-4.1-mini`. The configuration page checks for a key locally. Both **Plan shots** and **Draft image prompts** make API requests when OpenAI is selected.

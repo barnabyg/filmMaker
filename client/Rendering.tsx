@@ -94,6 +94,7 @@ export function Rendering({
     : "Preparing shots";
   const heading = {
     idle: "",
+    preparing: cut.firstCut?.stage,
     cancelling: "Cancelling film",
     pausing: renderingTitle,
     paused: "Paused",

@@ -125,6 +125,7 @@ export async function preparePictures(
   board: Storyboard,
   fps: number,
   plan: () => Promise<Outline>,
+  onGenerating?: () => void,
 ) {
   const revisionKey = createHash("sha256")
     .update(JSON.stringify([board, fps]))
@@ -175,6 +176,7 @@ export async function preparePictures(
   }
   let images = assign(projectImages(projectId));
   if (missing.size) {
+    onGenerating?.();
     await generatePictures(projectId, [...missing.values()], () => {
       db.prepare(
         "INSERT OR REPLACE INTO reference_batches(project_id,revision_key,outline) VALUES(?,?,?)",

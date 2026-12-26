@@ -286,7 +286,13 @@ export async function proposeTimed(
   original: Storyboard,
   images: ImageAsset[],
   fps: number,
-  { prepareReferences = false } = {},
+  {
+    prepareReferences = false,
+    onStage,
+  }: {
+    prepareReferences?: boolean;
+    onStage?: (stage: "Preparing references" | "Writing prompts") => void;
+  } = {},
 ) {
   const runtime = resolveRuntime(original.brief);
   if (runtime.blocker) throw new StoryboardError(runtime.blocker);
@@ -322,10 +328,13 @@ export async function proposeTimed(
       outlineBeats(target, board, images, fps, prepareReferences),
     );
   const prepared = prepareReferences
-    ? await preparePictures(project.id, board, fps, outline)
+    ? await preparePictures(project.id, board, fps, outline, () =>
+        onStage?.("Preparing references"),
+      )
     : { images, ...(await outline()) };
   const { facts, beats } = prepared;
   images = prepared.images;
+  onStage?.("Writing prompts");
   return withPlanner("Writing shot prompts", async (target) => {
     const shots: Shot[] = [];
     async function expand(index: number, count: number) {

@@ -14,12 +14,19 @@ import {
 import type { Project, Take } from "../shared/types.ts";
 import { InputError } from "./http.ts";
 import { prepareShots } from "./film-shot.ts";
+import { proposeTimed } from "./planner.ts";
+import { projectImages } from "./assets.ts";
+import { resolveRuntime } from "../shared/timing.ts";
 
 import { editorialDraft } from "./editorial.ts";
 import { continuationImpacts } from "./continuations.ts";
 import { assemble } from "./assemble.ts";
 import { activityFor } from "./render-progress.ts";
-import { readStoryboard, StoryboardConflict } from "./storyboard.ts";
+import {
+  readStoryboard,
+  saveStoryboard,
+  StoryboardConflict,
+} from "./storyboard.ts";
 import { db, projects } from "./store.ts";
 import {
   drain,
@@ -178,13 +185,96 @@ export function exportSettings(
   const { width, height, fps } = settings;
   return { width, height, fps };
 }
+export function makeFirstCut(
+  project: Project,
+  board: Storyboard,
+  requested: unknown,
+) {
+  const { id } = project;
+  const target = exportSettings(board, requested);
+  const settings = draftFormat(board, target);
+  if (!settings) throw new FilmError("Choose a film aspect ratio in Brief.");
+  const { blocker } = resolveRuntime(board.brief);
+  if (blocker) throw new FilmError(blocker);
+  if (!board.brief.scenario.trim())
+    throw new FilmError("Enter a scenario in Brief.");
+  const state = startCut(id, () => {
+    const saved = readStoryboard(id);
+    if (board.shots.length || saved.shots.length)
+      throw new StoryboardConflict(
+        "Make first cut needs an empty storyboard. Review existing shots in Storyboard.",
+      );
+    return {
+      projectId: id,
+      // Identical retries must retain the revision used by the pending reference batch.
+      board:
+        JSON.stringify(saved) === JSON.stringify(board)
+          ? saved
+          : saveStoryboard(id, { ...board }),
+      takeIds: [],
+      pass: "draft",
+      firstCut: { stage: "Planning" },
+      settings,
+      target,
+      status: "preparing",
+    };
+  });
+  if (state.latest) void prepareFirstCut(project, state.latest);
+  return state;
+}
+
+async function prepareFirstCut(project: Project, cut: Cut) {
+  const { id } = project;
+  function onStage(stage: NonNullable<Cut["firstCut"]>["stage"]) {
+    if (readStoryboard(id).revision !== cut.board.revision)
+      throw new StoryboardConflict(
+        "The storyboard changed. Reload to view the latest saved revision.",
+      );
+    cut.firstCut = { stage };
+    save(cut);
+  }
+  try {
+    const plan = await proposeTimed(
+      project,
+      cut.board,
+      projectImages(id),
+      cut.settings.fps,
+      {
+        prepareReferences: true,
+        onStage,
+      },
+    );
+    cut.board = saveStoryboard(id, { ...cut.board, ...plan });
+    onStage("Checking formats");
+    await generateFilm(project, cut.board.revision, cut.target, {
+      draft: true,
+      preparing: cut.id,
+    });
+  } catch (error) {
+    failPreparation(cut, error);
+  }
+}
+
+function failPreparation(cut: Cut, error: unknown) {
+  cut.status = "failed";
+  cut.finishedAt = Date.now();
+  cut.error = error instanceof Error ? error.message : String(error);
+  if (readStoryboard(cut.projectId).revision !== cut.board.revision)
+    cut.error =
+      "The storyboard changed. Reload to view the latest saved revision.";
+  else if (!cut.board.shots.length)
+    cut.error +=
+      " Return to Brief and choose Make first cut to retry with saved references.";
+  save(cut);
+}
+
 export async function generateFilm(
   project: Project,
   revision: unknown,
   requested: unknown,
   action?:
     | { cutId: unknown }
-    | { draft: true }
+    | { draft: true; preparing?: number }
     | { correct: unknown; preview: boolean; seed: unknown },
 ): Promise<FilmState> {
   const board = readStoryboard(project.id);
@@ -254,58 +344,84 @@ export async function generateFilm(
         take.seed = (take.seed + randomInt(1, 2 ** 32)) % 2 ** 32;
     }
   }
-  return startCut(project.id, () => {
-    if (board.revision !== readStoryboard(project.id).revision)
-      throw new StoryboardConflict(
-        "The saved storyboard changed during preflight.",
-      );
-    if (
-      latest(project.id)?.id !== newest?.id ||
-      (current && films(project.id).current?.id !== current.id)
-    )
-      throw new FilmError(
-        "The storyboard or latest cut changed during preflight. Try again.",
-      );
+  return startCut(
+    project.id,
+    () => {
+      if (board.revision !== readStoryboard(project.id).revision)
+        throw new StoryboardConflict(
+          "The saved storyboard changed during preflight.",
+        );
+      if (
+        latest(project.id)?.id !== newest?.id ||
+        (current && films(project.id).current?.id !== current.id)
+      )
+        throw new FilmError(
+          "The storyboard or latest cut changed during preflight. Try again.",
+        );
 
-    for (const take of prepared) if (take.status !== "ready") storeTake(take);
-    const takeIds = prepared.map((t) => t.id);
+      for (const take of prepared) if (take.status !== "ready") storeTake(take);
+      const takeIds = prepared.map((t) => t.id);
 
-    return {
-      projectId: project.id,
-      board,
-      takeIds,
-      settings,
-      pass: draft ? "draft" : undefined,
-      target: draft ? target : undefined,
-      trims: sourceCut?.trims,
-      sourceOffsets: sourceCut?.sourceOffsets,
-      mix: sourceCut?.mix,
-      compareFirst: sourceCut?.compareFirst,
-      correctedFrom: current?.id ?? sourceCut?.correctedFrom,
-      status: "rendering",
-    };
-  });
+      return {
+        projectId: project.id,
+        board,
+        takeIds,
+        settings,
+        pass: draft ? "draft" : undefined,
+        target: draft ? target : undefined,
+        trims: sourceCut?.trims,
+        sourceOffsets: sourceCut?.sourceOffsets,
+        mix: sourceCut?.mix,
+        compareFirst: sourceCut?.compareFirst,
+        correctedFrom: current?.id ?? sourceCut?.correctedFrom,
+        status: "rendering",
+      };
+    },
+    action && "draft" in action ? action.preparing : undefined,
+  );
 }
 export function startCut(
   projectId: string,
   build: () => Omit<Cut, "id">,
+  preparing?: number,
 ): FilmState {
   const pending = latest(projectId);
-  if (pending && ["rendering", "assembling"].includes(pending.status))
+  if (
+    preparing !== undefined &&
+    (pending?.id !== preparing || pending.status !== "preparing")
+  )
+    throw new FilmError("The first cut has been replaced.");
+  if (
+    preparing === undefined &&
+    pending &&
+    ["preparing", "rendering", "assembling"].includes(pending.status)
+  )
     throw new FilmError("A film is already running for this project.");
   db.exec("BEGIN IMMEDIATE");
   try {
     const next = build();
-    if (next.status === "rendering") requireResolved(projectId);
-    insertCut(next);
+    if (next.status === "rendering" || next.status === "preparing")
+      requireResolved(projectId);
+    if (preparing !== undefined)
+      save({
+        ...next,
+        id: preparing,
+        startedAt: pending?.startedAt,
+        firstCut: { stage: "Queued" },
+      });
+    else insertCut(next);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
-  drain();
-  drainFilms();
-  return films(projectId);
+  const state = films(projectId);
+  // Planning may need the shared worker immediately for a resumed reference batch.
+  if (state.latest?.status !== "preparing") {
+    drain();
+    drainFilms();
+  }
+  return state;
 }
 function insertCut(cut: Omit<Cut, "id">) {
   const record = { ...cut, id: undefined, startedAt: Date.now() };
@@ -424,7 +540,11 @@ export function recheckSubmission(projectId: string, takeId: unknown) {
       recovering.add(dependent.id);
     }
     if (cut?.status === "failed") {
-      if (newest?.status === "assembling" || newest?.status === "rendering")
+      if (
+        newest?.status === "preparing" ||
+        newest?.status === "assembling" ||
+        newest?.status === "rendering"
+      )
         throw new FilmError(
           "Wait for the active film to finish, then recheck this submission.",
         );
@@ -455,6 +575,7 @@ export function assembleBoardEdit(
       (latest.cancelledAtRevision ?? latest.board.revision) >=
         board.revision) ||
     (latest?.status === "failed" && latest.board.revision >= board.revision) ||
+    latest?.status === "preparing" ||
     latest?.status === "assembling" ||
     latest?.status === "rendering"
   )
@@ -545,5 +666,13 @@ async function drainFilms() {
 }
 // The saved storyboard is the durable editorial intent. Reconcile a crash
 // between finalizing the frozen cut and scheduling the edited assembly.
-for (const project of projects()) assembleBoardEdit(project.id);
+for (const project of projects()) {
+  const pending = latest(project.id);
+  if (pending?.status === "preparing")
+    failPreparation(
+      pending,
+      "First cut preparation was interrupted. Check ComfyUI for unfinished work before retrying.",
+    );
+  else assembleBoardEdit(project.id);
+}
 void drainFilms();

@@ -28,6 +28,7 @@ import { inspectPicture } from "./visual-review.ts";
 import { filmPath, previewPath } from "./assemble.ts";
 import {
   films,
+  makeFirstCut,
   generateFilm,
   assembleBoardEdit,
   exportSettings,
@@ -413,13 +414,19 @@ async function projectRoute(
       return;
     }
     if (req.method === "POST") {
-      const data = await body(req);
+      const data = await body(req, 4 * 1024 * 1024);
       if (data.action === "audio-review") {
         const { current } = films(project.id);
         if (!current || current.id !== data.cutId)
           throw new FilmError("The cut changed. Check the latest audio.");
         return json(res, await reviewAudio(current));
       }
+      if (data.action === "first-cut")
+        return json(
+          res,
+          makeFirstCut(project, parseBoard(data), data.settings),
+          202,
+        );
       if (data.action === "cancel") {
         json(res, cancelFilm(project.id, data.cutId));
         return;

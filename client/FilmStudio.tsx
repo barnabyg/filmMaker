@@ -2,13 +2,20 @@ import { FilmFormat } from "./FilmFormat.tsx";
 import { VisualReview } from "./VisualReview.tsx";
 import { CorrectionPreview } from "./CorrectionPreview.tsx";
 import { filmSize } from "../shared/production.ts";
+import { resolveRuntime } from "../shared/timing.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import type { FilmPreset, H3Resolution } from "../shared/native.ts";
 import "./review.css";
 import { createPortal } from "react-dom";
 import type { Navigation } from "./Stages.tsx";
 import { CheckField } from "./CheckField.tsx";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import {
   cutTimeline,
   invalidExportField,
@@ -29,6 +36,9 @@ function aspect(size: ExportSettings) {
 }
 export function FilmStudio({
   board,
+  firstCut,
+  onFirstCut,
+  onImages,
   setPreset,
   navigation: { stage, setCut, navigate, setJobStatus },
   projectId,
@@ -51,6 +61,9 @@ export function FilmStudio({
   saveMessage,
 }: {
   board: Storyboard;
+  firstCut: HTMLDivElement | null;
+  onFirstCut: (saved: Storyboard, submitted?: Storyboard) => void;
+  onImages: () => void;
   setPreset: (preset: FilmPreset, resolution?: H3Resolution) => void;
   navigation: Navigation;
   projectId: string;
@@ -113,10 +126,23 @@ export function FilmStudio({
     };
   }, [endpoint, pending]);
   const { current, latest, retained } = film;
+  const refreshImages = useEffectEvent(onImages);
+  const referencesDone =
+    latest?.firstCut &&
+    (latest.status !== "preparing" ||
+      latest.firstCut.stage === "Writing prompts");
+  useEffect(() => {
+    if (referencesDone) refreshImages();
+  }, [referencesDone]);
+  useEffect(() => {
+    if (latest?.firstCut && latest.board.revision > revision)
+      onFirstCut(latest.board);
+  }, [latest, revision, onFirstCut]);
   const { unresolved } = film;
   const job = describeJob(film);
   useEffect(() => setJobStatus(job.navigation), [job.navigation, setJobStatus]);
-  const retryable = latest?.status === "failed" && !unresolved;
+  const retryable =
+    latest?.status === "failed" && latest.board.shots.length > 0 && !unresolved;
   const jobAction =
     retryable ||
     unresolved ||
@@ -138,20 +164,32 @@ export function FilmStudio({
           affected: film.boardEdit.affected,
         }
       : null);
+  const [chosenFormat, setChosenFormat] = useState(false);
+  const guided = stage === "Brief" && !board.shots.length && firstCut;
+  const formatBoard: Storyboard =
+    guided &&
+    !chosenFormat &&
+    !board.revision &&
+    board.filmPreset === "wide" &&
+    !board.h3Resolution
+      ? { ...board, filmPreset: "wide-large" }
+      : board;
   const previous = latest?.target ?? latest?.settings ?? initialExport(board);
   const output = {
-    ...(board.filmPreset ? filmSize(board, board.filmPreset) : previous),
+    ...(formatBoard.filmPreset
+      ? filmSize(formatBoard, formatBoard.filmPreset)
+      : previous),
     fps: rate ?? previous.fps,
   };
   const { width, height, fps } = output;
-  const draft = draftFormat(board, output);
+  const draft = draftFormat(formatBoard, output);
   useEffect(
     () => onOutput({ width, height, fps }),
     [onOutput, width, height, fps],
   );
   const monitoring =
     latest?.status === "rendering" || latest?.status === "assembling";
-  const busy = pending || monitoring;
+  const busy = pending || monitoring || latest?.status === "preparing";
   const blocker = !loaded
     ? pollError || "Loading film export."
     : busy
@@ -179,6 +217,8 @@ export function FilmStudio({
         return;
       }
       const result = await api<FilmState>(endpoint, data);
+      if (data.action === "first-cut" && result.latest)
+        onFirstCut(result.latest.board, board);
       setCorrection(result.correction);
       if (result.correction) return;
       if (result.affected?.length)
@@ -225,7 +265,13 @@ export function FilmStudio({
         Film format
       </summary>
       <fieldset disabled={busy || disabled} aria-label="Film format settings">
-        <FilmFormat board={board} setPreset={setPreset} />
+        <FilmFormat
+          board={formatBoard}
+          setPreset={(preset, resolution) => {
+            setChosenFormat(true);
+            setPreset(preset, resolution);
+          }}
+        />
         <CheckField field="export-fps" label="Film frame rate">
           <input
             type="number"
@@ -284,6 +330,45 @@ export function FilmStudio({
   );
   return (
     <section aria-label="Film export">
+      {guided &&
+        createPortal(
+          <>
+            {draft && (
+              <output aria-label="First cut settings">
+                Draft {draft.width} × {draft.height} · {aspect(draft)} · Final{" "}
+                {outputLabel} · {aspect(output)}
+              </output>
+            )}
+            {settings}
+            <p>
+              Draft only · Save the brief, create missing references, plan shots
+              and render a playable draft.
+            </p>
+            <button
+              type="button"
+              className="primary"
+              disabled={
+                !loaded ||
+                busy ||
+                disabled ||
+                !!unresolved ||
+                !draft ||
+                !board.brief.scenario.trim() ||
+                !!resolveRuntime(board.brief).blocker
+              }
+              onClick={() =>
+                submit({
+                  ...formatBoard,
+                  action: "first-cut",
+                  settings: output,
+                })
+              }
+            >
+              Make first cut
+            </button>
+          </>,
+          guided,
+        )}
       <Rendering
         viewPrompt={(index) => viewPrompt.current?.(index)}
         key={latest?.id}
@@ -484,7 +569,7 @@ export function FilmStudio({
               Review affected continuations
             </button>
           )}
-          {stage !== "Generate" && settings}
+          {stage !== "Generate" && !guided && settings}
           {reviewing && current && (
             <AudioReview
               key={current.id}

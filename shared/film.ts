@@ -65,6 +65,14 @@ export function draftFormat(board: Storyboard, target: ExportSettings) {
 
 export interface Cut {
   id: number;
+  firstCut?: {
+    stage:
+      | "Planning"
+      | "Preparing references"
+      | "Writing prompts"
+      | "Checking formats"
+      | "Queued";
+  };
   pass?: "draft";
   target?: ExportSettings;
   projectId: string;
@@ -84,6 +92,7 @@ export interface Cut {
   startedAt?: number;
   finishedAt?: number;
   status:
+    | "preparing"
     | "rendering"
     | "assembling"
     | "review"
