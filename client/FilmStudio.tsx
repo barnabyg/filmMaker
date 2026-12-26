@@ -1,4 +1,5 @@
 import { FilmFormat } from "./FilmFormat.tsx";
+import { VisualReview } from "./VisualReview.tsx";
 import { CorrectionPreview } from "./CorrectionPreview.tsx";
 import { filmSize } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
@@ -465,6 +466,9 @@ export function FilmStudio({
                     )}
                   </div>
                 ),
+            )}
+            {current && (
+              <VisualReview key={current.id} cut={current} player={player} />
             )}
             {latest?.status === "review" && (
               <p role="status">Retakes ready to compare</p>

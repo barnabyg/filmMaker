@@ -23,6 +23,7 @@ import {
   takes,
 } from "./takes.ts";
 import { editFilm } from "./cut-editor.ts";
+import { inspectPicture } from "./visual-review.ts";
 import { filmPath, previewPath } from "./assemble.ts";
 import {
   films,
@@ -388,6 +389,16 @@ async function projectRoute(
       json(res, take, 202);
       return;
     }
+  }
+  const picture = /^\/api\/projects\/([\w-]+)\/visual-review$/.exec(
+    url.pathname,
+  );
+  if (picture && req.method === "POST") {
+    const { cutId } = await body(req);
+    const cut = typeof cutId === "number" ? findCut(cutId) : undefined;
+    if (cut?.status !== "ready" || cut.projectId !== picture[1])
+      throw new InputError("Choose a playable cut in this project.");
+    return json(res, await inspectPicture(cut));
   }
   const projectFilms = /^\/api\/projects\/([\w-]+)\/films$/.exec(url.pathname);
   if (projectFilms) {

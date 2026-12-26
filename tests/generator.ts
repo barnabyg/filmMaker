@@ -80,6 +80,7 @@ export async function startGenerator(
     Record<string, { class_type: string; inputs: Record<string, unknown> }>
   > = [];
   const faults = {
+    freeVram: 2048,
     busyQueue: false,
     rejectSetting: false,
     missingNode: "",
@@ -118,7 +119,13 @@ export async function startGenerator(
       gpuEvents.push("released");
       return res.end(
         JSON.stringify({
-          devices: [{ torch_vram_total: 0, vram_total: 8192, vram_free: 2048 }],
+          devices: [
+            {
+              torch_vram_total: 0,
+              vram_total: 8192,
+              vram_free: faults.freeVram,
+            },
+          ],
         }),
       );
     }

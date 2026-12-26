@@ -1,0 +1,300 @@
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { expect, test, type Page } from "@playwright/test";
+import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
+import { frameNumbers, numberedTake } from "./footage.ts";
+import { startGenerator } from "./generator.ts";
+import { startStudio } from "./studio.ts";
+
+async function draft(page: Page, url: string) {
+  const { id } = await (
+    await page.request.post(`${url}/api/projects`, {
+      data: { name: "Signal box" },
+    })
+  ).json();
+  const endpoint = `${url}/api/projects/${id}`;
+  const saved = await page.request.post(`${endpoint}/storyboard`, {
+    data: {
+      ...blankStoryboard(),
+      filmPreset: "wide-large",
+      shots: [
+        "Cyclist enters the station.",
+        "Lamp changes from dark to glowing.",
+      ].map((action, i) => ({
+        ...blankShot(),
+        profile: "wan-text@1",
+        duration: i ? 1 : 5,
+        prompt: action,
+        action,
+        continuity: i ? "Intentional jump to dusk." : "",
+        startState: i ? "Lamp off" : "Cyclist outside",
+        endState: i ? "Lamp lit" : "Cyclist inside",
+      })),
+    },
+  });
+  expect(saved.ok()).toBeTruthy();
+  await page.goto(`${url}?project=${id}`);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Generate").click();
+  await button("Draft only").click();
+  await button("Review cut").click({ timeout: 60000 });
+  return { button, endpoint };
+}
+
+test("a missing evaluator leaves timecoded evidence from the selected draft available for manual review", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url, {
+    FILMMAKER_VISION_MODEL: "",
+  });
+  try {
+    generator.outputOverrides.set(
+      1,
+      await numberedTake(info.outputPath("count.mp4")),
+    );
+    const { button, endpoint } = await draft(page, studio.url);
+    const player = page.getByLabel("Draft player");
+    const original = await player.getAttribute("src");
+    await page.getByLabel("Source offset (frames)").fill("32");
+    await button("Apply source offset").click();
+    await expect(player).not.toHaveAttribute("src", original ?? "", {
+      timeout: 60000,
+    });
+    const current = async () =>
+      (await (await page.request.get(`${endpoint}/films`)).json()).current;
+    const cut = await current();
+    await button("Inspect picture").click();
+    const review = page.getByRole("region", { name: "Visual review" });
+    await expect(review).toContainText(/Needs attention.*local vision model/i, {
+      timeout: 30000,
+    });
+    await expect(review).toContainText("Cyclist enters the station.");
+    const pictures = review.getByRole("img", { name: /Shot 1 ·/ });
+    const images = await pictures.evaluateAll((imgs) =>
+      imgs.map((img) => (img as HTMLImageElement).src),
+    );
+    const numbers = images.map(
+      (url) => frameNumbers(Buffer.from(url.split(",")[1], "base64"))[0],
+    );
+    expect(numbers[0]).toBe(48);
+    expect(numbers).toContain(108);
+    expect(numbers.at(-1)).toBe(167);
+    expect(numbers.length).toBeGreaterThan(3);
+    await review.getByRole("button", { name: /Shot 1 · 00:04:15/ }).click();
+    await expect
+      .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeCloseTo(79 / 16, 3);
+    expect(await current()).toEqual(cut);
+    expect(generator.submissions).toHaveLength(2);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
+async function localVision() {
+  const prompts: { content: string; images: string[] }[] = [];
+  const settings = {
+    unloaded: false,
+    remote: false,
+    badCitation: false,
+    resident: false,
+  };
+  const server = createServer(async (req, res) => {
+    const bytes = [];
+    for await (const chunk of req) bytes.push(chunk);
+    const data = JSON.parse(Buffer.concat(bytes).toString() || "{}");
+    if (req.url === "/api/show")
+      return res.end(
+        JSON.stringify({
+          capabilities: ["vision", "completion"],
+          model_info: { "general.architecture": "test" },
+          remote_host: settings.remote ? "https://example.invalid" : undefined,
+        }),
+      );
+    if (req.url === "/api/ps")
+      return res.end(
+        JSON.stringify({
+          models: settings.resident ? [{ name: "test:local" }] : [],
+        }),
+      );
+    if (req.url === "/api/tags")
+      return res.end(
+        JSON.stringify({
+          models: [{ name: "test:local", size: 1024 ** 3, digest: "fixture" }],
+        }),
+      );
+    if (req.url === "/api/generate" && data.keep_alive === 0) {
+      settings.unloaded = true;
+      return res.end(JSON.stringify({ done: true }));
+    }
+    if (req.url !== "/api/chat") return res.writeHead(404).end();
+    const prompt = data.messages.at(-1);
+    prompts.push(prompt);
+    const assessment =
+      prompts.length === 1
+        ? {
+            shot: {
+              status: "issue",
+              frame: settings.badCitation ? 5000 : 40,
+              observation: "Rider heads out of the station.",
+            },
+          }
+        : {
+            shot: {
+              status: "uncertain",
+              frame: 95,
+              observation: "Glare hides the bulb.",
+            },
+            join: {
+              status: "consistent",
+              frame: 80,
+              observation: "The planned time jump explains the lighting.",
+            },
+          };
+    res.end(
+      JSON.stringify({
+        done: true,
+        message: { content: JSON.stringify(assessment) },
+      }),
+    );
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw Error("Missing port");
+  return {
+    prompts,
+    settings,
+    env: {
+      FILMMAKER_VISION_PORT: String(address.port),
+      FILMMAKER_VISION_MODEL: "test:local",
+    },
+    stop: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+test("visual findings cite real evidence and distinguish a permitted jump from an uncertain action without approving or replacing the draft", async ({
+  page,
+}, info) => {
+  const evaluator = await localVision();
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(
+    info.outputPath("library"),
+    generator.url,
+    evaluator.env,
+  );
+  try {
+    generator.outputOverrides.set(
+      1,
+      await numberedTake(info.outputPath("count.mp4")),
+    );
+    const { button, endpoint } = await draft(page, studio.url);
+    generator.faults.unavailableQueue = true;
+    generator.faults.freeVram = 12 * 1024 ** 3;
+    const film = async () =>
+      (await (await page.request.get(`${endpoint}/films`)).json()).current;
+    const original = await film();
+    await button("Inspect picture").click();
+    const review = page.getByRole("region", { name: "Visual review" });
+    await expect(review).toContainText(
+      /Shot 1.*Cyclist enters.*00:02:08.*Rider heads out/,
+      { timeout: 30000 },
+    );
+    await expect(review).toContainText(
+      /Needs attention.*Shot 2.*Uncertain.*00:05:15.*Glare hides/,
+    );
+    await expect(review).toContainText(
+      /Join 1 → 2.*Intentional jump to dusk.*planned time jump/,
+    );
+    expect(evaluator.prompts[1].content).toContain("Lamp off");
+    expect(evaluator.prompts[1].content).toContain("Intentional jump to dusk.");
+    expect(evaluator.prompts[1].images[0]).toBe(
+      evaluator.prompts[0].images.at(-1),
+    );
+    expect(evaluator.prompts[1].images[1]).not.toBe(
+      evaluator.prompts[1].images[0],
+    );
+    expect(evaluator.settings.unloaded).toBeTruthy();
+    const log = review.getByRole("link", { name: "Download visual report" });
+    await expect(log).toBeVisible();
+    const download = page.waitForEvent("download");
+    await log.click();
+    const report = JSON.parse(
+      await readFile(await (await download).path(), "utf8"),
+    );
+    expect(report).toMatchObject({
+      status: "needs-attention",
+      cutId: original.id,
+      takeIds: original.takeIds,
+      model: "test:local",
+      digest: "fixture",
+      fps: 16,
+    });
+    expect(report.shots[0].frames).toContain(40);
+    expect(report.shots[0].assessment.shot).toMatchObject({
+      frame: 40,
+      status: "issue",
+    });
+    expect(JSON.stringify(report)).not.toContain(
+      evaluator.prompts[0].images[0],
+    );
+    expect(generator.submissions).toHaveLength(2);
+    expect(await film()).toEqual(original);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+    await evaluator.stop();
+  }
+});
+
+test("unsafe or unavailable evaluation sends no frames and invalid evidence cannot pass review", async ({
+  page,
+}, info) => {
+  test.setTimeout(300000);
+  const evaluator = await localVision();
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(
+    info.outputPath("library"),
+    generator.url,
+    evaluator.env,
+  );
+  try {
+    generator.outputOverrides.set(
+      1,
+      await numberedTake(info.outputPath("count.mp4")),
+    );
+    const { button } = await draft(page, studio.url);
+    const review = page.getByRole("region", { name: "Visual review" });
+    const inspect = async (reason: RegExp) => {
+      await button("Inspect picture").click();
+      await expect(review.getByRole("status")).toContainText(reason, {
+        timeout: 30000,
+      });
+      await expect(review.getByRole("img").first()).toBeVisible();
+    };
+    evaluator.settings.remote = true;
+    await inspect(/Needs attention.*locally installed/i);
+    evaluator.settings.remote = false;
+    await inspect(/ComfyUI is busy/);
+    generator.faults.unavailableQueue = true;
+    await inspect(/Insufficient free GPU memory/);
+    generator.faults.freeVram = 12 * 1024 ** 3;
+    evaluator.settings.resident = true;
+    await inspect(/already loaded/i);
+    expect(evaluator.prompts).toHaveLength(0);
+    evaluator.settings.resident = false;
+    evaluator.settings.badCitation = true;
+    await inspect(/valid evidence/i);
+    expect(evaluator.settings.unloaded).toBeTruthy();
+    await expect(review).not.toContainText("Rider heads out");
+    expect(generator.submissions).toHaveLength(2);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+    await evaluator.stop();
+  }
+});
