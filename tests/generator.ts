@@ -93,6 +93,8 @@ export async function startGenerator(
     unavailableUploads: 0,
     lostMediaResponses: 0,
     forgetHistory: false,
+    malformedHistory: false,
+    incompleteHistory: false,
     holdMedia: false,
     holdFirst: false,
     holdSecond: false,
@@ -327,6 +329,17 @@ export async function startGenerator(
       return;
     }
     if (/^\/history\/\d+$/.test(url.pathname)) {
+      if (faults.malformedHistory) return res.end("{");
+      if (faults.incompleteHistory)
+        return res.end(
+          JSON.stringify({
+            [path.basename(url.pathname)]: {
+              prompt: entries()[Number(path.basename(url.pathname)) - 1],
+              status: { status_str: "success", completed: true },
+              outputs: {},
+            },
+          }),
+        );
       if (faults.holdFirst && url.pathname === "/history/1") await firstHeld;
       if (faults.holdSecond && url.pathname === "/history/2") {
         // Send one matching step followed by an unrelated job on the same stream.

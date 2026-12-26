@@ -3,6 +3,7 @@ import type { AudioEdit } from "./audio.ts";
 import { isH3Film, presetSize } from "./production.ts";
 import { h3Profile } from "./h3.ts";
 import type { Continuation, Media, Take } from "./types.ts";
+import type { ImageAsset } from "./opening.ts";
 export interface ExportSettings {
   width: number;
   height: number;
@@ -63,6 +64,14 @@ export function draftFormat(board: Storyboard, target: ExportSettings) {
   return { width: align(width), height: align(height), fps };
 }
 
+export interface ReferenceSubmission {
+  id: string;
+  subject: string;
+  generated: NonNullable<ImageAsset["generated"]>;
+  backend: string;
+  promptId?: string;
+  output?: { filename: string; subfolder: string };
+}
 export interface Cut {
   id: number;
   repair?: {
@@ -82,6 +91,9 @@ export interface Cut {
     }[];
   };
   firstCut?: {
+    reference?: ReferenceSubmission;
+    references?: { completed: number; total: number };
+    paused?: boolean;
     stage:
       | "Planning"
       | "Preparing references"

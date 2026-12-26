@@ -365,7 +365,7 @@ test("Make first cut stops for a concurrent locked storyboard without submitting
   expect(generator.submissions.every((graph) => !!graph["113"])).toBe(true);
 });
 
-test("Make first cut reports interrupted reference preparation after a studio restart", async ({
+test("Make first cut recovers the accepted reference after a studio restart without replanning", async ({
   page,
   studio,
 }) => {
@@ -374,6 +374,8 @@ test("Make first cut reports interrupted reference preparation after a studio re
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const scenario = "A cyclist enters a station.";
+  generator.outputOverrides.set(3, footage("red", 10, true));
+  generator.outputOverrides.set(4, footage("blue", 10, true));
   await button("Brief").click();
   await page.getByLabel("Scenario").fill(scenario);
   try {
@@ -381,18 +383,139 @@ test("Make first cut reports interrupted reference preparation after a studio re
     await expect
       .poll(() => generator.submissions.length, { timeout: 30000 })
       .toBe(1);
+    studio.reply = (request) =>
+      request.stage === "outline" ? {} : plan(request);
     await studio.restart();
     await button("Generate").click();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
-      /Preparing references.*interrupted.*Check ComfyUI.*Make first cut/s,
+      /Preparing references/,
     );
-    await button("Brief").click();
-    await expect(page.getByLabel("Scenario")).toHaveValue(scenario);
-    await expect(button("Make first cut")).toBeEnabled();
-    expect(generator.submissions).toHaveLength(1);
+    generator.releaseFirst();
+    await button("Review cut").click({ timeout: 30000 });
+    await expect(page.getByLabel("Draft player")).toBeVisible();
+    expect(generator.submissions).toHaveLength(4);
+    expect(generator.submissions[1]["5"].inputs.text).toContain(
+      station.details,
+    );
   } finally {
     generator.releaseFirst();
   }
+});
+
+test("a lost reference submission can only recheck the original job after restart", async ({
+  page,
+  studio,
+}) => {
+  const { generator } = studio;
+  generator.faults.dropResponse = true;
+  generator.outputOverrides.set(3, footage("red", 10, true));
+  generator.outputOverrides.set(4, footage("blue", 10, true));
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Brief").click();
+  await page.getByLabel("Scenario").fill("A cyclist enters a station.");
+  await button("Make first cut").click();
+  await expect(page.getByLabel("Film job", { exact: true })).toContainText(
+    "No matching job",
+    { timeout: 30000 },
+  );
+  await studio.restart();
+  await button("Brief").click();
+  await expect(button("Make first cut")).toBeDisabled();
+  const url = new URL(page.url());
+  const endpoint = `${url.origin}/api/projects/${url.searchParams.get("project")}`;
+  const duplicate = await page.request.post(
+    `${endpoint}/storyboard/references`,
+    {
+      data: { Character: rider.details, Setting: station.details },
+    },
+  );
+  expect(duplicate.ok()).toBeFalsy();
+  expect(await duplicate.text()).toContain("Recheck");
+  await button("Generate").click();
+  expect(generator.submissions).toHaveLength(1);
+  generator.faults.dropResponse = false;
+  generator.faults.revealHistory = true;
+  await button("Recheck reference").click();
+  await button("Review cut").click({ timeout: 60000 });
+  await expect(page.getByLabel("Draft player")).toBeVisible();
+  expect(generator.submissions).toHaveLength(4);
+});
+
+test("pause finishes only the active reference and resumes after restart", async ({
+  page,
+  studio,
+}) => {
+  const { generator } = studio;
+  generator.faults.holdFirst = true;
+  generator.outputOverrides.set(3, footage("red", 10, true));
+  generator.outputOverrides.set(4, footage("blue", 10, true));
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const job = page.getByLabel("Film job", { exact: true });
+  await button("Brief").click();
+  await page.getByLabel("Scenario").fill("A cyclist enters a station.");
+  await button("Make first cut").click();
+  try {
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 30000 })
+      .toBe(1);
+    await expect(button("Pause after active task")).toBeEnabled();
+    await button("Pause after active task").click();
+    await expect(job).toContainText("Pausing");
+    await studio.restart();
+    await button("Generate").click();
+    await expect(job).toContainText("Pausing");
+  } finally {
+    generator.releaseFirst();
+  }
+  await expect(job).toContainText("Paused", { timeout: 30000 });
+  await studio.restart();
+  await button("Generate").click();
+  await expect(job).toContainText("Paused");
+  await expect(job).toContainText("1 of 2 references ready");
+  expect(generator.submissions).toHaveLength(1);
+  await button("Resume film").click();
+  await button("Review cut").click({ timeout: 60000 });
+  await expect(page.getByLabel("Draft player")).toBeVisible();
+  expect(generator.submissions).toHaveLength(4);
+});
+
+test("cancel during a reference survives restart and keeps only the active image", async ({
+  page,
+  studio,
+}) => {
+  const { generator } = studio;
+  generator.faults.holdFirst = true;
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const job = page.getByLabel("Film job", { exact: true });
+  await button("Brief").click();
+  await page.getByLabel("Scenario").fill("A cyclist enters a station.");
+  await button("Make first cut").click();
+  try {
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 30000 })
+      .toBe(1);
+    await expect(button("Cancel preparation")).toBeEnabled();
+    page.once("dialog", (dialog) => dialog.accept());
+    await button("Cancel preparation").click();
+    await expect(job).toContainText("Cancelling");
+    await studio.restart();
+    await button("Generate").click();
+    await expect(job).toContainText("Cancelling");
+  } finally {
+    generator.releaseFirst();
+  }
+  await expect(job).toContainText("Film cancelled", { timeout: 30000 });
+  await studio.restart();
+  await button("Generate").click();
+  await expect(job).toContainText("Film cancelled");
+  await expect(button("Resume film")).toHaveCount(0);
+  await button("Storyboard").click();
+  await button("Open library").click();
+  await expect(button("Cyclist")).toBeVisible();
+  expect(generator.submissions).toHaveLength(1);
 });
 
 test("stop an impossible H3 assignment before spending time generating images", async ({

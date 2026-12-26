@@ -1,4 +1,5 @@
 import { beginTask } from "./activity.ts";
+import type { SaveReference } from "./reference-submission.ts";
 import {
   preparePictures,
   pictureGuide,
@@ -289,9 +290,14 @@ export async function proposeTimed(
   {
     prepareReferences = false,
     onStage,
+    saveReference,
   }: {
     prepareReferences?: boolean;
-    onStage?: (stage: "Preparing references" | "Writing prompts") => void;
+    saveReference?: SaveReference;
+    onStage?: (
+      stage: "Preparing references" | "Writing prompts",
+      missing?: number,
+    ) => void;
   } = {},
 ) {
   const runtime = resolveRuntime(original.brief);
@@ -328,8 +334,13 @@ export async function proposeTimed(
       outlineBeats(target, board, images, fps, prepareReferences),
     );
   const prepared = prepareReferences
-    ? await preparePictures(project.id, board, fps, outline, () =>
-        onStage?.("Preparing references"),
+    ? await preparePictures(
+        project.id,
+        board,
+        fps,
+        outline,
+        (missing) => onStage?.("Preparing references", missing),
+        saveReference,
       )
     : { images, ...(await outline()) };
   const { facts, beats } = prepared;
@@ -338,6 +349,7 @@ export async function proposeTimed(
   return withPlanner("Writing shot prompts", async (target) => {
     const shots: Shot[] = [];
     async function expand(index: number, count: number) {
+      onStage?.("Writing prompts");
       const group = beats.slice(index, index + count);
       const result = await requestPlan(
         project,
@@ -373,6 +385,7 @@ export async function proposeTimed(
       i += count;
     }
     for (let attempt = 0; ; attempt++) {
+      onStage?.("Writing prompts");
       const issues = await structured(
         target,
         "verify",

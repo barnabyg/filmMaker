@@ -7,6 +7,7 @@ import {
 import type { Storyboard } from "../shared/storyboard.ts";
 import { projectImages } from "./assets.ts";
 import { generatePictures, type Picture } from "./references.ts";
+import type { SaveReference } from "./reference-submission.ts";
 import { StoryboardError } from "./storyboard.ts";
 import { h3Profile } from "../shared/h3.ts";
 import type { Beat } from "./timed-plan.ts";
@@ -125,7 +126,8 @@ export async function preparePictures(
   board: Storyboard,
   fps: number,
   plan: () => Promise<Outline>,
-  onGenerating?: () => void,
+  onGenerating?: (count: number) => void,
+  save?: SaveReference,
 ) {
   const revisionKey = createHash("sha256")
     .update(JSON.stringify([board, fps]))
@@ -138,6 +140,14 @@ export async function preparePictures(
   const outline: Outline = pending
     ? JSON.parse(String(pending.outline))
     : await plan();
+  function rememberOutline() {
+    db.prepare(
+      "INSERT OR REPLACE INTO reference_batches(project_id,revision_key,outline) VALUES(?,?,?)",
+    ).run(projectId, revisionKey, JSON.stringify(outline));
+  }
+  // A pause can land between the outline and the first image, or after
+  // the last image while the planner is writing the shot prompts.
+  if (save && !pending) rememberOutline();
   const { beats } = outline;
   const missing = new Map<string, Picture>();
   function assign(images: ImageAsset[]) {
@@ -176,12 +186,13 @@ export async function preparePictures(
   }
   let images = assign(projectImages(projectId));
   if (missing.size) {
-    onGenerating?.();
-    await generatePictures(projectId, [...missing.values()], () => {
-      db.prepare(
-        "INSERT OR REPLACE INTO reference_batches(project_id,revision_key,outline) VALUES(?,?,?)",
-      ).run(projectId, revisionKey, JSON.stringify(outline));
-    });
+    onGenerating?.(missing.size);
+    await generatePictures(
+      projectId,
+      [...missing.values()],
+      save ? undefined : rememberOutline,
+      save,
+    );
     missing.clear();
     images = assign(projectImages(projectId));
     if (missing.size)
@@ -189,8 +200,9 @@ export async function preparePictures(
         "Missing generated references. Check the project library.",
       );
   }
-  db.prepare(
-    "DELETE FROM reference_batches WHERE project_id=? AND revision_key=?",
-  ).run(projectId, revisionKey);
+  if (!save)
+    db.prepare(
+      "DELETE FROM reference_batches WHERE project_id=? AND revision_key=?",
+    ).run(projectId, revisionKey);
   return { images, ...outline };
 }
