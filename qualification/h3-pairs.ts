@@ -79,7 +79,11 @@ export interface Attempt {
   failure?: string;
 }
 
-async function sample(backend: string, attempt: Attempt, signal: AbortSignal) {
+export async function sample(
+  backend: string,
+  attempt: Pick<Attempt, "samples" | "peakVramBytes">,
+  signal: AbortSignal,
+) {
   while (!signal.aborted) {
     try {
       const response = await fetch(`${backend}/system_stats`, {
@@ -135,13 +139,14 @@ async function submit(page: Page, backend: string, attempt: Attempt) {
   }
 }
 
-async function submittedReferences(
+export async function submittedReferences(
   page: Page,
   backend: string,
   graph: WorkflowGraph,
+  loaders = ["137", "139"],
 ) {
   return Promise.all(
-    ["137", "139"].map(async (id) => {
+    loaders.map(async (id) => {
       const name = String(graph[id].inputs.image);
       const response = await page.request.get(`${backend}/view`, {
         params: {

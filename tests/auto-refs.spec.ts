@@ -4,11 +4,12 @@ import { createServer } from "node:http";
 import { expect, test as base } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { generateFilm, startStudio } from "./studio.ts";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { audioPeaks, playFilm } from "./cyclist.ts";
 import type { Cut } from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
 import { footage, frameNumbers, h3Clip, wanClip } from "./footage.ts";
+import { pirateDraft, pirateFinal } from "../qualification/pirate.ts";
 
 const rider = {
   subject: "Cyclist",
@@ -84,34 +85,49 @@ function plan({ stage, beats: group, references }: Request, outline = beats) {
   };
 }
 
+type Services = {
+  generator: Awaited<ReturnType<typeof startGenerator>>;
+  reply: (request: Request) => unknown;
+  planner: string;
+};
 const test = base.extend<{
-  studio: {
-    generator: Awaited<ReturnType<typeof startGenerator>>;
-    reply: (request: Request) => unknown;
-    restart: (beforeStart?: () => void) => Promise<void>;
-  };
+  services: Services;
+  studio: Services & { restart: (beforeStart?: () => void) => Promise<void> };
 }>({
-  studio: async ({ page }, use, info) => {
-    const generator = await startGenerator(info.outputPath("backend"));
+  services: async ({ browserName }, use, info) => {
+    const generator = await startGenerator(
+      info.outputPath("backend", browserName),
+    );
     const planner = createServer(async (req, res) => {
       let body = "";
       for await (const chunk of req) body += chunk;
       const context = JSON.parse(JSON.parse(body).messages.at(-1).content);
-      const content = JSON.stringify(studio.reply(context));
+      const content = JSON.stringify(services.reply(context));
       res.end(JSON.stringify({ choices: [{ message: { content } }] }));
     });
     planner.listen(0, "127.0.0.1");
     await once(planner, "listening");
     const addr = planner.address();
     if (!addr || typeof addr === "string") throw Error("No planner");
+    const services: Services = {
+      generator,
+      planner: `http://127.0.0.1:${addr.port}/v1`,
+      reply: (request: Request): unknown => plan(request),
+    };
+    try {
+      await use(services);
+    } finally {
+      await generator.stop();
+      planner.close();
+    }
+  },
+  studio: async ({ page, services }, use, info) => {
     const start = () =>
-      startStudio(info.outputPath("library"), generator.url, {
-        FILMMAKER_PLANNER_BASE_URL: `http://127.0.0.1:${addr.port}/v1`,
+      startStudio(info.outputPath("library"), services.generator.url, {
+        FILMMAKER_PLANNER_BASE_URL: services.planner,
       });
     let app = await start();
-    const studio = {
-      generator,
-      reply: (request: Request): unknown => plan(request),
+    const studio = Object.assign(services, {
       async restart(beforeStart?: () => void) {
         const query = new URL(page.url()).search;
         await app.stop();
@@ -119,7 +135,7 @@ const test = base.extend<{
         app = await start();
         await page.goto(app.url + query);
       },
-    };
+    });
     try {
       await page.goto(app.url);
       await page.getByLabel("Project name").fill("Arrival");
@@ -127,16 +143,11 @@ const test = base.extend<{
       await use(studio);
     } finally {
       await app.stop();
-      await generator.stop();
-      planner.close();
     }
   },
 });
 
-test("Make first cut renders the pirate draft after the filmmaker closes the browser", async ({
-  page,
-  studio,
-}) => {
+function piratePlan(request: Request) {
   const captain = {
     subject: "Captain",
     role: "Character",
@@ -161,7 +172,135 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
       pictures: [sea],
     },
   ];
-  studio.reply = (request) => plan(request, outline);
+  return plan(request, outline);
+}
+
+test("pirate qualification records reference failure without approving a final", async ({
+  services,
+}, info) => {
+  services.reply = piratePlan;
+  const { generator, planner } = services;
+  generator.faults.rejectSetting = true;
+  await expect(
+    pirateDraft(info.outputPath("run"), { backend: generator.url, planner }),
+  ).rejects.toThrow(/Setting generation failed/);
+  const report = JSON.parse(
+    await readFile(info.outputPath("run", "draft.json"), "utf8"),
+  );
+  expect(report).toMatchObject({
+    status: "failed",
+    generatedSeconds: 0,
+    deliveredSeconds: 0,
+    interventions: 0,
+    videoRenders: 0,
+    cut: { status: "failed" },
+  });
+  expect(report.error).toContain("Setting generation failed");
+  expect(generator.submissions).toHaveLength(1);
+});
+
+test("pirate qualification flags a silent soundtrack before approval", async ({
+  services,
+}, info) => {
+  services.reply = piratePlan;
+  const { generator, planner } = services;
+  const silent = footage("blue", 10, "silent");
+  for (const n of [3, 4]) generator.outputOverrides.set(n, silent);
+  await expect(
+    pirateDraft(info.outputPath("run"), { backend: generator.url, planner }),
+  ).rejects.toThrow(/silent soundtrack/);
+  expect(generator.submissions).toHaveLength(4);
+});
+
+test("pirate qualification stops with local evidence for human review", async ({
+  services,
+}, info) => {
+  test.setTimeout(300000);
+  services.reply = piratePlan;
+  const { generator, planner } = services;
+  const draft = await h3Clip(info.outputPath("d.mp4"), "512x288", "blue");
+  for (const n of [3, 4]) generator.outputOverrides.set(n, draft);
+  const dir = info.outputPath("run");
+  const environment = { backend: generator.url, planner };
+  await pirateDraft(dir, environment);
+  expect(generator.submissions).toHaveLength(4);
+  const load = async (file: string) =>
+    JSON.parse(await readFile(info.outputPath("run", file), "utf8"));
+  const run = await load("draft.json");
+  expect(run).toMatchObject({
+    status: "awaiting review",
+    generatedSeconds: 20.25,
+    deliveredSeconds: 20,
+    interventions: 0,
+    peakVramBytes: 6144,
+    media: {
+      width: 512,
+      height: 288,
+      frames: 480,
+      fps: 24,
+      streams: ["video", "audio"],
+    },
+  });
+  expect(frameNumbers(info.outputPath("run", "draft.mp4"))).toHaveLength(480);
+  const review = await load("draft-review.json");
+  expect(review).toMatchObject({
+    approveFinal: false,
+    cutId: run.cut.id,
+    sha256: run.sha256,
+  });
+  const promote = () => pirateFinal(dir, environment);
+  await expect(promote()).rejects.toThrow(/approval/);
+  const saveReview = (sha256: string) =>
+    writeFile(
+      info.outputPath("run", "draft-review.json"),
+      JSON.stringify({
+        ...review,
+        sha256,
+        approveFinal: true,
+        watchedWithSound: true,
+        recognisableCaptain: "pass",
+        spotsSailAtWheel: "pass",
+        extendsBeforeLooking: "pass",
+        secondShipReveal: "pass",
+        sound: "pass",
+        observations: "Fixture approval at 12 s",
+        reviewSeconds: 24,
+      }),
+    );
+  await saveReview("different movie");
+  await expect(promote()).rejects.toThrow(/approval/);
+  expect(generator.submissions).toHaveLength(4);
+  const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "red");
+  for (const n of [5, 6]) generator.outputOverrides.set(n, final);
+  await saveReview(run.sha256);
+  await promote();
+  const finished = await load("final.json");
+  expect(finished).toMatchObject({
+    status: "awaiting review",
+    interventions: 1,
+    generatedSeconds: 20.25,
+    deliveredSeconds: 20,
+    cut: { approvedDraftId: run.cut.id },
+    media: { width: 1024, height: 576, frames: 480 },
+  });
+  expect(frameNumbers(info.outputPath("run", "final.mp4"))).toHaveLength(480);
+  for (const entry of finished.submissions) {
+    const approved = run.submissions.find(
+      (s: { id: string }) => s.id === entry.draftTakeId,
+    );
+    expect(entry.seed).toBe(approved.seed);
+    expect(entry.referenceHashes).toEqual(approved.referenceHashes);
+    expect(entry.referenceHashes).toHaveLength(1);
+  }
+  await expect(promote()).rejects.toThrow(/already/);
+  expect(generator.submissions).toHaveLength(6);
+});
+
+test("Make first cut renders the pirate draft after the filmmaker closes the browser", async ({
+  page,
+  studio,
+}) => {
+  studio.reply = piratePlan;
   const { generator } = studio;
   generator.faults.holdFirst = true;
   generator.outputOverrides.set(3, footage("red", 10, true));

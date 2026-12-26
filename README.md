@@ -79,6 +79,8 @@ After a restart, open **Generate** to follow the same job. During preparation, *
 
 Older studios saved the reference preparation stage without the image job ID. If you reopen a project interrupted at that stage, the studio stops. Check ComfyUI for unfinished images before choosing **Make first cut** again.
 
+The [pirate qualification](docs/pirate.md) runs this brief in an isolated library, stops for a human review and checks the approved final against the draft.
+
 ## Plan and edit a storyboard
 
 Use [local visual review](docs/visual-review.md) to compare an exported cut against the saved action and continuity plan. **Inspect picture** also works without a vision model.

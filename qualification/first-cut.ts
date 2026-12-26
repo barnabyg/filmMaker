@@ -1,0 +1,145 @@
+import { chromium, expect, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { FilmState } from "../shared/film.ts";
+import { inspectMedia } from "../server/media.ts";
+
+export async function withBrowser<T>(run: (page: Page) => Promise<T>) {
+  const browser = await chromium.launch({
+    channel: process.env.PLAYWRIGHT_CHANNEL,
+  });
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(60000);
+    return await run(page);
+  } finally {
+    await browser.close();
+  }
+}
+
+export async function submitFilm(page: Page, name: string) {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.url().endsWith("/films") && r.request().method() === "POST",
+      { timeout: 600000 },
+    ),
+    page.getByRole("button", { name, exact: true }).click(),
+  ]);
+  if (!response.ok()) throw Error(await response.text());
+  const { latest }: FilmState = await response.json();
+  if (!latest) throw Error("No film job received");
+  return latest;
+}
+
+export async function firstCut(
+  url: string,
+  name: string,
+  scenario: string,
+  mode: string,
+) {
+  return withBrowser(async (page) => {
+    await page.goto(url);
+    await page.getByLabel("Project name").fill(name);
+    await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByLabel("Scenario").fill(scenario);
+    await page.getByLabel("First cut mode").selectOption({ label: mode });
+    return submitFilm(page, "Make first cut");
+  });
+}
+
+export async function get<T>(url: string): Promise<T> {
+  const r = await fetch(url, {
+    redirect: "error",
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!r.ok) throw Error(await r.text());
+  return r.json();
+}
+
+export async function waitForFilm(projectUrl: string, timeoutMs: number) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const { latest } = await get<FilmState>(`${projectUrl}/films`);
+    if (!latest) throw Error("Film job missing");
+    if (
+      !["preparing", "rendering", "assembling"].includes(latest.status) ||
+      latest.pauseRequested
+    )
+      return latest;
+    await sleep(2000);
+  }
+  throw Error("Film timed out. Check the generator before retrying.");
+}
+
+export async function exportCut(
+  page: Page,
+  cutId: number,
+  pass: "draft" | "final",
+  file: string,
+  seconds: number,
+  width: number,
+  height: number,
+  fps: number,
+) {
+  const video = page.getByLabel(
+    pass === "draft" ? "Draft player" : "Film player",
+  );
+  await expect(video).toHaveAttribute("src", `/api/films/${cutId}/media`, {
+    timeout: 60000,
+  });
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await v.play();
+  });
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {
+      timeout: 30000,
+    })
+    .toBeGreaterThan(0);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page
+      .getByRole("link", {
+        name: pass === "draft" ? "Download draft" : "Download film",
+        exact: true,
+      })
+      .click(),
+  ]);
+  await download.saveAs(file);
+  const media = await inspectMedia(file);
+  expect(media).toMatchObject({
+    width,
+    height,
+    fps,
+    streams: ["video", "audio"],
+  });
+  expect(Math.abs((media.frames ?? 0) - seconds * fps)).toBeLessThanOrEqual(1);
+  expect(Math.abs(media.duration - seconds)).toBeLessThanOrEqual(1 / fps);
+  const peakDb = await video.evaluate(async (v: HTMLVideoElement) => {
+    const context = new AudioContext();
+    try {
+      const track = await context.decodeAudioData(
+        await (await fetch(v.currentSrc)).arrayBuffer(),
+      );
+      let peak = 0;
+      for (let channel = 0; channel < track.numberOfChannels; channel++)
+        for (const sample of track.getChannelData(channel))
+          peak = Math.max(peak, Math.abs(sample));
+      return 20 * Math.log10(peak);
+    } finally {
+      await context.close();
+    }
+  });
+  // Use the same audibility floor as the H3 hardware qualification.
+  if (!(peakDb > -50))
+    throw Error("Missing or silent soundtrack (peak at or below -50 dBFS).");
+  return {
+    media,
+    peakDb,
+    sha256: createHash("sha256")
+      .update(await readFile(file))
+      .digest("hex"),
+    deliveredSeconds: (media.frames ?? 0) / fps,
+  };
+}

@@ -1,0 +1,61 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { get } from "./first-cut.ts";
+
+const backend = "http://127.0.0.1:8189";
+const kobold = {
+  directory: "C:/ai/kobold",
+  preset: "qwen4-35b-a3b.kcpps",
+  manage: true,
+  port: 5001,
+};
+const portable = "C:/ai/ComfyUI_windows_portable";
+
+export async function dedicatedGenerator() {
+  if (
+    process.platform !== "win32" ||
+    process.env.COMFYUI_URL !== backend ||
+    process.env.FILMMAKER_MANAGE_QWEN !== "1"
+  )
+    throw Error(
+      "Use the dedicated Windows generator at " +
+        backend +
+        " with managed Qwen4 enabled.",
+    );
+  const { devices, system } = await get<{
+    devices: { name: string; vram_total: number }[];
+    system: { comfyui_version: string };
+  }>(`${backend}/system_stats`);
+  if (
+    !devices[0]?.name.includes("RTX 3090") ||
+    !devices[0].vram_total ||
+    !system.comfyui_version
+  )
+    throw Error("Expected the RTX 3090 and ComfyUI version information.");
+  const queue = await get<{
+    queue_running: unknown[];
+    queue_pending: unknown[];
+  }>(`${backend}/queue`);
+  if (queue.queue_running.length || queue.queue_pending.length)
+    throw Error("Wait for the dedicated generator to become idle.");
+  return {
+    backend,
+    devices,
+    system: { comfyui_version: system.comfyui_version },
+    node: process.version,
+    kobold,
+    portable,
+  };
+}
+
+export async function prepareLocalLibrary(library: string) {
+  const config = path.join(library, "filmMaker");
+  await mkdir(config, { recursive: true });
+  for (const [file, value] of [
+    ["kobold.json", JSON.stringify(kobold)],
+    ["planner.txt", "local"],
+    ["portable.txt", portable],
+  ]) {
+    await writeFile(path.join(config, file), value, { flag: "wx" });
+  }
+}

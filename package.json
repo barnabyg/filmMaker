@@ -26,6 +26,7 @@
     "check:secrets": "secretlint \"**/*\"",
     "qualify:h3": "npm run build && playwright test --config qualification.config.ts h3.spec.ts",
     "qualify:h3-pairs": "npm run build && playwright test --config qualification.config.ts --output=test-results/h3-study h3-pairs.spec.ts",
+    "qualify:pirate": "npm run build && playwright test --config qualification.config.ts --output=dist/t pirate.spec.ts",
     "report:h3-pairs": "node qualification/report-h3-pairs.ts",
     "qualify:references": "npm run build && playwright test --config qualification.config.ts references.spec.ts"
   },
