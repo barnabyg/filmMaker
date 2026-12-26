@@ -124,12 +124,26 @@ export async function assessVisual(
         "Technical check failed. Could not decode the selected frames. Check the exported MP4 and FFmpeg.",
     };
   }
+  const unavailable = (frame: number): VisualCheck => ({
+    verdict: "inconclusive",
+    status: "uncertain",
+    frame,
+    observation: "No validated observation available.",
+  });
+  const missing = (frames: VisualFrame[], i: number) => ({
+    shot: unavailable(frames[0].frame),
+    join: i ? unavailable(frames[0].frame) : undefined,
+  });
   try {
     const result = await assessPicture(cut, shots);
-    const checks = visualChecks(result.assessments);
+    const assessments = shots.map(
+      (frames, i) => result.assessments[i] ?? missing(frames, i),
+    );
+    const checks = visualChecks(assessments);
     const verdict = checks.some((check) => check.verdict === "fail")
       ? "fail"
-      : shots.length &&
+      : !result.issue &&
+          shots.length &&
           checks.length === 2 * shots.length - 1 &&
           checks.every((check) => check.verdict === "pass")
         ? "pass"
@@ -138,6 +152,7 @@ export async function assessVisual(
       cutId: cut.id,
       shots,
       ...result,
+      assessments,
       status: verdict === "pass" ? "scored" : "needs-attention",
       score: {
         verdict,
@@ -145,19 +160,10 @@ export async function assessVisual(
       },
     };
   } catch (error) {
-    const unavailable = (frame: number): VisualCheck => ({
-      verdict: "inconclusive",
-      status: "uncertain",
-      frame,
-      observation: "No validated observation available.",
-    });
     return {
       ...identity,
       shots,
-      assessments: shots.map((frames, i) => ({
-        shot: unavailable(frames[0].frame),
-        join: i ? unavailable(frames[0].frame) : undefined,
-      })),
+      assessments: shots.map(missing),
       issue: `Visual evaluation unavailable. ${(error as Error).message} Check the frames and play the cut.`,
     };
   }

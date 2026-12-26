@@ -197,6 +197,7 @@ export async function assessPicture(cut: Cut, shots: VisualFrame[][]) {
         weights.size + 2 * 1024 ** 3,
       );
       const assessments: VisualAssessment[] = [];
+      const issues: string[] = [];
       try {
         for (const [i, frames] of shots.entries()) {
           task.update(`Inspecting shot ${i + 1} of ${shots.length}`, model);
@@ -251,11 +252,24 @@ export async function assessPicture(cut: Cut, shots: VisualFrame[][]) {
             join: previous ? check(report?.join, join) : undefined,
           });
         }
+      } catch (error) {
+        issues.push(
+          `Shot ${assessments.length + 1}: ${(error as Error).message}`,
+        );
       } finally {
         task.update("Releasing vision model", model);
-        await release(port, model);
+        try {
+          await release(port, model);
+        } catch (error) {
+          issues.push((error as Error).message);
+        }
       }
-      return { model, digest: weights.digest, assessments };
+      return {
+        model,
+        digest: weights.digest,
+        assessments,
+        issue: issues.join(" ") || undefined,
+      };
     } finally {
       task.stop();
     }

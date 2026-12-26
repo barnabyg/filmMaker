@@ -126,6 +126,8 @@ async function localVision() {
     unloaded: false,
     outcome: "fail",
     invalidDone: false,
+    incompleteSecond: false,
+    unloadFailed: false,
     remote: false,
     badCitation: false,
     resident: false,
@@ -156,7 +158,7 @@ async function localVision() {
       );
     if (req.url === "/api/generate" && data.keep_alive === 0) {
       settings.unloaded = true;
-      return res.end(JSON.stringify({ done: true }));
+      return res.end(JSON.stringify({ done: !settings.unloadFailed }));
     }
     if (req.url !== "/api/chat") return res.writeHead(404).end();
     if (data.think !== false)
@@ -193,6 +195,8 @@ async function localVision() {
     res.end(
       JSON.stringify({
         done: settings.invalidDone ? "false" : true,
+        done_reason:
+          settings.incompleteSecond && assessment.join ? "length" : "stop",
         message: { content: JSON.stringify(assessment) },
       }),
     );
@@ -358,7 +362,15 @@ test("unsafe or unavailable evaluation sends no frames and invalid evidence cann
     expect(evaluator.settings.unloaded).toBeTruthy();
     await expect(review).not.toContainText("Rider heads out");
     evaluator.settings.badCitation = false;
+    evaluator.settings.incompleteSecond = true;
+    await inspect(/Fail.*1 failed.*2 inconclusive.*incomplete review/);
+    await expect(review).toContainText("Rider heads out");
+    evaluator.settings.incompleteSecond = false;
     evaluator.settings.outcome = "pass";
+    evaluator.settings.unloadFailed = true;
+    await inspect(/Inconclusive.*unloaded/);
+    await expect(review).toContainText("Rider moves inside");
+    evaluator.settings.unloadFailed = false;
     evaluator.settings.invalidDone = true;
     await inspect(/Inconclusive.*incomplete review/);
     expect(generator.submissions).toHaveLength(2);
