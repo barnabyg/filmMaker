@@ -88,7 +88,12 @@ async function reviewPage(page: Page, url: string, projectId: string) {
 
 type Approved = Draft & { review: object };
 
-async function promote(url: string, dir: string, draft: Approved) {
+async function promote(
+  url: string,
+  dir: string,
+  draft: Approved,
+  timeoutMs?: number,
+) {
   const { cut } = draft;
   const project = `${url}/api/projects/${cut.projectId}`;
   const state = await get<FilmState>(`${project}/films`);
@@ -130,7 +135,7 @@ async function promote(url: string, dir: string, draft: Approved) {
         JSON.stringify({ ...draft.review, approvedAt: Date.now() }, null, 2),
         { flag: "wx" },
       );
-    return submitFilm(page, "Render final");
+    return submitFilm(page, "Render final", timeoutMs);
   });
 }
 
@@ -203,8 +208,14 @@ async function run(dir: string, environment: Environment, draft?: Approved) {
         );
     }
     const job = draft
-      ? await promote(app.url, dir, draft)
-      : await firstCut(app.url, "Pirate captain", scenario, "Draft and review");
+      ? await promote(app.url, dir, draft, environment.filmTimeoutMs)
+      : await firstCut(
+          app.url,
+          "Pirate captain",
+          scenario,
+          "Draft and review",
+          environment.filmTimeoutMs,
+        );
     projectUrl = `${app.url}/api/projects/${job.projectId}`;
     cut = job;
     cut = await waitForFilm(

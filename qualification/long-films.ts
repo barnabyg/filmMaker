@@ -59,7 +59,12 @@ async function availability(dir: string, env: NodeJS.ProcessEnv) {
 }
 
 type Case = keyof typeof briefs;
-type Fixture = { backend: string; planner: string; reviews: object };
+type Fixture = {
+  backend: string;
+  planner: string;
+  reviews: object;
+  filmTimeoutMs: number;
+};
 
 function criteria(name: Case) {
   const common = { orderedActions: "", continuity: "", sound: "" };
@@ -219,8 +224,8 @@ export async function qualifyLongFilm(
   }
 }
 
-async function activeDraft(project: string) {
-  const deadline = Date.now() + 6 * 60 * 60 * 1000;
+async function activeDraft(project: string, timeoutMs = 6 * 60 * 60 * 1000) {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const { latest } = await get<FilmState>(`${project}/films`);
     if (
@@ -282,10 +287,18 @@ async function run(
           "Use local managed Qwen4 and leave its port free before starting.",
         );
     }
-    const job = await firstCut(app.url, name, scenario, "Automatic");
+    const job = await firstCut(
+      app.url,
+      name,
+      scenario,
+      "Automatic",
+      fixture?.filmTimeoutMs,
+    );
     const endpoint = () => `${app.url}/api/projects/${job.projectId}`;
     const interrupted =
-      name === "recovery" ? await activeDraft(endpoint()) : undefined;
+      name === "recovery"
+        ? await activeDraft(endpoint(), fixture?.filmTimeoutMs)
+        : undefined;
     if (interrupted) {
       await app.stop();
       await save(dir, "interrupted.json", interrupted);
@@ -294,7 +307,7 @@ async function run(
     const project = endpoint();
     let failure: string | undefined;
     try {
-      await waitForFilm(project, 18 * 60 * 60 * 1000);
+      await waitForFilm(project, fixture?.filmTimeoutMs ?? 18 * 60 * 60 * 1000);
     } catch (error) {
       failure = problem(error);
     }

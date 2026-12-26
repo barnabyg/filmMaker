@@ -21,11 +21,11 @@ export async function withBrowser<T>(run: (page: Page) => Promise<T>) {
   }
 }
 
-export async function submitFilm(page: Page, name: string) {
+export async function submitFilm(page: Page, name: string, timeout = 600000) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().endsWith("/films") && r.request().method() === "POST",
-      { timeout: 600000 },
+      { timeout },
     ),
     page.getByRole("button", { name, exact: true }).click(),
   ]);
@@ -40,6 +40,7 @@ export async function firstCut(
   name: string,
   scenario: string,
   mode: string,
+  timeoutMs?: number,
 ) {
   return withBrowser(async (page) => {
     await page.goto(url);
@@ -48,7 +49,7 @@ export async function firstCut(
     await page.getByRole("button", { name: "Brief", exact: true }).click();
     await page.getByLabel("Scenario").fill(scenario);
     await page.getByLabel("First cut mode").selectOption({ label: mode });
-    return submitFilm(page, "Make first cut");
+    return submitFilm(page, "Make first cut", timeoutMs);
   });
 }
 
@@ -77,7 +78,7 @@ export async function waitForFilm(
       latest.pauseRequested
     )
       return latest;
-    await sleep(2000);
+    await sleep(Math.min(2000, Math.max(0, deadline - Date.now())));
   }
   throw Error("Film timed out. Check the generator before retrying.");
 }

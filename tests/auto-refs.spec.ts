@@ -528,7 +528,11 @@ test("pirate qualification records reference failure without approving a final",
   const { generator, planner } = services;
   generator.faults.rejectSetting = true;
   await expect(
-    pirateDraft(info.outputPath("run"), { backend: generator.url, planner }),
+    pirateDraft(info.outputPath("run"), {
+      backend: generator.url,
+      planner,
+      filmTimeoutMs: 45000,
+    }),
   ).rejects.toThrow(/Setting generation failed/);
   const report = JSON.parse(
     await readFile(info.outputPath("run", "draft.json"), "utf8"),
@@ -553,7 +557,11 @@ test("pirate qualification rejects scaled draft sources before approval", async 
   const small = await h3Clip(info.outputPath("wrong.mp4"), "256x144", "blue");
   for (const n of [3, 4]) generator.outputOverrides.set(n, small);
   await expect(
-    pirateDraft(info.outputPath("run"), { backend: generator.url, planner }),
+    pirateDraft(info.outputPath("run"), {
+      backend: generator.url,
+      planner,
+      filmTimeoutMs: 45000,
+    }),
   ).rejects.toThrow(/Shot 1.*512 × 288.*256 × 144/);
   expect(generator.submissions).toHaveLength(4);
 });
@@ -606,7 +614,11 @@ test("pirate qualification flags a silent soundtrack before approval", async ({
   );
   for (const n of [3, 4]) generator.outputOverrides.set(n, silent);
   await expect(
-    pirateDraft(info.outputPath("run"), { backend: generator.url, planner }),
+    pirateDraft(info.outputPath("run"), {
+      backend: generator.url,
+      planner,
+      filmTimeoutMs: 45000,
+    }),
   ).rejects.toThrow(/silent soundtrack/);
   expect(generator.submissions).toHaveLength(4);
 });
@@ -620,7 +632,7 @@ test("pirate qualification stops with local evidence for human review", async ({
   const draft = await h3Clip(info.outputPath("d.mp4"), "512x288", "blue");
   for (const n of [3, 4]) generator.outputOverrides.set(n, draft);
   const dir = info.outputPath("run");
-  const environment = { backend: generator.url, planner };
+  const environment = { backend: generator.url, planner, filmTimeoutMs: 45000 };
   await pirateDraft(dir, environment);
   expect(generator.submissions).toHaveLength(4);
   const load = async (file: string) =>
@@ -672,9 +684,9 @@ test("pirate qualification stops with local evidence for human review", async ({
   const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "red");
   for (const n of [5, 6]) generator.outputOverrides.set(n, final);
   await saveReview(run.sha256);
-  await expect(pirateFinal(dir, { backend: generator.url })).rejects.toThrow(
-    /managed Qwen4/,
-  );
+  await expect(
+    pirateFinal(dir, { backend: generator.url, filmTimeoutMs: 45000 }),
+  ).rejects.toThrow(/managed Qwen4/);
   expect(generator.submissions).toHaveLength(4);
   generator.faults.holdHistory = 6;
   try {
@@ -1628,6 +1640,7 @@ test("long film qualification checks both exports and withholds a verdict until 
   const result = await qualifyLongFilm(dir, "cyclist", {
     backend: generator.url,
     planner,
+    filmTimeoutMs: 60000,
     reviews: { draft: [pass], final: [pass] },
   });
   expect(result).toMatchObject({
@@ -1736,6 +1749,7 @@ test("long film qualification records a paused 60-second delivery without promot
   const result = await qualifyLongFilm(info.outputPath("study"), "courier", {
     backend: generator.url,
     planner,
+    filmTimeoutMs: 60000,
     reviews: {
       draft: [{ status: "uncertain", reason: "Could not identify speaker." }],
     },
@@ -1765,6 +1779,7 @@ test("long film qualification records submitted speech and the final retake in b
   const result = await qualifyLongFilm(info.outputPath("study"), "courier", {
     backend: generator.url,
     planner,
+    filmTimeoutMs: 60000,
     reviews: {
       draft: [pass],
       final: [
@@ -1813,6 +1828,7 @@ test("long film qualification reports a failed reference job without submission 
   const result = await qualifyLongFilm(info.outputPath("study"), "cyclist", {
     backend: generator.url,
     planner,
+    filmTimeoutMs: 60000,
     reviews: {},
   });
   expect(result).toMatchObject({
@@ -1847,6 +1863,7 @@ test("long film qualification recovers the same accepted job and counts a repair
   const pending = qualifyLongFilm(info.outputPath("study"), "recovery", {
     backend: generator.url,
     planner,
+    filmTimeoutMs: 60000,
     reviews: {
       draft: [
         {
@@ -1872,6 +1889,8 @@ test("long film qualification recovers the same accepted job and counts a repair
       .toContain('"promptId": "2"');
   } finally {
     generator.release();
+    // Wait for studio teardown even if the interruption assertion fails.
+    await pending;
   }
   const result = await pending;
   expect(result).toMatchObject({

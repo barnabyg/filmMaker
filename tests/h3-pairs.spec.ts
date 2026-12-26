@@ -4,10 +4,34 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { capturePairs } from "../qualification/h3-pairs.ts";
 import { startGenerator } from "./generator.ts";
+import { startStudio } from "./studio.ts";
+
+test("a stalled H3 fixture releases its studio library on the fixture deadline", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const dir = info.outputPath("run");
+  generator.faults.holdFirst = true;
+  try {
+    await expect(
+      capturePairs(page, generator.url, dir, undefined, 2000),
+    ).rejects.toThrow(/timeout|timed out/i);
+    expect(generator.submissions).toHaveLength(1);
+    const reopened = await startStudio(
+      path.join(dir, "library"),
+      generator.url,
+    );
+    await reopened.stop();
+  } finally {
+    generator.releaseFirst();
+    await generator.stop();
+  }
+});
 
 test("H3 study retains a failed draft, renders every final and saves matched inputs and playable takes", async ({
   page,
 }, info) => {
+  test.setTimeout(300000);
   const generator = await startGenerator(info.outputPath("backend"));
   try {
     generator.outputOverrides.set(1, Buffer.from("bad draft"));
@@ -43,7 +67,7 @@ test("H3 study retains a failed draft, renders every final and saves matched inp
         if (n > 1) generator.outputOverrides.set(n, clip);
     }
     const dir = info.outputPath("run");
-    await capturePairs(page, generator.url, dir);
+    await capturePairs(page, generator.url, dir, undefined, 20000);
     expect(generator.submissions).toHaveLength(10);
     const seeds = new Set();
     for (let i = 0; i < 10; i++) {
@@ -164,9 +188,9 @@ test("an unresolved generator job stops the study before another submission", as
     generator.faults.dropResponse = true;
     generator.faults.unavailableQueue = true;
     const dir = info.outputPath("run");
-    await expect(capturePairs(page, generator.url, dir)).rejects.toThrow(
-      /Recheck generator/,
-    );
+    await expect(
+      capturePairs(page, generator.url, dir, undefined, 20000),
+    ).rejects.toThrow(/Recheck generator/);
     expect(generator.submissions).toHaveLength(1);
     const run = JSON.parse(await readFile(path.join(dir, "run.json"), "utf8"));
     expect(run.attempts[0].take.status).toBe("review");

@@ -104,7 +104,12 @@ export async function sample(
   }
 }
 
-async function submit(page: Page, backend: string, attempt: Attempt) {
+async function submit(
+  page: Page,
+  backend: string,
+  attempt: Attempt,
+  timeoutMs?: number,
+) {
   const stop = new AbortController();
   const start = performance.now();
   const samples = sample(backend, attempt, stop.signal);
@@ -112,7 +117,7 @@ async function submit(page: Page, backend: string, attempt: Attempt) {
     const [response] = await Promise.all([
       page.waitForResponse(
         (r) => r.url().endsWith("/takes") && r.request().method() === "POST",
-        { timeout: 120000 },
+        { timeout: timeoutMs ?? 120000 },
       ),
       page.getByRole("button", { name: "Render test take" }).click(),
     ]);
@@ -129,7 +134,7 @@ async function submit(page: Page, backend: string, attempt: Attempt) {
           attempt.take = takes.find((t) => t.id === submitted.id);
           return attempt.take?.status;
         },
-        { timeout: 90 * 60 * 1000, intervals: [300, 1000, 2000] },
+        { timeout: timeoutMs ?? 90 * 60 * 1000, intervals: [300, 1000, 2000] },
       )
       .toMatch(/^(ready|failed|review|cancelled|blocked)$/);
   } finally {
@@ -168,6 +173,7 @@ export async function capturePairs(
   backend: string,
   dir: string,
   environment?: object,
+  timeoutMs?: number,
 ) {
   await mkdir(dir);
   const attempts: Attempt[] = [];
@@ -230,7 +236,7 @@ export async function capturePairs(
         };
         attempts.push(attempt);
         try {
-          await submit(page, backend, attempt);
+          await submit(page, backend, attempt, timeoutMs);
           const take = attempt.take;
           if (!take) throw Error("Missing take");
           const job = take.submission?.promptId;
@@ -249,7 +255,7 @@ export async function capturePairs(
           if (take.status !== "ready") throw Error(take.error ?? take.status);
           const src = `/api/takes/${take.id}/media`;
           const media = await page.request.get(studio.url + src, {
-            timeout: 120000,
+            timeout: timeoutMs ?? 120000,
             failOnStatusCode: true,
           });
           const file = `${attempt.id}.mp4`;
