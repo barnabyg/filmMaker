@@ -1,13 +1,21 @@
 import { shotTitle } from "./shotTitle.ts";
+import {
+  comparePlan,
+  fields,
+  fieldValue,
+  type ReviewContext,
+  type ReviewShot,
+} from "./plan-changes.ts";
+import { openingProfile } from "../shared/opening.ts";
+import type { useProjectImages } from "./ImagePicker.tsx";
 import { resolveRuntime } from "../shared/timing.ts";
 import { h3Profile } from "../shared/h3.ts";
 import { CheckField } from "./CheckField.tsx";
 import {
-  planningProfiles,
-  shotFields,
   shotIssue,
   type Brief,
   type Shot,
+  type Storyboard,
 } from "../shared/storyboard.ts";
 import { type Ref, useEffect, useRef, useState } from "react";
 export function FilmBrief({
@@ -159,11 +167,6 @@ export function dialogueNotes(shots: Shot[], brief: Brief) {
   }
   return [...new Set(notes)];
 }
-const fields = {
-  ...shotFields,
-  profile: "Workflow",
-  duration: "Cut duration (seconds)",
-} as const;
 function PromptValue({ label, text }: { label: string; text: string }) {
   return (
     <section aria-label={label}>
@@ -175,14 +178,19 @@ function PromptValue({ label, text }: { label: string; text: string }) {
 
 export function PlanReview({
   shots,
-  original,
+  board,
+  assets,
+  cut,
+  output,
+  takes,
   reviewRef,
   brief,
   apply,
   discard,
-}: {
+}: ReviewContext & {
   shots: Shot[];
-  original: Shot[];
+  board: Storyboard;
+  assets: ReturnType<typeof useProjectImages>;
   reviewRef: React.RefObject<HTMLElement | null>;
   brief: Brief;
   apply: () => void;
@@ -197,27 +205,45 @@ export function PlanReview({
     setExpanded(ids);
     panel.current?.scrollIntoView({ block: "nearest" });
   }
-  const previous = new Map(
-    original.map((shot, index) => [shot.id, { shot, index }]),
-  );
-  const proposals = shots.map((s) => {
-    const prior = previous.get(s.id);
-    const old = prior?.shot;
-    const changes = (Object.keys(fields) as (keyof typeof fields)[]).filter(
-      (key) => !old || old[key] !== s[key],
-    );
-    return {
-      s,
-      prior,
-      old,
-      changes,
-      promptChanged: changes.includes("prompt"),
-    };
+  const { proposals, promptIds, removed } = comparePlan(board, shots, {
+    cut,
+    output,
+    takes,
   });
-  const promptIds = proposals.filter((p) => p.promptChanged).map((p) => p.s.id);
-  const removed = original.filter(
-    (prev) => !shots.some((next) => prev.id === next.id),
-  );
+  const images = new Map(assets.images.map((image) => [image.id, image]));
+  function references(label: string, shot: ReviewShot) {
+    const bindings = shot.references;
+    return (
+      <section aria-label={label}>
+        <h4>{label}</h4>
+        {bindings.length === 0 &&
+          (shot.continuation
+            ? "Source frame"
+            : shot.profile === openingProfile.id
+              ? "Generated from prompt"
+              : "None")}
+        <div className="review-images">
+          {bindings.map(({ role, imageId }, i) => {
+            const image = images.get(imageId);
+            const name =
+              board.library?.[imageId]?.name || image?.name || "Missing image";
+            return (
+              <div key={role}>
+                {image && (
+                  <img src={`${assets.endpoint}/${imageId}`} alt={name} />
+                )}
+                <span>
+                  {i + 1} · {role}
+                  <br />
+                  {name} · {imageId.slice(0, 8)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
   return (
     <section ref={panel} className="plan-review" aria-label="Proposed changes">
       <h3>Proposed changes</h3>
@@ -251,7 +277,9 @@ export function PlanReview({
         ref={reviewRef}
       >
         <ol>
-          {proposals.map(({ s, prior, old, changes, promptChanged }, i) => {
+          {proposals.map((proposal, i) => {
+            const { s, prior, old, changes, promptChanged, referencesChanged } =
+              proposal;
             const open = expanded.includes(s.id);
             const words = s.prompt.match(/\S+/g)?.length ?? 0;
             return (
@@ -274,7 +302,7 @@ export function PlanReview({
                     ? "Locked"
                     : !old
                       ? "New shot"
-                      : changes.length
+                      : changes.length || referencesChanged
                         ? "Revised"
                         : "Retained"}
                   {old &&
@@ -287,26 +315,35 @@ export function PlanReview({
                     : ""}
                 </p>
                 <dl>
+                  {!changes.includes("transition") && (
+                    <div>
+                      <dt>Transition</dt>
+                      <dd>{s.transitionLabel}</dd>
+                    </div>
+                  )}
                   {changes
                     .filter(
                       (k) =>
                         k !== "prompt" &&
-                        (k !== "duration" || old) &&
+                        (old || (k !== "duration" && k !== "adapters")) &&
                         (s[k] || old?.[k]),
                     )
                     .map((k) => (
                       <div key={k}>
                         <dt>{fields[k]}</dt>
                         <dd>
-                          {old?.[k] && <del>{old[k]} → </del>}
-                          {k === "profile"
-                            ? planningProfiles.find((p) => p.id === s.profile)
-                                ?.name || s.profile
-                            : String(s[k]) || "(cleared)"}
+                          {old && <del>{fieldValue(old, k)} → </del>}
+                          {fieldValue(s, k)}
                         </dd>
                       </div>
                     ))}
                 </dl>
+                {referencesChanged && (
+                  <div className="review-references">
+                    {old && references("Previous references", old)}
+                    {references("Proposed references", s)}
+                  </div>
+                )}
                 {promptChanged && (
                   <>
                     <button
@@ -348,7 +385,8 @@ export function PlanReview({
         </ol>
         {removed.map((s) => (
           <p key={s.id}>
-            Remove shot {original.indexOf(s) + 1} · {shotTitle(s)}
+            Remove shot {board.shots.findIndex((shot) => shot.id === s.id) + 1}{" "}
+            · {shotTitle(s)}
           </p>
         ))}
         {dialogueNotes(shots, brief).map((note) => (

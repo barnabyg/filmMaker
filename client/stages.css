@@ -76,10 +76,36 @@
 }
 .shot-changes dd {
   margin: 0;
+  white-space: pre-line;
 }
 .shot-changes dt {
   font-size: 0.875rem;
   color: #bfd0da;
+}
+.review-references,
+.review-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.review-references {
+  margin-bottom: 12px;
+}
+.review-images {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  margin-top: 6px;
+}
+.review-images > div {
+  font-size: 0.875rem;
+  display: grid;
+  gap: 4px;
+}
+.review-images img {
+  width: 100%;
+  height: 4rem;
+  object-fit: contain;
+  background: #11181c;
 }
 
 .planning-stage .production-pane {
