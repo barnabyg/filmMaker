@@ -185,6 +185,22 @@ pwsh -File ./scripts/start-studio.ps1
 
 Open [the studio](http://127.0.0.1:4173), create a project and choose **Wan 2.2 · Text to video** under **Project workflow**. Choose **Plan from a brief**, then enter “A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.” Choose **Plan timed beats**. Expect 20 seconds within one film frame, with the extension visible before the reveal. Expand the prompts to check the actions. Choose **Apply proposal**, **Save storyboard**, then reload. The shots and timing should remain editable. Planning and saving do not submit video renders.
 
+### Prepare references while planning
+
+With a configured planner, the [dedicated generator](docs/dedicated-comfyui.md) and the [studio prerequisites](#check-the-studio-prerequisites), launch from the repository root in PowerShell 7.
+
+```powershell
+pwsh -File ./scripts/start-studio.ps1
+```
+
+In [the studio](http://127.0.0.1:4173), create a MiniMax H3 project. Choose **Plan from a brief** and enter “A cyclist in a yellow coat walks into a stone station, then waits at a wooden jetty.” Check **Create missing references with Wan when planning timed beats** and choose **Plan timed beats**. This option can run several local still renders before you review the proposal. Leave it unchecked to plan without generating images.
+
+Expect matching references for the visible subjects, with at most one Character and one Setting per H3 shot. The same cyclist can appear at multiple locations. Wan opening shots can use an Opening image or continue from the last displayed frame of the previous shot. Choose **Apply proposal** and inspect each shot in **Open library**. Expand the Wan entry to check the original prompt, size and seed. Choose a different image and **Use as character** to replace a portrait. Replacing a guided shot's assignment selects **Keep this shot when replanning** in **Continuity facts**. Save and reload to confirm the assignments.
+
+For imported images, set **Reference name**, **Reference category** (Character, Location or Opening image) and **Persistent details**. The planner sees this metadata and scene changes. Matching uses the name, role and description including changes for the scene, ignoring case and repeated whitespace. A different description can produce another still. Check the pictures yourself since the studio cannot confirm their visual content.
+
+Each completed image stays in the project, even if you discard the proposal. If generation fails, reopen the same project, restore the brief draft if prompted and retry **Plan timed beats** with the option checked. An unchanged storyboard and frame rate reuse the pending outline and completed images. Editing the plan requests a new outline.
+
 ### Check continuity across cuts
 
 **Plan timed beats** tracks recurring people, costumes, places and props by name. The planner chooses which subjects and attributes matter. When a subject returns, the studio carries its last known facts into the render prompt, even after a cutaway. Check the prompts and footage for details the planner missed or named inconsistently. The check matches recorded values and cannot tell whether a generated performance follows them. Existing storyboards without tracked facts remain editable as before.

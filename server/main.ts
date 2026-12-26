@@ -259,6 +259,7 @@ async function projectRoute(
               board,
               images,
               exportSettings(board, data.settings).fps,
+              { prepareReferences: data.prepareReferences === true },
             )
           : await propose(project, board, images),
       );

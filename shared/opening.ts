@@ -10,6 +10,15 @@ export interface ImageAsset {
   name: string;
   sha256: string;
   mime: "image/png" | "image/jpeg";
+  generated?: {
+    role: "Character" | "Setting" | "Opening image";
+    details: string;
+    profile: "wan-opening-still@1";
+    seed: number;
+    prompt: string;
+    width: number;
+    height: number;
+  };
 }
 export interface TakeLora {
   file: string;
