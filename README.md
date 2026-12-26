@@ -81,6 +81,8 @@ Older studios saved the reference preparation stage without the image job ID. If
 
 The [pirate qualification](docs/pirate.md) runs this brief in an isolated library, stops for a human review and checks the approved final against the draft.
 
+The [long-film qualification](docs/long-films.md) checks eligibility for the 40-second cyclist and 60-second courier scenarios before starting any unattended work.
+
 ## Plan and edit a storyboard
 
 Use [local visual review](docs/visual-review.md) to compare an exported cut against the saved action and continuity plan. **Inspect picture** also works without a vision model.

@@ -2,8 +2,11 @@ import { chromium, expect, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { FilmState } from "../shared/film.ts";
+import { pendingPromotion, type FilmState } from "../shared/film.ts";
 import { inspectMedia } from "../server/media.ts";
+import type { WorkflowGraph } from "../server/generator.ts";
+import type { Take } from "../shared/types.ts";
+import { submittedReferences } from "./h3-pairs.ts";
 
 export async function withBrowser<T>(run: (page: Page) => Promise<T>) {
   const browser = await chromium.launch({
@@ -64,7 +67,8 @@ export async function waitForFilm(projectUrl: string, timeoutMs: number) {
     const { latest } = await get<FilmState>(`${projectUrl}/films`);
     if (!latest) throw Error("Film job missing");
     if (
-      !["preparing", "rendering", "assembling"].includes(latest.status) ||
+      (!pendingPromotion(latest) &&
+        !["preparing", "rendering", "assembling"].includes(latest.status)) ||
       latest.pauseRequested
     )
       return latest;
@@ -142,4 +146,36 @@ export async function exportCut(
       .digest("hex"),
     deliveredSeconds: (media.frames ?? 0) / fps,
   };
+}
+
+export async function h3Submission(page: Page, backend: string, take: Take) {
+  const { id, draftTakeId, seed, prompt, settings, references } = take;
+  const job = take.submission?.promptId;
+  if (!job || !references?.length)
+    throw Error("No H3 submission or references");
+  const history = await get<
+    Record<string, { prompt: [number, string, WorkflowGraph] }>
+  >(`${backend}/history/${encodeURIComponent(job)}`);
+  const graph = history[job]?.prompt[2];
+  expect(graph["136"].inputs).toMatchObject({
+    prompt,
+    width: settings.width,
+    height: settings.height,
+    length: settings.frames,
+  });
+  expect(graph["129"].inputs.noise_seed).toBe(seed);
+  const loaders = references.map((_, i) => {
+    const input = graph["136"].inputs[`ref_images.ref_image_${i}`];
+    if (!Array.isArray(input) || typeof input[0] !== "string")
+      throw Error("Missing H3 picture input");
+    return input[0];
+  });
+  const referenceHashes = await submittedReferences(
+    page,
+    backend,
+    graph,
+    loaders,
+  );
+  expect(referenceHashes).toEqual(references.map((r) => r.image.sha256));
+  return { id, draftTakeId, seed, referenceHashes, graph };
 }

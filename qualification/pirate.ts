@@ -3,14 +3,14 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import type { Cut, FilmState } from "../shared/film.ts";
-import type { WorkflowGraph } from "../server/generator.ts";
 import { startStudio } from "../tests/studio.ts";
 import type { Take } from "../shared/types.ts";
-import { sample, submittedReferences } from "./h3-pairs.ts";
+import { sample } from "./h3-pairs.ts";
 import { prepareLocalLibrary } from "./local-studio.ts";
 import type { PlannerConfiguration } from "../shared/configuration.ts";
 import {
   firstCut,
+  h3Submission,
   get,
   waitForFilm,
   withBrowser,
@@ -114,38 +114,6 @@ async function promote(url: string, draft: Draft) {
     );
     return submitFilm(page, "Render final");
   });
-}
-
-async function submission(page: Page, backend: string, take: Take) {
-  const { id, draftTakeId, seed, prompt, settings, references } = take;
-  const job = take.submission?.promptId;
-  if (!job || !references?.length)
-    throw Error("No H3 submission or references");
-  const history = await get<
-    Record<string, { prompt: [number, string, WorkflowGraph] }>
-  >(`${backend}/history/${encodeURIComponent(job)}`);
-  const graph = history[job]?.prompt[2];
-  expect(graph["136"].inputs).toMatchObject({
-    prompt,
-    width: settings.width,
-    height: settings.height,
-    length: settings.frames,
-  });
-  expect(graph["129"].inputs.noise_seed).toBe(seed);
-  const loaders = references.map((_, i) => {
-    const input = graph["136"].inputs[`ref_images.ref_image_${i}`];
-    if (!Array.isArray(input) || typeof input[0] !== "string")
-      throw Error("Missing H3 picture input");
-    return input[0];
-  });
-  const referenceHashes = await submittedReferences(
-    page,
-    backend,
-    graph,
-    loaders,
-  );
-  expect(referenceHashes).toEqual(references.map((r) => r.image.sha256));
-  return { id, draftTakeId, seed, referenceHashes, graph };
 }
 
 async function run(dir: string, environment: Environment, draft?: Draft) {
@@ -261,7 +229,7 @@ async function run(dir: string, environment: Environment, draft?: Draft) {
         24,
       );
       const submissions = await Promise.all(
-        takes.map((t) => submission(page, backend, t)),
+        takes.map((t) => h3Submission(page, backend, t)),
       );
       return { ...exported, submissions };
     });
