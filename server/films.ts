@@ -279,6 +279,7 @@ export async function generateFilm(
       target: draft ? target : undefined,
       trims: sourceCut?.trims,
       sourceOffsets: sourceCut?.sourceOffsets,
+      mix: sourceCut?.mix,
       compareFirst: sourceCut?.compareFirst,
       correctedFrom: current?.id ?? sourceCut?.correctedFrom,
       status: "rendering",
@@ -471,6 +472,7 @@ export function assembleBoardEdit(
     correctedFrom: current.correctedFrom,
     trims: current.trims,
     sourceOffsets: current.sourceOffsets,
+    mix: current.mix,
     status: "assembling",
   }));
 }

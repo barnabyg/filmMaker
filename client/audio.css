@@ -1,0 +1,34 @@
+.audio-review {
+  margin-block: 16px;
+  overflow-wrap: anywhere;
+}
+.audio-review ol {
+  list-style: none;
+  padding: 0;
+}
+.audio-review details {
+  margin-top: 12px;
+}
+.audio-review audio {
+  width: 100%;
+}
+.audio-review .retake-shot {
+  display: flex;
+  align-items: center;
+}
+.audio-review fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 12px;
+}
+.audio-review li {
+  border-top: 1px solid #40525e;
+  padding-block: 12px;
+}
+.audio-review li[data-kind="problem"] strong {
+  color: #ffda99;
+}
+.audio-review li p {
+  margin-block: 6px 10px;
+}

@@ -22,6 +22,7 @@ import { FilmJob, describeJob } from "./FilmJob.tsx";
 import { Rendering } from "./Rendering.tsx";
 import { CutEditor, type ReorderCut } from "./CutEditor.tsx";
 import { api } from "./api.ts";
+import { AudioReview } from "./AudioReview.tsx";
 function aspect(size: ExportSettings) {
   const { x, y } = aspectRatio(size);
   return `${x}:${y}`;
@@ -484,6 +485,18 @@ export function FilmStudio({
             </button>
           )}
           {stage !== "Generate" && settings}
+          {reviewing && current && (
+            <AudioReview
+              key={current.id}
+              cut={current}
+              player={player}
+              candidates={film.candidates}
+              busy={busy || !!unresolved || review?.data.cutId === current.id}
+              submit={(data) =>
+                submit({ ...data, action: "mix", cutId: current.id })
+              }
+            />
+          )}
         </div>
         <div hidden={!reviewing || !current} className="review-details">
           {current && (

@@ -1,4 +1,5 @@
 import type { planningProfiles, Storyboard } from "./storyboard.ts";
+import type { AudioEdit } from "./audio.ts";
 import { isH3Film, presetSize } from "./production.ts";
 import { h3Profile } from "./h3.ts";
 import type { Continuation, Media, Take } from "./types.ts";
@@ -73,6 +74,7 @@ export interface Cut {
   trims?: Record<string, { head: number; tail: number }>;
   /** Export frames into the source, before applying the shot's trims. */
   sourceOffsets?: Record<string, number>;
+  mix?: Record<string, AudioEdit>;
   compareFirst?: boolean;
   pauseRequested?: boolean;
   cancelRequested?: boolean;

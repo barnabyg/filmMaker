@@ -1,6 +1,7 @@
 import { checkTake, inventory } from "./capabilities.ts";
 import { editorialDraft } from "./editorial.ts";
 import { checkSound } from "./sound-plan.ts";
+import { editMix } from "./mix.ts";
 import { readStoryboard } from "./storyboard.ts";
 import { randomInt } from "node:crypto";
 import { continuationImpacts } from "./continuations.ts";
@@ -31,6 +32,7 @@ export async function editFilm(
   const { board, settings } = editorial ?? current;
   let trims = current.trims;
   let sourceOffsets = current.sourceOffsets;
+  let mix = current.mix;
   const takeIds = [...(editorial ?? current).takeIds];
   const compareFirst = data.action === "retake" && data.selection === "compare";
   const marked = new Set<string>();
@@ -49,6 +51,8 @@ export async function editFilm(
     )
       throw new FilmError("Select a seed and batch selection mode.");
     for (const id of ids) marked.add(id);
+  } else if (data.action === "mix") {
+    mix = editMix(current, data);
   } else if (data.action === "select") {
     const i = board.shots.findIndex((s) => s.id === data.shotId);
     if (
@@ -199,6 +203,7 @@ export async function editFilm(
       takeIds,
       trims,
       sourceOffsets,
+      mix,
       compareFirst,
       status:
         marked.size || (impacts.length && data.continuations === "regenerate")

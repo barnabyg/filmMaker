@@ -11,6 +11,7 @@ import {
 } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createProject, projects, deleteProject } from "./store.ts";
+import { reviewAudio } from "./audio-review.ts";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
@@ -413,6 +414,12 @@ async function projectRoute(
     }
     if (req.method === "POST") {
       const data = await body(req);
+      if (data.action === "audio-review") {
+        const { current } = films(project.id);
+        if (!current || current.id !== data.cutId)
+          throw new FilmError("The cut changed. Check the latest audio.");
+        return json(res, await reviewAudio(current));
+      }
       if (data.action === "cancel") {
         json(res, cancelFilm(project.id, data.cutId));
         return;

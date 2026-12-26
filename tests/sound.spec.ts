@@ -1,10 +1,12 @@
 import { once } from "node:events";
+import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { expect, test as base } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { startStudio, generateFilm } from "./studio.ts";
-import { footage } from "./footage.ts";
+import { footage, numberedTake } from "./footage.ts";
 import { playFilm } from "./cyclist.ts";
 
 type Request = {
@@ -13,12 +15,14 @@ type Request = {
 };
 
 const test = base.extend<{
+  whisper: boolean;
   studio: {
     generator: Awaited<ReturnType<typeof startGenerator>>;
     reply: (request: Request) => unknown;
   };
 }>({
-  studio: async ({ page }, use, info) => {
+  whisper: [false, { option: true }],
+  studio: async ({ page, whisper }, use, info) => {
     const generator = await startGenerator(info.outputPath("generator"));
     const studio = { generator, reply: (_request: Request): unknown => ({}) };
     const planner = createServer(async (req, res) => {
@@ -34,6 +38,12 @@ const test = base.extend<{
     if (!addr || typeof addr === "string") throw Error("Missing address");
     const app = await startStudio(info.outputPath("library"), generator.url, {
       FILMMAKER_PLANNER_BASE_URL: `http://127.0.0.1:${addr.port}/v1`,
+      FILMMAKER_WHISPER_CLI: whisper
+        ? path.resolve("tests/whisper-fixture.mjs")
+        : "",
+      FILMMAKER_WHISPER_MODEL: whisper
+        ? path.resolve("tests/whisper-fixture.mjs")
+        : "",
     });
     try {
       await page.goto(app.url);
@@ -267,6 +277,206 @@ test("repair a Wan assignment, retain repeats and an off-screen speaker across a
     page.getByText(/Shot 2.*This is yours,.*1.7–2.9.*selected interval/),
   ).toBeVisible();
   expect(generator.submissions).toHaveLength(4);
+});
+
+test("audio review locates missing and partial lines in the cut and plays both sides of the join", async ({
+  page,
+  studio,
+}, info) => {
+  studio.reply = propose;
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByLabel("Project workflow").selectOption("");
+  await button("Plan from a brief").click();
+  await page
+    .getByLabel("Scenario")
+    .fill(
+      "A courier says “This is yours,” twice. “This is yours,” and a watchmaker replies “Merci beaucoup !”",
+    );
+  await button("Plan timed beats").click();
+  await button("Apply proposal").click();
+  await button("Save storyboard").click();
+  const { generator } = studio;
+  generator.outputOverrides.set(1, footage("blue", 5, false));
+  generator.outputOverrides.set(
+    2,
+    await numberedTake(info.outputPath("n.mp4")),
+  );
+  generator.outputOverrides.set(3, footage("blue", 5, true));
+  generator.outputOverrides.set(4, footage("red", 5, true));
+  await generateFilm(page);
+  await button("Review cut").click({ timeout: 60000 });
+  await button("Check audio").click();
+  const review = page.getByRole("region", { name: "Audio review" });
+  await expect(review).toContainText("Needs attention");
+  await expect(review).toContainText(
+    /5.25–6.45 s.*Courier.*English.*This is yours,.*missing.*silent/i,
+  );
+  await expect(review).toContainText(/6.70–7.90 s.*This is yours,.*truncated/i);
+  await expect(review).toContainText(
+    /10.25–11.05 s.*Watchmaker.*off-screen.*French.*Merci.*verify.*speaker/i,
+  );
+  await expect(review).toContainText(
+    /15.00–20.00 s.*silence.*unexpected sound/i,
+  );
+  await expect(review).toContainText(/0.00–5.00 s.*silence.*confirmed/i);
+  await expect(review).toContainText(/10.00 s.*level jump/i);
+  await button("Play join 2–3").click();
+  await expect
+    .poll(() =>
+      page
+        .getByLabel("Film player")
+        .evaluate(
+          (v: HTMLVideoElement) =>
+            !v.paused && v.currentTime >= 9 && v.currentTime < 11,
+        ),
+    )
+    .toBeTruthy();
+  await page.getByText("Adjust sound", { exact: true }).click();
+  await page.getByLabel("Mix shot").selectOption("1");
+  await expect(page.getByLabel("Short fade")).toHaveCount(0);
+  await page.getByLabel("Mix shot").selectOption("3");
+  await expect(
+    page.getByRole("button", { name: "Mute for intentional silence" }),
+  ).toBeVisible();
+  const player = page.getByLabel("Film player");
+  const prior = await player.getAttribute("src");
+  await button("Mute for intentional silence").click();
+  await expect(player).not.toHaveAttribute("src", prior ?? "", {
+    timeout: 60000,
+  });
+  await button("Check audio").click();
+  await expect(review).toContainText(/15.00–20.00 s.*silence confirmed/i);
+  await page.getByLabel("Review shot").selectOption({ index: 1 });
+  await page.getByLabel("Source offset (frames)").fill("4");
+  const muted = await player.getAttribute("src");
+  await button("Apply source offset").click();
+  await expect(player).not.toHaveAttribute("src", muted ?? "", {
+    timeout: 60000,
+  });
+  await page.getByText("Adjust sound", { exact: true }).click();
+  await page.getByLabel("Mix shot").selectOption("1");
+  await page.getByLabel("Gain (dB)").fill("3");
+  const shifted = await player.getAttribute("src");
+  await button("Apply sound").click();
+  await expect(player).not.toHaveAttribute("src", shifted ?? "", {
+    timeout: 60000,
+  });
+  await button("Check audio").click();
+  await expect(review).toContainText(/6.45–7.65 s.*truncated/i);
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download film" }).click();
+  const exportPath = info.outputPath("mix.mp4");
+  await (await download).saveAs(exportPath);
+  const samples = execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-i",
+      exportPath,
+      "-ac",
+      "1",
+      "-ar",
+      "8000",
+      "-f",
+      "s16le",
+      "pipe:1",
+    ],
+    { timeout: 60000 },
+  );
+  const marker = [];
+  for (let i = 0; i < samples.length; i += 2)
+    if (Math.abs(samples.readInt16LE(i)) > 14000) marker.push(i / 16000);
+  expect(marker[0]).toBeCloseTo(7.25, 2);
+  expect(marker.at(-1)).toBeCloseTo(7.5, 2);
+  expect(generator.submissions).toHaveLength(4);
+});
+
+test.describe("local transcription", () => {
+  test.use({ whisper: true });
+  test("compare each audible line to its own local transcript and retain uncertain speaker evidence", async ({
+    studio,
+    page,
+  }, info) => {
+    studio.reply = propose;
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await page.getByLabel("Project workflow").selectOption("");
+    await button("Plan from a brief").click();
+    await page
+      .getByLabel("Scenario")
+      .fill(
+        "The courier says “This is yours,” “This is yours,” and hears “Merci beaucoup !”",
+      );
+    await button("Plan timed beats").click();
+    await button("Apply proposal").click();
+    await button("Save storyboard").click();
+    studio.generator.outputOverrides.set(1, footage("blue", 5, false));
+    studio.generator.outputOverrides.set(
+      2,
+      execFileSync(
+        "ffmpeg",
+        [
+          "-v",
+          "error",
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=blue:s=128x80:r=24:d=5",
+          "-f",
+          "lavfi",
+          "-i",
+          "aevalsrc='0.25*sin(2*PI*if(lt(t,1.6),130,260)*t)':s=48000:d=5",
+          "-c:v",
+          "libx264",
+          "-c:a",
+          "aac",
+          "-movflags",
+          "frag_keyframe+empty_moov",
+          "-f",
+          "mp4",
+          "pipe:1",
+        ],
+        { timeout: 60000 },
+      ),
+    );
+    studio.generator.outputOverrides.set(3, footage("blue", 5, true));
+    studio.generator.outputOverrides.set(4, footage("blue", 5, "silent"));
+    await generateFilm(page);
+    await button("Review cut").click({ timeout: 60000 });
+    await button("Check audio").click();
+    const review = page.getByRole("region", { name: "Audio review" });
+    await expect(review).toContainText(
+      /5.25–6.45 s.*Words match.*English.*Verify.*speaker/i,
+    );
+    await expect(review).toContainText(
+      /6.70–7.90 s.*Words differ.*This is mine/i,
+    );
+    await expect(review).toContainText(
+      /10.25–11.05 s.*French.*Possible language change.*English/i,
+    );
+    await expect(review).toContainText("Needs attention");
+    await expect(review).toContainText(
+      /6.70–7.90 s.*Possible speaker change.*130.*260/i,
+    );
+    const download = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Download audio report" }).click();
+    const file = info.outputPath("a.json");
+    await (await download).saveAs(file);
+    const report = JSON.parse(await readFile(file, "utf8"));
+    expect(report.takeIds).toHaveLength(4);
+    expect(report.findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          shot: 2,
+          start: 6.7,
+          kind: "problem",
+          observed: expect.stringContaining("This is mine."),
+        }),
+      ]),
+    );
+  });
 });
 
 test("a reloaded plan rejects a prompt that drops the repeated line before rendering", async ({

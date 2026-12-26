@@ -13,6 +13,8 @@ import { promisify } from "node:util";
 import { fitsSource, cutTimeline, type Cut } from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
 import { inspectMedia } from "./media.ts";
+import { mixFilters } from "./mix.ts";
+import { ambienceSource } from "../shared/audio.ts";
 import { library } from "./store.ts";
 import { takePath } from "./takes.ts";
 const run = promisify(execFile);
@@ -133,7 +135,20 @@ export async function assemble(cut: Cut, takes: Take[]) {
         throw Error(`Shot ${index + 1} is shorter than its cut duration.`);
       const input = ["-i", takePath(take)];
       const sound = take.media.streams.includes("audio");
-      if (!sound) input.push("-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo");
+      const shotId = cut.board.shots[index].id;
+      const source = cut.mix?.[shotId]?.carryFrom;
+      let audioStart = sourceStart;
+      if (source) {
+        const donor = takes[index - 1];
+        const range = ambienceSource(cut, index, donor?.media, take.media);
+        if (!range || range.id !== source)
+          throw Error(
+            `Shot ${index + 1} no longer has continuous ambience. Reset its sound before changing the selection.`,
+          );
+        input.push("-i", takePath(donor));
+        audioStart = range.start;
+      } else if (!sound)
+        input.push("-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo");
       const file = `shot-${index}.mov`;
       const video = [
         `fps=${fps}`,
@@ -144,11 +159,14 @@ export async function assemble(cut: Cut, takes: Take[]) {
         `trim=start_frame=${sourceStart}:end_frame=${sourceEnd}`,
         "setpts=PTS-STARTPTS",
       ].join(",");
-      const firstSample = Math.round((sourceStart * 48000) / fps);
+      const firstSample = Math.round((audioStart * 48000) / fps);
       const sampleCount =
         Math.round((endFrame * 48000) / fps) -
         Math.round((startFrame * 48000) / fps);
-      const audio = `aresample=48000,apad,atrim=start_sample=${firstSample}:end_sample=${firstSample + sampleCount},asetpts=PTS-STARTPTS`;
+      const audio = [
+        `aresample=48000,apad,atrim=start_sample=${firstSample}:end_sample=${firstSample + sampleCount},asetpts=PTS-STARTPTS`,
+        ...mixFilters(cut, index, sampleCount),
+      ].join(",");
       // PCM intermediates avoid inserting AAC encoder delay at each join.
       await ffmpeg(
         [
