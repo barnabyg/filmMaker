@@ -4,8 +4,10 @@ import { expect, test as base } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { generateFilm, startStudio } from "./studio.ts";
 import { readFile } from "node:fs/promises";
-import { playFilm } from "./cyclist.ts";
-import { footage, frameNumbers, h3Clip } from "./footage.ts";
+import { audioPeaks, playFilm } from "./cyclist.ts";
+import type { Cut } from "../shared/film.ts";
+import type { Take } from "../shared/types.ts";
+import { footage, frameNumbers, h3Clip, wanClip } from "./footage.ts";
 
 const rider = {
   subject: "Cyclist",
@@ -266,6 +268,142 @@ test("Make first cut waits for review and promotes the saved draft after restart
     });
   }
   await expect(page.getByLabel("Draft player")).toBeVisible();
+});
+
+test("mixed cyclist first cut retries the failed final source and opens on its displayed frame", async ({
+  page,
+  studio,
+}, info) => {
+  test.setTimeout(300000);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const opening = {
+    ...rider,
+    role: "Opening image",
+    subject: "Station exterior",
+  };
+  const outline = [
+    {
+      ...beats[0],
+      duration: 5,
+      action: "Cyclist brakes",
+      profile: "wan-opening@1",
+      pictures: [opening],
+    },
+    {
+      ...beats[0],
+      duration: 5,
+      action: "Cyclist dismounts",
+      profile: "wan-opening@1",
+      pictures: [],
+      continuePrevious: true,
+    },
+    beats[1],
+  ];
+  studio.reply = (request) => {
+    const result = plan(request, outline);
+    if (!result.shots) return result;
+    return {
+      shots: result.shots.map((shot, i) =>
+        shot.profile === "wan-opening@1"
+          ? {
+              ...shot,
+              prompt: shot.action,
+              inputs: { references: request.beats[i].references },
+            }
+          : shot,
+      ),
+    };
+  };
+  const { generator } = studio;
+  const { submissions, outputOverrides } = generator;
+  outputOverrides.set(3, footage("red", 5, false));
+  outputOverrides.set(5, footage("blue", 10, true));
+  generator.faults.rejectSubmission = 6;
+  outputOverrides.set(
+    7,
+    await h3Clip(info.outputPath("final.mp4"), "1024x576", "blue"),
+  );
+  outputOverrides.set(
+    8,
+    await wanClip(info.outputPath("approach.mp4"), "1024:576"),
+  );
+  await page.getByLabel("Project workflow").selectOption("");
+  await button("Brief").click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist brakes, dismounts and sits on a bench.");
+  await page.getByText("Film format", { exact: true }).click();
+  await page.getByLabel("Film frame rate").fill("24");
+  const mode = page.getByLabel("First cut mode");
+  await expect(mode).toBeVisible();
+  await mode.selectOption({ label: "Draft and review" });
+  await button("Make first cut").click();
+  await expect(page.getByLabel("Film job", { exact: true })).toContainText(
+    "Ready for review",
+    { timeout: 60000 },
+  );
+  await button("Review cut").click();
+  const endpoint = new URL(
+    `/api/projects/${new URL(page.url()).searchParams.get("project")}`,
+    page.url(),
+  );
+  const state = async (): Promise<{ current: Cut; latest: Cut }> =>
+    (await page.request.get(`${endpoint}/films`)).json();
+  const draft = (await state()).current;
+  expect(draft.target).toEqual({ width: 1024, height: 576, fps: 24 });
+  expect(submissions).toHaveLength(5);
+  await button("Render final").click();
+  await button("Generate").click();
+  await expect(button("Retry final")).toBeEnabled({ timeout: 60000 });
+  const failed = (await state()).latest;
+  expect(submissions).toHaveLength(7);
+  expect(submissions[6]["136"]).toBeDefined();
+  await button("Retry final").click();
+  await button("Review cut").click({ timeout: 60000 });
+  const film = page.getByLabel("Film player");
+  await expect(film).toBeVisible();
+  await expect
+    .poll(() =>
+      film.evaluate((v: HTMLVideoElement) => [
+        v.videoWidth,
+        v.videoHeight,
+        v.duration,
+      ]),
+    )
+    .toEqual([1024, 576, 20]);
+  const [start, middle, end] = await audioPeaks(page);
+  expect(start).toBeLessThan(0.001);
+  expect(middle).toBeLessThan(0.001);
+  expect(end).toBeGreaterThan(0.05);
+  const { current } = await state();
+  expect(current.takeIds[2]).toBe(failed.takeIds[2]);
+  expect(current.approvedDraftId).toBe(draft.id);
+  const takes: Take[] = await (
+    await page.request.get(`${endpoint}/takes`)
+  ).json();
+  const selected = current.takeIds.map((id) => takes.find((t) => t.id === id));
+  expect(selected.map((t) => t?.draftTakeId)).toEqual(draft.takeIds);
+  expect(selected[1]?.continuation).toMatchObject({
+    takeId: current.takeIds[0],
+    frame: 79,
+  });
+  expect(selected[2]?.continuation).toBeUndefined();
+  expect(submissions).toHaveLength(9);
+  expect(submissions[7]["10"]).toEqual(submissions[2]["10"]);
+  expect(submissions[8]["10"]).toEqual(submissions[3]["10"]);
+  expect(submissions[6]["129"]).toEqual(submissions[4]["129"]);
+  expect(submissions[7]["15"]).toEqual(submissions[2]["15"]);
+  expect(submissions[6]["137"]).toEqual(submissions[4]["137"]);
+  const png = generator.inputs.get(String(submissions[8]["15"].inputs.image));
+  expect(frameNumbers(png ?? Buffer.alloc(0))).toEqual([79]);
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download film" }).click();
+  const file = info.outputPath("cyclist.mp4");
+  await (await downloaded).saveAs(file);
+  const frames = frameNumbers(file);
+  expect(frames).toHaveLength(480);
+  expect(frames.slice(117, 121)).toEqual([78, 78, 79, 79]);
 });
 
 test("Make first cut keeps the brief, output and completed references when the next image fails", async ({

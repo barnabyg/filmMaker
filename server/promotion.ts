@@ -1,13 +1,12 @@
-import { h3Profile } from "../shared/h3.ts";
 import type { Cut } from "../shared/film.ts";
-import { isH3Film } from "../shared/production.ts";
 import type { Project, Take } from "../shared/types.ts";
+import { selectFinalTakes } from "./final-takes.ts";
 import { checkGraph, inventory, type Inventory } from "./capabilities.ts";
 import { FilmError, films, startCut } from "./films.ts";
-import type { WorkflowGraph } from "./generator.ts";
+import { finalGraph, type WorkflowGraph } from "./generator.ts";
 import { checkFiles } from "./production.ts";
 import { readStoryboard } from "./storyboard.ts";
-import { findTake, newTake, storedGraph, storeTake } from "./takes.ts";
+import { storedGraph, storeTake } from "./takes.ts";
 
 export async function promoteDraft(
   project: Project,
@@ -26,7 +25,6 @@ export async function promoteDraft(
     (!retry &&
       latest?.approvedDraftId === current.id &&
       latest.status === "failed") ||
-    !isH3Film(current.board) ||
     current.board.revision !== revision ||
     readStoryboard(project.id).revision !== revision
   )
@@ -35,54 +33,16 @@ export async function promoteDraft(
     );
 
   const { board, target } = current;
-  const { width, height } = target;
+  const selected = selectFinalTakes(project, current, target, retry);
   let catalog: Inventory | undefined;
   const verified = new Set<string>();
-  const takeIds = [...current.takeIds];
   const jobs: { take: Take; graph: WorkflowGraph }[] = [];
-  for (const [i, id] of current.takeIds.entries()) {
-    const source = findTake(id);
-    if (
-      source?.status !== "ready" ||
-      source.projectId !== project.id ||
-      source.shotId !== board.shots[i].id ||
-      source.profile !== h3Profile.id
-    )
-      throw new FilmError(`Shot ${i + 1}: Choose a ready H3 draft take.`);
-    if (
-      source.settings.width === width &&
-      source.settings.height === height &&
-      source.media?.width === width &&
-      source.media.height === height
-    )
-      continue;
-    const completed = retry && findTake(retry.takeIds[i]);
-    if (completed?.status === "ready" && completed.draftTakeId === id) {
-      takeIds[i] = completed.id;
-      continue;
-    }
+  for (const take of selected.jobs) {
     catalog ??= await inventory();
-    const take = newTake(
-      project,
-      source.prompt,
-      source.seed,
-      { ...source.settings, width, height },
-      {
-        profile: source.profile,
-        shotId: source.shotId,
-        references: source.references,
-        loras: source.loras,
-      },
-    );
-    take.draftTakeId = id;
-    // Freeze the submitted graph, including any sampler and model settings.
-    const graph = storedGraph(id);
-    Object.assign(graph["136"].inputs, { width, height });
-    graph["92"].inputs.filename_prefix = `filmMaker/${take.id}`;
+    const graph = finalGraph(storedGraph(take.draftTakeId), take);
     await checkFiles(take, verified);
     checkGraph(graph, catalog, take.loras);
     jobs.push({ take, graph });
-    takeIds[i] = take.id;
   }
   return startCut(project.id, () => {
     const now = films(project.id);
@@ -101,7 +61,7 @@ export async function promoteDraft(
       settings: target,
       approvedDraftId: current.id,
       correctedFrom: retained?.id,
-      takeIds,
+      takeIds: selected.takeIds,
       trims: current.trims,
       sourceOffsets: current.sourceOffsets,
       mix: current.mix,

@@ -166,8 +166,7 @@ export function FilmStudio({
       : null);
   const [chosenFormat, setChosenFormat] = useState(false);
   const [reviewMode, setReviewMode] = useState<boolean>();
-  const reviewDraft =
-    isH3Film(board) && (reviewMode ?? latest?.reviewDraft ?? false);
+  const reviewDraft = reviewMode ?? latest?.reviewDraft ?? false;
   const guided = stage === "Brief" && !board.shots.length && firstCut;
   const formatBoard: Storyboard =
     guided &&
@@ -343,19 +342,23 @@ export function FilmStudio({
               </output>
             )}
             {settings}
-            {isH3Film(board) && (
-              <label>
-                First cut mode
-                <select
-                  value={reviewDraft ? "review" : "draft"}
-                  disabled={busy || disabled}
-                  onChange={(e) => setReviewMode(e.target.value === "review")}
-                >
-                  <option value="draft">Draft only</option>
-                  <option value="review">Draft and review</option>
-                </select>
-              </label>
+            {!board.defaults?.profile && (
+              <p>
+                The planner may mix workflows. All shots use the smallest shared
+                preset. Confirm the resulting sizes in Generate.
+              </p>
             )}
+            <label>
+              First cut mode
+              <select
+                value={reviewDraft ? "review" : "draft"}
+                disabled={busy || disabled}
+                onChange={(e) => setReviewMode(e.target.value === "review")}
+              >
+                <option value="draft">Draft only</option>
+                <option value="review">Draft and review</option>
+              </select>
+            </label>
             <p>
               Save the brief, create missing references, plan shots and render a
               playable draft.{" "}
@@ -470,16 +473,14 @@ export function FilmStudio({
             >
               Draft only
             </button>
-            {isH3Film(board) && (
-              <button
-                type="button"
-                aria-describedby={reason ? "generation-readiness" : undefined}
-                disabled={!!reason || disabled || !draft}
-                onClick={() => generate("review-draft")}
-              >
-                Draft and review
-              </button>
-            )}
+            <button
+              type="button"
+              aria-describedby={reason ? "generation-readiness" : undefined}
+              disabled={!!reason || disabled || !draft}
+              onClick={() => generate("review-draft")}
+            >
+              Draft and review
+            </button>
             <button
               type="button"
               aria-describedby={reason ? "generation-readiness" : undefined}
@@ -586,52 +587,50 @@ export function FilmStudio({
             {current && (
               <VisualReview key={current.id} cut={current} player={player} />
             )}
-            {current?.pass === "draft" &&
-              current.target &&
-              isH3Film(current.board) && (
-                <section aria-label="Draft approval">
-                  <h3>
-                    Approve cut {current.id} for {current.target.width} ×{" "}
-                    {current.target.height}
-                  </h3>
+            {current?.pass === "draft" && current.target && (
+              <section aria-label="Draft approval">
+                <h3>
+                  Approve cut {current.id} for {current.target.width} ×{" "}
+                  {current.target.height}
+                </h3>
+                <p>Only takes marked “in cut” and applied edits carry over.</p>
+                <p>
+                  {current.target.width === current.settings.width &&
+                  current.target.height === current.settings.height
+                    ? "Takes already at the final size need no new render."
+                    : isH3Film(current.board)
+                      ? "All ten videos in the five-pair H3 study played. Creative agreement remains unscored. Even with the same seed, changing resolution can alter framing, motion, timing and sound."
+                      : "Wan continuations follow their final source unless pinned. Changing resolution can alter framing, motion, timing and sound."}
+                </p>
+                {latest?.status === "failed" &&
+                latest.approvedDraftId === current.id ? (
+                  <button type="button" onClick={() => navigate("Generate")}>
+                    Review failed final
+                  </button>
+                ) : dirty || revision !== current.board.revision ? (
                   <p>
-                    Only takes marked “in cut” and applied edits carry over.
+                    Save your changes and review a draft for the latest
+                    storyboard.
                   </p>
-                  <p>
-                    {current.target.width === current.settings.width &&
-                    current.target.height === current.settings.height
-                      ? "Takes already at the final size need no new render."
-                      : "All ten videos in the five-pair H3 study played. Creative agreement remains unscored. Even with the same seed, changing resolution can alter framing, motion, timing and sound."}
-                  </p>
-                  {latest?.status === "failed" &&
-                  latest.approvedDraftId === current.id ? (
-                    <button type="button" onClick={() => navigate("Generate")}>
-                      Review failed final
-                    </button>
-                  ) : dirty || revision !== current.board.revision ? (
-                    <p>
-                      Save your changes and review a draft for the latest
-                      storyboard.
-                    </p>
-                  ) : (
-                    <button
-                      type="button"
-                      className="primary"
-                      disabled={busy || !!unresolved || disabled}
-                      onClick={() =>
-                        submit({
-                          action: "promote",
-                          cutId: current.id,
-                          revision,
-                          jobId: latest?.id,
-                        })
-                      }
-                    >
-                      Render final
-                    </button>
-                  )}
-                </section>
-              )}
+                ) : (
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy || !!unresolved || disabled}
+                    onClick={() =>
+                      submit({
+                        action: "promote",
+                        cutId: current.id,
+                        revision,
+                        jobId: latest?.id,
+                      })
+                    }
+                  >
+                    Render final
+                  </button>
+                )}
+              </section>
+            )}
             {latest?.status === "review" && (
               <p role="status">Retakes ready to compare</p>
             )}

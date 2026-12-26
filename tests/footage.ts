@@ -1,6 +1,29 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
+export async function wanClip(file: string, size: string) {
+  execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      `nullsrc=s=160x90:r=16,geq=lum='16+219*bitand(floor(N/pow(2,floor(X/20))),1)':cb=128:cr=128,scale=${size}:flags=neighbor`,
+      "-frames:v",
+      "81",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      file,
+    ],
+    { timeout: 60000 },
+  );
+  return readFile(file);
+}
+
 export async function h3Clip(file: string, size: string, color: string) {
   execFileSync(
     "ffmpeg",

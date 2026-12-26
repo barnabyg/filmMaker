@@ -130,11 +130,21 @@ Save the desired final format in the storyboard. Open **Generate** to compare th
 
 Choose **Review cut** to play or download the verified MP4. The draft records the saved revision, takes, trims and final target. Unsaved storyboard edits stay separate. Retakes and trims apply to the current cut. The last finished film stays playable alongside a new draft. **Retry draft** reuses compatible completed shots and stays at draft resolution.
 
-### Approve an H3 draft
+### Approve a draft
 
-For an H3 film, choose **Draft and review** in **Brief → First cut mode** before **Make first cut**, or in **Generate** for a saved storyboard. Wait for **Ready for review**. **Draft only** also lets you return later for the final pass. Neither starts final rendering on its own.
+Choose **Draft and review** in **Brief → First cut mode** before **Make first cut**, or in **Generate** for a saved storyboard. Wait for **Ready for review**. **Draft only** also lets you return later for the final pass. Neither starts final rendering on its own.
 
 In **Review & export**, play the draft. Choose **Use this take** to change a selection and apply any trims, source offsets or sound adjustments. **Render final** approves the displayed cut and saved revision. A newer edit requires a fresh review. Each independent shot uses its selected seed, submitted prompt, ordered images, workflow, sampler and timing at the recorded target size. Shots already at that size need no new render. If a final fails, both the draft and last finished film stay playable. **Generate → Retry final** reuses completed final shots.
+
+In a mixed Wan and H3 film, check the shared dimensions in **Generate** after planning. The film frame rate applies to both cuts. Wan keeps its approved independent opening image, including a generated still. A continuation waits for its final source, then uses the last displayed frame after frame-rate conversion, source offset and trims. An explicit frame number stays fixed. H3 uses its ordered references and starts with a cut.
+
+If a pinned source is smaller than the target, choose a full-size take or clear the pin in **Storyboard**. Unlock a continuation before changing its source. If you kept a continuation after changing its source, confirm the desired binding in **Storyboard**. Save changes and use **Generate → Preview corrections** to update the draft before approval.
+
+For a synthetic mixed-film check from the repository root with dependencies installed, Chrome, FFmpeg and FFprobe available, run the following in PowerShell 7. Watch the cyclist workflow recover from a rejected source without repeating H3. The exported 20-second film should show matching bars across the first join and audible sound in the last ten seconds.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- auto-refs.spec.ts -g "mixed cyclist" --headed --output=dist/t
+```
 
 The [RTX 3090 study](docs/h3-pairs-3090.md) verified all ten videos across five pairs. Human scoring is pending. A shared seed can still produce different framing, motion, timing and sound. Compare the result in **Review shot**. Pause the take, then switch between **Show approved draft** and **Show final** at the same time. Use **Preview corrections** to replace one shot independently.
 

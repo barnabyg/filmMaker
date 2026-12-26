@@ -1,6 +1,6 @@
 import { beginTask } from "./activity.ts";
 import { randomInt } from "node:crypto";
-import { filmSize, isH3Film } from "../shared/production.ts";
+import { filmSize } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import {
   initialExport,
@@ -194,8 +194,6 @@ export function makeFirstCut(
   reviewDraft: boolean,
 ) {
   const { id } = project;
-  if (reviewDraft && !isH3Film(board))
-    throw new FilmError("Draft and review requires an H3 film.");
   const target = exportSettings(board, requested);
   const settings = draftFormat(board, target);
   if (!settings) throw new FilmError("Choose a film aspect ratio in Brief.");
@@ -319,8 +317,6 @@ export async function generateFilm(
   const draft = base ? base.pass === "draft" : action && "draft" in action;
   const reviewDraft =
     base?.reviewDraft ?? (action && "draft" in action && action.review);
-  if (reviewDraft && !isH3Film(board))
-    throw new FilmError("Draft and review requires an H3 film.");
   const settings = draft ? draftFormat(board, target) : target;
   if (!settings)
     throw new FilmError(

@@ -55,6 +55,22 @@ export function referenceGraph(
   nodes["113"].inputs.filename_prefix = `filmMaker/${id}-reference`;
   return nodes;
 }
+// Keep the approved video graph, including its exact model and sampler inputs.
+// A generated Wan still is now a library image. Never run the still pass again.
+export function finalGraph(nodes: WorkflowGraph, take: Take) {
+  const h3 = take.profile === h3Profile.id;
+  const { width, height } = take.settings;
+  Object.assign(nodes[h3 ? "136" : "7"].inputs, { width, height });
+  nodes[h3 ? "92" : "14"].inputs.filename_prefix = `filmMaker/${take.id}`;
+  if (take.profile === openingProfile.id) {
+    for (const id of Object.keys(stillGraph)) delete nodes[id];
+    nodes["7"].inputs.start_image = ["15", 0];
+    nodes["15"] = structuredClone(openingGraph["15"]);
+    nodes["15"].inputs.image = take.openingImage?.sha256 ?? "";
+  }
+  return nodes;
+}
+
 export function buildGraph(take: Take): WorkflowGraph {
   if (take.profile === h3Profile.id) return h3Graph(take);
   const opening = take.profile === openingProfile.id;
