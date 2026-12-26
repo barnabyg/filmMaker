@@ -766,6 +766,7 @@ export function assembleBoardEdit(
       (latest.cancelledAtRevision ?? latest.board.revision) >=
         board.revision) ||
     (latest?.status === "failed" && latest.board.revision >= board.revision) ||
+    latest?.firstCut?.reference ||
     latest?.status === "preparing" ||
     latest?.status === "assembling" ||
     latest?.status === "rendering"
@@ -898,7 +899,19 @@ async function drainFilms() {
 for (const project of projects()) {
   const pending = latest(project.id);
   if (pending?.status === "preparing") {
-    if (!pending.firstCut?.paused)
+    // Legacy studios saved this stage without tracking the submitted image.
+    // Replaying it could pay for a second copy of an accepted request.
+    const preparation = pending.firstCut;
+    if (
+      preparation?.stage === "Preparing references" &&
+      !preparation.reference &&
+      !preparation.references
+    )
+      failPreparation(
+        pending,
+        "Reference preparation was interrupted. Check ComfyUI for unfinished work before retrying.",
+      );
+    else if (!preparation?.paused)
       setImmediate(() => void prepareFirstCut(project, pending));
   } else assembleBoardEdit(project.id);
 }

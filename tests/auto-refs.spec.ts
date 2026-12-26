@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import { expect, test as base } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
@@ -85,7 +86,7 @@ const test = base.extend<{
   studio: {
     generator: Awaited<ReturnType<typeof startGenerator>>;
     reply: (request: Request) => unknown;
-    restart: () => Promise<void>;
+    restart: (beforeStart?: () => void) => Promise<void>;
   };
 }>({
   studio: async ({ page }, use, info) => {
@@ -109,9 +110,10 @@ const test = base.extend<{
     const studio = {
       generator,
       reply: (request: Request): unknown => plan(request),
-      async restart() {
+      async restart(beforeStart?: () => void) {
         const query = new URL(page.url()).search;
         await app.stop();
+        beforeStart?.();
         app = await start();
         await page.goto(app.url + query);
       },
@@ -397,6 +399,41 @@ test("Make first cut recovers the accepted reference after a studio restart with
     expect(generator.submissions[1]["5"].inputs.text).toContain(
       station.details,
     );
+  } finally {
+    generator.releaseFirst();
+  }
+});
+
+test("an interrupted legacy reference batch requires review before retry", async ({
+  page,
+  studio,
+}, info) => {
+  const { generator } = studio;
+  generator.faults.holdFirst = true;
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Brief").click();
+  await page.getByLabel("Scenario").fill("A cyclist enters a station.");
+  try {
+    await button("Make first cut").click();
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 30000 })
+      .toBe(1);
+    await studio.restart(() => {
+      // Older studios persisted only the stage while ComfyUI processed an image.
+      const db = new DatabaseSync(info.outputPath("library", "library.sqlite"));
+      try {
+        db.exec(`UPDATE cuts SET record=json_remove(record,
+          '$.firstCut.reference', '$.firstCut.references')`);
+      } finally {
+        db.close();
+      }
+    });
+    await button("Generate").click();
+    await expect(page.getByLabel("Film job", { exact: true })).toContainText(
+      "Check ComfyUI for unfinished work",
+    );
+    expect(generator.submissions).toHaveLength(1);
   } finally {
     generator.releaseFirst();
   }

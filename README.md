@@ -77,6 +77,8 @@ On the [configured Windows PC](docs/dedicated-comfyui.md), with a working storyb
 
 After a restart, open **Generate** to follow the same job. During preparation, **Pause after active task** keeps the current image and waits for **Resume film**. **Cancel preparation** keeps completed images and stops the run permanently. If a reference submission is uncertain, check the displayed job ID or output prefix in ComfyUI and choose **Recheck reference**. This retrieves the original image without submitting it again. A cancelled job stays cancelled. If ComfyUI rejected the request, fix the reported problem and repeat **Make first cut** with the same brief and settings to reuse saved images. Once shots are saved, use **Retry draft** or edit the storyboard. A concurrent save stops preparation. **Make first cut** requires an empty storyboard so it cannot replace an existing plan or locked shots.
 
+Older studios saved the reference preparation stage without the image job ID. If you reopen a project interrupted at that stage, the studio stops. Check ComfyUI for unfinished images before choosing **Make first cut** again.
+
 ## Plan and edit a storyboard
 
 Use [local visual review](docs/visual-review.md) to compare an exported cut against the saved action and continuity plan. **Inspect picture** also works without a vision model.
