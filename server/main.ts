@@ -37,7 +37,7 @@ import {
 } from "./films.ts";
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
-import { propose, draftReferencePrompts } from "./planner.ts";
+import { propose, proposeTimed, draftReferencePrompts } from "./planner.ts";
 import { createReferences } from "./references.ts";
 import { koboldConfiguration } from "./kobold.ts";
 import { subscribeActivity } from "./activity.ts";
@@ -247,13 +247,20 @@ async function projectRoute(
         json(res, { error: "Use POST to request a proposal" }, 405);
         return;
       }
+      const data = await body(req, 4 * 1024 * 1024);
+      const board = parseBoard(data);
+      const project = { id, name: "" };
+      const images = projectImages(id);
       json(
         res,
-        await propose(
-          { id, name: "" },
-          parseBoard(await body(req, 4 * 1024 * 1024)),
-          projectImages(id),
-        ),
+        data.guided === true
+          ? await proposeTimed(
+              project,
+              board,
+              images,
+              exportSettings(board, data.settings).fps,
+            )
+          : await propose(project, board, images),
       );
     } else if (req.method === "GET") json(res, readStoryboard(id));
     else {

@@ -105,7 +105,7 @@ High renders more pixels. Memory requirements depend on clip length, model weigh
 
 Each running studio owns one library exclusively. To start a second studio, choose a different `FILMMAKER_LIBRARY` and port. After a crash, the operating system releases ownership so the studio can recover its jobs.
 
-Choose **Configuration → Storyboard planner → LLM provider**, then **Save planner**. The selection applies to **Plan shots** and **Draft image prompts** in every project and persists in `%LOCALAPPDATA%/filmMaker/planner.txt`. **Plan shots** sends the brief, storyboard and reference metadata, including descriptions. **Draft image prompts** sends the scenario and visual style with instructions for the requested roles. Images stay in the library.
+Choose **Configuration → Storyboard planner → LLM provider**, then **Save planner**. The selection applies to **Plan shots**, **Plan timed beats** and **Draft image prompts** in every project and persists in `%LOCALAPPDATA%/filmMaker/planner.txt`. Both planning buttons send the brief, storyboard and reference metadata, including descriptions. **Plan timed beats** makes multiple requests, including a check of the compiled prompts against the scenario. **Draft image prompts** sends the scenario and visual style with instructions for the requested roles. Images stay in the library.
 
 - **Local LLM (KoboldCpp)** — On the Windows setup below, **Plan shots** starts Qwen4 automatically. Elsewhere, start KoboldCpp with a model loaded. Choose **Check planner** to see the active model. filmMaker reads the model ID from `http://127.0.0.1:5001/v1/models` before planning and calls the same server’s `/v1/chat/completions` without credentials. Change the port under **Configuration → KoboldCpp**. Before each request, filmMaker asks KoboldCpp for its context size and token count, then reserves 32 tokens for formatting and limits the reply to the remaining space. **Plan shots** allows up to 8,192 reply tokens and retries a truncated reply once with more concise descriptions. **Draft image prompts** allows up to 4,096 reply tokens. If planning still reaches the limit, increase the model’s context size or shorten the brief or storyboard. If the local request fails, filmMaker keeps your data local.
 - **OpenAI API** — Set the server-side `OPENAI_API_KEY` before launching the studio. The default model is `gpt-4.1-mini`. The configuration page checks for a key locally. Both **Plan shots** and **Draft image prompts** make API requests when OpenAI is selected.
@@ -140,6 +140,20 @@ Open a shot card to see its number and action or prompt in the inspector. Use th
 When **Cut ready** appears, open **Review & export** to play the current cut or choose **Download film** for its MP4. Change **Film format**, save the storyboard and open **Generate** to render a new size. Mark shots for a retake, choose **Compare first** and render the marked shots. Choose a **Review shot** and **Review take** to preview a candidate. **Use this take** replaces the selection and can also restore an earlier take. Set start and end trims in frames and choose **Apply trims**. When the shots match the cut, choose **Review shot** and use **Move up** or **Move down** to change its storyboard position. **Save storyboard** applies the new order along with any other edits.
 
 Saving a reorder during a render queues the editorial revision for assembly from the same takes after the active film finishes, including after restart. If a replacement fails, an independent reorder uses the previous playable takes. A submission marked **Needs review** can still be rechecked from its take. Earlier exports remain available. When saving a source duration changes the frame used by a continuation, choose **Review affected continuations** in Storyboard to compare the old and proposed frames. Choose **Keep existing continuations** or **Regenerate affected continuations**. The decision remains available after reopening the project.
+
+### Plan timed beats
+
+In **Brief**, check **Guided target**. An edit to **Target runtime** takes priority over a clear duration in the scenario, such as “a 40-second film”. Otherwise the guided target defaults to 20 seconds. Resolve conflicting times by entering the intended value. Use **Plan timed beats** for 20–60 seconds. **Plan shots** keeps the manual range of more than zero and up to 3,600 seconds.
+
+The guided planner outlines the actions and ending, fits the visible intervals to the film frame rate and expands up to three shots at a time. It keeps locked shots in place and creates independent cuts for unlocked beats. It checks each action against the prompt and asks the selected planner to review the sequence. It can correct affected unlocked shots once. Review the prompts yourself, as the planner can miss a detail and cannot predict what the footage will show.
+
+To try this with a configured planner and the [studio prerequisites](#check-the-studio-prerequisites), run from the repository root in PowerShell 7.
+
+```powershell
+pwsh -File ./scripts/start-studio.ps1
+```
+
+Open [the studio](http://127.0.0.1:4173), create a project and choose **Wan 2.2 · Text to video** under **Project workflow**. Choose **Plan from a brief**, then enter “A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.” Choose **Plan timed beats**. Expect 20 seconds within one film frame, with the extension visible before the reveal. Expand the prompts to check the actions. Choose **Apply proposal**, **Save storyboard**, then reload. The shots and timing should remain editable. Planning and saving do not submit video renders.
 
 ### Recover a storyboard draft
 
