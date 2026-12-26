@@ -52,6 +52,9 @@ export function parseBrief(value: unknown): Brief {
   return {
     scenario: textField(b.scenario, "scenario"),
     runtime: b.runtime,
+    ...(typeof b.runtimeEdited === "boolean" && {
+      runtimeEdited: b.runtimeEdited,
+    }),
     style: textField(b.style, "style"),
     dialogue: textField(b.dialogue, "dialogue"),
   };

@@ -28,6 +28,7 @@ export type Shot = Record<keyof typeof shotFields, string> & {
 export interface Brief {
   scenario: string;
   runtime: number;
+  runtimeEdited?: boolean;
   style: string;
   dialogue: string;
 }

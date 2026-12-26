@@ -1,4 +1,5 @@
 import { shotTitle } from "./shotTitle.ts";
+import { resolveRuntime } from "../shared/timing.ts";
 import { CheckField } from "./CheckField.tsx";
 import {
   planningProfiles,
@@ -20,12 +21,14 @@ export function FilmBrief({
   scenarioRef: Ref<HTMLTextAreaElement>;
   brief: Brief;
   change: (next: Brief) => void;
-  plan: () => void;
+  plan: (guided: boolean) => void;
   planning: boolean;
   reviewing: boolean;
   error: string;
 }) {
-  const planButton = useRef<HTMLButtonElement>(null);
+  const planButton = useRef<HTMLButtonElement | null>(null);
+  const [guided, setGuided] = useState(false);
+  const target = resolveRuntime(brief);
   const wasReviewing = useRef(reviewing);
   useEffect(() => {
     if (error || (wasReviewing.current && !reviewing))
@@ -54,11 +57,19 @@ export function FilmBrief({
               min="0.001"
               max="3600"
               value={brief.runtime || ""}
-              onChange={(e) =>
-                change({ ...brief, runtime: Number(e.target.value) })
+              onInput={(e) =>
+                change({
+                  ...brief,
+                  runtime: Number(e.currentTarget.value),
+                  runtimeEdited: true,
+                })
               }
             />
           </CheckField>
+          <p>
+            Guided target · {target.seconds} s · {target.explanation}
+          </p>
+          {target.blocker && <p>{target.blocker}</p>}
         </div>
         <label>
           Visual style
@@ -81,18 +92,35 @@ export function FilmBrief({
       </div>
       {error && (
         <p role="alert">
-          {error} Retry with Plan shots or edit manually in Storyboard.
+          {error} Retry with {guided ? "Plan timed beats" : "Plan shots"} or
+          edit manually in Storyboard.
         </p>
       )}
-      <button
-        ref={planButton}
-        type="button"
-        className={reviewing ? undefined : "primary"}
-        disabled={reviewing || !brief.scenario.trim()}
-        onClick={plan}
-      >
-        {planning ? "Planning shots…" : "Plan shots"}
-      </button>
+      <div className="board-actions">
+        <button
+          type="button"
+          className={reviewing ? undefined : "primary"}
+          disabled={reviewing || !brief.scenario.trim()}
+          onClick={(e) => {
+            planButton.current = e.currentTarget;
+            setGuided(false);
+            plan(false);
+          }}
+        >
+          {planning && !guided ? "Planning shots…" : "Plan shots"}
+        </button>
+        <button
+          type="button"
+          disabled={reviewing || !brief.scenario.trim() || !!target.blocker}
+          onClick={(e) => {
+            planButton.current = e.currentTarget;
+            setGuided(true);
+            plan(true);
+          }}
+        >
+          {planning && guided ? "Planning timed beats…" : "Plan timed beats"}
+        </button>
+      </div>
     </section>
   );
 }
