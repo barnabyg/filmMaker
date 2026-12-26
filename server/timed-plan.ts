@@ -1,0 +1,183 @@
+import { cutTimeline, defaultExport } from "../shared/film.ts";
+import { h3Profile } from "../shared/h3.ts";
+import { effectiveInputs } from "../shared/production.ts";
+import {
+  planningProfiles,
+  shotValidation,
+  blankShot,
+  type Storyboard,
+  type Shot,
+} from "../shared/storyboard.ts";
+import { StoryboardError } from "./storyboard.ts";
+
+export interface Beat {
+  shot: number;
+  profile: string;
+  action: string;
+  duration: number;
+  startFrame: number;
+  endFrame: number;
+}
+
+export type Expansion = {
+  facts: string;
+  beats: Beat[];
+  fps: number;
+  previous?: Shot;
+  next?: Beat;
+  correction?: { prompt: string; action: string };
+};
+
+function actionText(value: unknown, shot: number) {
+  if (typeof value !== "string" || !value.trim() || value.length > 1000)
+    throw new StoryboardError(`Specify a visible action for shot ${shot}.`);
+  return value.trim();
+}
+
+export function allocateBeats(
+  board: Storyboard,
+  fps: number,
+  outline: unknown,
+) {
+  if (
+    !outline ||
+    typeof outline !== "object" ||
+    !("facts" in outline) ||
+    typeof outline.facts !== "string" ||
+    !("beats" in outline) ||
+    !Array.isArray(outline.beats) ||
+    !outline.beats.length ||
+    outline.beats.length > 200
+  )
+    throw new StoryboardError(
+      "Return shared facts and an ordered outline of 1–200 beats including the ending.",
+    );
+  const beats: Beat[] = outline.beats.map((item, i) => {
+    const original = board.shots[i];
+    const locked = original?.locked;
+    const profile = locked
+      ? effectiveInputs(board, original).profile
+      : item?.profile;
+    const p = planningProfiles.find((p) => p.id === profile);
+    const duration = locked ? original.duration : item?.duration;
+    if (
+      !p ||
+      typeof duration !== "number" ||
+      !Number.isFinite(duration) ||
+      duration <= 0
+    )
+      throw new StoryboardError(
+        `Shot ${i + 1} needs a supported workflow and duration.`,
+      );
+    const seconds = locked
+      ? duration
+      : Math.max(p.min, Math.min(p.max, Math.round(duration * p.fps) / p.fps));
+    return {
+      shot: i + 1,
+      profile,
+      action: actionText(item?.action, i + 1),
+      duration: seconds,
+      startFrame: 0,
+      endFrame: 0,
+    };
+  });
+  if (board.shots.some((s, i) => s.locked && !beats[i]))
+    throw new StoryboardError(
+      "The outline omits a locked shot. Preserve its position or unlock it.",
+    );
+
+  const target = Math.round(board.brief.runtime * fps);
+  let seconds = beats.reduce((sum, b) => sum + b.duration, 0);
+  // Correct the fewest trailing intervals we can before writing any prompts.
+  for (
+    let i = beats.length - 1;
+    i >= 0 && Math.abs(Math.round(seconds * fps) - target) > 1;
+    i--
+  ) {
+    if (board.shots[i]?.locked) continue;
+    const beat = beats[i];
+    const profile = planningProfiles.find((p) => p.id === beat.profile);
+    if (!profile) throw new StoryboardError("Choose a supported workflow.");
+    const desired = beat.duration + target / fps - seconds;
+    const adjusted = Math.max(
+      profile.min,
+      Math.min(profile.max, Math.round(desired * profile.fps) / profile.fps),
+    );
+    seconds += adjusted - beat.duration;
+    beat.duration = adjusted;
+  }
+  const shots = beats.map((beat) => ({
+    ...blankShot(),
+    duration: beat.duration,
+  }));
+  const timeline = cutTimeline({
+    board: { ...board, shots },
+    settings: { ...defaultExport, fps },
+  });
+  for (const [i, interval] of timeline.entries()) {
+    const beat = beats[i];
+    const original = board.shots[i];
+    if (original?.locked) {
+      const problem = shotValidation(
+        { ...original, profile: beat.profile },
+        interval.frames,
+      );
+      if (problem)
+        throw new StoryboardError(`Unlock shot ${i + 1}. ${problem.message}`);
+    }
+    if (interval.frames < 1)
+      throw new StoryboardError(
+        `Shot ${i + 1} is too short to show at ${fps} fps. Increase its duration.`,
+      );
+    beat.startFrame = interval.startFrame;
+    beat.endFrame = interval.endFrame;
+  }
+  const actual = beats.at(-1)?.endFrame;
+  if (actual === undefined || Math.abs(actual - target) > 1)
+    throw new StoryboardError(
+      `The outline gives ${actual} frames at ${fps} fps. Change the number of beats to fit ${target} frames while preserving locked shots.`,
+    );
+  return { facts: outline.facts, beats };
+}
+
+export function missingActions(value: unknown, shots: Shot[]) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("issues" in value) ||
+    !Array.isArray(value.issues)
+  )
+    throw new StoryboardError(
+      "The planner could not verify the actions and ending. Retry guided planning.",
+    );
+  const missing = new Map<number, string>();
+  for (const issue of value.issues) {
+    if (
+      !Number.isInteger(issue?.shot) ||
+      !shots[issue.shot - 1] ||
+      missing.has(issue.shot)
+    )
+      throw new StoryboardError("Return one correction per affected shot.");
+    missing.set(issue.shot, actionText(issue.action, issue.shot));
+  }
+  return missing;
+}
+
+// H3 repeats the subject and sometimes the action in non-playback sections.
+export function visiblePrompt(shot: Shot) {
+  if (shot.profile !== h3Profile.id) return shot.prompt;
+  return (
+    shot.prompt.match(
+      /detailed_description:[\s\S]*?\[Shot 1\]\s*([\s\S]*?)\n\noverall_soundscape:/,
+    )?.[1] ?? shot.prompt
+  );
+}
+
+export function containsAction(shot: Shot, action: string) {
+  const words = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  return ` ${words(visiblePrompt(shot))} `.includes(` ${words(action)} `);
+}

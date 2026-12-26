@@ -116,7 +116,11 @@ export async function startGenerator(
     }
     if (url.pathname === "/system_stats") {
       gpuEvents.push("released");
-      return res.end(JSON.stringify({ devices: [{ torch_vram_total: 0 }] }));
+      return res.end(
+        JSON.stringify({
+          devices: [{ torch_vram_total: 0, vram_total: 8192, vram_free: 2048 }],
+        }),
+      );
     }
     if (req.method === "POST" && url.pathname === "/upload/image") {
       if (faults.unavailableUploads > 0) {
@@ -343,6 +347,7 @@ export async function startGenerator(
       res.end(
         JSON.stringify({
           [url.pathname.split("/").at(-1) as string]: {
+            prompt: entries()[Number(url.pathname.split("/").at(-1)) - 1],
             status: { status_str: "success", completed: true },
             outputs: {
               ...(submissions[Number(url.pathname.split("/").at(-1)) - 1]?.[

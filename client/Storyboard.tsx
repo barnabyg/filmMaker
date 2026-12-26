@@ -22,6 +22,7 @@ import {
   shotValidation,
   type CheckTarget,
   type Shot,
+  type Brief,
   type Storyboard as Board,
 } from "../shared/storyboard.ts";
 import type { Take } from "../shared/types.ts";
@@ -140,7 +141,10 @@ export function Storyboard({
   const [submissionFailure, setSubmissionFailure] = useState("");
   const [saveError, setSaveError] = useState("");
   const [planError, setPlanError] = useState("");
-  const [proposal, setProposal] = useState<Shot[] | null>(null);
+  const [proposal, setProposal] = useState<{
+    shots: Shot[];
+    brief?: Brief;
+  } | null>(null);
   const [dirty, setDirty] = useState(false);
   const draftKey = projectDraftKey(projectId);
   const [saved, setSaved] = useState<Board>();
@@ -290,9 +294,9 @@ export function Storyboard({
     else if (shot) focusEditor();
     else firstShotRef.current?.focus();
   }
-  function openShot(id: string, shots?: Shot[]) {
+  function openShot(id: string, shots?: Shot[], brief = board.brief) {
     flushSync(() => {
-      if (shots) edit({ ...board, shots });
+      if (shots) edit({ ...board, shots, brief });
       if (!editing) navigate("Storyboard");
       setLibraryOpen(false);
       select(id);
@@ -367,13 +371,16 @@ export function Storyboard({
     select(shot.id);
     edit({ ...board, shots });
   }
-  async function plan() {
+  async function plan(guided: boolean) {
     setOperation("planning");
     setPlanError("");
     setError("");
     try {
-      const result = await api<{ shots: Shot[] }>(`${endpoint}/plan`, board);
-      setProposal(result.shots);
+      const result = await api<{ shots: Shot[]; brief?: Brief }>(
+        `${endpoint}/plan`,
+        guided ? { ...board, guided, settings: output } : board,
+      );
+      setProposal(result);
       setStatus("Review the proposed changes");
     } catch (e) {
       setPlanError(e instanceof Error ? e.message : String(e));
@@ -693,15 +700,16 @@ export function Storyboard({
             {proposal && (
               <PlanReview
                 reviewRef={reviewRef}
-                shots={proposal}
+                shots={proposal.shots}
                 original={board.shots}
-                brief={board.brief}
+                brief={proposal.brief ?? board.brief}
                 apply={() =>
                   openShot(
-                    proposal.some((s) => s.id === selection)
+                    proposal.shots.some((s) => s.id === selection)
                       ? selection
-                      : proposal[0].id,
-                    proposal,
+                      : proposal.shots[0].id,
+                    proposal.shots,
+                    proposal.brief,
                   )
                 }
                 discard={() => {
