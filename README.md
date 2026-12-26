@@ -197,6 +197,8 @@ The qualified five-second shot uses 81 generated frames at 640 × 368 and 16 fps
 
 ## Render with H3 character and setting references
 
+The [five-shot H3 study](docs/h3-pairs.md) compares 512 × 288 drafts with 1024 × 576 finals using the same seeds and references. Human review is required before drawing conclusions.
+
 Start ComfyUI with the four model files below. From the filmMaker repository root in PowerShell 7, run `npm.cmd ci && npm.cmd start`. Open [the local studio](http://127.0.0.1:4173), open **Standalone test render** in a project and select **MiniMax H3 · Ref2VA**. Import the cyclist portrait as **Character** and the green-door workshop interior as **Setting**. Both files can be named `reference.png`. The inspector shows each picture, its numbered label and its content hash.
 
 Enter “The cyclist in <Picture 1> opens the door and steps into the workshop in <Picture 2>. A hinge creaks and rain falls outside.” Choose **Swap picture order**. The room becomes picture 1 and the cyclist picture 2, including in the prompt. Render the shot and play the take with sound. The monitor shows the saved prompt, ordered roles and hashes after reopening the project.
