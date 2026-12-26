@@ -77,4 +77,12 @@ The attempts totalled 22 min 51 s of measured studio time, excluding diagnosis, 
 | 9–14 s         |  177641562 | He draws the telescope and brings it to his eye. It is hard to distinguish extension from drawing out an already long tube. |
 | 14–20 s        | 4242914310 | His coat changes to tan and his hair changes. A wheel spoke partly obscures the distant ship.                               |
 
-The planner requested four different character portraits for the same captain. The subsequent portrait reuse change passed a simulated browser test. It has yet to be tested on fresh footage. Keep this study separate from any future run with that change.
+The planner requested four different character portraits for the same captain. The studio used all four, which made the character harder to recognise across cuts.
+
+### Fresh draft with portrait reuse
+
+The same prompt in a new empty project produced a 20 s draft on the first attempt with zero operator interventions. The studio generated one captain portrait and one deck image. All four submissions used those same two files, verified against the saved image hashes and ComfyUI history. The planner ran again with new seeds, so other differences between the drafts cannot be attributed to portrait reuse alone.
+
+The run took 14 min 47 s and peaked at 23.57 GiB of sampled device memory. Four H3 takes produced 40.5 s of source footage. The export has 480 frames at 512 × 288 and 24 fps, with stereo audio peaking at −22.9 dBFS. In playback order the seeds were 3378773364, 532138473, 3049682969 and 608053315. The shot lengths remained 5, 4, 5 and 6 seconds.
+
+The captain's hat, dark coat and gloves remain consistent in sampled frames. The telescope lengthens, but the other ship appears behind the captain before he looks through it. The intended reveal still needs work. Human review with sound is pending. No repair or final render was submitted.
