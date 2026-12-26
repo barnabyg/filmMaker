@@ -44,7 +44,35 @@ type Environment = {
   filmTimeoutMs?: number;
 };
 
-export async function pirateDraft(dir: string, environment: Environment) {
+export async function pirateDraft(
+  dir: string,
+  environment: Environment,
+  retry = false,
+) {
+  if (retry) {
+    const raw = await readFile(path.join(dir, "draft.json"), "utf8");
+    const { status, cut, videoRenders } = JSON.parse(raw);
+    if (
+      status !== "failed" ||
+      cut?.status !== "failed" ||
+      cut.pass !== "draft" ||
+      !cut.reviewDraft ||
+      cut.firstCut?.stage !== "Writing prompts" ||
+      cut.firstCut.reference ||
+      cut.board.brief.scenario !== scenario ||
+      cut.board.shots.length ||
+      videoRenders !== 0 ||
+      cut.takeIds.length ||
+      !Number.isSafeInteger(cut.id)
+    )
+      throw Error(
+        "Retry requires failed prompt writing with no video submissions.",
+      );
+    await access(path.join(dir, "library", "library.sqlite"));
+    const archive = path.join(dir, `draft-attempt-${cut.id}.json`);
+    if (!existsSync(archive)) await writeFile(archive, raw, { flag: "wx" });
+    return run(dir, environment, undefined, cut);
+  }
   await mkdir(dir);
   if (!environment.planner)
     await prepareLocalLibrary(path.join(dir, "library"));
@@ -138,7 +166,28 @@ async function promote(
   });
 }
 
-async function run(dir: string, environment: Environment, draft?: Approved) {
+async function retryPrompts(url: string, previous: Cut, timeoutMs?: number) {
+  const project = `${url}/api/projects/${previous.projectId}`;
+  const state = await get<FilmState>(`${project}/films`);
+  expect(state.latest).toEqual(previous);
+  expect(await get<Take[]>(`${project}/takes`)).toEqual([]);
+  return withBrowser(async (page) => {
+    await page.goto(`${url}?project=${previous.projectId}`);
+    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await expect(page.getByLabel("Scenario")).toHaveValue(scenario);
+    await page
+      .getByLabel("First cut mode")
+      .selectOption({ label: "Draft and review" });
+    return submitFilm(page, "Make first cut", timeoutMs);
+  });
+}
+
+async function run(
+  dir: string,
+  environment: Environment,
+  draft?: Approved,
+  retry?: Cut,
+) {
   const { backend, planner } = environment;
   const pass = draft ? "final" : "draft";
   const [width, height] = draft ? [1024, 576] : [512, 288];
@@ -151,7 +200,8 @@ async function run(dir: string, environment: Environment, draft?: Approved) {
   const stats = {
     startedAt: Date.now(),
     samples: 0,
-    interventions: draft ? 1 : 0,
+    interventions: draft || retry ? 1 : 0,
+    previousAttempt: retry?.id,
   };
   const sampling = sample(backend, stats, stop.signal);
   let cut: Cut | undefined;
@@ -195,13 +245,15 @@ async function run(dir: string, environment: Environment, draft?: Approved) {
     if (!planner) await requireManagedPlanner(app.url);
     const job = draft
       ? await promote(app.url, dir, draft, environment.filmTimeoutMs)
-      : await firstCut(
-          app.url,
-          "Pirate captain",
-          scenario,
-          "Draft and review",
-          environment.filmTimeoutMs,
-        );
+      : retry
+        ? await retryPrompts(app.url, retry, environment.filmTimeoutMs)
+        : await firstCut(
+            app.url,
+            "Pirate captain",
+            scenario,
+            "Draft and review",
+            environment.filmTimeoutMs,
+          );
     projectUrl = `${app.url}/api/projects/${job.projectId}`;
     cut = job;
     cut = await waitForFilm(
@@ -285,6 +337,7 @@ async function run(dir: string, environment: Environment, draft?: Approved) {
       approveFinal: draft ? undefined : false,
     });
   } catch (error) {
+    if (retry && !cut) throw error;
     let snapshotError: string | undefined;
     if (projectUrl && cut) {
       try {

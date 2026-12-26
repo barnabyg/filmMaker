@@ -4,6 +4,41 @@ import { frameNumbers, h3Clip } from "./footage.ts";
 import { pirateDraft, pirateFinal } from "../qualification/pirate.ts";
 import { test, mockDraft, piratePlan } from "./planning-fixture.ts";
 
+test("retry failed prompt writing with the original outline and stills only", async ({
+  services,
+}, info) => {
+  test.setTimeout(240000);
+  const dir = info.outputPath("run");
+  const { generator, planner } = services;
+  const env = { backend: generator.url, planner, filmTimeoutMs: 45000 };
+  services.reply = (request) =>
+    request.stage === "expand" ? { shots: [] } : piratePlan(request);
+  await expect(pirateDraft(dir, env)).rejects.toThrow();
+  expect(generator.submissions).toHaveLength(2);
+  await mockDraft(generator);
+  services.reply = (request) =>
+    request.stage === "outline" ? {} : piratePlan(request);
+  await pirateDraft(dir, env, true);
+  expect(generator.submissions).toHaveLength(4);
+  const report = JSON.parse(
+    await readFile(info.outputPath("run", "draft.json"), "utf8"),
+  );
+  expect(report).toMatchObject({
+    status: "awaiting review",
+    videoRenders: 2,
+    interventions: 1,
+  });
+  expect(
+    JSON.parse(
+      await readFile(info.outputPath("run", "draft-attempt-1.json"), "utf8"),
+    ),
+  ).toMatchObject({ status: "failed", videoRenders: 0 });
+  await expect(pirateDraft(dir, env, true)).rejects.toThrow(
+    /failed prompt writing/,
+  );
+  expect(generator.submissions).toHaveLength(4);
+});
+
 test("pirate qualification records reference failure without approving a final", async ({
   services,
 }, info) => {

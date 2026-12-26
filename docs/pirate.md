@@ -13,7 +13,7 @@ Install KoboldCpp, the Qwen4-35B-A3B-Uncensored-Q4_K_M GGUF and `qwen4-35b-a3b.k
 After GPU clearance, run this command from the repository root in PowerShell 7. It creates a fresh library and submits live reference and draft jobs.
 
 ```powershell
-$env:FILMMAKER_PIRATE_RUN = $null; $env:COMFYUI_URL = 'http://127.0.0.1:8189'; $env:FILMMAKER_MANAGE_QWEN = '1'; $env:PLAYWRIGHT_CHANNEL = 'chrome'; npm.cmd run qualify:pirate
+$env:FILMMAKER_PIRATE_RETRY_DRAFT = $null; $env:FILMMAKER_PIRATE_RUN = $null; $env:COMFYUI_URL = 'http://127.0.0.1:8189'; $env:FILMMAKER_MANAGE_QWEN = '1'; $env:PLAYWRIGHT_CHANNEL = 'chrome'; npm.cmd run qualify:pirate
 ```
 
 Save the printed study directory under `projects/pirate`. The driver creates an empty project, chooses **Draft and review** and enters only this scenario.
@@ -21,6 +21,12 @@ Save the printed study directory under `projects/pirate`. The driver creates an 
 > A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.
 
 It closes Chrome after **Make first cut** starts. When the studio finishes, it reopens Chrome, checks playback and downloads `draft.mp4`. Expect a 512 × 288 draft at 24 fps with sound, within one frame of 480 frames. Both passes require a decoded audio peak above −50 dBFS. The driver checks the project has only the selected draft takes and verifies submitted dimensions, seeds, prompts and ordered reference hashes against ComfyUI history. It exits before any final render.
+
+If **Writing prompts** failed after the stills were saved and no video was submitted, reuse the same study after checking the queue and reserving the GPU. From the same session use the following command. It archives the old report as `draft-attempt-<cut ID>.json` and retries through Brief. Include the earlier attempt when counting elapsed time and interventions.
+
+```powershell
+$env:FILMMAKER_PIRATE_RETRY_DRAFT = Read-Host 'Failed draft directory'; if ($env:FILMMAKER_PIRATE_RETRY_DRAFT) { try { npm.cmd run qualify:pirate } finally { $env:FILMMAKER_PIRATE_RETRY_DRAFT = $null } }
+```
 
 ## Review and approve
 
