@@ -158,6 +158,8 @@ export async function editFilm(
       projectId: project.id,
       board,
       settings,
+      pass: current.pass,
+      target: current.target,
       takeIds,
       trims,
       compareFirst,

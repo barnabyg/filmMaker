@@ -130,8 +130,11 @@ export function FilmJob({
     <section aria-label="Film job" className="film-job">
       <div className="job-phase">
         <div role="status">
-          <strong data-failed={cut.status === "failed"}>{heading}</strong> ·
-          storyboard revision {cut.board.revision}
+          <strong data-failed={cut.status === "failed"}>
+            {cut.pass === "draft" && "Draft · "}
+            {heading}
+          </strong>{" "}
+          · storyboard revision {cut.board.revision}
         </div>
         <p>
           {cut.settings.width} × {cut.settings.height} · {cut.settings.fps} fps
@@ -219,7 +222,7 @@ export function FilmJob({
           disabled={retryDisabled}
           onClick={retry}
         >
-          Retry film
+          {cut.pass === "draft" ? "Retry draft" : "Retry film"}
         </button>
       )}
       {retry && (

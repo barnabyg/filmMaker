@@ -1,6 +1,6 @@
 import { cyclistPrompt } from "./h3-draft.ts";
 import { expect, test } from "@playwright/test";
-import { execFileSync } from "node:child_process";
+import { footage } from "./footage.ts";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { startGenerator } from "./generator.ts";
@@ -10,40 +10,6 @@ import {
   generateFilm,
   startStudio,
 } from "./studio.ts";
-
-function footage(color: string, seconds: number, audio: boolean) {
-  return execFileSync(
-    "ffmpeg",
-    [
-      "-v",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      `color=c=${color}:s=128x80:r=${audio ? 24 : 16}:d=${seconds}`,
-      ...(audio
-        ? [
-            "-f",
-            "lavfi",
-            "-i",
-            `sine=frequency=440:duration=${seconds}`,
-            "-c:a",
-            "aac",
-          ]
-        : []),
-      "-c:v",
-      "libx264",
-      "-pix_fmt",
-      "yuv420p",
-      "-movflags",
-      "frag_keyframe+empty_moov",
-      "-f",
-      "mp4",
-      "pipe:1",
-    ],
-    { timeout: 60000 },
-  );
-}
 
 test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an independent H3 shot with sound after the browser leaves", async ({
   browser,

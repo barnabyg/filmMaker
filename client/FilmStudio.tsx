@@ -10,7 +10,9 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   cutTimeline,
   invalidExportField,
-  defaultExport,
+  draftFormat,
+  aspectRatio,
+  initialExport,
   type FilmState,
   type ExportSettings,
 } from "../shared/film.ts";
@@ -18,6 +20,10 @@ import { FilmJob, describeJob } from "./FilmJob.tsx";
 import { Rendering } from "./Rendering.tsx";
 import { CutEditor, type ReorderCut } from "./CutEditor.tsx";
 import { api } from "./api.ts";
+function aspect(size: ExportSettings) {
+  const { x, y } = aspectRatio(size);
+  return `${x}:${y}`;
+}
 export function FilmStudio({
   board,
   setPreset,
@@ -101,7 +107,7 @@ export function FilmStudio({
       clearTimeout(timer);
     };
   }, [endpoint, pending]);
-  const { current, latest } = film;
+  const { current, latest, retained } = film;
   const { unresolved } = film;
   const job = describeJob(film);
   useEffect(() => setJobStatus(job.navigation), [job.navigation, setJobStatus]);
@@ -127,12 +133,13 @@ export function FilmStudio({
           affected: film.boardEdit.affected,
         }
       : null);
-  const previous = latest?.settings ?? defaultExport;
+  const previous = latest?.target ?? latest?.settings ?? initialExport(board);
   const output = {
     ...(board.filmPreset ? filmSize(board, board.filmPreset) : previous),
     fps: rate ?? previous.fps,
   };
   const { width, height, fps } = output;
+  const draft = draftFormat(board, output);
   useEffect(
     () => onOutput({ width, height, fps }),
     [onOutput, width, height, fps],
@@ -179,15 +186,15 @@ export function FilmStudio({
       setPending(false);
     }
   }
-  function generate(retryCutId?: number) {
+  function generate(action?: "draft" | number) {
     onGenerationStart();
     void submit(
       {
         revision,
         settings: output,
-        ...(retryCutId === undefined
-          ? {}
-          : { action: "retry", cutId: retryCutId }),
+        ...(typeof action === "number"
+          ? { action: "retry", cutId: action }
+          : { action }),
       },
       onGenerationFailure,
     );
@@ -297,7 +304,21 @@ export function FilmStudio({
               {board.shots.length} {board.shots.length === 1 ? "shot" : "shots"}{" "}
               · {durationLabel}
             </p>
-            <p aria-live="polite">{outputLabel}</p>
+            <p aria-live="polite">
+              Final {outputLabel}
+              {width > 0 && ` · ${aspect(output)}`}
+            </p>
+            {draft && (
+              <p>
+                Draft {draft.width} × {draft.height} · {aspect(draft)}
+                {draft.width === width &&
+                  draft.height === height &&
+                  " · Same size, one pass"}
+              </p>
+            )}
+            {!board.filmPreset && (
+              <p>Choose and save a film aspect ratio to use Draft only.</p>
+            )}
           </section>
           {settings}
           <div className="generation-state" data-blocked={!!reason}>
@@ -311,6 +332,14 @@ export function FilmStudio({
               Go to storyboard
             </button>
             {check}
+            <button
+              type="button"
+              aria-describedby={reason ? "generation-readiness" : undefined}
+              disabled={!!reason || disabled || !draft}
+              onClick={() => generate("draft")}
+            >
+              Draft only
+            </button>
             <button
               type="button"
               aria-describedby={reason ? "generation-readiness" : undefined}
@@ -341,32 +370,50 @@ export function FilmStudio({
                 </button>
               </div>
             )}
-            {current && (
-              <>
-                <h2>Current cut</h2>
-                <video
-                  ref={player}
-                  key={current.id}
-                  aria-label="Film player"
-                  src={`/api/films/${current.id}/media`}
-                  controls
-                  preload="metadata"
-                >
-                  <track kind="captions" />
-                </video>
-                <p className="readout">
-                  Cut {current.id} · storyboard revision{" "}
-                  {current.board.revision} · {current.settings.width} ×{" "}
-                  {current.settings.height} · {current.settings.fps} fps
-                </p>
-                <a
-                  className="download-film"
-                  href={`/api/films/${current.id}/media`}
-                  download={`cut-${current.id}.mp4`}
-                >
-                  Download film
-                </a>
-              </>
+            {[current, retained].map(
+              (cut) =>
+                cut && (
+                  <div key={cut.id}>
+                    <h2>
+                      {cut.pass === "draft"
+                        ? "Draft cut"
+                        : cut === current
+                          ? "Current cut"
+                          : "Last finished film"}
+                    </h2>
+                    <video
+                      ref={cut === current ? player : undefined}
+                      aria-label={
+                        cut.pass === "draft" ? "Draft player" : "Film player"
+                      }
+                      src={`/api/films/${cut.id}/media`}
+                      controls
+                      preload="metadata"
+                    >
+                      <track kind="captions" />
+                    </video>
+                    <p className="readout">
+                      Cut {cut.id} · storyboard revision {cut.board.revision} ·{" "}
+                      {cut.settings.width} × {cut.settings.height} ·{" "}
+                      {cut.settings.fps} fps
+                    </p>
+                    {cut.target && (
+                      <p>
+                        Final target {cut.target.width} × {cut.target.height} ·{" "}
+                        {cut.target.fps} fps
+                      </p>
+                    )}
+                    <a
+                      className="download-film"
+                      href={`/api/films/${cut.id}/media`}
+                      download={`cut-${cut.id}.mp4`}
+                    >
+                      {cut.pass === "draft"
+                        ? "Download draft"
+                        : "Download film"}
+                    </a>
+                  </div>
+                ),
             )}
             {latest?.status === "review" && (
               <p role="status">Retakes ready to compare</p>

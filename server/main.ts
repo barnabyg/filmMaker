@@ -408,9 +408,13 @@ async function projectRoute(
           ? await generateFilm(project, data.revision, data.settings, {
               cutId: data.cutId,
             })
-          : data.action
-            ? await editFilm(project, data)
-            : await generateFilm(project, data.revision, data.settings),
+          : data.action === "draft"
+            ? await generateFilm(project, data.revision, data.settings, {
+                draft: true,
+              })
+            : data.action
+              ? await editFilm(project, data)
+              : await generateFilm(project, data.revision, data.settings),
         202,
       );
 
