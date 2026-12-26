@@ -171,6 +171,22 @@ pwsh -File ./scripts/start-studio.ps1
 
 Open [the studio](http://127.0.0.1:4173), create a project and choose **Wan 2.2 · Text to video** under **Project workflow**. Choose **Plan from a brief**, then enter “A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.” Choose **Plan timed beats**. Expect 20 seconds within one film frame, with the extension visible before the reveal. Expand the prompts to check the actions. Choose **Apply proposal**, **Save storyboard**, then reload. The shots and timing should remain editable. Planning and saving do not submit video renders.
 
+### Check continuity across cuts
+
+**Plan timed beats** tracks recurring people, costumes, places and props by name. The planner chooses which subjects and attributes matter. When a subject returns, the studio carries its last known facts into the render prompt, even after a cutaway. Check the prompts and footage for details the planner missed or named inconsistently. The check matches recorded values and cannot tell whether a generated performance follows them. Existing storyboards without tracked facts remain editable as before.
+
+In **Storyboard**, open **Continuity facts** on a guided shot. **Starts as** inherits the previous value when blank. Record a **Visible change** and **Ends as** for an event within the shot. For a time jump, change of location or reverse angle, enter the new opening value and give a **Reason for discontinuity** for that attribute. This leaves other checks in force. The advanced opening and closing notes remain descriptive.
+
+Use **Update continuity in prompt** on each affected shot. This changes the generated facts while keeping other prompt text. If you have edited the generated passage directly, the button inserts the revised facts alongside your edits. Remove any duplicates. You can save pending changes, but rendering waits for contradictory or stale shots to be resolved. Editing a guided prompt or fact selects **Keep this shot when replanning**. Clear it to allow a rewrite. Locked shots must also be unlocked.
+
+To check this from the repository root in PowerShell 7 with the [studio prerequisites](#check-the-studio-prerequisites) and a configured planner, run
+
+```powershell
+pwsh -File ./scripts/start-studio.ps1
+```
+
+In [the studio](http://127.0.0.1:4173), create a Wan text project. In **Brief**, enter “A courier carries a red box into a shop, hands it to the watchmaker and leaves. Cut to a clock. The watchmaker opens the box.” Choose **Plan timed beats**, then **Apply proposal**. Check the handover and the owner in the closing shot. Change that shot's opening owner to the courier. Expect a conflict with the previous owner. Enter a reason such as “One year later the courier has bought it back”, update the prompt, save and reload. Confirm the reason and new owner remain. Discard or correct this deliberate test change before rendering.
+
 ### Recover a storyboard draft
 
 With the dedicated generator running on port 8189, launch the studio from the repository root in PowerShell 7.

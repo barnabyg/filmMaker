@@ -1,5 +1,6 @@
 import { shotTitle } from "./shotTitle.ts";
 import { PromptEditor } from "./PromptEditor.tsx";
+import { ContinuityEditor } from "./ContinuityEditor.tsx";
 import type { Navigation } from "./Stages.tsx";
 import { CheckField, FieldIssue } from "./CheckField.tsx";
 import { FilmStudio } from "./FilmStudio.tsx";
@@ -1003,7 +1004,14 @@ export function Storyboard({
                       ref={promptRef}
                       number={index + 1}
                       prompt={shot.prompt}
-                      update={(prompt) => updateShot({ prompt })}
+                      update={(prompt) =>
+                        updateShot({
+                          prompt,
+                          ...(shot.state && {
+                            state: { ...shot.state, preserve: true },
+                          }),
+                        })
+                      }
                     />
                     <div className="shot-duration">
                       <CheckField
@@ -1038,6 +1046,13 @@ export function Storyboard({
                   </fieldset>
                   {references}
                   <fieldset className="shot-fields" disabled={shot.locked}>
+                    {shot.state && (
+                      <ContinuityEditor
+                        shots={board.shots}
+                        index={index}
+                        update={updateShot}
+                      />
+                    )}
                     <details className="advanced-inputs">
                       <summary>Advanced shot inputs</summary>
                       <div className="shot-fields">

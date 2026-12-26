@@ -164,7 +164,12 @@ test("repair a short 20 s plan and the missing extension without rewriting the r
           "notices a sail",
           "raises a brass telescope",
           "sees a second vessel",
-        ].map((action) => ({ action, profile: "wan-text@1", duration: 4 })),
+        ].map((action) => ({
+          action,
+          profile: "wan-text@1",
+          duration: 4,
+          state: [],
+        })),
       };
     if (stage === "verify")
       return {
@@ -243,8 +248,18 @@ test("fit a 40 s film across H3 groups and repair an action present only in the 
     if (stage === "outline")
       return {
         facts: "Yellow coat",
-        beats: actions.map((action) => ({
+        beats: actions.map((action, i) => ({
           action,
+          state: [
+            {
+              subject: "Cyclist",
+              attribute: "location",
+              start: i === 0 ? "outside" : "",
+              change: i === 1 ? action : "",
+              end: i === 1 ? "inside" : "",
+              reason: "",
+            },
+          ],
           profile: "h3-ref2va@1",
           duration: 9,
         })),
@@ -292,7 +307,7 @@ test("fit a 40 s film across H3 groups and repair an action present only in the 
   await expect(page.getByText("Total cut length · 40 s")).toBeVisible();
   await page.getByRole("button", { name: /2\. enters the signal box/ }).click();
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
-    /\[Shot 1\] <Subject 1> enters the signal box/,
+    /\[Shot 1\] <Subject 1> enters the signal box.*outside.*inside\.[\r\n]+overall_soundscape:/,
   );
   const groups = requests.filter((r) => r.stage === "expand");
   expect(groups.map((r) => r.beats.map((b) => b.shot))).toEqual([
@@ -336,6 +351,7 @@ test("retry only a truncated group in a one-minute film and stop on impossible l
         facts: "Red box",
         beats: actions.map((action) => ({
           action,
+          state: [],
           profile: "wan-text@1",
           duration: 5,
         })),
@@ -397,6 +413,7 @@ test("a locked action conflict blocks a replan before any unlocked repairs", asy
         facts: "Captain",
         beats: actions.map((action) => ({
           action,
+          state: [],
           profile: "wan-text@1",
           duration: 5,
         })),

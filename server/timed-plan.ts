@@ -8,9 +8,12 @@ import {
   type Storyboard,
   type Shot,
 } from "../shared/storyboard.ts";
-import { StoryboardError } from "./storyboard.ts";
+import { parseFacts, StoryboardError } from "./storyboard.ts";
+import { continuity, type Fact } from "../shared/continuity.ts";
 
 export interface Beat {
+  state: Fact[];
+  conditions: Fact[];
   shot: number;
   profile: string;
   action: string;
@@ -73,6 +76,8 @@ export function allocateBeats(
       ? duration
       : Math.max(p.min, Math.min(p.max, Math.round(duration * p.fps) / p.fps));
     return {
+      state: locked ? (original.state?.facts ?? []) : parseFacts(item.state),
+      conditions: [],
       shot: i + 1,
       profile,
       action: actionText(item?.action, i + 1),
@@ -87,6 +92,15 @@ export function allocateBeats(
     );
 
   const target = Math.round(board.brief.runtime * fps);
+  const conditions = continuity(beats.map((beat) => beat.state));
+  for (const [i, beat] of beats.entries()) {
+    const result = conditions[i];
+    if (result.issue)
+      throw new StoryboardError(
+        `Shot ${i + 1}: ${result.issue} Clarify the scenario and retry.`,
+      );
+    beat.conditions = result.conditions;
+  }
   let seconds = beats.reduce((sum, b) => sum + b.duration, 0);
   // Correct the fewest trailing intervals we can before writing any prompts.
   for (
@@ -173,11 +187,21 @@ export function visiblePrompt(shot: Shot) {
   );
 }
 
+// The generated conditions can name the action even if the planner actually
+// describes the opposite movement. Check the staged action independently.
+export function stagedAction(shot: Shot) {
+  const visible = visiblePrompt(shot);
+  const applied = shot.state?.applied;
+  return applied && visible.endsWith(applied)
+    ? visible.slice(0, -applied.length).trimEnd()
+    : visible;
+}
+
 export function containsAction(shot: Shot, action: string) {
   const words = (text: string) =>
     text
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim();
-  return ` ${words(visiblePrompt(shot))} `.includes(` ${words(action)} `);
+  return ` ${words(stagedAction(shot))} `.includes(` ${words(action)} `);
 }
