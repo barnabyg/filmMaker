@@ -1,4 +1,5 @@
 import { beginTask } from "./activity.ts";
+import { randomInt } from "node:crypto";
 import { filmSize } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import {
@@ -181,7 +182,10 @@ export async function generateFilm(
   project: Project,
   revision: unknown,
   requested: unknown,
-  action?: { cutId: unknown } | { draft: true },
+  action?:
+    | { cutId: unknown }
+    | { draft: true }
+    | { correct: unknown; preview: boolean; seed: unknown },
 ): Promise<FilmState> {
   const board = readStoryboard(project.id);
   if (board.revision !== revision)
@@ -196,43 +200,69 @@ export async function generateFilm(
   const newest = latest(project.id);
   const previous = generationJob(newest);
   const retry = action && "cutId" in action ? action : undefined;
+  const edit = action && "correct" in action ? action : undefined;
+  const current = edit && films(project.id).current;
+  if (edit && (!current || current.id !== edit.correct))
+    throw new FilmError("The current cut changed. Preview corrections again.");
   if (retry && (previous?.status !== "failed" || previous.id !== retry.cutId))
     throw new FilmError("This failed film has already been replaced.");
-  const target = exportSettings(
-    board,
-    requested ?? previous?.target ?? previous?.settings,
-  );
-  const draft = retry
-    ? previous?.pass === "draft"
-    : action && "draft" in action;
+  const base = current ?? (retry && previous);
+  const format = current
+    ? (current.target ?? current.settings)
+    : (requested ?? previous?.target ?? previous?.settings);
+  const target = exportSettings(board, format);
+  const draft = base ? base.pass === "draft" : action && "draft" in action;
   const settings = draft ? draftFormat(board, target) : target;
   if (!settings)
     throw new FilmError(
       "Choose and save a film aspect ratio before rendering a draft.",
     );
-  const keepEdit =
-    previous?.board.revision === board.revision &&
-    settings.fps === previous.settings.fps;
-  const retryCut = retry &&
-    previous && {
-      ...previous,
-      trims: keepEdit ? previous.trims : undefined,
-      sourceOffsets: keepEdit ? previous.sourceOffsets : undefined,
-    };
-  const prepared = await prepareShots(
+  const sourceCut =
+    retry &&
+    base &&
+    (base.board.revision !== board.revision ||
+      settings.fps !== base.settings.fps)
+      ? { ...base, trims: undefined, sourceOffsets: undefined }
+      : base;
+  const { takes: prepared, impacts } = await prepareShots(
     project,
     board,
     settings,
     undefined,
-    retryCut,
+    sourceCut,
     draft ? target : undefined,
   );
+  if (edit?.preview && current)
+    return {
+      correction: {
+        cutId: current.id,
+        revision: board.revision,
+        settings,
+        changes: impacts,
+      },
+    };
+  if (edit) {
+    if (edit.seed !== "same" && edit.seed !== "fresh")
+      throw new FilmError("Choose same or fresh seeds for corrections.");
+    for (const [i, take] of prepared.entries()) {
+      if (take.status === "ready") continue;
+      if (board.shots[i].locked)
+        throw new FilmError(
+          `Shot ${i + 1} is locked. Unlock it before correcting the cut.`,
+        );
+      if (edit.seed === "fresh")
+        take.seed = (take.seed + randomInt(1, 2 ** 32)) % 2 ** 32;
+    }
+  }
   return startCut(project.id, () => {
     if (board.revision !== readStoryboard(project.id).revision)
       throw new StoryboardConflict(
         "The saved storyboard changed during preflight.",
       );
-    if (latest(project.id)?.id !== newest?.id)
+    if (
+      latest(project.id)?.id !== newest?.id ||
+      (current && films(project.id).current?.id !== current.id)
+    )
       throw new FilmError(
         "The storyboard or latest cut changed during preflight. Try again.",
       );
@@ -247,9 +277,10 @@ export async function generateFilm(
       settings,
       pass: draft ? "draft" : undefined,
       target: draft ? target : undefined,
-      trims: retryCut?.trims,
-      sourceOffsets: retryCut?.sourceOffsets,
-      compareFirst: retryCut?.compareFirst,
+      trims: sourceCut?.trims,
+      sourceOffsets: sourceCut?.sourceOffsets,
+      compareFirst: sourceCut?.compareFirst,
+      correctedFrom: current?.id ?? sourceCut?.correctedFrom,
       status: "rendering",
     };
   });
@@ -437,6 +468,7 @@ export function assembleBoardEdit(
     target: current.target,
     takeIds: draft.takeIds,
     failedJobId: latest?.status === "failed" ? latest.id : undefined,
+    correctedFrom: current.correctedFrom,
     trims: current.trims,
     sourceOffsets: current.sourceOffsets,
     status: "assembling",

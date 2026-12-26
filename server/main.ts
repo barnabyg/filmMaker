@@ -234,7 +234,7 @@ async function projectRoute(
     if (boardRoute[2] === "/preflight" && req.method === "POST") {
       const data = await body(req, 4 * 1024 * 1024);
       const board = parseBoard(data);
-      const takes = await prepareShots(
+      const { takes } = await prepareShots(
         { id, name: "" },
         board,
         exportSettings(board, data.settings ?? films(id).latest?.settings),
@@ -404,6 +404,18 @@ async function projectRoute(
       if (data.action === "cancel") {
         json(res, cancelFilm(project.id, data.cutId));
         return;
+      }
+      if (data.action === "preview-corrections" || data.action === "correct") {
+        const preview = data.action === "preview-corrections";
+        return json(
+          res,
+          await generateFilm(project, data.revision, undefined, {
+            correct: data.cutId,
+            seed: data.seed,
+            preview,
+          }),
+          preview ? 200 : 202,
+        );
       }
       if (data.action === "pause" || data.action === "resume") {
         json(res, pauseFilm(project.id, data.cutId, data.action === "pause"));

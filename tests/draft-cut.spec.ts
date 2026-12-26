@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import type { Cut } from "../shared/film.ts";
 import { blankShot } from "../shared/storyboard.ts";
 import { startGenerator } from "./generator.ts";
 import { footage } from "./footage.ts";
@@ -42,7 +44,131 @@ async function savedFilm(page: Page, url: string, legacyMixed = false) {
   expect(saved.ok()).toBeTruthy();
   await page.goto(`${url}?project=${id}`);
   await page.getByRole("button", { name: "Generate", exact: true }).click();
+  return endpoint;
 }
+
+test("draft corrections ignore a reference rename and send changed picture bytes only for their shot", async ({
+  page,
+}, info) => {
+  test.setTimeout(300000);
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  try {
+    const clip = footage("blue", 5, true);
+    for (const n of [1, 2, 4]) generator.outputOverrides.set(n, clip);
+    generator.outputOverrides.set(3, Buffer.from("failed replacement"));
+    const endpoint = await savedFilm(page, studio.url);
+    const current = async (): Promise<Cut> =>
+      (await (await page.request.get(`${endpoint}/films`)).json()).current;
+    await button("Draft only").click();
+    await button("Review cut").click({ timeout: 60000 });
+    await page.getByLabel("Source offset (frames)").fill("8");
+    await button("Apply source offset").click();
+    await expect
+      .poll(async () => Object.values((await current()).sourceOffsets ?? {}), {
+        timeout: 60000,
+      })
+      .toEqual([8]);
+    const original = await current();
+    const saveAndPreview = async (board: Cut["board"]) => {
+      expect(
+        (
+          await page.request.post(`${endpoint}/storyboard`, { data: board })
+        ).ok(),
+      ).toBeTruthy();
+      await page.reload();
+      await button("Generate").click();
+      await button("Preview corrections").click();
+    };
+    const board = original.board;
+    const rider = board.shots[0].inputs?.references?.[0].imageId;
+    if (!rider) throw Error("Missing rider");
+    board.library = {
+      [rider]: {
+        name: "Cyclist",
+        category: "Character",
+        details: "",
+        scenes: {},
+      },
+    };
+    await saveAndPreview(board);
+    const plan = page.getByRole("region", { name: "Correction preview" });
+    await expect(plan.getByRole("listitem")).toHaveText([
+      /Shot 1.*Reuse/,
+      /Shot 2.*Reuse/,
+    ]);
+    await button("Apply corrections").click();
+    await expect
+      .poll(async () => (await current()).board.revision, { timeout: 60000 })
+      .toBe(2);
+    const renamed = await current();
+    expect(renamed.takeIds).toEqual(original.takeIds);
+    expect(generator.submissions).toHaveLength(2);
+    const bytes = execFileSync(
+      "ffmpeg",
+      [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=blue:s=16x16",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-c:v",
+        "png",
+        "pipe:1",
+      ],
+      { timeout: 60000 },
+    );
+    const replacement = await (
+      await page.request.post(`${endpoint}/images?name=cyclist.png`, {
+        headers: { "Content-Type": "application/octet-stream" },
+        data: bytes,
+      })
+    ).json();
+    renamed.board.shots[1].inputs = {
+      references: [{ role: "Character", imageId: replacement.id }],
+    };
+    await saveAndPreview(renamed.board);
+    await expect(plan.getByRole("listitem")).toHaveText([
+      /Shot 1.*Reuse/,
+      /Shot 2.*Render.*reference/i,
+    ]);
+    await button("Apply corrections").click();
+    await expect(button("Retry draft")).toBeEnabled({ timeout: 60000 });
+    expect(generator.submissions).toHaveLength(3);
+    expect(
+      generator.inputs.get(
+        String(generator.submissions[2]["137"].inputs.image),
+      ),
+    ).toEqual(bytes);
+    await button("Review & export").click();
+    await expect(page.getByLabel("Draft player")).toHaveAttribute(
+      "src",
+      `/api/films/${renamed.id}/media`,
+    );
+    await button("Generate").click();
+    await button("Retry draft").click();
+    await expect
+      .poll(async () => (await current()).board.revision, { timeout: 60000 })
+      .toBe(3);
+    const corrected = await current();
+    expect(corrected.takeIds[0]).toBe(original.takeIds[0]);
+    expect(corrected.takeIds[1]).not.toBe(original.takeIds[1]);
+    expect(corrected.settings).toEqual(original.settings);
+    expect(corrected.target).toEqual(original.target);
+    expect(corrected.sourceOffsets).toEqual(original.sourceOffsets);
+    expect(generator.submissions).toHaveLength(4);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
 
 test("matching draft and final sizes need one pass even after retrying a failed shot", async ({
   page,

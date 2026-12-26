@@ -157,6 +157,20 @@ When **Cut ready** appears, open **Review & export** to play the current cut or 
 
 Saving a reorder during a render queues the editorial revision for assembly from the same takes after the active film finishes, including after restart. If a replacement fails, an independent reorder uses the previous playable takes. A submission marked **Needs review** can still be rechecked from its take. Earlier exports remain available. When saving a source duration changes the frame used by a continuation, choose **Review affected continuations** in Storyboard to compare the old and proposed frames. Choose **Keep existing continuations** or **Regenerate affected continuations**. The decision remains available after reopening the project.
 
+### Correct selected scenes
+
+Edit one or more shots and **Save storyboard**. In **Generate**, choose **Preview corrections**. Check the current draft or film, resolution, revision and render count. The preview compares the saved inputs with each take in the playable cut. It shows which shots will reuse footage, which will render and which continuations follow a changed source. A pinned take keeps its source. A reference name change alone costs no renders.
+
+Unlock any affected locked shot and save again before proceeding. Choose **Same seed** to keep the selected seeds or **Fresh seed** for new performances. **Apply corrections** keeps the cut’s frame rate, source offsets and trims. A failed replacement leaves the previous cut playable. After success, open **Review & export** to **Play previous cut** in another tab or compare and restore individual takes. Marked retakes there repeat the selected takes’ inputs. **Generate film** starts a fresh full render.
+
+For a walkthrough with an isolated library and a simulated generator, run this from the repository root in PowerShell 7 with the project dependencies, Chrome, FFmpeg and FFprobe installed.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; npm.cmd test -- retake.spec.ts -g "preview corrections" --headed --output=dist/t
+```
+
+Watch the four-shot train example. Changing the third prompt should submit just one replacement. Restoring its original take should leave all four original takes selected without another render.
+
 ### Plan timed beats
 
 In **Brief**, check **Guided target**. An edit to **Target runtime** takes priority over a clear duration in the scenario, such as “a 40-second film”. Otherwise the guided target defaults to 20 seconds. Resolve conflicting times by entering the intended value. Use **Plan timed beats** for 20–60 seconds. **Plan shots** keeps the manual range of more than zero and up to 3,600 seconds.

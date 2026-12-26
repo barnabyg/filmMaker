@@ -9,6 +9,7 @@ export function CutEditor({
   impacts,
   reviewing,
   cut,
+  locked,
   marked,
   mark,
   candidates,
@@ -20,6 +21,7 @@ export function CutEditor({
   impacts: ReactNode;
   reviewing: boolean;
   cut: Cut;
+  locked: Set<string>;
   marked: string[];
   mark: (id: string, checked: boolean) => void;
   playhead: () => number;
@@ -41,7 +43,7 @@ export function CutEditor({
     const found = timeline.findIndex((t) => frame < t.endFrame);
     const at = found < 0 ? timeline.length - 1 : found;
     const id = cut.board.shots[at].id;
-    mark(id, true);
+    if (!locked.has(id)) mark(id, true);
     review(id);
     setSeek({
       time:
@@ -56,7 +58,7 @@ export function CutEditor({
     <section className="cut-editor" aria-label="Cut editor">
       {impacts}
       <div hidden={!!impacts} className="production-pane cut-tools retakes">
-        <h3>Retake shots</h3>
+        <h3>Retake shots from this cut</h3>
         <button type="button" onClick={selectPlayhead}>
           Select shot at playhead
         </button>
@@ -67,10 +69,12 @@ export function CutEditor({
                 <input
                   type="checkbox"
                   aria-label={`Retake shot ${i + 1}`}
+                  disabled={locked.has(shot.id)}
                   checked={marked.includes(shot.id)}
                   onChange={(e) => mark(shot.id, e.target.checked)}
                 />
                 {i + 1}. {shotTitle(shot)}
+                {locked.has(shot.id) && " · Locked"}
               </label>
             ))}
           </div>

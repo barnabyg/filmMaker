@@ -1,4 +1,5 @@
 import { FilmFormat } from "./FilmFormat.tsx";
+import { CorrectionPreview } from "./CorrectionPreview.tsx";
 import { filmSize } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import type { FilmPreset, H3Resolution } from "../shared/native.ts";
@@ -81,6 +82,8 @@ export function FilmStudio({
     affected: NonNullable<FilmState["affected"]>;
   } | null>(null);
   const [pending, setPending] = useState(false);
+  const [correction, setCorrection] = useState<FilmState["correction"]>();
+  const locked = new Set(board.shots.filter((s) => s.locked).map((s) => s.id));
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     // Ignore any poll started before a pause, resume or other job change.
@@ -174,6 +177,8 @@ export function FilmStudio({
         return;
       }
       const result = await api<FilmState>(endpoint, data);
+      setCorrection(result.correction);
+      if (result.correction) return;
       if (result.affected?.length)
         setReview({ data, affected: result.affected });
       else {
@@ -332,6 +337,24 @@ export function FilmStudio({
               Go to storyboard
             </button>
             {check}
+            {current && (
+              <button
+                type="button"
+                disabled={!!reason || disabled}
+                onClick={() =>
+                  submit(
+                    {
+                      action: "preview-corrections",
+                      cutId: current.id,
+                      revision,
+                    },
+                    onGenerationFailure,
+                  )
+                }
+              >
+                Preview corrections
+              </button>
+            )}
             <button
               type="button"
               aria-describedby={reason ? "generation-readiness" : undefined}
@@ -350,6 +373,23 @@ export function FilmStudio({
               Generate film
             </button>
           </div>
+          {correction &&
+            current?.id === correction.cutId &&
+            revision === correction.revision &&
+            !dirty && (
+              <CorrectionPreview
+                plan={correction}
+                board={board}
+                draft={current.pass === "draft"}
+                disabled={!!reason || disabled}
+                apply={(seed) =>
+                  submit(
+                    { action: "correct", cutId: current.id, revision, seed },
+                    onGenerationFailure,
+                  )
+                }
+              />
+            )}
         </section>
       )}
       <div
@@ -412,6 +452,17 @@ export function FilmStudio({
                         ? "Download draft"
                         : "Download film"}
                     </a>
+                    {cut.correctedFrom && (
+                      <p>
+                        <a
+                          href={`/api/films/${cut.correctedFrom}/media`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Play previous cut
+                        </a>
+                      </p>
+                    )}
                   </div>
                 ),
             )}
@@ -437,8 +488,11 @@ export function FilmStudio({
               impacts={impacts}
               reviewing={reviewing}
               cut={current}
-              marked={marked.filter((id) =>
-                current.board.shots.some((s) => s.id === id),
+              locked={locked}
+              marked={marked.filter(
+                (id) =>
+                  !locked.has(id) &&
+                  current.board.shots.some((s) => s.id === id),
               )}
               reorderCut={reorderCut}
               mark={mark}
