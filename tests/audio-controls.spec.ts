@@ -1,0 +1,131 @@
+import { execFileSync } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { audioControls } from "../qualification/audio-controls.ts";
+import { assessAudio } from "../server/audio-evaluation.ts";
+import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
+import { defaultExport, type Cut } from "../shared/film.ts";
+
+test("a silent export passes planned silence only when no dialogue is required", async () => {
+  const info = test.info();
+  const board = blankStoryboard();
+  const shot = { ...blankShot(), sound: "Intentional silence" };
+  board.shots = [shot];
+  const cut: Cut = {
+    board,
+    id: 10,
+    projectId: "speech",
+    takeIds: ["10"],
+    status: "ready",
+    settings: defaultExport,
+  };
+  const file = info.outputPath("silence.wav");
+  expect((await assessAudio(cut, file)).score.verdict).toBe("inconclusive");
+  execFileSync(
+    "ffmpeg",
+    [
+      "-nostdin",
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "anullsrc=r=16000:d=1",
+      file,
+    ],
+    { timeout: 60000 },
+  );
+  expect((await assessAudio(cut, file)).score.verdict).toBe("pass");
+  shot.prompt = "<d>[English] Good morning.</d>";
+  const report = await assessAudio(cut, file);
+  expect(report.score.verdict).toBe("fail");
+  expect(report.findings).toContainEqual(
+    expect.objectContaining({
+      check: "line",
+      start: 0,
+      end: 1,
+      verdict: "fail",
+    }),
+  );
+});
+
+test("calibrate decoded audio against planned joins, silence and speech windows", async () => {
+  const info = test.info();
+  const rows = await audioControls(info.outputPath("controls"));
+  expect(rows.map((r) => [r.id, r.expected, r.actual])).toEqual([
+    ["silence", "pass", "pass"],
+    ["noise-in-silence", "fail", "fail"],
+    ["missing-cue", "fail", "fail"],
+    ["unidentified-cue", "pass", "inconclusive"],
+    ["steady-join", "pass", "pass"],
+    ["level-jump", "fail", "fail"],
+    ["planned-jump", "pass", "pass"],
+    ["changed-ambience", "fail", "inconclusive"],
+    ["missing-line", "fail", "fail"],
+    ["late-line", "fail", "fail"],
+    ["truncated-line", "fail", "fail"],
+    ["changed-speaker", "fail", "inconclusive"],
+  ]);
+  expect(rows.at(-1)?.evidence.observed).toContain("Possible speaker change");
+  expect(
+    rows.every((row) => row.source === "waveform" && !row.transcriber),
+  ).toBe(true);
+});
+
+test("scripted transcription cannot certify a speaker or rescue missed timing", async () => {
+  const info = test.info();
+  const dir = info.outputPath("signals");
+  await mkdir(dir);
+  for (const [name, hz] of [
+    ["line", 130],
+    ["other", 240],
+  ] as const)
+    execFileSync(
+      "ffmpeg",
+      [
+        "-v",
+        "error",
+        "-nostdin",
+        "-f",
+        "lavfi",
+        "-i",
+        `sine=frequency=${hz}:duration=2`,
+        path.join(dir, `${name}.wav`),
+      ],
+      { timeout: 60000 },
+    );
+  const script = path.join(dir, "test.mjs");
+  await writeFile(
+    script,
+    `
+    import {writeFileSync} from 'node:fs';
+    for(const f of process.argv.filter(arg=>arg.endsWith(".wav"))){
+      writeFileSync(f+".json", JSON.stringify({result:{language:"en"},transcription:[{text:"The last train has gone."}]}));
+    }
+  `,
+  );
+  const original = process.env;
+  try {
+    process.env = {
+      ...original,
+      FILMMAKER_WHISPER_CLI: script,
+      FILMMAKER_WHISPER_MODEL: script,
+    };
+    const rows = await audioControls(info.outputPath("controls"), dir);
+    expect(
+      rows
+        .filter((row) => row.scripted)
+        .map((row) => [row.id, row.expected, row.actual]),
+    ).toEqual([
+      ["correct-words", "pass", "pass"],
+      ["wrong-words", "fail", "fail"],
+      ["wrong-language", "fail", "fail"],
+      ["different-voice", "fail", "inconclusive"],
+      ["late-speech", "fail", "fail"],
+      ["truncated-speech", "fail", "fail"],
+    ]);
+  } finally {
+    process.env = original;
+  }
+});

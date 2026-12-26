@@ -6,7 +6,7 @@ Use PowerShell 7 in the repository root with the [studio prerequisites](../READM
 pwsh -File ./scripts/start-studio.ps1 -WithComfyUI
 ```
 
-Open the project at [the local studio](http://127.0.0.1:4173) and choose **Review & export → Check audio**. Expect **Needs attention**. The studio checks the current exported MP4 on CPU and has no qualified audio evaluator for unattended approval. **Play join** starts a second before the cut where possible. A line's times are seconds in the film after source offsets and trims. Listen through the end of the line. **Download audio report** saves a local JSON record including cut ID, revision, takes, format, mix and findings. It can contain private dialogue.
+Open the project at [the local studio](http://127.0.0.1:4173) and choose **Review & export → Check audio**. The studio decodes the current export on the CPU. It scores each event and join automatically and shows the overall verdict and evaluator version. An inspection never approves a final or requests a render. **Play join** starts a second before the cut where possible. A line's times are seconds in the film after source offsets and trims. Listen through the end of the line. **Download audio report** saves a local JSON record including cut ID, revision, takes, format, mix and findings. The JSON includes the overall score, event verdicts, evidence and the SHA-256 digests of the CLI and model if transcription ran. Keep it local because it may contain private dialogue.
 
 ## Manual mix check
 
@@ -28,15 +28,25 @@ Before launching, set `FILMMAKER_WHISPER_CLI` to the absolute local path of a tr
 
 The CLI receives temporary 16 kHz mono WAV files for the audible planned line windows, up to 100 lines. The studio removes those files and the CLI's JSON output after processing. Check for leftover `listen-` directories inside the project's exports after a crash. The comparison ignores case and punctuation and uses the detected language's code or English name. Missing or invalid output, an unavailable model and unsupported checks leave human review necessary. Short clips can mislead language detection. The speaker remains unverified even when words match.
 
-## Human calibration record
+## Automatic scoring
 
-**Unqualified.** No real transcriber or independent human scores were available. The studio tests use timed synthetic tones, silence and a scripted CLI response. They verify the checks, playback and decoded exports only. Dashes indicate unmeasured results.
+The `audio@1` report marks each event **Pass**, **Fail** or **Inconclusive**. Any failure takes precedence. Otherwise, the overall score passes only if every event passes. **Needs attention** flags failures or unresolved checks. Correct the known problems first and use optional listening for uncertain results. A new cut gets a new report.
 
-| Case                                                                  | Human-scored | False alarms | Missed lines or other critical errors | Inconclusive |
-| --------------------------------------------------------------------- | -----------: | -----------: | ------------------------------------: | -----------: |
-| Correct lines, ambient sound and planned changes                      |            0 |            — |                                     — |            — |
-| Missing, late or truncated lines, including speech masked by ambience |            0 |            — |                                     — |            — |
-| Wrong words, language or speaker                                      |            0 |            — |                                     — |            — |
-| Level jumps, changed ambience, noise in planned silence               |            0 |            — |                                     — |            — |
+- The report fails unexpected sound in intentional silence, missing required sound, unplanned level jumps, speech outside the selected interval and lines with very little activity. A planned change passes the join check. A large spectral change alone is inconclusive.
+- The speech check uses just the planned interval. A line that falls entirely after a silent planned window fails as missing in that window. The check does not determine whether the line appears somewhere else. Word or language mismatches fail. A matching transcript can pass the line check only if timing and activity also pass.
+- A separate speaker finding remains inconclusive even if the words match. Pitch shifts are clues only. Audible named cues, unspecified ambience, untimed dialogue and missing transcription cannot be certified from levels. A missing or undecodable track leaves the score inconclusive.
+- The API retains each finding's original `kind` for compatibility and adds `check` and `verdict`. Use `score.verdict` for the overall result. A passing audio report alone cannot qualify automatic promotion.
 
-For each case, retain representative correct and deliberately wrong exports in an isolated project. Keep drafts and finals separate. Record machine, render profile, seed, dimensions, model and CLI versions and elapsed check time. Have a listener score each timecoded line, cue and join against the frozen storyboard before seeing findings. Record acceptable, critical error or uncertain with a reason. Run **Check audio** on the same cut and retain its JSON beside the MP4. Count each correct event flagged as wrong as a false alarm and each actual error without a matching warning as a miss. Record uncertain and unavailable results separately, including unassessed critical cases. Keep per-event disagreements and raw counts with sample sizes. Repeat after changing the evaluator, thresholds, workflow or model.
+## Known-answer calibration
+
+From the repository root, with Node 24.24 or later, installed dependencies and FFmpeg on PATH, run this CPU-only command. The [calibration guide](calibration.md) covers output paths, the two-voice speech test and local model setup.
+
+```powershell
+npm.cmd run qualify:review -- audio
+```
+
+The waveform controls encode diagnostic tones and silence to AAC, decode the result, then score the pre-labelled intervals and joins. Expect the stable join and deliberate perspective change to pass. The unexpected level jump, noise in silence, missing cue and missed or clipped speech windows should fail. The spectral change, specific cue and changed pitch should remain inconclusive. These are signal tests. The tone labelled as a speaker change is a pitch proxy.
+
+For the optional speech controls, supply a directory with `line.wav` and preferably `other.wav`. Use two different voices reading “The last train has gone.” in English, 1–4 seconds each. The same speech is compared with correct words, wrong words, a French language requirement, a different voice, a five-second delay and a version keeping only the first quarter. The second voice control is omitted when `other.wav` is absent. Keep unresolved speaker checks in the results.
+
+Each row identifies the check under test and its expected result before inspection. A positive control that fails is a false alarm. A negative control that passes is a miss. Inconclusive negative controls are unresolved critical cases. A scripted CLI used by browser tests is labelled separately from real transcription. Repeat after changing the evaluator, thresholds or model.

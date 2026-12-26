@@ -45,7 +45,10 @@ export function hasSpeech(board: Storyboard, shot: Shot) {
   );
 }
 
+export type AudioVerdict = "pass" | "fail" | "inconclusive";
 export type AudioFinding = {
+  check: "join" | "silence" | "cue" | "line" | "speaker" | "track";
+  verdict: AudioVerdict;
   shot: number;
   start: number;
   end: number;
@@ -55,7 +58,13 @@ export type AudioFinding = {
 };
 export type AudioReport = {
   cutId: number;
-  status: "needs-attention";
+  score: { verdict: AudioVerdict; evaluator: string };
+  transcriber?: {
+    cliSha256: string;
+    modelSha256: string;
+    scripted: boolean;
+  };
+  status: "needs-attention" | "scored";
   findings: AudioFinding[];
 };
 
