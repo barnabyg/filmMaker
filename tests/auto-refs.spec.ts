@@ -611,6 +611,10 @@ test("pirate qualification stops with local evidence for human review", async ({
   const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "red");
   for (const n of [5, 6]) generator.outputOverrides.set(n, final);
   await saveReview(run.sha256);
+  await expect(pirateFinal(dir, { backend: generator.url })).rejects.toThrow(
+    /managed Qwen4/,
+  );
+  expect(generator.submissions).toHaveLength(4);
   await promote();
   const finished = await load("final.json");
   expect(finished).toMatchObject({

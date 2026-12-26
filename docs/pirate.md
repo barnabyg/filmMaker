@@ -39,7 +39,9 @@ When authorised to use the GPU for the final, run this from the same PowerShell 
 $env:FILMMAKER_PIRATE_RUN = Read-Host 'Reviewed study directory'; if ($env:FILMMAKER_PIRATE_RUN) { npm.cmd run qualify:pirate }
 ```
 
-The driver saves `approval.json` once, restarts the isolated studio and checks that the reviewed bytes, cut and takes still match before choosing **Render final**. It verifies the selected seeds, references, prompts, timing and draft links. Expect the draft to remain playable alongside a 1024 × 576 final at the same frame rate and duration. Watch `final.mp4` independently and complete `final-review.json` using the same criteria. A technical pass alone stays **awaiting review**.
+The driver restarts the isolated studio, checks that the reviewed bytes, cut and takes still match, then saves `approval.json` once before choosing **Render final**. If startup or preflight fails, correct the problem and rerun the same final command. With the same approval, it monitors an existing final job or submits once if the library still contains only the reviewed draft. It leaves existing final reviews intact.
+
+The driver verifies the selected seeds, references, prompts, timing and draft links. Expect the draft to remain playable alongside a 1024 × 576 final at the same frame rate and duration. Watch `final.mp4` independently and complete `final-review.json` using the same criteria. A technical pass alone stays **awaiting review**.
 
 ## Report the result
 

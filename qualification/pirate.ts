@@ -1,4 +1,5 @@
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
@@ -71,20 +72,9 @@ export async function pirateFinal(dir: string, environment: Environment) {
       "Explicit approval requires a complete passing review of this draft with sound.",
     );
   await access(path.join(dir, "library", "library.sqlite"));
-  try {
-    await writeFile(
-      path.join(dir, "approval.json"),
-      JSON.stringify({ ...review, approvedAt: Date.now() }, null, 2),
-      { flag: "wx" },
-    );
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST")
-      throw Error(
-        "Final already requested. Check saved evidence and the generator.",
-      );
-    throw error;
-  }
-  return run(dir, environment, draft);
+  if (existsSync(path.join(dir, "final-review.json")))
+    throw Error("Final already exported. Check saved evidence.");
+  return run(dir, environment, { ...draft, review });
 }
 
 async function reviewPage(page: Page, url: string, projectId: string) {
@@ -92,13 +82,30 @@ async function reviewPage(page: Page, url: string, projectId: string) {
   await page.getByRole("button", { name: "Review & export" }).click();
 }
 
-async function promote(url: string, draft: Draft) {
+type Approved = Draft & { review: object };
+
+async function promote(url: string, dir: string, draft: Approved) {
   const { cut } = draft;
   const project = `${url}/api/projects/${cut.projectId}`;
   const state = await get<FilmState>(`${project}/films`);
-  expect(state.latest).toEqual(cut);
-  expect(state.current).toEqual(cut);
-  expect(await get<Take[]>(`${project}/takes`)).toEqual(draft.takes);
+  // The studio holds the library lock. Only a committed cut can queue work.
+  const saved =
+    state.latest?.approvedDraftId === cut.id ? state.latest : undefined;
+  const file = path.join(dir, "approval.json");
+  const approved = existsSync(file);
+  if (approved || saved) {
+    const { approvedAt, ...review } = JSON.parse(await readFile(file, "utf8"));
+    expect(approvedAt).toBeGreaterThan(0);
+    expect(review).toEqual(draft.review);
+  }
+  if (!saved) expect(state.latest).toEqual(cut);
+  expect(saved?.status === "ready" ? state.retained : state.current).toEqual(
+    cut,
+  );
+  const all = await get<Take[]>(`${project}/takes`);
+  expect(all.filter((t) => !saved?.takeIds.includes(t.id))).toEqual(
+    draft.takes,
+  );
   return withBrowser(async (page) => {
     await reviewPage(page, url, cut.projectId);
     const media = await page.request.get(`${url}/api/films/${cut.id}/media`, {
@@ -109,14 +116,21 @@ async function promote(url: string, draft: Draft) {
         .update(await media.body())
         .digest("hex"),
     ).toBe(draft.sha256);
+    if (saved) return saved;
     await expect(page.getByLabel("Draft approval")).toContainText(
       `Approve cut ${cut.id}`,
     );
+    if (!approved)
+      await writeFile(
+        file,
+        JSON.stringify({ ...draft.review, approvedAt: Date.now() }, null, 2),
+        { flag: "wx" },
+      );
     return submitFilm(page, "Render final");
   });
 }
 
-async function run(dir: string, environment: Environment, draft?: Draft) {
+async function run(dir: string, environment: Environment, draft?: Approved) {
   const { backend, planner } = environment;
   const pass = draft ? "final" : "draft";
   const [width, height] = draft ? [1024, 576] : [512, 288];
@@ -166,7 +180,7 @@ async function run(dir: string, environment: Environment, draft?: Draft) {
         );
     }
     const job = draft
-      ? await promote(app.url, draft)
+      ? await promote(app.url, dir, draft)
       : await firstCut(app.url, "Pirate captain", scenario, "Draft and review");
     const projectUrl = `${app.url}/api/projects/${job.projectId}`;
     cut = job;
