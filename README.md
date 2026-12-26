@@ -33,7 +33,7 @@ If all five appear, skip to [Configure rendering](#configure-rendering). If Wind
 
 ### Configure rendering
 
-For local rendering, use a dedicated [ComfyUI Portable for Windows](https://docs.comfy.org/installation/comfyui_portable_windows) installation with a compatible GPU and driver. The portable package includes its own Python. You can leave system Python 3.12 unchanged. The workflows were tested with ComfyUI 0.48.0 on an RTX 4090. Allow about 108 GB for the [complete set of model files](docs/dedicated-comfyui.md#copy-the-weights), plus space for ComfyUI, projects and exports.
+For local rendering, use a dedicated [ComfyUI Portable for Windows](https://docs.comfy.org/installation/comfyui_portable_windows) installation with a compatible GPU and driver. The portable package includes its own Python. You can leave system Python 3.12 unchanged. The current workstation uses an RTX 3090 (24 GiB) with ComfyUI 0.48.0. The launcher uses your saved portable folder first, then tries `C:/ai/ComfyUI_windows_portable` and `D:/ComfyUI_windows_portable_filmMaker` in that order if no folder has been saved. Allow about 108 GB for the [complete set of model files](docs/dedicated-comfyui.md#copy-the-weights), plus space for ComfyUI, projects and exports.
 
 From the repository root, run the following in PowerShell 7. The launcher runs `npm.cmd ci` and builds the studio on each launch, so it needs access to the npm registry for any uncached packages.
 
@@ -180,7 +180,7 @@ Choose **Configuration → Storyboard planner → LLM provider**, then **Save pl
 
 **KoboldCpp setup.** Under **Configuration → KoboldCpp**, enter the local port and choose how to start the server. Choose **Start KoboldCpp myself** for any manually loaded model. For automatic Qwen4 startup, choose **Let filmMaker manage Qwen4**, enter the trusted folder containing `koboldcpp.exe` and the preset filename, and ensure the preset points to `Qwen4-35B-A3B-Uncensored-Q4_K_M.gguf` in that folder with the same port. Choose **Save KoboldCpp settings** and restart the studio. **Check planner** shows the running model after startup. Saving checks the automatic setup without launching it. Saved settings in `%LOCALAPPDATA%/filmMaker/kobold.json` take precedence over `KOBOLDCPP_PORT`.
 
-**Sharing the GPU on Windows.** Automatic management requires the dedicated ComfyUI at `http://127.0.0.1:8189`. With no saved settings, filmMaker detects `koboldcpp.exe` and `qwen4-35B-A3B.kcpps` in `D:/kobold` on port 5001. When management is enabled, filmMaker closes the idle Qwen4 process just before submitting a new render. This also applies to a manually started copy using that preset, even if OpenAI is selected. Closing KoboldCpp clears its in-memory session. A render waits for an active filmMaker plan. If another client is using Qwen4, finish that request and retry the render. Other models are left alone.
+**Sharing the GPU on Windows.** Automatic management requires the dedicated ComfyUI at `http://127.0.0.1:8189`. With no saved settings, filmMaker looks for `koboldcpp.exe` and `qwen4-35b-a3b.kcpps` in `C:/ai/kobold` first, then `D:/kobold` on port 5001. When management is enabled, filmMaker closes the idle Qwen4 process just before submitting a new render. This also applies to a manually started copy using that preset, even if OpenAI is selected. Closing KoboldCpp clears its in-memory session. A render waits for an active filmMaker plan. If another client is using Qwen4, finish that request and retry the render. Other models are left alone.
 
 The **Studio status** footer stays visible as you scroll or switch stages. It shows live work across the studio, including the model handling a plan or prompt draft, Wan 2.2 image or video generation, MiniMax H3 video generation, GPU handoffs and film assembly. Select the current project’s film progress to return to **Generate**. On wider screens the right side shows the configured planner and Qwen4 load state separately. These refresh every five seconds while the tab is visible. Checking the status never starts Qwen4.
 
@@ -365,7 +365,7 @@ On 12 December 2026, Chrome drove the complete import, render and playback path 
 
 ## Qualified text-only workflow
 
-[wan-text@1](profiles/wan-text-v1.json) uses Wan 2.2 A14B T2V on ComfyUI 0.48.0 and an NVIDIA GeForce RTX 4090. Install these filenames in the corresponding ComfyUI model directories.
+[wan-text@1](profiles/wan-text-v1.json) uses Wan 2.2 A14B T2V. Its original qualification used ComfyUI 0.48.0 and an NVIDIA GeForce RTX 4090. Install these filenames in the corresponding ComfyUI model directories.
 
 | Directory        | File                                                  |
 | ---------------- | ----------------------------------------------------- |

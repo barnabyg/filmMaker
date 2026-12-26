@@ -1,15 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { portable, qwen } from "../server/workstation.ts";
 import { get } from "./first-cut.ts";
 
 const backend = "http://127.0.0.1:8189";
-const kobold = {
-  directory: "C:/ai/kobold",
-  preset: "qwen4-35b-a3b.kcpps",
-  manage: true,
-  port: 5001,
-};
-const portable = "C:/ai/ComfyUI_windows_portable";
+const kobold = { ...qwen, manage: true };
 
 export async function dedicatedGenerator() {
   if (

@@ -6,6 +6,7 @@ import type {
   Configuration,
   PlannerProvider,
 } from "../shared/configuration.ts";
+import { portable } from "./workstation.ts";
 import { InputError } from "./http.ts";
 import text from "../profiles/wan-text-v1.json" with { type: "json" };
 import opening from "../profiles/wan-opening-v1.json" with { type: "json" };
@@ -76,8 +77,11 @@ export async function configuration() {
     return await inspect(await readFile(settings, "utf8"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    const initial = await inspect("D:/ComfyUI_windows_portable_filmMaker");
-    return initial.problem ? inspect("") : initial;
+    for (const folder of [portable, "D:/ComfyUI_windows_portable_filmMaker"]) {
+      const detected = await inspect(folder);
+      if (!detected.problem) return detected;
+    }
+    return inspect("");
   }
 }
 

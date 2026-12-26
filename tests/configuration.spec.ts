@@ -2,6 +2,38 @@ import { expect, test } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { startStudio } from "./studio.ts";
+import { existsSync, statSync } from "node:fs";
+
+test("a new studio prefers the workstation installations and keeps older Windows defaults usable", async ({
+  request,
+}, info) => {
+  const installed = (folder: string, files: string[]) =>
+    files.every((name) => {
+      const file = path.join(folder, name);
+      return existsSync(file) && statSync(file).size > 0;
+    });
+  const portable =
+    [
+      "C:/ai/ComfyUI_windows_portable",
+      "D:/ComfyUI_windows_portable_filmMaker",
+    ].find((folder) =>
+      installed(folder, ["ComfyUI/main.py", "python_embeded/python.exe"]),
+    ) ?? "";
+  const directory =
+    ["C:/ai/kobold", "D:/kobold"].find((folder) =>
+      installed(folder, ["koboldcpp.exe", "qwen4-35b-a3b.kcpps"]),
+    ) ?? "C:/ai/kobold";
+  const studio = await startStudio(info.outputPath("library"));
+  try {
+    const api = `${studio.url}/api/configuration`;
+    expect((await (await request.get(api)).json()).portable).toBe(portable);
+    expect(
+      (await (await request.get(`${api}/kobold`)).json()).settings.directory,
+    ).toBe(directory);
+  } finally {
+    await studio.stop();
+  }
+});
 
 test("configure a portable install offline, repair missing models and reopen", async ({
   page,
