@@ -6,6 +6,7 @@ import {
 } from "../qualification/visual-controls.ts";
 
 test("the ten visual controls change the intended picture while keeping each paired plan blind", async () => {
+  test.setTimeout(360000);
   const signatures = new Map<string, string[]>();
   for (const control of visualControls) {
     const file = test.info().outputPath(`${control.id}.mp4`);
@@ -24,7 +25,7 @@ test("the ten visual controls change the intended picture while keeping each pai
         "framemd5",
         "-",
       ],
-      { encoding: "utf8", timeout: 60000, windowsHide: true },
+      { encoding: "utf8", timeout: 15000, windowsHide: true },
     )
       .trim()
       .split(/\r?\n/)

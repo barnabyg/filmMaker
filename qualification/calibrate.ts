@@ -53,7 +53,8 @@ async function pictures(dir: string) {
       settings: { width: 512, height: 288, fps: 24 },
       takeIds: board.shots.map((s) => s.id),
     };
-    const report = await assessVisual(cut, file);
+    // The longest control is four seconds. Allow 15 s per FFmpeg call.
+    const report = await assessVisual(cut, file, 15000);
     const evidence = report.assessments?.[shot - 1]?.[event];
     const actual = evidence?.verdict ?? "inconclusive";
     rows.push({

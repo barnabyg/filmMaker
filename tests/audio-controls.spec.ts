@@ -8,6 +8,9 @@ import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
 import { defaultExport, type Cut } from "../shared/film.ts";
 
 test("a silent export passes planned silence only when no dialogue is required", async () => {
+  test.setTimeout(180000);
+  const inspect = () =>
+    assessAudio(cut, file, { waveformOnly: true, decodeTimeout: 30000 });
   const info = test.info();
   const board = blankStoryboard();
   const shot = { ...blankShot(), sound: "Intentional silence" };
@@ -21,7 +24,7 @@ test("a silent export passes planned silence only when no dialogue is required",
     settings: defaultExport,
   };
   const file = info.outputPath("silence.wav");
-  expect((await assessAudio(cut, file)).score.verdict).toBe("inconclusive");
+  expect((await inspect()).score.verdict).toBe("inconclusive");
   execFileSync(
     "ffmpeg",
     [
@@ -36,9 +39,9 @@ test("a silent export passes planned silence only when no dialogue is required",
     ],
     { timeout: 60000 },
   );
-  expect((await assessAudio(cut, file)).score.verdict).toBe("pass");
+  expect((await inspect()).score.verdict).toBe("pass");
   shot.prompt = "<d>[English] Good morning.</d>";
-  const report = await assessAudio(cut, file);
+  const report = await inspect();
   expect(report.score.verdict).toBe("fail");
   expect(report.findings).toContainEqual(
     expect.objectContaining({
@@ -74,6 +77,8 @@ test("calibrate decoded audio against planned joins, silence and speech windows"
 });
 
 test("scripted transcription cannot certify a speaker or rescue missed timing", async () => {
+  // Includes two input voices, two AAC batches and five line extractions.
+  test.setTimeout(840000);
   const info = test.info();
   const dir = info.outputPath("signals");
   await mkdir(dir);

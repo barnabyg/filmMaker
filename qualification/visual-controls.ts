@@ -195,6 +195,6 @@ export async function writeVisualControl(control: Control, file: string) {
       "yuv420p",
       file,
     ],
-    { input: Buffer.concat(poses), timeout: 60000, windowsHide: true },
+    { input: Buffer.concat(poses), timeout: 15000, windowsHide: true },
   );
 }

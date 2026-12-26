@@ -85,7 +85,7 @@ function pitch(pcm: Int16Array, from: number, to: number) {
 export async function assessAudio(
   cut: Cut,
   file: string,
-  options?: { waveformOnly: boolean },
+  options?: { waveformOnly: boolean; decodeTimeout?: number },
 ): Promise<AudioReport> {
   const evidence: Omit<AudioFinding, "verdict">[] = [];
   const checks: SpeechCheck[] = [];
@@ -144,7 +144,7 @@ export async function assessAudio(
       {
         encoding: "buffer",
         maxBuffer: 40 * 1024 * 1024,
-        timeout: 180000,
+        timeout: options?.decodeTimeout ?? 180000,
         windowsHide: true,
       },
     );

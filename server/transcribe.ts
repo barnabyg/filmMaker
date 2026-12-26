@@ -125,7 +125,12 @@ export async function transcribe(file: string, checks: SpeechCheck[]) {
     await run(
       wrapper ? process.execPath : cli,
       wrapper ? [cli, ...args] : args,
-      { cwd, windowsHide: true, timeout: 900000, maxBuffer: 4 * 1024 * 1024 },
+      {
+        cwd,
+        windowsHide: true,
+        timeout: wrapper ? 60000 : 900000,
+        maxBuffer: 4 * 1024 * 1024,
+      },
     );
     for (const [i, name] of inputs.entries()) {
       try {

@@ -12,7 +12,12 @@ import { filmPath } from "./assemble.ts";
 import { assessPicture } from "./local-vision.ts";
 
 const run = promisify(execFile);
-async function decode(file: string, filter: string, format: string[]) {
+async function decode(
+  file: string,
+  filter: string,
+  format: string[],
+  timeout: number,
+) {
   const { stdout } = await run(
     "ffmpeg",
     [
@@ -32,7 +37,7 @@ async function decode(file: string, filter: string, format: string[]) {
       "pipe:1",
     ],
     {
-      timeout: 600000,
+      timeout,
       maxBuffer: 64 * 1024 * 1024,
       windowsHide: true,
       encoding: "buffer",
@@ -67,14 +72,16 @@ function samples(luma: Buffer, start: number, end: number) {
   return [...frames].sort((a, b) => a - b);
 }
 
-async function sampleCut(cut: Cut, file: string) {
+async function sampleCut(cut: Cut, file: string, timeout: number) {
   const timeline = cutTimeline(cut);
   if (!timeline.length || timeline.some((s) => s.endFrame <= s.startFrame))
     throw Error("Empty visual interval.");
-  const luma = await decode(file, "scale=16:10,format=gray", [
-    "-f",
-    "rawvideo",
-  ]);
+  const luma = await decode(
+    file,
+    "scale=16:10,format=gray",
+    ["-f", "rawvideo"],
+    timeout,
+  );
   if (luma.length !== pixels * (timeline.at(-1)?.endFrame ?? 0))
     throw Error("Frame count differs from the selected cut.");
   const shots = timeline.map((s) => samples(luma, s.startFrame, s.endFrame));
@@ -86,6 +93,7 @@ async function sampleCut(cut: Cut, file: string) {
     file,
     `select=${selection},scale=416:416:force_original_aspect_ratio=decrease:force_divisible_by=2`,
     ["-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe"],
+    timeout,
   );
   let start = 0;
   const marker = Buffer.from([0xff, 0xd9]);
@@ -107,6 +115,7 @@ export async function inspectPicture(cut: Cut): Promise<VisualReview> {
 export async function assessVisual(
   cut: Cut,
   file: string,
+  decodeTimeout = 600000,
 ): Promise<VisualReview> {
   const identity = {
     status: "needs-attention",
@@ -115,7 +124,7 @@ export async function assessVisual(
   } as const;
   let shots: VisualFrame[][];
   try {
-    shots = await sampleCut(cut, file);
+    shots = await sampleCut(cut, file, decodeTimeout);
   } catch {
     return {
       ...identity,

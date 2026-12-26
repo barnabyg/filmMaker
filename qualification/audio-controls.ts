@@ -170,11 +170,14 @@ async function measure(
     ],
     {
       input: Buffer.concat(controls.map((c) => c.signal)),
-      timeout: 120000,
+      timeout: 30000,
       windowsHide: true,
     },
   );
-  const report = await assessAudio(cut, file, { waveformOnly });
+  const report = await assessAudio(cut, file, {
+    waveformOnly,
+    decodeTimeout: 30000,
+  });
   return controls.map(({ id, check, dimension, expected }, i) => {
     const evidence = report.findings.find(
       (f) => f.shot === i + 1 && f.check === check,
