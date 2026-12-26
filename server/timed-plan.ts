@@ -171,7 +171,7 @@ export function allocateBeats(
   return { facts: outline.facts, beats };
 }
 
-export function missingActions(value: unknown, shots: Shot[]) {
+export function missingActions(value: unknown, shots: Shot[], beats: Beat[]) {
   if (
     !value ||
     typeof value !== "object" ||
@@ -191,11 +191,31 @@ export function missingActions(value: unknown, shots: Shot[]) {
       throw new StoryboardError("Return one correction per affected shot.");
     missing.set(issue.shot, actionText(issue.action, issue.shot));
   }
+  // A semantic match must cite the staged action itself. Neither a summary,
+  // inherited condition nor an empty list of issues is proof of coverage.
+  const coverage =
+    "coverage" in value && Array.isArray(value.coverage) ? value.coverage : [];
+  for (const [i, shot] of shots.entries()) {
+    if (
+      shot.locked ||
+      missing.has(i + 1) ||
+      containsAction(shot, beats[i].action)
+    )
+      continue;
+    const supported = coverage.some(
+      (c) =>
+        c?.shot === i + 1 &&
+        typeof c.evidence === "string" &&
+        (c.evidence.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) >= 3 &&
+        containsAction(shot, c.evidence),
+    );
+    if (!supported) missing.set(i + 1, beats[i].action);
+  }
   return missing;
 }
 
 // H3 repeats the subject and sometimes the action in non-playback sections.
-export function visiblePrompt(shot: Shot) {
+function visiblePrompt(shot: Shot) {
   if (shot.profile !== h3Profile.id) return shot.prompt;
   return (
     shot.prompt.match(
@@ -214,7 +234,7 @@ export function stagedAction(shot: Shot) {
     : visible;
 }
 
-export function containsAction(shot: Shot, action: string) {
+function containsAction(shot: Shot, action: string) {
   const words = (text: string) =>
     text
       .toLowerCase()

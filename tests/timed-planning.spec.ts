@@ -149,6 +149,61 @@ async function saveProposal(page: Page) {
   );
 }
 
+test("accept an evidenced paraphrase and repair only the shot with an unsupported claim", async ({
+  brief,
+}) => {
+  const { page, requests } = brief;
+  const actions = [
+    "stands at the wheel",
+    "spots a sail",
+    "extends a telescope",
+    "sees a ship",
+  ];
+  brief.reply = ({ stage, beats, correction }) => {
+    if (stage === "outline")
+      return {
+        facts: "Captain in blue",
+        beats: actions.map((action) => ({
+          action,
+          duration: 5,
+          profile: "wan-text@1",
+          state: [],
+        })),
+      };
+    if (stage === "verify")
+      return {
+        issues: [],
+        coverage: [
+          { shot: 1, evidence: "both gloved hands grip the wheel spokes" },
+          { shot: 3, evidence: "slides the inner tube out" },
+        ],
+      };
+    const result = proposal(beats);
+    if (!correction) {
+      for (const [i, beat] of beats.entries()) {
+        if (beat.shot === 1)
+          result.shots[i].prompt =
+            "Behind the helm, both gloved hands grip the wheel spokes.";
+        if (beat.shot === 3)
+          result.shots[i].prompt = "The captain lifts the telescope.";
+      }
+    }
+    return result;
+  };
+  await page
+    .getByLabel("Scenario")
+    .fill(
+      "A captain at the wheel spots a sail, extends a telescope and sees a ship.",
+    );
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(
+    page.getByRole("button", { name: "Apply proposal" }),
+  ).toBeVisible();
+  expect(
+    requests.filter((r) => r.correction).map((r) => r.beats[0].shot),
+  ).toEqual([3]);
+});
+
 test("repair a short 20 s plan and the missing extension without rewriting the reveal", async ({
   brief,
 }) => {
