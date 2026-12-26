@@ -1,6 +1,6 @@
 # Does an H3 draft predict the final take?
 
-This is the protocol for [#71](https://github.com/barnabyg/filmMaker/issues/71). Hardware evidence and human scores are pending. Keep manual review and direct rendering available.
+This is the protocol for [#71](https://github.com/barnabyg/filmMaker/issues/71). The [RTX 3090 study](h3-pairs-3090.md) measures render time and VRAM. Human scores and RTX 4090 qualification are pending. Keep manual review and direct rendering available.
 
 ## Before rendering
 
@@ -16,12 +16,12 @@ Use the supplied cyclist in `examples/cyclist/rider.jpg` as Picture 1 and the wo
 
 ## Hardware run, only after approval
 
-Use Windows 11, Node 24.24 or later, locked dependencies installed with `npm.cmd ci`, Chrome, FFmpeg and FFprobe on PATH, and an RTX 4090 with 24 GiB. Start the dedicated **C:/ai/ComfyUI_windows_portable** installation with its embedded Python on loopback port 8189. Install its [four H3 weights](dedicated-comfyui.md) under `ComfyUI/models`. Leave the queue empty and keep the GPU, model files and backend exclusive to the experiment. No planner or external evaluation service is needed.
+Use Windows 11, Node 24.24 or later, locked dependencies installed with `npm.cmd ci`, Chrome, FFmpeg and FFprobe on PATH, and a 24 GiB RTX 4090 (default) or RTX 3090 (separate study). Start the dedicated **C:/ai/ComfyUI_windows_portable** installation with its embedded Python on loopback port 8189. Install its [four H3 weights](dedicated-comfyui.md) under `ComfyUI/models`. Leave the queue empty and keep the GPU, model files and backend exclusive to the experiment. No planner or external evaluation service is needed.
 
 From the repository root in PowerShell 7, the following command submits **ten live renders**.
 
 ```powershell
-$env:COMFYUI_URL = 'http://127.0.0.1:8189'; $env:PLAYWRIGHT_CHANNEL = 'chrome'; npm.cmd run qualify:h3-pairs
+$env:FILMMAKER_STUDY_GPU = 'RTX 4090'; $env:COMFYUI_URL = 'http://127.0.0.1:8189'; $env:PLAYWRIGHT_CHANNEL = 'chrome'; npm.cmd run qualify:h3-pairs
 ```
 
 The command prints a fresh directory under `projects/h3-studies` or the parent specified by `FILMMAKER_QUALIFICATION_DIR`. It launches an isolated studio and uses **Standalone test render**. Every shot gets a 512 × 288 draft followed by a 1024 × 576 final, including after a confirmed failed draft. Both use `h3-ref2va@1`, the same seed, prompt, two ordered references, sampling, 243 source frames and 24 fps. A render has a 90-minute limit. A timeout or uncertain submission stops the study. Check the generator and the last recorded take before considering another run. Starting again creates a new study and may duplicate work.

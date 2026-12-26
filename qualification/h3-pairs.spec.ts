@@ -9,6 +9,9 @@ import { capturePairs } from "./h3-pairs.ts";
 const backend = "http://127.0.0.1:8189";
 const root = "C:/ai/ComfyUI_windows_portable/ComfyUI/models";
 const hour = 60 * 60 * 1000;
+const gpu = process.env.FILMMAKER_STUDY_GPU ?? "RTX 4090";
+if (gpu !== "RTX 4090" && gpu !== "RTX 3090")
+  throw Error("FILMMAKER_STUDY_GPU must be RTX 4090 or RTX 3090.");
 
 async function modelVersions() {
   const versions: Record<string, string> = {};
@@ -29,7 +32,7 @@ async function modelVersions() {
   return versions;
 }
 
-test("review H3 draft and final pairs on the dedicated RTX 4090", async ({
+test(`review H3 draft and final pairs on the dedicated ${gpu}`, async ({
   page,
   request,
   browser,
@@ -44,11 +47,11 @@ test("review H3 draft and final pairs on the dedicated RTX 4090", async ({
     await request.get(`${backend}/system_stats`, { failOnStatusCode: true })
   ).json();
   if (
-    !devices[0]?.name.includes("RTX 4090") ||
+    !devices[0]?.name.includes(gpu) ||
     !devices[0]?.vram_total ||
     !system.comfyui_version
   )
-    throw Error("Expected RTX 4090 and ComfyUI version information.");
+    throw Error(`Expected ${gpu} and ComfyUI version information.`);
   const weights = await modelVersions();
   const queue = await (
     await request.get(`${backend}/queue`, { failOnStatusCode: true })
