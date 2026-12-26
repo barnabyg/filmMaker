@@ -78,6 +78,7 @@ async function pictures(dir: string) {
         .update(await readFile(file))
         .digest("hex"),
       samples: report.shots.map((frames) => frames.map((f) => f.frame)),
+      motion: report.motion,
     });
     console.log(id, actual, report.issue ?? evidence?.observation);
   }

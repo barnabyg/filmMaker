@@ -6,6 +6,7 @@ import type {
   VisualCheck,
   VisualFrame,
   VisualAssessment,
+  MotionEvidence,
 } from "../shared/visual-review.ts";
 import { beginTask } from "./activity.ts";
 import { freeGenerator } from "./generator.ts";
@@ -170,7 +171,11 @@ function check(value: VisualCheck | undefined, numbers: number[]): VisualCheck {
   };
 }
 
-export async function assessPicture(cut: Cut, shots: VisualFrame[][]) {
+export async function assessPicture(
+  cut: Cut,
+  shots: VisualFrame[][],
+  motion: MotionEvidence[],
+) {
   const model = process.env.FILMMAKER_VISION_MODEL;
   const port = Number(process.env.FILMMAKER_VISION_PORT ?? 11434);
   if (!model) throw Error("No local vision model configured.");
@@ -225,6 +230,17 @@ export async function assessPicture(cut: Cut, shots: VisualFrame[][]) {
             },
             required: previous ? ["shot", "join"] : ["shot"],
           };
+          const guidance = [
+            instructions,
+            previous &&
+              "For join, status means agreement with the continuity plan. A planned discontinuity that actually occurs is consistent. A required transition that does not happen is an issue.",
+            motion[i].still &&
+              "Measurement: the whole current shot is virtually frozen. Every frame has the same coarse brightness pattern. Mark an issue if substantial visible movement or a state change is required but absent. A planned hold is allowed. Tiny details may be uncertain.",
+            motion[i].unchangedJoin &&
+              "Measurement: the frames on either side of this cut have practically identical brightness patterns. Check whether the intended transition is visible.",
+          ]
+            .filter(Boolean)
+            .join("\n");
           const result = (await ollama(port, "chat", {
             model,
             stream: false,
@@ -233,7 +249,7 @@ export async function assessPicture(cut: Cut, shots: VisualFrame[][]) {
             format,
             options: { temperature: 0, num_predict: 512 },
             messages: [
-              { role: "system", content: instructions },
+              { role: "system", content: guidance },
               { role: "user", content, images },
             ],
             keep_alive: "30s",

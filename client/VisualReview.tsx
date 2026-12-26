@@ -152,11 +152,20 @@ export function VisualReview({
                       Join {i} → {i + 1}
                     </strong>
                     <p>{intent || "Compare the closing and opening states."}</p>
+                    {report.motion?.[i].unchangedJoin && (
+                      <p>Almost no brightness change across this cut.</p>
+                    )}
                     {observed(assessment?.join)}
                   </>
                 )}
                 <strong>Shot {i + 1}</strong>
                 <p>Expected · {expected}</p>
+                {report.motion?.[i].still && (
+                  <p>
+                    Almost no brightness change during this shot. Small
+                    movements may be missed.
+                  </p>
+                )}
                 {observed(assessment?.shot)}
                 <div className="evidence-frames">
                   {frames.map(({ frame, jpeg }) => {

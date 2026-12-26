@@ -1,5 +1,9 @@
 import type { Score, Verdict } from "./review-score.ts";
-export const visualVersion = "picture@3";
+export const visualVersion = "picture@4";
+export interface MotionEvidence {
+  still: boolean;
+  unchangedJoin?: boolean;
+}
 export interface VisualFrame {
   frame: number;
   jpeg: string;
@@ -10,6 +14,7 @@ export interface VisualReview {
   cutId: number;
   digest?: string;
   shots: VisualFrame[][];
+  motion?: MotionEvidence[];
   model?: string;
   assessments?: VisualAssessment[];
   issue?: string;

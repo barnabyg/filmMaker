@@ -274,7 +274,7 @@ test("visual findings cite real evidence and distinguish a permitted jump from a
     );
     expect(report).toMatchObject({
       status: "needs-attention",
-      score: { verdict: "fail", evaluator: "picture@3/test:local/fixture" },
+      score: { verdict: "fail", evaluator: "picture@4/test:local/fixture" },
       cutId: original.id,
       takeIds: original.takeIds,
       model: "test:local",

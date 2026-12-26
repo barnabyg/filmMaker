@@ -4,6 +4,7 @@ import { cutTimeline, type Cut } from "../shared/film.ts";
 import {
   visualChecks,
   visualVersion,
+  type MotionEvidence,
   type VisualCheck,
   type VisualFrame,
   type VisualReview,
@@ -50,6 +51,18 @@ async function decode(
 // Compare small luma grids inside each shot. A hard cut must never win
 // the search for the strongest movement in the following shot.
 const pixels = 16 * 10;
+// Compare every grid cell to the opening frame. Tiny changes can be codec
+// noise, while small or colour-only actions can escape this coarse check.
+function nearlyUnchanged(luma: Buffer, start: number, end: number) {
+  for (let n = start + 1; n < end; n++) {
+    for (let k = 0; k < pixels; k++) {
+      if (Math.abs(luma[start * pixels + k] - luma[n * pixels + k]) > 2)
+        return false;
+    }
+  }
+  return true;
+}
+
 function samples(luma: Buffer, start: number, end: number) {
   // Sample evenly even when a camera move dominates the motion peak.
   const frames = new Set([start, end - 1]);
@@ -86,6 +99,12 @@ async function sampleCut(cut: Cut, file: string, timeout: number) {
   if (luma.length !== pixels * (timeline.at(-1)?.endFrame ?? 0))
     throw Error("Frame count differs from the selected cut.");
   const shots = timeline.map((s) => samples(luma, s.startFrame, s.endFrame));
+  const motion = timeline.map(({ startFrame, endFrame }, i) => ({
+    still: nearlyUnchanged(luma, startFrame, endFrame),
+    unchangedJoin: i
+      ? nearlyUnchanged(luma, startFrame - 1, startFrame + 1)
+      : undefined,
+  }));
   const selection = shots
     .flat()
     .map((n) => `eq(n\\,${n})`)
@@ -98,7 +117,7 @@ async function sampleCut(cut: Cut, file: string, timeout: number) {
   );
   let start = 0;
   const marker = Buffer.from([0xff, 0xd9]);
-  return shots.map((frames) =>
+  const sampled = shots.map((frames) =>
     frames.map((frame): VisualFrame => {
       const end = images.indexOf(marker, start);
       if (end < 0) throw Error("Missing evidence frame.");
@@ -107,6 +126,7 @@ async function sampleCut(cut: Cut, file: string, timeout: number) {
       return { frame, jpeg };
     }),
   );
+  return { shots: sampled, motion };
 }
 
 export async function inspectPicture(cut: Cut): Promise<VisualReview> {
@@ -124,8 +144,9 @@ export async function assessVisual(
     score: { verdict: "inconclusive", evaluator: visualVersion },
   } as const;
   let shots: VisualFrame[][];
+  let motion: MotionEvidence[];
   try {
-    shots = await sampleCut(cut, file, decodeTimeout);
+    ({ shots, motion } = await sampleCut(cut, file, decodeTimeout));
   } catch {
     return {
       ...identity,
@@ -145,7 +166,7 @@ export async function assessVisual(
     join: i ? unavailable(frames[0].frame) : undefined,
   });
   try {
-    const result = await assessPicture(cut, shots);
+    const result = await assessPicture(cut, shots, motion);
     const assessments = shots.map(
       (frames, i) => result.assessments[i] ?? missing(frames, i),
     );
@@ -154,6 +175,7 @@ export async function assessVisual(
       cutId: cut.id,
       shots,
       ...result,
+      motion,
       assessments,
       ...reviewScore(
         `${visualVersion}/${result.model}/${result.digest}`,
@@ -165,6 +187,7 @@ export async function assessVisual(
     return {
       ...identity,
       shots,
+      motion,
       assessments: shots.map(missing),
       issue: `Visual evaluation unavailable. ${(error as Error).message} Check the frames and play the cut.`,
     };

@@ -97,6 +97,12 @@ test("absent vision leaves the correct and deliberately wrong controls unscored"
     await readFile(info.outputPath("controls", "picture.json"), "utf8"),
   );
   expect(report.cases).toHaveLength(10);
+  const motion = (id: string) =>
+    report.cases.find((row: { id: string }) => row.id === id).motion;
+  expect(motion("extension-pass")[0].still).toBe(false);
+  expect(motion("extension-fail")[0].still).toBe(true);
+  expect(motion("intentional-cut-pass")[1].unchangedJoin).toBe(false);
+  expect(motion("intentional-cut-fail")[1].unchangedJoin).toBe(true);
   expect(report.totals).toMatchObject({
     cases: 10,
     hits: 0,

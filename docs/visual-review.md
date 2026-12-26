@@ -10,6 +10,8 @@ Open the project at [the local studio](http://127.0.0.1:4173), then **Review & e
 
 FFmpeg reads the assembled MP4, including the applied offsets, trims, framing and rate conversion. It samples the opening, quarter, middle, three-quarter and closing frames, then adds up to four frames around the largest within-shot change in a 16 × 10 brightness grid. Tiny actions can be missed and a lighting change or a camera move can dominate. Review the moving footage too. A failed frame decode is a technical problem. A successful decode says nothing about whether an action happened.
 
+The motion check flags a nearly still shot when all 160 grid cells remain within two brightness levels of the opening image throughout the shot, on a scale of 0 to 255. It also compares the two frames at each join. This evidence helps the evaluator check whether a planned movement or transition happened. It cannot establish identity or rule out small or colour-only changes. A planned hold may be correct.
+
 ## Optional evaluator
 
 Use a **trusted, offline** Ollama server bound to `127.0.0.1` on this PC. Disable cloud features in the server process with `OLLAMA_NO_CLOUD=1`, restart it and verify the [local-only setting](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features) before use. Keep this instance dedicated to review. Use installed local weights that support multiple images and structured JSON output. Leave them unloaded until review. The studio does not install or pull models. Text-only KoboldCpp is insufficient.
