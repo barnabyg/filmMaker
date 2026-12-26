@@ -18,7 +18,7 @@ db.exec(
   "CREATE TABLE IF NOT EXISTS reference_batches(project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,revision_key TEXT NOT NULL,outline TEXT NOT NULL)",
 );
 
-export const pictureGuide = `Also include scene (a short name) and pictures on each beat. Example: "scene":"Quay","pictures":[{"subject":"Captain","role":"Character","details":"Blue coat, brass buttons and red scarf, photographic"}]. Select only subjects visible on screen. Use stable subject names from state. Reuse each recurring portrait or location by copying its subject, role and details word for word across shots. Only change details when the story explicitly changes appearance or setting. Put gestures, expressions, camera angles and changing prop positions in action and state. A Character portrait shows the face and costume against a plain background without props. Copy relevant library names and details exactly, adding any scene changes separated by a space. For new images supply concise still-image descriptions including visual style, clothing, distinctive features and relevant scene details. H3 needs one or two pictures, at most one Character (portrait) and one Setting (empty location); select the main character when several appear. Wan text uses []. Use continuePrevious:false for cuts. Wan opening uses one Opening image showing the exact starting composition or, for an unbroken move from the previous shot, continuePrevious:true and pictures:[]. Locked shots keep their own pictures.\n`;
+export const pictureGuide = `Also include scene (a short name) and pictures on each beat. Example: "scene":"Quay","pictures":[{"subject":"Captain","role":"Character","details":"Blue coat, brass buttons and red scarf, photographic"}]. Select only subjects visible on screen. Use stable subject names from state. Reuse each recurring portrait or location by copying its subject, role and details word for word across shots. Only change details when the story explicitly changes appearance or setting. The studio reuses a character portrait across cuts. For a new look, record a state change with attribute "appearance" or "costume" using the same subject name. Use the original portrait during a visible transformation and the new portrait afterwards. Put gestures, expressions, camera angles and changing prop positions in action and state. A Character portrait shows the face and costume against a plain background without props. Copy relevant library names and details exactly, adding any scene changes separated by a space. For new images supply concise still-image descriptions including visual style, clothing, distinctive features and relevant scene details. H3 needs one or two pictures, at most one Character (portrait) and one Setting (empty location); select the main character when several appear. Wan text uses []. Use continuePrevious:false for cuts. Wan opening uses one Opening image showing the exact starting composition or, for an unbroken move from the previous shot, continuePrevious:true and pictures:[]. Locked shots keep their own pictures.\n`;
 
 export function readPictures(
   board: Storyboard,
@@ -119,6 +119,30 @@ function pictureKey({ role, subject, details }: Picture) {
 
 type Outline = { facts: string; beats: Beat[] };
 
+// Only a fresh outline for an empty library can establish a portrait this
+// way. A saved batch, existing image assignment or manual card takes priority.
+function reusePortraits(beats: Beat[]) {
+  const portraits = new Map<string, string>();
+  const key = (name: string) => name.trim().toLowerCase();
+  for (const beat of beats) {
+    const looks = beat.conditions.filter((fact) =>
+      ["appearance", "costume"].includes(key(fact.attribute)),
+    );
+    for (const fact of looks)
+      if (fact.reason) portraits.delete(key(fact.subject));
+    for (const picture of beat.pictures ?? []) {
+      if (picture.role !== "Character") continue;
+      const subject = key(picture.subject);
+      picture.details = portraits.get(subject) ?? picture.details;
+      portraits.set(subject, picture.details);
+    }
+    // A visible transformation starts with the previous look.
+    for (const fact of looks)
+      if (key(fact.start) !== key(fact.end))
+        portraits.delete(key(fact.subject));
+  }
+}
+
 // Preserve the exact subject descriptions between attempts. Library assets are
 // looked up again on every retry, including any saved just before a crash.
 export async function preparePictures(
@@ -140,6 +164,9 @@ export async function preparePictures(
   const outline: Outline = pending
     ? JSON.parse(String(pending.outline))
     : await plan();
+  const existing = projectImages(projectId);
+  if (!pending && !board.shots.length && !existing.length)
+    reusePortraits(outline.beats);
   function rememberOutline() {
     db.prepare(
       "INSERT OR REPLACE INTO reference_batches(project_id,revision_key,outline) VALUES(?,?,?)",
@@ -184,7 +211,7 @@ export async function preparePictures(
     }
     return images;
   }
-  let images = assign(projectImages(projectId));
+  let images = assign(existing);
   if (missing.size) {
     onGenerating?.(missing.size);
     await generatePictures(

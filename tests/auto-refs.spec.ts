@@ -44,6 +44,69 @@ test("repair a missing first location before creating the planned references", a
   expect(studio.generator.submissions).toHaveLength(2);
 });
 
+test("a new film keeps one portrait across gestures and cuts until a costume change", async ({
+  page,
+  studio,
+}) => {
+  const outline = [
+    beats[0],
+    {
+      ...beats[1],
+      scene: "Waiting room",
+      pictures: [{ ...rider, details: `${rider.details}, seated, surprised` }],
+    },
+    {
+      ...beats[1],
+      action: "takes off the yellow coat",
+      pictures: [{ ...rider, details: `${rider.details}, standing again` }],
+    },
+    {
+      ...beats[1],
+      action: "waves goodbye",
+      pictures: [{ ...rider, details: "Blue shirt and white helmet" }],
+    },
+  ].map((beat) => ({ ...beat, duration: 5 }));
+  const ids: string[] = [];
+  studio.reply = (request) => {
+    if (request.stage === "outline")
+      return {
+        facts: "A cyclist takes off a coat.",
+        beats: outline.map((beat, i) => ({
+          ...beat,
+          state: [
+            {
+              subject: rider.subject,
+              attribute: i === 1 ? "expression" : "costume",
+              start: ["yellow coat", "neutral", "", ""][i],
+              change: ["", "eyes widen", "removes coat", ""][i],
+              end: ["", "surprised", "blue shirt", ""][i],
+              reason: "",
+            },
+          ],
+        })),
+      };
+    const result = plan(request, outline);
+    if (result.shots)
+      for (const shot of result.shots)
+        ids.push(shot.prompt.references[0].imageId ?? "");
+    return result;
+  };
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist sits down, removes a coat and waves.");
+  await page.getByLabel("Create missing references with Wan").check();
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(
+    page.getByRole("button", { name: "Apply proposal" }),
+  ).toBeVisible();
+  expect(ids).toHaveLength(4);
+  expect(ids).not.toContain("");
+  expect(ids.slice(1, 3)).toEqual([ids[0], ids[0]]);
+  expect(ids[3]).not.toEqual(ids[0]);
+  expect(studio.generator.submissions).toHaveLength(3);
+});
+
 test("stop an impossible H3 assignment before spending time generating images", async ({
   page,
   studio,
