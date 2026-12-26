@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { existsSync } from "node:fs";
+import { checkContinuity } from "../shared/continuity.ts";
 import { effectiveInputs, inputTarget } from "../shared/production.ts";
 import { openingProfile } from "../shared/opening.ts";
 import type { Shot, Storyboard } from "../shared/storyboard.ts";
@@ -115,6 +116,14 @@ export async function prepareShots(
         ? board.shots.find((s) => s.id === sourceId)
         : undefined;
     }
+  }
+  for (const [i, check] of checkContinuity(board.shots).entries()) {
+    const shot = board.shots[i];
+    if (check.message && (!focus || required.has(shot.id)))
+      throw new InputError(`Shot ${i + 1}: ${check.message}`, {
+        field: "continuity",
+        shotId: shot.id,
+      });
   }
   const catalog = await inventory(),
     images = projectImages(project.id),

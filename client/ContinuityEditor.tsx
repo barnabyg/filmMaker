@@ -1,0 +1,110 @@
+import type { Shot } from "../shared/storyboard.ts";
+import { checkContinuity, withContinuity } from "../shared/continuity.ts";
+
+export function ContinuityEditor({
+  shots,
+  index,
+  update,
+}: {
+  shots: Shot[];
+  index: number;
+  update: (changes: Partial<Shot>) => void;
+}) {
+  const { state, prompt } = shots[index];
+  if (!state) return null;
+  const { text, message, stale, issue, conditions, entries } =
+    checkContinuity(shots)[index];
+  const nextPrompt = withContinuity(prompt, text, state.applied);
+  return (
+    <details className="advanced-inputs">
+      <summary id="board-continuity">Continuity facts</summary>
+      <div className="shot-fields">
+        <label>
+          <input
+            type="checkbox"
+            checked={!!state.preserve}
+            onChange={(e) =>
+              update({ state: { ...state, preserve: e.target.checked } })
+            }
+          />
+          Keep this shot when replanning
+        </label>
+        {state.facts.length > 0 && (
+          <small>
+            Leave the start blank to carry a value forward. Leave the end blank
+            if it stays the same.
+          </small>
+        )}
+        {entries.map((fact, i) => {
+          const field = (
+            name: "start" | "change" | "end" | "reason",
+            label: string,
+          ) => (
+            <label>
+              {label}
+              <input
+                value={fact[name]}
+                maxLength={240}
+                placeholder={
+                  name === "start" || name === "end"
+                    ? conditions[i][name]
+                    : undefined
+                }
+                onChange={(e) => {
+                  const facts = [...state.facts];
+                  const position = facts.indexOf(fact);
+                  facts[position < 0 ? facts.length : position] = {
+                    ...fact,
+                    [name]: e.target.value,
+                  };
+                  update({ state: { ...state, preserve: true, facts } });
+                }}
+              />
+            </label>
+          );
+          return (
+            <fieldset
+              className="shot-fields"
+              key={JSON.stringify([fact.subject, fact.attribute])}
+            >
+              <legend>
+                {fact.subject} · {fact.attribute}
+              </legend>
+              {field("start", "Starts as")}
+              {field("change", "Visible change")}
+              {field("end", "Ends as")}
+              {field("reason", "Reason for discontinuity")}
+            </fieldset>
+          );
+        })}
+        <p>{text}</p>
+        {message && <p role="alert">{message}</p>}
+        {stale && !issue && (
+          <>
+            {!prompt.includes(state.applied) && (
+              <small>
+                The previous text was edited. This will insert the facts and
+                keep your edits. Check for duplicate details.
+              </small>
+            )}
+            {nextPrompt.length > 12000 && (
+              <small>Shorten the prompt to fit 12,000 characters.</small>
+            )}
+            <button
+              type="button"
+              disabled={nextPrompt.length > 12000}
+              onClick={() =>
+                update({
+                  prompt: nextPrompt,
+                  state: { ...state, applied: text },
+                })
+              }
+            >
+              Update continuity in prompt
+            </button>
+          </>
+        )}
+      </div>
+    </details>
+  );
+}

@@ -19,6 +19,35 @@ import {
 } from "../shared/storyboard.ts";
 export class StoryboardError extends InputError {}
 export class StoryboardConflict extends StoryboardError {}
+export function parseFacts(raw: unknown) {
+  if (!Array.isArray(raw) || raw.length > 64)
+    throw new StoryboardError("List up to 64 continuity facts per shot.");
+  return raw.map((value) => {
+    const fact = record(value);
+    function field(name: string) {
+      const value = textField(fact[name], name).trim();
+      if (value.length > 240 || /[<>\r\n]|\[shot\s+\d+\]/i.test(value))
+        throw new StoryboardError(
+          "Use short continuity phrases without prompt tags.",
+        );
+      return value;
+    }
+    const subject = field("subject"),
+      attribute = field("attribute");
+    if (!subject || !attribute)
+      throw new StoryboardError(
+        "Name the subject and attribute for each continuity fact.",
+      );
+    return {
+      subject,
+      attribute,
+      start: field("start"),
+      change: field("change"),
+      end: field("end"),
+      reason: field("reason"),
+    };
+  });
+}
 export function readStoryboard(projectId: string): Storyboard {
   const row = db
     .prepare("SELECT content FROM storyboards WHERE project_id=?")
@@ -76,6 +105,7 @@ export function parseShot(value: unknown): Shot {
   const fields = Object.fromEntries(
     Object.keys(shotFields).map((key) => [key, textField(s[key], key)]),
   ) as Pick<Shot, keyof typeof shotFields>;
+  const state = s.state === undefined ? undefined : record(s.state);
   const input: Pick<Shot, "openingImageId" | "loraStrength" | "continuation"> =
     {};
   const isId = (id: unknown): id is string =>
@@ -117,6 +147,13 @@ export function parseShot(value: unknown): Shot {
   return {
     ...input,
     ...fields,
+    ...(state && {
+      state: {
+        facts: parseFacts(state.facts),
+        applied: textField(state.applied, "continuity"),
+        ...(state.preserve === true && { preserve: true }),
+      },
+    }),
     ...(s.scene !== undefined ? { scene: textField(s.scene, "scene") } : {}),
     ...(s.inputs !== undefined
       ? { inputs: parseSettings(s.inputs, { scope: "shot", shotId: s.id }) }
