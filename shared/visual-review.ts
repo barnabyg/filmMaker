@@ -1,4 +1,4 @@
-export const visualVersion = "picture@1";
+export const visualVersion = "picture@2";
 type Verdict = "pass" | "fail" | "inconclusive";
 export interface VisualFrame {
   frame: number;

@@ -34,6 +34,7 @@ import { Rendering } from "./Rendering.tsx";
 import { CutEditor, type ReorderCut } from "./CutEditor.tsx";
 import { api } from "./api.ts";
 import { AudioReview } from "./AudioReview.tsx";
+import { useCutChecks } from "./useCutChecks.ts";
 function aspect(size: ExportSettings) {
   const { x, y } = aspectRatio(size);
   return `${x}:${y}`;
@@ -130,6 +131,7 @@ export function FilmStudio({
     };
   }, [endpoint, pending]);
   const { current, latest, retained } = film;
+  const checks = useCutChecks(current);
   const refreshImages = useEffectEvent(onImages);
   const referencesDone =
     latest?.firstCut &&
@@ -630,7 +632,12 @@ export function FilmStudio({
                 ),
             )}
             {current && (
-              <VisualReview key={current.id} cut={current} player={player} />
+              <VisualReview
+                key={current.id}
+                cut={current}
+                player={player}
+                checks={checks}
+              />
             )}
             {current?.pass === "draft" && current.target && (
               <section aria-label="Draft approval">
@@ -750,6 +757,7 @@ export function FilmStudio({
           {reviewing && current && (
             <AudioReview
               key={current.id}
+              assessment={checks.audio}
               cut={current}
               player={player}
               candidates={film.candidates}

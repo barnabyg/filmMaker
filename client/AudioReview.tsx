@@ -1,7 +1,6 @@
 import { type RefObject, useState } from "react";
 import type { Cut, FilmState } from "../shared/film.ts";
-import type { AudioReport } from "../shared/audio.ts";
-import { api } from "./api.ts";
+import type { CutChecks } from "./useCutChecks.ts";
 import "./audio.css";
 import {
   hasSpeech,
@@ -13,20 +12,21 @@ import { shotTitle } from "./shotTitle.ts";
 const labels = { pass: "Pass", fail: "Fail", inconclusive: "Inconclusive" };
 
 export function AudioReview({
+  assessment,
   cut,
   player,
   busy,
   submit,
   candidates,
 }: {
+  assessment: CutChecks["audio"];
   cut: Cut;
   player: RefObject<HTMLVideoElement | null>;
   busy: boolean;
   submit: (data: Record<string, unknown>) => Promise<void>;
   candidates: FilmState["candidates"];
 }) {
-  const [report, setReport] = useState<AudioReport>();
-  const [pending, setPending] = useState(false);
+  const { report, pending } = assessment;
   const [error, setError] = useState("");
   const [index, selectShot] = useState(0);
   const shot = cut.board.shots[index];
@@ -40,23 +40,8 @@ export function AudioReview({
         )?.media
       : undefined;
   const source = ambienceSource(cut, index, media(index - 1), media(index));
-  async function check() {
-    setPending(true);
-    setError("");
-    try {
-      setReport(
-        await api<AudioReport>(`/api/projects/${cut.projectId}/films`, {
-          action: "audio-review",
-          cutId: cut.id,
-        }),
-      );
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setPending(false);
-    }
-  }
   async function play(start: number) {
+    setError("");
     const v = player.current;
     if (!v) return;
     v.currentTime = Math.max(0, start - 1);
@@ -68,7 +53,7 @@ export function AudioReview({
   }
   return (
     <section className="audio-review" aria-label="Audio review">
-      <button type="button" disabled={pending} onClick={check}>
+      <button type="button" disabled={pending} onClick={assessment.run}>
         {pending ? "Checking locally…" : "Check audio"}
       </button>
       <details>
@@ -185,6 +170,9 @@ export function AudioReview({
         </form>
       </details>
       {error && <p role="alert">{error}</p>}
+      {assessment.error && (
+        <p role="alert">Sound · Inconclusive · {assessment.error}</p>
+      )}
       {report && (
         <>
           <p role="status">

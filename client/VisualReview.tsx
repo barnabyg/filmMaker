@@ -1,4 +1,4 @@
-import { useState, type RefObject } from "react";
+import type { RefObject } from "react";
 import type { Cut } from "../shared/film.ts";
 import { checkContinuity } from "../shared/continuity.ts";
 import {
@@ -7,7 +7,7 @@ import {
   type VisualReview as Report,
   type VisualCheck,
 } from "../shared/visual-review.ts";
-import { api } from "./api.ts";
+import type { CutChecks } from "./useCutChecks.ts";
 import "./visual-review.css";
 
 function timecode(frame: number, fps: number) {
@@ -78,12 +78,14 @@ function reportLink(
 export function VisualReview({
   cut,
   player,
+  checks,
 }: {
   cut: Cut;
   player: RefObject<HTMLVideoElement | null>;
+  checks: CutChecks;
 }) {
-  const [report, setReport] = useState<Report>();
-  const [busy, setBusy] = useState(false);
+  const { picture, audio } = checks;
+  const { report, pending: busy } = picture;
   const plans = report ? expectations(cut) : [];
   function observed(check: VisualCheck | undefined) {
     if (!check) return;
@@ -96,32 +98,30 @@ export function VisualReview({
       </p>
     );
   }
-  async function inspect() {
-    setBusy(true);
-    setReport(undefined);
-    try {
-      setReport(
-        await api<Report>(`/api/projects/${cut.projectId}/visual-review`, {
-          cutId: cut.id,
-        }),
-      );
-    } catch (error) {
-      setReport({
-        cutId: cut.id,
-        status: "needs-attention",
-        score: { verdict: "inconclusive", evaluator: visualVersion },
-        shots: [],
-        issue: String(error),
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <section className="visual-review" aria-label="Visual review">
-      <button type="button" disabled={busy} onClick={inspect}>
+      <button
+        type="button"
+        disabled={busy || audio.pending}
+        onClick={() => {
+          void picture.run();
+          void audio.run();
+        }}
+      >
+        Score picture and sound
+      </button>{" "}
+      <button type="button" disabled={busy} onClick={picture.run}>
         {busy ? "Inspecting picture…" : "Inspect picture"}
       </button>
+      {picture.error && (
+        <p role="alert">Picture · Inconclusive · {picture.error}</p>
+      )}
+      {report && audio.report && (
+        <p>
+          Picture · {labels[report.score.verdict]} / Sound ·{" "}
+          {labels[audio.report.score.verdict]}
+        </p>
+      )}
       {report && (
         <>
           <p role="status" data-verdict={report.score.verdict}>

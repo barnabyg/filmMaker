@@ -224,6 +224,8 @@ export async function assessPicture(cut: Cut, shots: VisualFrame[][]) {
           const result = (await ollama(port, "chat", {
             model,
             stream: false,
+            // Reserve the bounded response for the two structured findings.
+            think: false,
             format,
             options: { temperature: 0, num_predict: 512 },
             messages: [

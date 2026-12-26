@@ -64,11 +64,20 @@ test("a missing evaluator leaves timecoded evidence from the selected draft avai
     const { button, endpoint } = await draft(page, studio.url);
     const player = page.getByLabel("Draft player");
     const original = await player.getAttribute("src");
+    await button("Score picture and sound").click({ timeout: 30000 });
+    await expect(page.getByText(/Picture · Inconclusive/)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Download audio report" }),
+    ).toBeVisible();
     await page.getByLabel("Source offset (frames)").fill("32");
     await button("Apply source offset").click();
     await expect(player).not.toHaveAttribute("src", original ?? "", {
       timeout: 60000,
     });
+    await expect(
+      page.getByRole("link", { name: "Download audio report" }),
+    ).toHaveCount(0);
+    await expect(page.getByText(/Picture · Inconclusive/)).toHaveCount(0);
     const current = async () =>
       (await (await page.request.get(`${endpoint}/films`)).json()).current;
     const cut = await current();
@@ -150,6 +159,8 @@ async function localVision() {
       return res.end(JSON.stringify({ done: true }));
     }
     if (req.url !== "/api/chat") return res.writeHead(404).end();
+    if (data.think !== false)
+      return res.end(JSON.stringify({ done: true, done_reason: "length" }));
     const prompt = data.messages.at(-1);
     prompts.push(prompt);
     const assessment =
@@ -256,7 +267,7 @@ test("visual findings cite real evidence and distinguish a permitted jump from a
     );
     expect(report).toMatchObject({
       status: "needs-attention",
-      score: { verdict: "fail", evaluator: "picture@1/test:local/fixture" },
+      score: { verdict: "fail", evaluator: "picture@2/test:local/fixture" },
       cutId: original.id,
       takeIds: original.takeIds,
       model: "test:local",

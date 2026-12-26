@@ -87,6 +87,8 @@ The [long-film qualification](docs/long-films.md) checks eligibility for the 40-
 
 ## Plan and edit a storyboard
 
+Use **Review & export → Score picture and sound** to check the selected cut in one step with the [offline evaluators](docs/calibration.md). Scores are advisory. Inspection never queues a render or approves a final.
+
 Use [local visual review](docs/visual-review.md) to compare an exported cut against the saved action and continuity plan. **Inspect picture** also works without a vision model.
 
 [Check and repair](docs/cut-repairs.md) reports problems and limits extra renders. The local evaluators remain unqualified, so a live check stops for manual review.
@@ -156,7 +158,7 @@ For a synthetic mixed-film check from the repository root with dependencies inst
 $env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- first-cut.spec.ts -g "mixed cyclist" --headed --output=dist/t
 ```
 
-The [RTX 3090 study](docs/h3-pairs-3090.md) verified all ten videos across five pairs. Human scoring is pending. A shared seed can still produce different framing, motion, timing and sound. Compare the result in **Review shot**. Pause the take, then switch between **Show approved draft** and **Show final** at the same time. Use **Preview corrections** to replace one shot independently.
+The [RTX 3090 study](docs/h3-pairs-3090.md) verified all ten videos across five pairs. Independent scoring of each take is pending. A shared seed can still produce different framing, motion, timing and sound. Compare the result in **Review shot**. Pause the take, then switch between **Show approved draft** and **Show final** at the same time. Use **Preview corrections** to replace one shot independently.
 
 For a guided check with synthetic media, run this command in PowerShell 7 from the repository root with dependencies installed, Chrome, FFmpeg and FFprobe available. Watch a fresh-seed retake start one second into the footage, then compare blue draft and red final at 2.75 seconds after restart. The failure scenario should keep both earlier players and retry only the rejected or wrong-size shot.
 
