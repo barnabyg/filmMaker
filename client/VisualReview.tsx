@@ -1,9 +1,11 @@
 import { useState, type RefObject } from "react";
 import type { Cut } from "../shared/film.ts";
 import { checkContinuity } from "../shared/continuity.ts";
-import type {
-  VisualReview as Report,
-  VisualCheck,
+import {
+  visualChecks,
+  visualVersion,
+  type VisualReview as Report,
+  type VisualCheck,
 } from "../shared/visual-review.ts";
 import { api } from "./api.ts";
 import "./visual-review.css";
@@ -15,7 +17,44 @@ function timecode(frame: number, fps: number) {
     .join(":");
 }
 
-function reportLink(cut: Cut, { shots, assessments, ...details }: Report) {
+function expectations(cut: Cut) {
+  const states = checkContinuity(cut.board.shots);
+  return cut.board.shots.map((shot, i) => ({
+    expected: [
+      shot.action || shot.prompt,
+      shot.startState && `Opening · ${shot.startState}`,
+      shot.endState && `Closing · ${shot.endState}`,
+      states[i].text,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    continuity: [shot.continuity, ...states[i].conditions.map((f) => f.reason)]
+      .filter(Boolean)
+      .join(" · "),
+  }));
+}
+
+const labels = { pass: "Pass", fail: "Fail", inconclusive: "Inconclusive" };
+function summary(report: Report) {
+  const checks = visualChecks(report.assessments);
+  const count = (verdict: VisualCheck["verdict"]) =>
+    checks.filter((item) => item.verdict === verdict).length;
+  return [
+    report.status === "needs-attention" && "Needs attention",
+    labels[report.score.verdict],
+    checks.length > 0 &&
+      `${count("pass")} passed, ${count("fail")} failed, ${count("inconclusive")} inconclusive`,
+    report.issue,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function reportLink(
+  cut: Cut,
+  { shots, assessments, ...details }: Report,
+  plans: ReturnType<typeof expectations>,
+) {
   const log = {
     ...details,
     revision: cut.board.revision,
@@ -24,6 +63,7 @@ function reportLink(cut: Cut, { shots, assessments, ...details }: Report) {
     pass: cut.pass ?? "film",
     shots: shots.map((frames, i) => ({
       shot: i + 1,
+      ...plans[i],
       id: cut.board.shots[i].id,
       frames: frames.map((image) => image.frame),
       assessment: assessments?.[i],
@@ -44,18 +84,13 @@ export function VisualReview({
 }) {
   const [report, setReport] = useState<Report>();
   const [busy, setBusy] = useState(false);
-  const states = report && checkContinuity(cut.board.shots);
+  const plans = report ? expectations(cut) : [];
   function observed(check: VisualCheck | undefined) {
     if (!check) return;
-    const label = {
-      consistent: "Consistent",
-      issue: "Discrepancy",
-      uncertain: "Uncertain",
-    };
     return (
       <p data-finding={check.status}>
         <b>
-          {label[check.status]} · {timecode(check.frame, cut.settings.fps)}
+          {labels[check.verdict]} · {timecode(check.frame, cut.settings.fps)}
         </b>{" "}
         · {check.observation}
       </p>
@@ -74,6 +109,7 @@ export function VisualReview({
       setReport({
         cutId: cut.id,
         status: "needs-attention",
+        score: { verdict: "inconclusive", evaluator: visualVersion },
         shots: [],
         issue: String(error),
       });
@@ -88,14 +124,13 @@ export function VisualReview({
       </button>
       {report && (
         <>
-          <p role="status">
-            Needs attention ·{" "}
-            {report.issue ??
-              `${report.model} is uncalibrated. Confirm the observations manually.`}
+          <p role="status" data-verdict={report.score.verdict}>
+            {summary(report)}
           </p>
+          <p>Advisory picture score · {report.model ?? visualVersion}</p>
           <a
             download={`visual-cut-${cut.id}.json`}
-            href={reportLink(cut, report)}
+            href={reportLink(cut, report, plans)}
           >
             Download visual report
           </a>
@@ -108,20 +143,7 @@ export function VisualReview({
           {report.shots.map((frames, i) => {
             const shot = cut.board.shots[i];
             const assessment = report.assessments?.[i];
-            const expected = [
-              shot.action || shot.prompt,
-              shot.startState && `Opening · ${shot.startState}`,
-              shot.endState && `Closing · ${shot.endState}`,
-              states?.[i].text,
-            ]
-              .filter(Boolean)
-              .join(" · ");
-            const intent = [
-              shot.continuity,
-              ...(states?.[i].conditions.map((f) => f.reason) ?? []),
-            ]
-              .filter(Boolean)
-              .join(" · ");
+            const { expected, continuity: intent } = plans[i];
             return (
               <article key={shot.id}>
                 {i > 0 && (

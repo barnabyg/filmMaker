@@ -1,12 +1,18 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { cutTimeline, type Cut } from "../shared/film.ts";
-import type { VisualFrame, VisualReview } from "../shared/visual-review.ts";
+import {
+  visualChecks,
+  visualVersion,
+  type VisualCheck,
+  type VisualFrame,
+  type VisualReview,
+} from "../shared/visual-review.ts";
 import { filmPath } from "./assemble.ts";
 import { assessPicture } from "./local-vision.ts";
 
 const run = promisify(execFile);
-async function decode(cut: Cut, filter: string, format: string[]) {
+async function decode(file: string, filter: string, format: string[]) {
   const { stdout } = await run(
     "ffmpeg",
     [
@@ -15,7 +21,7 @@ async function decode(cut: Cut, filter: string, format: string[]) {
       "error",
       "-xerror",
       "-i",
-      filmPath(cut),
+      file,
       "-map",
       "0:v:0",
       "-vf",
@@ -39,7 +45,10 @@ async function decode(cut: Cut, filter: string, format: string[]) {
 // the search for the strongest movement in the following shot.
 const pixels = 16 * 10;
 function samples(luma: Buffer, start: number, end: number) {
-  const frames = new Set([start, Math.floor((start + end) / 2), end - 1]);
+  // Sample evenly even when a camera move dominates the motion peak.
+  const frames = new Set([start, end - 1]);
+  for (let k = 1; k < 4; k++)
+    frames.add(start + Math.floor((k * (end - start)) / 4));
   let peak = start,
     largest = 0;
   for (let n = start + 1; n < end; n++) {
@@ -58,9 +67,14 @@ function samples(luma: Buffer, start: number, end: number) {
   return [...frames].sort((a, b) => a - b);
 }
 
-async function sampleCut(cut: Cut) {
+async function sampleCut(cut: Cut, file: string) {
   const timeline = cutTimeline(cut);
-  const luma = await decode(cut, "scale=16:10,format=gray", ["-f", "rawvideo"]);
+  if (!timeline.length || timeline.some((s) => s.endFrame <= s.startFrame))
+    throw Error("Empty visual interval.");
+  const luma = await decode(file, "scale=16:10,format=gray", [
+    "-f",
+    "rawvideo",
+  ]);
   if (luma.length !== pixels * (timeline.at(-1)?.endFrame ?? 0))
     throw Error("Frame count differs from the selected cut.");
   const shots = timeline.map((s) => samples(luma, s.startFrame, s.endFrame));
@@ -69,7 +83,7 @@ async function sampleCut(cut: Cut) {
     .map((n) => `eq(n\\,${n})`)
     .join("+");
   const images = await decode(
-    cut,
+    file,
     `select=${selection},scale=416:416:force_original_aspect_ratio=decrease:force_divisible_by=2`,
     ["-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe"],
   );
@@ -87,10 +101,21 @@ async function sampleCut(cut: Cut) {
 }
 
 export async function inspectPicture(cut: Cut): Promise<VisualReview> {
-  const identity = { status: "needs-attention", cutId: cut.id } as const;
+  return assessVisual(cut, filmPath(cut));
+}
+
+export async function assessVisual(
+  cut: Cut,
+  file: string,
+): Promise<VisualReview> {
+  const identity = {
+    status: "needs-attention",
+    cutId: cut.id,
+    score: { verdict: "inconclusive", evaluator: visualVersion },
+  } as const;
   let shots: VisualFrame[][];
   try {
-    shots = await sampleCut(cut);
+    shots = await sampleCut(cut, file);
   } catch {
     return {
       ...identity,
@@ -100,11 +125,39 @@ export async function inspectPicture(cut: Cut): Promise<VisualReview> {
     };
   }
   try {
-    return { ...identity, shots, ...(await assessPicture(cut, shots)) };
+    const result = await assessPicture(cut, shots);
+    const checks = visualChecks(result.assessments);
+    const verdict = checks.some((check) => check.verdict === "fail")
+      ? "fail"
+      : shots.length &&
+          checks.length === 2 * shots.length - 1 &&
+          checks.every((check) => check.verdict === "pass")
+        ? "pass"
+        : "inconclusive";
+    return {
+      cutId: cut.id,
+      shots,
+      ...result,
+      status: verdict === "pass" ? "scored" : "needs-attention",
+      score: {
+        verdict,
+        evaluator: `${visualVersion}/${result.model}/${result.digest}`,
+      },
+    };
   } catch (error) {
+    const unavailable = (frame: number): VisualCheck => ({
+      verdict: "inconclusive",
+      status: "uncertain",
+      frame,
+      observation: "No validated observation available.",
+    });
     return {
       ...identity,
       shots,
+      assessments: shots.map((frames, i) => ({
+        shot: unavailable(frames[0].frame),
+        join: i ? unavailable(frames[0].frame) : undefined,
+      })),
       issue: `Visual evaluation unavailable. ${(error as Error).message} Check the frames and play the cut.`,
     };
   }

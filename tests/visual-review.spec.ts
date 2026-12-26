@@ -86,9 +86,19 @@ test("a missing evaluator leaves timecoded evidence from the selected draft avai
       (url) => frameNumbers(Buffer.from(url.split(",")[1], "base64"))[0],
     );
     expect(numbers[0]).toBe(48);
+    expect(numbers).toContain(78);
     expect(numbers).toContain(108);
+    expect(numbers).toContain(138);
     expect(numbers.at(-1)).toBe(167);
     expect(numbers.length).toBeGreaterThan(3);
+    const download = page.waitForEvent("download");
+    await review.getByRole("link", { name: "Download visual report" }).click();
+    const report = JSON.parse(
+      await readFile(await (await download).path(), "utf8"),
+    );
+    expect(report.score.verdict).toBe("inconclusive");
+    expect(report.shots[0].assessment.shot.verdict).toBe("inconclusive");
+    expect(report.shots[1].assessment.join.verdict).toBe("inconclusive");
     await review.getByRole("button", { name: /Shot 1 · 00:04:15/ }).click();
     await expect
       .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
@@ -105,6 +115,8 @@ async function localVision() {
   const prompts: { content: string; images: string[] }[] = [];
   const settings = {
     unloaded: false,
+    outcome: "fail",
+    invalidDone: false,
     remote: false,
     badCitation: false,
     resident: false,
@@ -141,19 +153,25 @@ async function localVision() {
     const prompt = data.messages.at(-1);
     prompts.push(prompt);
     const assessment =
-      prompts.length === 1
+      JSON.parse(prompt.content).current.shot === 1
         ? {
             shot: {
-              status: "issue",
+              status: settings.outcome !== "fail" ? "consistent" : "issue",
               frame: settings.badCitation ? 5000 : 40,
-              observation: "Rider heads out of the station.",
+              observation:
+                settings.outcome !== "fail"
+                  ? "Rider moves inside."
+                  : "Rider heads out of the station.",
             },
           }
         : {
             shot: {
-              status: "uncertain",
+              status: settings.outcome === "pass" ? "consistent" : "uncertain",
               frame: 95,
-              observation: "Glare hides the bulb.",
+              observation:
+                settings.outcome === "pass"
+                  ? "Lamp is glowing."
+                  : "Glare hides the bulb.",
             },
             join: {
               status: "consistent",
@@ -163,7 +181,7 @@ async function localVision() {
           };
     res.end(
       JSON.stringify({
-        done: true,
+        done: settings.invalidDone ? "false" : true,
         message: { content: JSON.stringify(assessment) },
       }),
     );
@@ -215,7 +233,7 @@ test("visual findings cite real evidence and distinguish a permitted jump from a
       { timeout: 30000 },
     );
     await expect(review).toContainText(
-      /Needs attention.*Shot 2.*Uncertain.*00:05:15.*Glare hides/,
+      /Needs attention.*Shot 2.*Inconclusive.*00:05:15.*Glare hides/,
     );
     await expect(review).toContainText(
       /Join 1 → 2.*Intentional jump to dusk.*planned time jump/,
@@ -238,6 +256,7 @@ test("visual findings cite real evidence and distinguish a permitted jump from a
     );
     expect(report).toMatchObject({
       status: "needs-attention",
+      score: { verdict: "fail", evaluator: "picture@1/test:local/fixture" },
       cutId: original.id,
       takeIds: original.takeIds,
       model: "test:local",
@@ -248,10 +267,32 @@ test("visual findings cite real evidence and distinguish a permitted jump from a
     expect(report.shots[0].assessment.shot).toMatchObject({
       frame: 40,
       status: "issue",
+      verdict: "fail",
     });
+    expect(report.shots[1].assessment.shot.verdict).toBe("inconclusive");
+    expect(report.shots[1].assessment.join.verdict).toBe("pass");
+    expect(report.shots[1].expected).toContain(
+      "Lamp changes from dark to glowing.",
+    );
+    expect(report.shots[1].continuity).toContain("Intentional jump to dusk.");
+    await expect(review.getByRole("status")).toContainText(
+      /Fail.*1 failed.*1 inconclusive/,
+    );
     expect(JSON.stringify(report)).not.toContain(
       evaluator.prompts[0].images[0],
     );
+    evaluator.settings.outcome = "inconclusive";
+    await button("Inspect picture").click();
+    await expect(review.getByRole("status")).toContainText(
+      /Inconclusive.*1 inconclusive/,
+      { timeout: 30000 },
+    );
+    evaluator.settings.outcome = "pass";
+    await button("Inspect picture").click();
+    await expect(review.getByRole("status")).toContainText(/Pass.*3 passed/, {
+      timeout: 30000,
+    });
+    await expect(review).not.toContainText("Needs attention");
     expect(generator.submissions).toHaveLength(2);
     expect(await film()).toEqual(original);
   } finally {
@@ -305,6 +346,10 @@ test("unsafe or unavailable evaluation sends no frames and invalid evidence cann
     await inspect(/valid evidence/i);
     expect(evaluator.settings.unloaded).toBeTruthy();
     await expect(review).not.toContainText("Rider heads out");
+    evaluator.settings.badCitation = false;
+    evaluator.settings.outcome = "pass";
+    evaluator.settings.invalidDone = true;
+    await inspect(/Inconclusive.*incomplete review/);
     expect(generator.submissions).toHaveLength(2);
   } finally {
     await studio.stop();

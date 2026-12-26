@@ -101,7 +101,7 @@ async function localModel(port: number, model: string) {
     weights.remote_host ||
     weights.remote_model ||
     typeof weights.digest !== "string" ||
-    !weights.digest ||
+    !weights.digest.trim() ||
     !Number.isSafeInteger(weights.size) ||
     weights.size <= 0
   )
@@ -123,7 +123,7 @@ async function release(port: number, model: string) {
     keep_alive: 0,
   })) as { done: boolean };
   const deadline = Date.now() + 60000;
-  while (released?.done && Date.now() < deadline) {
+  while (released?.done === true && Date.now() < deadline) {
     if (!(await loaded(port))) return;
     await sleep(500);
   }
@@ -155,6 +155,12 @@ function check(value: VisualCheck | undefined, numbers: number[]): VisualCheck {
   )
     throw Error("The model did not cite valid evidence.");
   return {
+    verdict:
+      value.status === "consistent"
+        ? "pass"
+        : value.status === "issue"
+          ? "fail"
+          : "inconclusive",
     status: value.status,
     observation: value.observation.trim(),
     frame: value.frame,
@@ -230,7 +236,7 @@ export async function assessPicture(cut: Cut, shots: VisualFrame[][]) {
             done: boolean;
             done_reason?: string;
           };
-          if (!result?.done || result.done_reason === "length")
+          if (result?.done !== true || result.done_reason === "length")
             throw Error("The model returned an incomplete review.");
           let report: VisualAssessment;
           try {
