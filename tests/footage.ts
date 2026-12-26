@@ -1,6 +1,35 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
+export async function h3Clip(file: string, size: string, color: string) {
+  execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      `color=c=${color}:s=${size}:r=24:d=10.125`,
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=duration=10.125",
+      "-preset",
+      "ultrafast",
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "aac",
+      file,
+    ],
+    { timeout: 60000 },
+  );
+  return readFile(file);
+}
+
 // Each of the eight bars encodes one bit of the native frame number.
 export async function numberedTake(file: string, fragmented = false) {
   execFileSync(

@@ -5,7 +5,7 @@ import { startGenerator } from "./generator.ts";
 import { generateFilm, startStudio } from "./studio.ts";
 import { readFile } from "node:fs/promises";
 import { playFilm } from "./cyclist.ts";
-import { footage, frameNumbers } from "./footage.ts";
+import { footage, frameNumbers, h3Clip } from "./footage.ts";
 
 const rider = {
   subject: "Cyclist",
@@ -174,9 +174,6 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
   );
   const context = page.context();
   await expect(page.getByLabel("First cut mode")).toHaveValue("draft");
-  await page
-    .getByLabel("First cut mode")
-    .selectOption({ label: "Draft and review" });
   try {
     await page.getByRole("button", { name: "Make first cut" }).click();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
@@ -198,11 +195,6 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
     reopened.getByText("Character · Captain", { exact: true }),
   ).toBeVisible();
   await expect(reopened.getByText("Total cut length · 20 s")).toBeVisible();
-  await reopened.getByRole("button", { name: "Generate", exact: true }).click();
-  await expect(reopened.getByLabel("Film job", { exact: true })).toContainText(
-    "Ready for review",
-    { timeout: 60000 },
-  );
   await reopened.getByRole("button", { name: "Review & export" }).click();
   const player = reopened.getByLabel("Draft player");
   await expect(player).toBeVisible({ timeout: 60000 });
@@ -223,6 +215,57 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
   expect(shots[1].prompt).toContain("sees another ship");
   for (const shot of shots)
     expect(shot).toMatchObject({ width: 512, height: 288 });
+});
+
+test("Make first cut waits for review and promotes the saved draft after restart", async ({
+  page,
+  studio,
+}, info) => {
+  test.setTimeout(300000);
+  const { generator } = studio;
+  const draft = await h3Clip(info.outputPath("draft.mp4"), "512x288", "blue");
+  const final = await h3Clip(info.outputPath("final.mp4"), "1024x576", "red");
+  for (const n of [3, 4]) generator.outputOverrides.set(n, draft);
+  for (const n of [5, 6]) generator.outputOverrides.set(n, final);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Brief").click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist enters the station and sits on the bench.");
+  await page
+    .getByLabel("First cut mode")
+    .selectOption({ label: "Draft and review" });
+  await button("Make first cut").click();
+  await expect(page.getByLabel("Film job", { exact: true })).toContainText(
+    "Ready for review",
+    { timeout: 60000 },
+  );
+  await studio.restart();
+  await button("Review & export").click();
+  await expect(page.getByLabel("Draft player")).toBeVisible();
+  expect(generator.submissions).toHaveLength(4);
+  await button("Render final").click();
+  const film = page.getByLabel("Film player");
+  await expect(film).toBeVisible({ timeout: 60000 });
+  const src = await film.evaluate(async (v: HTMLVideoElement) => {
+    await v.play();
+    return v.currentSrc;
+  });
+  const mp4 = await page.request.get(src);
+  expect(frameNumbers(await mp4.body())).toHaveLength(480);
+  expect(generator.submissions).toHaveLength(6);
+  for (const i of [2, 3]) {
+    const shot = generator.submissions[i];
+    const result = generator.submissions[i + 2];
+    expect(result["129"]).toEqual(shot["129"]);
+    expect(result["136"].inputs).toMatchObject({
+      prompt: shot["136"].inputs.prompt,
+      width: 1024,
+      height: 576,
+    });
+  }
+  await expect(page.getByLabel("Draft player")).toBeVisible();
 });
 
 test("Make first cut keeps the brief, output and completed references when the next image fails", async ({

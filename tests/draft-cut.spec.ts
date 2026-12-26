@@ -1,10 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import type { Cut } from "../shared/film.ts";
 import { blankShot } from "../shared/storyboard.ts";
 import { startGenerator } from "./generator.ts";
-import { footage } from "./footage.ts";
+import { footage, h3Clip } from "./footage.ts";
 import { startStudio, restartInGenerate } from "./studio.ts";
 
 function settingPicture() {
@@ -85,35 +84,6 @@ async function savedFilm(
   await page.goto(`${url}?project=${id}`);
   await page.getByRole("button", { name: "Generate", exact: true }).click();
   return endpoint;
-}
-
-async function h3Clip(file: string, size: string, color: string) {
-  execFileSync(
-    "ffmpeg",
-    [
-      "-v",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      `color=c=${color}:s=${size}:r=24:d=10.125`,
-      "-f",
-      "lavfi",
-      "-i",
-      "sine=duration=10.125",
-      "-preset",
-      "ultrafast",
-      "-c:v",
-      "libx264",
-      "-pix_fmt",
-      "yuv420p",
-      "-c:a",
-      "aac",
-      file,
-    ],
-    { timeout: 60000 },
-  );
-  return readFile(file);
 }
 
 test("H3 promotion freezes the selected fresh retake and edit for a single approved final", async ({
