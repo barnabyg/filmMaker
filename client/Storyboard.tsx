@@ -715,7 +715,11 @@ export function Storyboard({
               <PlanReview
                 reviewRef={reviewRef}
                 shots={proposal.shots}
-                original={board.shots}
+                board={board}
+                assets={assets}
+                cut={cut}
+                output={output}
+                takes={takes}
                 brief={proposal.brief ?? board.brief}
                 apply={() =>
                   openShot(

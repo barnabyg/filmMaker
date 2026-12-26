@@ -372,6 +372,19 @@ test("use the matching portrait among unrelated images and bind places in pictur
     if (pass) await button("Brief").click();
     await button("Plan timed beats").click();
     await expect(button("Apply proposal")).toBeVisible({ timeout: 30000 });
+    const pier = page.getByLabel("Shot changes").getByRole("listitem").nth(1);
+    const proposed = pier.getByLabel("Proposed references");
+    if (pass) {
+      await expect(pier).toContainText("Retained");
+      await expect(proposed).toHaveCount(0);
+    } else {
+      await expect(proposed).toContainText(
+        /1 · Setting.*Harbour.*2 · Character.*Cyclist/s,
+      );
+      await expect(
+        proposed.getByRole("img", { name: "Harbour" }),
+      ).toBeVisible();
+    }
     expect(studio.generator.submissions.map((g) => g["5"].inputs.text)).toEqual(
       [
         expect.stringContaining(station.details),

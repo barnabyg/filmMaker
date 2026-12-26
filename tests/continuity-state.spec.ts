@@ -207,6 +207,16 @@ test("red box returns", async ({ page, plan }) => {
       "A courier hands over a red box. A clock swings. One year later the courier has bought it back and opens it.",
     );
   await planButton.click();
+  const shots = page.getByLabel("Shot changes").getByRole("listitem");
+  await expect(shots.nth(1)).toContainText(
+    /Opening state.*Red box owner · courier/s,
+  );
+  await expect(shots.nth(1)).toContainText(
+    /Closing state.*Red box owner · watchmaker/s,
+  );
+  await expect(shots.last()).toContainText(
+    /Discontinuity.*One year later the courier has bought it back/s,
+  );
   await page.getByRole("button", { name: "Apply proposal" }).click();
   await page
     .getByRole("button", { name: "Save storyboard", exact: true })

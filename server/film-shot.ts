@@ -6,7 +6,7 @@ import { openingProfile } from "../shared/opening.ts";
 import type { Shot, Storyboard } from "../shared/storyboard.ts";
 import type { Project, Take } from "../shared/types.ts";
 
-import { sourceFrame } from "./source-frame.ts";
+import { sourceFrame } from "../shared/source-frame.ts";
 import type { ExportFrame } from "../shared/types.ts";
 import {
   fitsSource,

@@ -3,7 +3,7 @@ import {
   type Cut,
   type ContinuationImpact,
 } from "../shared/film.ts";
-import { sourceFrame } from "./source-frame.ts";
+import { sourceFrame } from "../shared/source-frame.ts";
 import { findTake } from "./takes.ts";
 
 export function continuationImpacts(
