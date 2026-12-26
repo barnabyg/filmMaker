@@ -15,6 +15,11 @@ import type { Project, Take } from "../shared/types.ts";
 import { InputError } from "./http.ts";
 import { prepareShots } from "./film-shot.ts";
 import { proposeTimed } from "./planner.ts";
+import {
+  collectReference,
+  type SaveReference,
+} from "./reference-submission.ts";
+import { freeGenerator } from "./generator.ts";
 import { projectImages } from "./assets.ts";
 import { resolveRuntime } from "../shared/timing.ts";
 import { promoteDraft } from "./promotion.ts";
@@ -31,6 +36,7 @@ import {
 import { db, projects } from "./store.ts";
 import {
   drain,
+  withReferenceRender,
   findTake,
   saveTake,
   storeTake,
@@ -231,42 +237,123 @@ export function makeFirstCut(
 
 async function prepareFirstCut(project: Project, cut: Cut) {
   const { id } = project;
-  function onStage(stage: NonNullable<Cut["firstCut"]>["stage"]) {
+  // The browser changes control flags independently of the async worker.
+  function syncControls() {
+    const saved = findCut(cut.id);
+    cut.pauseRequested = saved?.pauseRequested;
+    cut.cancelRequested = saved?.cancelRequested;
+  }
+  function beforeTask() {
+    syncControls();
+    if (cut.pauseRequested || cut.cancelRequested)
+      throw new FilmError("First cut preparation stopped.");
     if (readStoryboard(id).revision !== cut.board.revision)
       throw new StoryboardConflict(
         "The storyboard changed. Reload to view the latest saved revision.",
       );
-    cut.firstCut = { stage };
+  }
+  const saveReference: SaveReference = (state) => {
+    const reference = typeof state === "string" ? undefined : state;
+    if (reference && !cut.firstCut?.reference) beforeTask();
+    else syncControls();
+    const references = cut.firstCut?.references;
+    if (references && state === "ready") references.completed++;
+    cut.firstCut = { stage: "Preparing references", reference, references };
+    save(cut);
+  };
+  function onStage(
+    stage: NonNullable<Cut["firstCut"]>["stage"],
+    missing?: number,
+  ) {
+    beforeTask();
+    if (stage === "Writing prompts" && cut.firstCut?.stage === stage) return;
+    const completed = cut.firstCut?.references?.completed ?? 0;
+    cut.firstCut = {
+      stage,
+      references: missing
+        ? { completed, total: completed + missing }
+        : undefined,
+    };
     save(cut);
   }
   try {
-    const plan = await proposeTimed(
-      project,
-      cut.board,
-      projectImages(id),
-      cut.settings.fps,
-      {
-        prepareReferences: true,
-        onStage,
-      },
-    );
-    cut.board = saveStoryboard(id, { ...cut.board, ...plan });
-    onStage("Checking formats");
+    const reference = cut.firstCut?.reference;
+    if (reference)
+      await withReferenceRender(async () => {
+        await collectReference(id, reference, saveReference);
+        await freeGenerator("releasing Wan");
+      });
+    beforeTask();
+    if (!cut.board.shots.length) {
+      const plan = await proposeTimed(
+        project,
+        cut.board,
+        projectImages(id),
+        cut.settings.fps,
+        {
+          prepareReferences: true,
+          onStage,
+          saveReference,
+        },
+      );
+      beforeTask();
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        cut.board = saveStoryboard(id, { ...cut.board, ...plan });
+        onStage("Checking formats");
+        db.prepare("DELETE FROM reference_batches WHERE project_id=?").run(id);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    }
     await generateFilm(project, cut.board.revision, cut.target, {
       draft: true,
       preparing: cut.id,
       review: cut.reviewDraft,
     });
   } catch (error) {
+    syncControls();
+    if (cut.cancelRequested) {
+      if (cut.firstCut?.reference) cut.error = String(error);
+      return finishCancellation(cut);
+    }
+    if (cut.pauseRequested && cut.firstCut && !cut.firstCut.reference) {
+      cut.firstCut.paused = true;
+      save(cut);
+      return;
+    }
     failPreparation(cut, error);
   }
+}
+
+export function recheckReference(project: Project, cutId: unknown) {
+  const cut = latest(project.id);
+  if (
+    !cut ||
+    cut.id !== cutId ||
+    !["failed", "cancelled"].includes(cut.status) ||
+    !cut.firstCut?.reference
+  )
+    throw new FilmError("Select a reference submission that needs review.");
+  if (cut.status === "cancelled") cut.cancelRequested = true;
+  cut.status = "preparing";
+  delete cut.error;
+  delete cut.finishedAt;
+  save(cut);
+  void prepareFirstCut(project, cut);
+  return films(project.id);
 }
 
 function failPreparation(cut: Cut, error: unknown) {
   cut.status = "failed";
   cut.finishedAt = Date.now();
   cut.error = error instanceof Error ? error.message : String(error);
-  if (readStoryboard(cut.projectId).revision !== cut.board.revision)
+  if (cut.firstCut?.reference) {
+    const { subject, promptId, id } = cut.firstCut.reference;
+    cut.error += ` Check ComfyUI for ${subject} · ${promptId ? `job ${promptId}` : `filmMaker/${id}-reference`}. Recheck the original reference before rendering again.`;
+  } else if (readStoryboard(cut.projectId).revision !== cut.board.revision)
     cut.error =
       "The storyboard changed. Reload to view the latest saved revision.";
   else if (!cut.board.shots.length)
@@ -400,12 +487,33 @@ export async function generateFilm(
     action && "draft" in action ? action.preparing : undefined,
   );
 }
+export function requireAvailableReferences(projectId: string) {
+  const pending = latest(projectId);
+  if (pending?.status === "preparing")
+    throw new FilmError(
+      "Wait for the current first cut or cancel preparation in Generate.",
+    );
+  if (pending?.firstCut?.reference)
+    throw new FilmError(
+      "Recheck the original reference before rendering again.",
+    );
+  return pending;
+}
+
 export function startCut(
   projectId: string,
   build: () => Omit<Cut, "id">,
   preparing?: number,
 ): FilmState {
-  const pending = latest(projectId);
+  const pending =
+    preparing === undefined
+      ? requireAvailableReferences(projectId)
+      : latest(projectId);
+  if (
+    preparing !== undefined &&
+    (pending?.pauseRequested || pending?.cancelRequested)
+  )
+    throw new FilmError("First cut preparation stopped.");
   if (
     preparing !== undefined &&
     (pending?.id !== preparing || pending.status !== "preparing")
@@ -414,7 +522,7 @@ export function startCut(
   if (
     preparing === undefined &&
     pending &&
-    ["preparing", "rendering", "assembling"].includes(pending.status)
+    ["rendering", "assembling"].includes(pending.status)
   )
     throw new FilmError("A film is already running for this project.");
   db.exec("BEGIN IMMEDIATE");
@@ -477,6 +585,17 @@ export function cancelFilm(projectId: string, cutId: unknown) {
     (cut.status === "cancelled" || cut.cancelRequested)
   )
     return films(projectId);
+  if (cut && cut.id === cutId && cut.status === "preparing") {
+    delete cut.pauseRequested;
+    if (cut.firstCut?.paused) {
+      delete cut.firstCut.paused;
+      finishCancellation(cut);
+    } else {
+      cut.cancelRequested = true;
+      save(cut);
+    }
+    return films(projectId);
+  }
   if (!cut || cut.id !== cutId || cut.status !== "rendering")
     throw new FilmError("This film is no longer rendering.");
   db.exec("BEGIN IMMEDIATE");
@@ -504,8 +623,24 @@ export function cancelFilm(projectId: string, cutId: unknown) {
   return films(projectId);
 }
 
-export function pauseFilm(projectId: string, cutId: unknown, paused: boolean) {
+export function pauseFilm(project: Project, cutId: unknown, paused: boolean) {
+  const projectId = project.id;
   const cut = latest(projectId);
+  if (
+    cut &&
+    cut.id === cutId &&
+    cut.status === "preparing" &&
+    cut.firstCut &&
+    !cut.cancelRequested
+  ) {
+    if (!paused && !cut.firstCut.paused)
+      throw new FilmError("Wait for the active task to finish.");
+    cut.pauseRequested = paused;
+    if (!paused) delete cut.firstCut.paused;
+    save(cut);
+    if (!paused) void prepareFirstCut(project, cut);
+    return films(projectId);
+  }
   if (
     !cut ||
     cut.id !== cutId ||
@@ -689,11 +824,9 @@ async function drainFilms() {
 // between finalizing the frozen cut and scheduling the edited assembly.
 for (const project of projects()) {
   const pending = latest(project.id);
-  if (pending?.status === "preparing")
-    failPreparation(
-      pending,
-      "First cut preparation was interrupted. Check ComfyUI for unfinished work before retrying.",
-    );
-  else assembleBoardEdit(project.id);
+  if (pending?.status === "preparing") {
+    if (!pending.firstCut?.paused)
+      setImmediate(() => void prepareFirstCut(project, pending));
+  } else assembleBoardEdit(project.id);
 }
 void drainFilms();

@@ -75,7 +75,7 @@ On the [configured Windows PC](docs/dedicated-comfyui.md), with a working storyb
 3. Select **Make first cut**. Once **Generate** shows the job, close the browser and leave the studio running. The studio saves the scenario, plans the shots, creates missing references and saves the editable storyboard. It checks both sizes and renders only the draft.
 4. Reopen the project. In **Review & export**, play or download the 20-second draft. In **Storyboard**, check that the submitted actions include extending the telescope and revealing the other ship. Inspect the footage to judge whether those actions are visible.
 
-If the run stops, open **Generate** for the failed stage and recovery instructions. For a failed reference batch, fix the reported problem and repeat **Make first cut** with the same brief and settings to reuse saved images. After a studio interruption, check ComfyUI for unfinished work first. Once shots are saved, use **Retry draft** or edit the storyboard. A concurrent save stops preparation. **Make first cut** requires an empty storyboard so it cannot replace an existing plan or locked shots.
+After a restart, open **Generate** to follow the same job. During preparation, **Pause after active task** keeps the current image and waits for **Resume film**. **Cancel preparation** keeps completed images and stops the run permanently. If a reference submission is uncertain, check the displayed job ID or output prefix in ComfyUI and choose **Recheck reference**. This retrieves the original image without submitting it again. A cancelled job stays cancelled. If ComfyUI rejected the request, fix the reported problem and repeat **Make first cut** with the same brief and settings to reuse saved images. Once shots are saved, use **Retry draft** or edit the storyboard. A concurrent save stops preparation. **Make first cut** requires an empty storyboard so it cannot replace an existing plan or locked shots.
 
 ## Plan and edit a storyboard
 
@@ -359,6 +359,14 @@ On 12 December 2026, Chrome drove the complete import, render and playback path 
 The qualified text graph generates 17 frames for cuts up to 1.0625 s, or 81 frames for longer storyboard cuts up to 5 s. Both lengths were rendered and decoded at 480 × 320 and 16 fps on the RTX 4090, with eight Euler steps split evenly between the high- and low-noise models, CFG 3.5 and shift 8. It accepts a prompt and seed with zero reference images and zero LoRAs. The graph uses stock loader, conditioning, sampling, VAE decode, CreateVideo and SaveVideo nodes. The declared output is node 14. The service downloads its MP4 through ComfyUI's file endpoint and probes and decodes it before enabling playback.
 
 ## Recover an interrupted render or export
+
+To watch recovery without a GPU, run this command in PowerShell 7 from the repository root with Node.js 24.24+, npm dependencies, Chrome, FFmpeg and FFprobe installed. It launches isolated studios with synthetic footage and local test generators.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- auto-refs.spec.ts recovery.spec.ts draft-cut.spec.ts -g "pause finishes|cancel during|lost reference|malformed and incomplete|interrupting assembly|H3 promotion freezes" --headed --workers=1 --output=dist/t
+```
+
+Watch **Generate** after each restart. A paused job should show one completed reference and wait for **Resume film**. Cancellation should leave that image in the library. Rechecking an uncertain job should retrieve its original result. In **Review & export**, the selected draft and its final should both play, and a trimmed replacement should be available even while a temporary file is locked.
 
 From the repository root in PowerShell 7, with Node.js, FFmpeg, FFprobe and the [dedicated ComfyUI installation](docs/dedicated-comfyui.md) running on port 8189, launch the studio with the following command.
 

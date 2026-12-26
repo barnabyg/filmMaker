@@ -245,6 +245,7 @@ async function work() {
         if (!submission.output) {
           const outputs = await locateOutputs(
             submission.promptId,
+            take.id,
             outputNode,
             take.profile === openingProfile.id &&
               !take.openingImage &&

@@ -38,6 +38,8 @@ import {
   cancelFilm,
   pauseFilm,
   recheckSubmission,
+  recheckReference,
+  requireAvailableReferences,
 } from "./films.ts";
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
@@ -233,8 +235,11 @@ async function projectRoute(
         res,
         await draftReferencePrompts(await body(req, 160 * 1024)),
       );
-    if (boardRoute[2] === "/references" && req.method === "POST")
-      return json(res, await createReferences(id, await body(req, 128 * 1024)));
+    if (boardRoute[2] === "/references" && req.method === "POST") {
+      const prompts = await body(req, 128 * 1024);
+      requireAvailableReferences(id);
+      return json(res, await createReferences(id, prompts));
+    }
     if (boardRoute[2] === "/preflight" && req.method === "POST") {
       const data = await body(req, 4 * 1024 * 1024);
       const board = parseBoard(data);
@@ -255,6 +260,8 @@ async function projectRoute(
       const board = parseBoard(data);
       const project = { id, name: "" };
       const images = projectImages(id);
+      if (data.guided === true && data.prepareReferences === true)
+        requireAvailableReferences(id);
       json(
         res,
         data.guided === true
@@ -433,6 +440,8 @@ async function projectRoute(
           ),
           202,
         );
+      if (data.action === "recheck-reference")
+        return json(res, recheckReference(project, data.cutId), 202);
       if (data.action === "cancel") {
         json(res, cancelFilm(project.id, data.cutId));
         return;
@@ -456,7 +465,7 @@ async function projectRoute(
         );
       }
       if (data.action === "pause" || data.action === "resume") {
-        json(res, pauseFilm(project.id, data.cutId, data.action === "pause"));
+        json(res, pauseFilm(project, data.cutId, data.action === "pause"));
         return;
       }
       json(

@@ -1,6 +1,8 @@
 import { checkJobLayout } from "./job-layout.ts";
 import { watch } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { chmod, readdir, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
@@ -349,7 +351,85 @@ test("an unconfirmed submission can be checked again against history without dup
   }
 });
 
-test("interrupting assembly keeps the complete film playable and rebuilds the trimmed edit from saved takes", async ({
+test("malformed and incomplete history keep the same accepted job available for recheck", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const library = info.outputPath("library");
+  let studio = await startStudio(library, generator.url);
+  try {
+    generator.faults.malformedHistory = true;
+    const query = await makeFilm(page, studio.url);
+    const recheck = page.getByRole("button", { name: "Recheck shot 1" });
+    await expect(recheck).toBeEnabled({ timeout: 20000 });
+    studio = await restartInGenerate(
+      page,
+      studio,
+      library,
+      generator.url,
+      query,
+    );
+    generator.faults.malformedHistory = false;
+    generator.faults.incompleteHistory = true;
+    await recheck.click();
+    await expect(page.getByLabel("Film job", { exact: true })).toContainText(
+      "Needs review",
+      { timeout: 20000 },
+    );
+    await expect(recheck).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Retry film" })).toHaveCount(
+      0,
+    );
+    generator.faults.incompleteHistory = false;
+    await recheck.click();
+    await page
+      .getByRole("button", { name: "Review cut" })
+      .click({ timeout: 30000 });
+    await expect(page.getByLabel("Film player")).toBeVisible();
+    expect(generator.submissions).toHaveLength(1);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
+// Hold an abandoned file through publication. POSIX allows unlinking open
+// files, so withhold directory write permission there instead.
+async function lockTemporaryFile(directory: string) {
+  const file = path.join(directory, "locked.tmp");
+  await writeFile(file, "in use");
+  if (process.platform !== "win32") {
+    await chmod(directory, 0o500);
+    return async () => {
+      await chmod(directory, 0o700).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+    };
+  }
+  const child = spawn(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "$ErrorActionPreference = 'Stop'; $handle = [System.IO.File]::OpenRead($env:LOCK_FILE); [Console]::WriteLine('locked'); [Console]::ReadLine(); $handle.Dispose()",
+    ],
+    {
+      env: { ...process.env, LOCK_FILE: file },
+      windowsHide: true,
+      timeout: 180000,
+    },
+  );
+  const closed = once(child, "close");
+  const result = await Promise.race([once(child.stdout, "data"), closed]);
+  expect(String(result[0]).trim()).toBe("locked");
+  return async () => {
+    child.stdin.end("\n");
+    await closed;
+  };
+}
+
+test("interrupting assembly keeps the complete film playable and publishes the trimmed edit despite a locked temporary file", async ({
   page,
 }, info) => {
   test.setTimeout(300000);
@@ -371,10 +451,12 @@ test("interrupting assembly keeps the complete film playable and rebuilds the tr
       "exports",
     );
     const watcher = watch(exports);
+    let abandoned = "";
     try {
       const killed = new Promise<void>((resolve, reject) => {
         watcher.on("change", (_, name) => {
           if (name?.toString().startsWith("build-")) {
+            abandoned = name.toString();
             watcher.close();
             studio.stop().then(resolve, reject);
           }
@@ -389,28 +471,37 @@ test("interrupting assembly keeps the complete film playable and rebuilds the tr
     } finally {
       watcher.close();
     }
-    studio = await startStudio(library, generator.url);
-    await page.goto(studio.url + original);
+    const unlock = await lockTemporaryFile(path.join(exports, abandoned));
+    try {
+      studio = await startStudio(library, generator.url);
+      await page.goto(studio.url + original);
+      await expect
+        .poll(() =>
+          page.locator("video").evaluate((v: HTMLVideoElement) => v.duration),
+        )
+        .toBe(1);
+      await page.goto(studio.url + project);
+      await page
+        .getByRole("button", { name: "Review & export", exact: true })
+        .click();
+      await expect(player).toBeVisible({ timeout: 30000 });
+      await expect(player).not.toHaveAttribute("src", original, {
+        timeout: 30000,
+      });
+      await expect
+        .poll(() => player.evaluate((v: HTMLVideoElement) => v.duration))
+        .toBe(0.75);
+      expect(generator.submissions).toHaveLength(1);
+    } finally {
+      await unlock();
+    }
     await expect
-      .poll(() =>
-        page.locator("video").evaluate((v: HTMLVideoElement) => v.duration),
+      .poll(
+        async () =>
+          (await readdir(exports)).filter((name) => name.startsWith("build-")),
+        { timeout: 30000 },
       )
-      .toBe(1);
-    await page.goto(studio.url + project);
-    await page
-      .getByRole("button", { name: "Review & export", exact: true })
-      .click();
-    await expect(player).toBeVisible({ timeout: 30000 });
-    await expect(player).not.toHaveAttribute("src", original, {
-      timeout: 30000,
-    });
-    await expect
-      .poll(() => player.evaluate((v: HTMLVideoElement) => v.duration))
-      .toBe(0.75);
-    expect(generator.submissions).toHaveLength(1);
-    expect(
-      (await readdir(exports)).filter((name) => name.startsWith("build-")),
-    ).toEqual([]);
+      .toEqual([]);
   } finally {
     await studio.stop();
     await generator.stop();
