@@ -175,6 +175,11 @@ export function PlanReview({
     reviewRef.current?.focus();
   }, [reviewRef]);
   const [expanded, setExpanded] = useState<string[]>([]);
+  const panel = useRef<HTMLElement>(null);
+  function showPrompts(ids: string[]) {
+    setExpanded(ids);
+    panel.current?.scrollIntoView({ block: "nearest" });
+  }
   const previous = new Map(
     original.map((shot, index) => [shot.id, { shot, index }]),
   );
@@ -197,7 +202,7 @@ export function PlanReview({
     (prev) => !shots.some((next) => prev.id === next.id),
   );
   return (
-    <section className="plan-review" aria-label="Proposed changes">
+    <section ref={panel} className="plan-review" aria-label="Proposed changes">
       <h3>Proposed changes</h3>
       <p>
         {shots.length} shots ·{" "}
@@ -207,10 +212,10 @@ export function PlanReview({
       <div className="board-actions">
         {promptIds.length > 0 && (
           <>
-            <button type="button" onClick={() => setExpanded(promptIds)}>
+            <button type="button" onClick={() => showPrompts(promptIds)}>
               Expand all prompts
             </button>
-            <button type="button" onClick={() => setExpanded([])}>
+            <button type="button" onClick={() => showPrompts([])}>
               Collapse all prompts
             </button>
           </>

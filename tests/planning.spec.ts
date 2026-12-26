@@ -256,12 +256,21 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
           name: "Collapse all prompts",
         });
         await expect(expand).toBeVisible();
+        // The prompt controls can be visible while the next row is below the fold.
+        if (width === 390)
+          await expand.evaluate((button) =>
+            button.scrollIntoView({ block: "end" }),
+          );
         await expand.press("Enter");
         await expect(
           changes.getByRole("button", { expanded: true }),
         ).toHaveCount(30);
         await expect(text).toBeVisible();
         await expect(apply).toBeInViewport({ ratio: 1 });
+        if (width === 390)
+          await collapse.evaluate((button) =>
+            button.scrollIntoView({ block: "end" }),
+          );
         await collapse.press("Space");
         await expect(
           changes.getByRole("button", { expanded: false }),
