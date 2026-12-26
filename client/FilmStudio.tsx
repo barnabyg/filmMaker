@@ -1,5 +1,6 @@
 import { FilmFormat } from "./FilmFormat.tsx";
 import { VisualReview } from "./VisualReview.tsx";
+import { CutRepairs } from "./CutRepairs.tsx";
 import { CorrectionPreview } from "./CorrectionPreview.tsx";
 import { resolveRuntime } from "../shared/timing.ts";
 import { filmSize, isH3Film } from "../shared/production.ts";
@@ -135,14 +136,20 @@ export function FilmStudio({
     if (referencesDone) refreshImages();
   }, [referencesDone]);
   useEffect(() => {
-    if (latest?.firstCut && latest.board.revision > revision)
+    if (
+      (latest?.firstCut || (latest?.repair?.passed && !dirty)) &&
+      latest.board.revision > revision
+    )
       onFirstCut(latest.board);
-  }, [latest, revision, onFirstCut]);
+  }, [latest, revision, onFirstCut, dirty]);
   const { unresolved } = film;
   const job = describeJob(film);
   useEffect(() => setJobStatus(job.navigation), [job.navigation, setJobStatus]);
   const retryable =
-    latest?.status === "failed" && latest.board.shots.length > 0 && !unresolved;
+    latest?.status === "failed" &&
+    !latest.repair &&
+    latest.board.shots.length > 0 &&
+    !unresolved;
   const jobAction =
     retryable ||
     unresolved ||
@@ -632,7 +639,7 @@ export function FilmStudio({
                   )}
                 </section>
               )}
-            {latest?.status === "review" && (
+            {latest?.status === "review" && !latest.repair && (
               <p role="status">Retakes ready to compare</p>
             )}
           </div>
@@ -646,6 +653,21 @@ export function FilmStudio({
             </button>
           )}
           {stage !== "Generate" && !guided && settings}
+          {reviewing && (current || latest?.repair) && (
+            <CutRepairs
+              latest={latest}
+              disabled={
+                busy ||
+                dirty ||
+                !!unresolved ||
+                latest?.status === "failed" ||
+                current?.board.revision !== revision
+              }
+              start={(ceiling) =>
+                submit({ action: "repair", cutId: current?.id, ceiling })
+              }
+            />
+          )}
           {reviewing && current && (
             <AudioReview
               key={current.id}

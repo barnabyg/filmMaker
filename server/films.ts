@@ -1,4 +1,5 @@
 import { beginTask } from "./activity.ts";
+import { checkRepair } from "./repairs.ts";
 import { randomInt } from "node:crypto";
 import { filmSize, isH3Film } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
@@ -303,6 +304,10 @@ export async function generateFilm(
     throw new FilmError("The current cut changed. Preview corrections again.");
   if (retry && (previous?.status !== "failed" || previous.id !== retry.cutId))
     throw new FilmError("This failed film has already been replaced.");
+  if (retry && previous?.repair)
+    throw new FilmError(
+      "Review the original cut and choose a manual correction.",
+    );
   if (retry && previous?.approvedDraftId)
     return promoteDraft(
       project,
@@ -391,6 +396,7 @@ export async function generateFilm(
         target: draft ? target : undefined,
         trims: sourceCut?.trims,
         sourceOffsets: sourceCut?.sourceOffsets,
+        manualSelections: sourceCut?.manualSelections,
         mix: sourceCut?.mix,
         compareFirst: sourceCut?.compareFirst,
         correctedFrom: current?.id ?? sourceCut?.correctedFrom,
@@ -399,6 +405,35 @@ export async function generateFilm(
     },
     action && "draft" in action ? action.preparing : undefined,
   );
+}
+export function startRepair(
+  projectId: string,
+  cutId: unknown,
+  ceiling: unknown = 6,
+) {
+  const { current, latest } = films(projectId);
+  requireResolved(projectId);
+  if (
+    !current ||
+    current.id !== cutId ||
+    latest?.status === "failed" ||
+    latest?.repair ||
+    current.board.revision !== readStoryboard(projectId).revision
+  )
+    throw new FilmError("Review the latest saved cut before repairing again.");
+  if (
+    typeof ceiling !== "number" ||
+    !Number.isSafeInteger(ceiling) ||
+    ceiling < 0
+  )
+    throw new FilmError("Choose a nonnegative whole render limit.");
+  return startCut(projectId, () => ({
+    ...current,
+    media: undefined,
+    finishedAt: undefined,
+    status: "assembling",
+    repair: { source: current.id, ceiling, decisions: [] },
+  }));
 }
 export function startCut(
   projectId: string,
@@ -614,6 +649,7 @@ export function assembleBoardEdit(
     correctedFrom: current.correctedFrom,
     trims: current.trims,
     sourceOffsets: current.sourceOffsets,
+    manualSelections: current.manualSelections,
     mix: current.mix,
     status: "assembling",
   }));
@@ -646,16 +682,52 @@ async function complete(cut: Cut) {
     }
     cut.status = "assembling";
     save(cut);
-    const task = beginTask("Assembling film");
-    try {
-      cut.media = await assemble(cut, takes);
-    } finally {
-      task.stop();
+    const source = cut.repair?.source;
+    if (!source) {
+      const task = beginTask("Assembling film");
+      try {
+        cut.media = await assemble(cut, takes);
+      } finally {
+        task.stop();
+      }
+    }
+    if (cut.repair) {
+      const next = await checkRepair(cut, source ? findCut(source) : cut);
+      if (
+        latest(cut.projectId)?.id !== cut.id ||
+        readStoryboard(cut.projectId).revision !== cut.board.revision
+      ) {
+        cut.repair.attention =
+          "The saved storyboard changed. Review the latest revision.";
+        delete cut.repair.passed;
+      }
+      cut.status = cut.repair.passed && !source ? "ready" : "review";
+      cut.finishedAt = Date.now();
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        if (cut.status === "ready" && cut.repair.correctedPrompt)
+          cut.board = saveStoryboard(cut.projectId, { ...cut.board });
+        save(cut);
+        if (next && !cut.repair.attention) {
+          for (const take of next.jobs) storeTake(take);
+          insertCut(next.candidate);
+        }
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+      if (next?.jobs.length) drain();
+      return;
     }
     cut.status = "ready";
   } catch (e) {
     cut.status = "failed";
     cut.error = e instanceof Error ? e.message : String(e);
+    if (cut.repair) {
+      delete cut.repair.passed;
+      cut.repair.attention = cut.error;
+    }
   }
   cut.finishedAt = Date.now();
   save(cut);

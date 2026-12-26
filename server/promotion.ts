@@ -104,6 +104,7 @@ export async function promoteDraft(
       takeIds,
       trims: current.trims,
       sourceOffsets: current.sourceOffsets,
+      manualSelections: current.manualSelections,
       mix: current.mix,
       status: jobs.length ? "rendering" : "assembling",
     };

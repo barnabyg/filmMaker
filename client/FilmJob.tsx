@@ -55,7 +55,7 @@ export function describeJob({
       active >= 0 ? `Rendering ${active + 1} of ${progress.length}` : "Queued",
     assembling: "Assembling",
     ready: "",
-    review: "",
+    review: cut?.repair?.attention ? "Needs attention" : "",
     failed: "Needs attention",
   }[phase];
   const navigation =
@@ -125,7 +125,11 @@ export function FilmJob({
     rendering: "Rendering film",
     assembling: "Assembling film",
     ready: "Film complete",
-    review: "Retakes ready",
+    review: cut.repair?.attention
+      ? "Needs attention"
+      : cut.repair?.passed
+        ? "Checks passed"
+        : "Retakes ready",
     failed: unresolved ? "Needs review" : "Needs attention",
   }[phase];
   return (

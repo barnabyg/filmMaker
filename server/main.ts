@@ -30,6 +30,7 @@ import { filmPath, previewPath } from "./assemble.ts";
 import {
   films,
   makeFirstCut,
+  startRepair,
   generateFilm,
   assembleBoardEdit,
   exportSettings,
@@ -422,6 +423,12 @@ async function projectRoute(
           throw new FilmError("The cut changed. Check the latest audio.");
         return json(res, await reviewAudio(current));
       }
+      if (data.action === "repair")
+        return json(
+          res,
+          startRepair(project.id, data.cutId, data.ceiling),
+          202,
+        );
       if (data.action === "first-cut")
         return json(
           res,
