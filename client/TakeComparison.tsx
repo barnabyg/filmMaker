@@ -27,6 +27,7 @@ export function TakeComparison({
 }) {
   const current = cut.takeIds[index];
   const [candidate, choose] = useState(current);
+  const [showDraft, compareDraft] = useState(false);
   const [side, setSide] = useState<0 | 1 | null>(null);
   useEffect(() => {
     if (!reviewing) setSide(null);
@@ -39,9 +40,10 @@ export function TakeComparison({
   const { fps } = cut.settings;
   const [draft, setDraft] = useState(String(selected.offset));
   const offset = Number(draft);
-  const media = candidates?.[cut.board.shots[index].id]?.find(
+  const choice = candidates?.[cut.board.shots[index].id]?.find(
     (t) => t.id === candidate,
-  )?.media;
+  );
+  const media = choice?.media;
   const available = media ? availableFrames(media, fps) : 0;
   const maximum = available - selected.frames + selected.tail;
   const valid =
@@ -59,7 +61,12 @@ export function TakeComparison({
     };
   }
   const span = range(active);
-  const id = active === index ? candidate : cut.takeIds[active];
+  const id =
+    showDraft && choice?.draftTakeId
+      ? choice.draftTakeId
+      : active === index
+        ? candidate
+        : cut.takeIds[active];
   const start = side === 0 ? Math.max(span.start, span.end - 0.5) : span.start;
   const end = side === 1 ? Math.min(span.start + 0.5, span.end) : span.end;
   function changeSide(next: 0 | 1 | null) {
@@ -81,6 +88,7 @@ export function TakeComparison({
             // offset only previews the current take until explicitly applied.
             seek.current = (player.current?.currentTime ?? start) - shift / fps;
             setDraft(String(selected.offset));
+            compareDraft(false);
             choose(e.target.value);
           }}
         >
@@ -124,7 +132,18 @@ export function TakeComparison({
         <track kind="captions" />
       </video>
       <div>
-        {cut.takeIds.length > 1 && (
+        {choice?.draftTakeId && side === null && (
+          <button
+            type="button"
+            onClick={() => {
+              seek.current = player.current?.currentTime ?? start;
+              compareDraft(!showDraft);
+            }}
+          >
+            {showDraft ? "Show final" : "Show approved draft"}
+          </button>
+        )}
+        {!showDraft && cut.takeIds.length > 1 && (
           <button
             type="button"
             onClick={() => changeSide(side === null ? 0 : null)}
@@ -134,7 +153,7 @@ export function TakeComparison({
         )}
         <button
           type="button"
-          disabled={busy || candidate === current || !valid}
+          disabled={busy || showDraft || candidate === current || !valid}
           onClick={() => accept(candidate)}
         >
           Use this take
@@ -145,7 +164,7 @@ export function TakeComparison({
         (candidate !== current && !valid)) && (
         <fieldset
           className="source-offset"
-          disabled={busy || side !== null || candidate !== current}
+          disabled={busy || showDraft || side !== null || candidate !== current}
         >
           <label>
             Source offset (frames)

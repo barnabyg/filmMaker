@@ -173,6 +173,10 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
     /Draft 512 × 288.*Final 1024 × 576.*24 fps/,
   );
   const context = page.context();
+  await expect(page.getByLabel("First cut mode")).toHaveValue("draft");
+  await page
+    .getByLabel("First cut mode")
+    .selectOption({ label: "Draft and review" });
   try {
     await page.getByRole("button", { name: "Make first cut" }).click();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
@@ -194,6 +198,11 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
     reopened.getByText("Character · Captain", { exact: true }),
   ).toBeVisible();
   await expect(reopened.getByText("Total cut length · 20 s")).toBeVisible();
+  await reopened.getByRole("button", { name: "Generate", exact: true }).click();
+  await expect(reopened.getByLabel("Film job", { exact: true })).toContainText(
+    "Ready for review",
+    { timeout: 60000 },
+  );
   await reopened.getByRole("button", { name: "Review & export" }).click();
   const player = reopened.getByLabel("Draft player");
   await expect(player).toBeVisible({ timeout: 60000 });
@@ -206,6 +215,9 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
     Math.abs(frameNumbers(await mp4.body()).length - 480),
   ).toBeLessThanOrEqual(1);
   expect(generator.submissions).toHaveLength(4);
+  await expect(
+    reopened.getByRole("button", { name: "Render final" }),
+  ).toBeEnabled();
   const shots = generator.submissions.slice(2).map((g) => g["136"].inputs);
   expect(shots[0].prompt).toContain("extends a brass telescope");
   expect(shots[1].prompt).toContain("sees another ship");

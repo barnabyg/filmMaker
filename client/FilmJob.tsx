@@ -133,8 +133,14 @@ export function FilmJob({
       <div className="job-phase">
         <div role="status">
           <strong data-failed={cut.status === "failed"}>
-            {cut.pass === "draft" && "Draft · "}
-            {heading}
+            {cut.pass === "draft"
+              ? "Draft · "
+              : cut.approvedDraftId
+                ? "Final · "
+                : ""}
+            {cut.reviewDraft && phase === "ready"
+              ? "Ready for review"
+              : heading}
           </strong>{" "}
           · storyboard revision {cut.board.revision}
         </div>
@@ -228,11 +234,19 @@ export function FilmJob({
           disabled={retryDisabled}
           onClick={retry}
         >
-          {cut.pass === "draft" ? "Retry draft" : "Retry film"}
+          {cut.pass === "draft"
+            ? "Retry draft"
+            : cut.approvedDraftId
+              ? "Retry final"
+              : "Retry film"}
         </button>
       )}
       {retry && (
-        <p>Retry the saved storyboard and reuse compatible completed takes.</p>
+        <p>
+          {cut.approvedDraftId
+            ? "Retry the approved draft and reuse completed final takes."
+            : "Retry the saved storyboard and reuse compatible completed takes."}
+        </p>
       )}
       {cut.status === "failed" && !unresolved && (
         <p role="alert">

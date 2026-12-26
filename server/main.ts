@@ -24,6 +24,7 @@ import {
   takes,
 } from "./takes.ts";
 import { editFilm } from "./cut-editor.ts";
+import { promoteDraft } from "./promotion.ts";
 import { inspectPicture } from "./visual-review.ts";
 import { filmPath, previewPath } from "./assemble.ts";
 import {
@@ -424,13 +425,24 @@ async function projectRoute(
       if (data.action === "first-cut")
         return json(
           res,
-          makeFirstCut(project, parseBoard(data), data.settings),
+          makeFirstCut(
+            project,
+            parseBoard(data),
+            data.settings,
+            data.reviewDraft === true,
+          ),
           202,
         );
       if (data.action === "cancel") {
         json(res, cancelFilm(project.id, data.cutId));
         return;
       }
+      if (data.action === "promote")
+        return json(
+          res,
+          await promoteDraft(project, data.cutId, data.revision, data.jobId),
+          202,
+        );
       if (data.action === "preview-corrections" || data.action === "correct") {
         const preview = data.action === "preview-corrections";
         return json(
@@ -453,9 +465,10 @@ async function projectRoute(
           ? await generateFilm(project, data.revision, data.settings, {
               cutId: data.cutId,
             })
-          : data.action === "draft"
+          : data.action === "draft" || data.action === "review-draft"
             ? await generateFilm(project, data.revision, data.settings, {
                 draft: true,
+                review: data.action === "review-draft",
               })
             : data.action
               ? await editFilm(project, data)

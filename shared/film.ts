@@ -74,6 +74,9 @@ export interface Cut {
       | "Queued";
   };
   pass?: "draft";
+  reviewDraft?: boolean;
+  /** Immutable draft cut containing the approved takes, intervals and format. */
+  approvedDraftId?: number;
   target?: ExportSettings;
   projectId: string;
   board: Storyboard;
@@ -129,7 +132,10 @@ export interface FilmState {
   progress?: ShotProgress[];
   current?: Cut;
   retained?: Cut;
-  candidates?: Record<string, { id: string; seed: number; media: Media }[]>;
+  candidates?: Record<
+    string,
+    { id: string; seed: number; media: Media; draftTakeId?: string }[]
+  >;
 }
 
 export type ShotProgress = Pick<

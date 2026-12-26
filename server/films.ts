@@ -1,6 +1,6 @@
 import { beginTask } from "./activity.ts";
 import { randomInt } from "node:crypto";
-import { filmSize } from "../shared/production.ts";
+import { filmSize, isH3Film } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import {
   initialExport,
@@ -17,6 +17,7 @@ import { prepareShots } from "./film-shot.ts";
 import { proposeTimed } from "./planner.ts";
 import { projectImages } from "./assets.ts";
 import { resolveRuntime } from "../shared/timing.ts";
+import { promoteDraft } from "./promotion.ts";
 
 import { editorialDraft } from "./editorial.ts";
 import { continuationImpacts } from "./continuations.ts";
@@ -112,7 +113,7 @@ export function films(projectId: string): FilmState {
   const rows = db
     .prepare(`
     SELECT DISTINCT json_extract(c.record, '$.board.shots[' || choice.key || '].id') AS shot,
-      t.id, json_extract(t.record, '$.seed') AS seed, json_extract(t.record, '$.media') AS media, t.rowid AS sequence
+      t.id, json_extract(t.record, '$.seed') AS seed, json_extract(t.record, '$.draftTakeId') AS draftTakeId, json_extract(t.record, '$.media') AS media, t.rowid AS sequence
     FROM cuts c JOIN json_each(c.record, '$.takeIds') choice
     JOIN takes t ON t.id=choice.value
     WHERE c.project_id=? AND json_extract(c.record,'$.pass') IS ?
@@ -125,6 +126,7 @@ export function films(projectId: string): FilmState {
     candidates[shot].push({
       id: String(row.id),
       seed: Number(row.seed),
+      draftTakeId: row.draftTakeId ? String(row.draftTakeId) : undefined,
       media: JSON.parse(String(row.media)),
     });
   }
@@ -189,8 +191,11 @@ export function makeFirstCut(
   project: Project,
   board: Storyboard,
   requested: unknown,
+  reviewDraft: boolean,
 ) {
   const { id } = project;
+  if (reviewDraft && !isH3Film(board))
+    throw new FilmError("Draft and review requires an H3 film.");
   const target = exportSettings(board, requested);
   const settings = draftFormat(board, target);
   if (!settings) throw new FilmError("Choose a film aspect ratio in Brief.");
@@ -214,6 +219,7 @@ export function makeFirstCut(
       takeIds: [],
       pass: "draft",
       firstCut: { stage: "Planning" },
+      reviewDraft,
       settings,
       target,
       status: "preparing",
@@ -249,6 +255,7 @@ async function prepareFirstCut(project: Project, cut: Cut) {
     await generateFilm(project, cut.board.revision, cut.target, {
       draft: true,
       preparing: cut.id,
+      review: cut.reviewDraft,
     });
   } catch (error) {
     failPreparation(cut, error);
@@ -274,7 +281,7 @@ export async function generateFilm(
   requested: unknown,
   action?:
     | { cutId: unknown }
-    | { draft: true; preparing?: number }
+    | { draft: true; preparing?: number; review?: boolean }
     | { correct: unknown; preview: boolean; seed: unknown },
 ): Promise<FilmState> {
   const board = readStoryboard(project.id);
@@ -296,12 +303,24 @@ export async function generateFilm(
     throw new FilmError("The current cut changed. Preview corrections again.");
   if (retry && (previous?.status !== "failed" || previous.id !== retry.cutId))
     throw new FilmError("This failed film has already been replaced.");
+  if (retry && previous?.approvedDraftId)
+    return promoteDraft(
+      project,
+      previous.approvedDraftId,
+      revision,
+      previous.id,
+      previous,
+    );
   const base = current ?? (retry && previous);
   const format = current
     ? (current.target ?? current.settings)
     : (requested ?? previous?.target ?? previous?.settings);
   const target = exportSettings(board, format);
   const draft = base ? base.pass === "draft" : action && "draft" in action;
+  const reviewDraft =
+    base?.reviewDraft ?? (action && "draft" in action && action.review);
+  if (reviewDraft && !isH3Film(board))
+    throw new FilmError("Draft and review requires an H3 film.");
   const settings = draft ? draftFormat(board, target) : target;
   if (!settings)
     throw new FilmError(
@@ -368,6 +387,7 @@ export async function generateFilm(
         takeIds,
         settings,
         pass: draft ? "draft" : undefined,
+        reviewDraft,
         target: draft ? target : undefined,
         trims: sourceCut?.trims,
         sourceOffsets: sourceCut?.sourceOffsets,
@@ -587,6 +607,7 @@ export function assembleBoardEdit(
     board,
     settings: current.settings,
     pass: current.pass,
+    reviewDraft: current.reviewDraft,
     target: current.target,
     takeIds: draft.takeIds,
     failedJobId: latest?.status === "failed" ? latest.id : undefined,

@@ -75,8 +75,12 @@ export function newTake(
   };
   return take;
 }
-export function storeTake(take: Take) {
-  const graph = buildGraph(take);
+export function storedGraph(id: string): WorkflowGraph {
+  const row = db.prepare("SELECT graph FROM takes WHERE id=?").get(id);
+  if (!row) throw Error("The approved take graph is missing.");
+  return JSON.parse(String(row.graph));
+}
+export function storeTake(take: Take, graph = buildGraph(take)) {
   db.prepare(
     "INSERT INTO takes(id,project_id,record,graph) VALUES(?,?,?,?)",
   ).run(take.id, take.projectId, JSON.stringify(take), JSON.stringify(graph));
@@ -274,6 +278,20 @@ async function work() {
         !take.media.streams.includes("audio")
       )
         throw Error("H3 returned a video without its generated audio stream");
+      if (take.draftTakeId) {
+        const { width, height, frames, fps } = take.settings;
+        const video = take.media;
+        if (
+          video.width !== width ||
+          video.height !== height ||
+          video.frames !== frames ||
+          video.fps !== fps ||
+          Math.abs(video.duration - frames / fps) > 1 / fps
+        )
+          throw Error(
+            `Expected final footage at ${width} × ${height}, ${frames} frames at ${fps} fps. Received ${video.width} × ${video.height}, ${video.frames} frames at ${video.fps} fps, ${video.duration} s.`,
+          );
+      }
       if (!published) await rename(temp, file);
       take.status = "ready";
     } catch (error) {

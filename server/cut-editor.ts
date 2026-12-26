@@ -187,6 +187,7 @@ export async function editFilm(
         openingImage: update ? undefined : take.openingImage,
         continuation,
       });
+      replacement.draftTakeId = take.draftTakeId;
       storeTake(replacement);
       takeIds[i] = replacement.id;
       jobs.delete(i);
@@ -198,6 +199,7 @@ export async function editFilm(
       board,
       settings,
       pass: current.pass,
+      reviewDraft: current.reviewDraft,
       target: current.target,
       correctedFrom: current.correctedFrom,
       takeIds,

@@ -83,6 +83,7 @@ export async function startGenerator(
     freeVram: 2048,
     busyQueue: false,
     rejectSetting: false,
+    rejectSubmission: 0,
     missingNode: "",
     h3Width: { min: 32, max: 4096 },
     holdResponse: false,
@@ -231,6 +232,8 @@ export async function startGenerator(
         return;
       }
       submissions.push(graph);
+      if (faults.rejectSubmission === submissions.length)
+        return res.writeHead(400).end("Generator rejected shot");
       gpuEvents.push("submit");
       const prompt = graph["5"]?.inputs.text;
       if (prompt === "Cyclist stops") {

@@ -180,6 +180,8 @@ export async function prepareShots(
       }
       const candidate = candidates.get(shot.id);
       const previous = candidate && findTake(candidate.id);
+      if (previous?.draftTakeId && previous.profile === take.profile)
+        take.draftTakeId = previous.draftTakeId;
       const before =
         previous &&
         candidate &&

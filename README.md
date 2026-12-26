@@ -130,6 +130,20 @@ Save the desired final format in the storyboard. Open **Generate** to compare th
 
 Choose **Review cut** to play or download the verified MP4. The draft records the saved revision, takes, trims and final target. Unsaved storyboard edits stay separate. Retakes and trims apply to the current cut. The last finished film stays playable alongside a new draft. **Retry draft** reuses compatible completed shots and stays at draft resolution.
 
+### Approve an H3 draft
+
+For an H3 film, choose **Draft and review** in **Brief → First cut mode** before **Make first cut**, or in **Generate** for a saved storyboard. Wait for **Ready for review**. **Draft only** also lets you return later for the final pass. Neither starts final rendering on its own.
+
+In **Review & export**, play the draft. Choose **Use this take** to change a selection and apply any trims, source offsets or sound adjustments. **Render final** approves the displayed cut and saved revision. A newer edit requires a fresh review. Each independent shot uses its selected seed, submitted prompt, ordered images, workflow, sampler and timing at the recorded target size. Shots already at that size need no new render. If a final fails, both the draft and last finished film stay playable. **Generate → Retry final** reuses completed final shots.
+
+The [RTX 3090 study](docs/h3-pairs-3090.md) verified all ten videos across five pairs. Human scoring is pending. A shared seed can still produce different framing, motion, timing and sound. Compare the result in **Review shot**. Pause the take, then switch between **Show approved draft** and **Show final** at the same time. Use **Preview corrections** to replace one shot independently.
+
+For a guided check with synthetic media, run this command in PowerShell 7 from the repository root with dependencies installed, Chrome, FFmpeg and FFprobe available. Watch a fresh-seed retake start one second into the footage, then compare blue draft and red final at 2.75 seconds after restart. The failure scenario should keep both earlier players and retry only the rejected or wrong-size shot.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- draft-cut.spec.ts -g "H3 promotion|failed final" --headed --workers=1 --output=dist/t
+```
+
 To watch a fixture-only walkthrough, run this from the repository root with the project dependencies installed, Chrome, FFmpeg and FFprobe available.
 
 ```powershell

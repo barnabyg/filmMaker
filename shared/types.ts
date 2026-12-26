@@ -31,6 +31,7 @@ export interface Continuation {
 }
 export interface Take {
   id: string;
+  draftTakeId?: string;
   projectId: string;
   prompt: string;
   seed: number;
