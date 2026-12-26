@@ -112,7 +112,10 @@ export function Rendering({
     >
       <div className="production-pane render-watch">
         <div className="render-line">
-          <h2>{heading}</h2>
+          <h2>
+            {cut.pass === "draft" && "Draft · "}
+            {heading}
+          </h2>
           {!monitoring && (
             <button
               type="button"

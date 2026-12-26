@@ -1,4 +1,6 @@
 import type { planningProfiles, Storyboard } from "./storyboard.ts";
+import { isH3Film, presetSize } from "./production.ts";
+import { h3Profile } from "./h3.ts";
 import type { Continuation, Media, Take } from "./types.ts";
 export interface ExportSettings {
   width: number;
@@ -26,8 +28,44 @@ export const defaultExport: ExportSettings = {
   height: 320,
   fps: 16,
 };
+export function initialExport(board: Storyboard) {
+  return board.filmPreset && isH3Film(board)
+    ? { ...defaultExport, fps: h3Profile.settings.fps }
+    : defaultExport;
+}
+
+export function aspectRatio({ width, height }: ExportSettings) {
+  let a = width,
+    b = height;
+  while (b) [a, b] = [b, a % b];
+  return { x: width / a, y: height / a };
+}
+
+export function draftFormat(board: Storyboard, target: ExportSettings) {
+  if (!board.filmPreset || invalidExportField(target)) return;
+  const { width, height, fps } = target;
+  const preset =
+    width === height ? "square" : width > height ? "wide" : "portrait";
+  const size = presetSize(board, preset);
+  if (!board.h3Resolution || !isH3Film(board)) return { ...size, fps };
+  const limit = Math.max(size.width, size.height);
+  const longest = Math.max(width, height);
+  if (longest <= limit) return target;
+  // Prefer an exact ratio on H3's grid. If its smallest multiple is
+  // too large, align the scaled sides, keeping at least one grid cell.
+  const { x, y } = aspectRatio(target);
+  const multiple = Math.floor(limit / (32 * Math.max(x, y)));
+  if (multiple)
+    return { width: x * 32 * multiple, height: y * 32 * multiple, fps };
+  const scale = Math.max(limit / longest, 32 / Math.min(width, height));
+  const align = (side: number) => Math.round((side * scale) / 32) * 32;
+  return { width: align(width), height: align(height), fps };
+}
+
 export interface Cut {
   id: number;
+  pass?: "draft";
+  target?: ExportSettings;
   projectId: string;
   board: Storyboard;
   takeIds: string[];
@@ -70,6 +108,7 @@ export interface FilmState {
   latest?: Cut;
   progress?: ShotProgress[];
   current?: Cut;
+  retained?: Cut;
   candidates?: Record<string, { id: string; seed: number }[]>;
 }
 

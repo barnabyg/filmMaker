@@ -2,7 +2,8 @@ import { beginTask } from "./activity.ts";
 import { filmSize } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import {
-  defaultExport,
+  initialExport,
+  draftFormat,
   exportSettingsMessage,
   invalidExportField,
   type Cut,
@@ -42,14 +43,17 @@ export function findCut(id: number) {
       | undefined,
   );
 }
-function latest(projectId: string, ready = false) {
-  const status = ready ? " AND status='ready'" : "";
+function latest(projectId: string, readyPass?: "draft" | "film") {
+  // Cuts saved before draft rendering are finished films.
+  const status = readyPass
+    ? " AND status='ready' AND COALESCE(json_extract(record,'$.pass'),'film')=?"
+    : "";
   return read(
     db
       .prepare(
         `SELECT id,record FROM cuts WHERE project_id=?${status} ORDER BY id DESC LIMIT 1`,
       )
-      .get(projectId),
+      .get(projectId, ...(readyPass ? [readyPass] : [])),
   );
 }
 // A successful automatic edit updates the playable cut, but the last
@@ -90,6 +94,12 @@ function requireResolved(projectId: string) {
 }
 
 export function films(projectId: string): FilmState {
+  const finished = latest(projectId, "film"),
+    renderedDraft = latest(projectId, "draft");
+  const [current, retained] =
+    (renderedDraft?.id ?? 0) > (finished?.id ?? 0)
+      ? [renderedDraft, finished]
+      : [finished, renderedDraft];
   const candidates: NonNullable<FilmState["candidates"]> = Object.create(null);
   const rows = db
     .prepare(`
@@ -97,9 +107,10 @@ export function films(projectId: string): FilmState {
       t.id, json_extract(t.record, '$.seed') AS seed, t.rowid AS sequence
     FROM cuts c JOIN json_each(c.record, '$.takeIds') choice
     JOIN takes t ON t.id=choice.value
-    WHERE c.project_id=? AND json_extract(t.record,'$.status')='ready'
+    WHERE c.project_id=? AND json_extract(c.record,'$.pass') IS ?
+      AND json_extract(t.record,'$.status')='ready'
     ORDER BY sequence`)
-    .all(projectId);
+    .all(projectId, current?.pass ?? null);
   for (const row of rows) {
     const shot = String(row.shot);
     candidates[shot] ??= [];
@@ -128,7 +139,6 @@ export function films(projectId: string): FilmState {
       ...activityFor(take),
     };
   });
-  const current = latest(projectId, true);
   const draft = current && editorialDraft(current, readStoryboard(projectId));
   const impacts =
     current && draft && continuationImpacts(current, draft, new Set());
@@ -137,6 +147,7 @@ export function films(projectId: string): FilmState {
     unresolved: unresolved(projectId),
     progress,
     current,
+    retained,
     boardEdit:
       draft && impacts?.length
         ? { revision: draft.board.revision, affected: impacts }
@@ -146,7 +157,7 @@ export function films(projectId: string): FilmState {
 }
 export function exportSettings(
   board: Storyboard,
-  value: unknown = defaultExport,
+  value: unknown = initialExport(board),
 ): ExportSettings {
   const settings = board.filmPreset
     ? {
@@ -169,7 +180,7 @@ export async function generateFilm(
   project: Project,
   revision: unknown,
   requested: unknown,
-  retry?: { cutId: unknown },
+  action?: { cutId: unknown } | { draft: true },
 ): Promise<FilmState> {
   const board = readStoryboard(project.id);
   if (board.revision !== revision)
@@ -183,12 +194,21 @@ export async function generateFilm(
   requireResolved(project.id);
   const newest = latest(project.id);
   const previous = generationJob(newest);
+  const retry = action && "cutId" in action ? action : undefined;
   if (retry && (previous?.status !== "failed" || previous.id !== retry.cutId))
     throw new FilmError("This failed film has already been replaced.");
-  const settings = exportSettings(
+  const target = exportSettings(
     board,
-    requested ?? previous?.settings ?? defaultExport,
+    requested ?? previous?.target ?? previous?.settings,
   );
+  const draft = retry
+    ? previous?.pass === "draft"
+    : action && "draft" in action;
+  const settings = draft ? draftFormat(board, target) : target;
+  if (!settings)
+    throw new FilmError(
+      "Choose and save a film aspect ratio before rendering a draft.",
+    );
   const retryCut = retry &&
     previous && {
       ...previous,
@@ -204,6 +224,7 @@ export async function generateFilm(
     settings,
     undefined,
     retryCut,
+    draft ? target : undefined,
   );
   return startCut(project.id, () => {
     if (board.revision !== readStoryboard(project.id).revision)
@@ -223,6 +244,8 @@ export async function generateFilm(
       board,
       takeIds,
       settings,
+      pass: draft ? "draft" : undefined,
+      target: draft ? target : undefined,
       trims: retryCut?.trims,
       compareFirst: retryCut?.compareFirst,
       status: "rendering",
@@ -408,6 +431,8 @@ export function assembleBoardEdit(
     projectId,
     board,
     settings: current.settings,
+    pass: current.pass,
+    target: current.target,
     takeIds: draft.takeIds,
     failedJobId: latest?.status === "failed" ? latest.id : undefined,
     trims: current.trims,

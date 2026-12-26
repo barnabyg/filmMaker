@@ -50,6 +50,23 @@ export function checkGraph(
   for (const { class_type, inputs } of Object.values(graph)) {
     if (!info[class_type])
       throw new InputError(`ComfyUI node unavailable: ${class_type}`);
+    const spec = info[class_type].input;
+    for (const axis of ["width", "height"]) {
+      const value = inputs[axis];
+      if (typeof value !== "number") continue;
+      const definition = spec?.required?.[axis] ?? spec?.optional?.[axis];
+      const limits = definition?.[1] as
+        | { min?: number; max?: number }
+        | undefined;
+      if (
+        (limits?.min !== undefined && value < limits.min) ||
+        (limits?.max !== undefined && value > limits.max)
+      )
+        throw new InputError(
+          `${inputs.width} × ${inputs.height} is unsupported by ${class_type}. Choose a ${axis} from ${limits.min ?? 1} to ${limits.max ?? 4096} pixels.`,
+          { field: "check" },
+        );
+    }
     const field = loaderFields[class_type];
     if (
       field &&
