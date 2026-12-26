@@ -41,6 +41,19 @@
 .render-empty .generation-state {
   max-width: 36rem;
 }
+.render-empty [aria-label="Correction preview"] {
+  max-width: min(100%, 48rem);
+  overflow-wrap: anywhere;
+}
+.correction-shot {
+  color: #bed0d9;
+  margin-bottom: 8px;
+}
+.render-empty [aria-label="Correction preview"] ul {
+  text-align: left;
+  overflow-y: auto;
+  max-height: 30vh;
+}
 .render-empty {
   justify-items: center;
   align-content: safe center;

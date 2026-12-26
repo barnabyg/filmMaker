@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import type { Cut } from "../shared/film.ts";
 import { writeFile, readFile } from "node:fs/promises";
 import { startGenerator } from "./generator.ts";
 import {
@@ -30,6 +32,134 @@ async function firstCut(
     .click();
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
 }
+
+test("preview corrections compares a saved prompt with the selected takes and replaces just one of four", async ({
+  page,
+}, info) => {
+  test.setTimeout(300000);
+  const generator = await startGenerator(info.outputPath("backend"));
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    await firstCut(page, studio.url, [
+      "Silent red light",
+      "Blue bell rings",
+      "Train arrives",
+      "Train departs",
+    ]);
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const id = new URL(page.url()).searchParams.get("project");
+    const endpoint = `${studio.url}/api/projects/${id}/films`;
+    const current = async (): Promise<Cut> =>
+      (await (await page.request.get(endpoint)).json()).current;
+    const hash = async (path: string) => {
+      const response = await page.request.get(studio.url + path);
+      expect(response.ok()).toBeTruthy();
+      return createHash("sha256")
+        .update(await response.body())
+        .digest("hex");
+    };
+    const initial = await current();
+    const unchanged = async (cut: Cut) =>
+      Promise.all(
+        [0, 1, 3].map(async (i) => {
+          const take = cut.takeIds[i];
+          return [take, await hash(`/api/takes/${take}/media`)];
+        }),
+      );
+    const originals = await unchanged(initial);
+    const film = `/api/films/${initial.id}/media`;
+    const originalFilm = await hash(film);
+    await button("Storyboard").click();
+    await page.getByRole("button", { name: /^3\. Train arrives/ }).click();
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("Train arrives at the west platform");
+    await button("Save storyboard").click();
+    await button("Generate").click();
+    await expect(button("Preview corrections")).toBeEnabled();
+    await button("Preview corrections").click();
+    const plan = page.getByRole("region", { name: "Correction preview" });
+    await expect(plan).toBeFocused();
+    await expect(button("Apply corrections")).toBeInViewport({ ratio: 1 });
+    await expect(plan.getByRole("listitem")).toHaveText([
+      /Shot 1.*Reuse/,
+      /Shot 2.*Reuse/,
+      /Shot 3.*Render.*prompt/i,
+      /Shot 4.*Reuse/,
+    ]);
+    expect(generator.submissions).toHaveLength(4);
+    await button("Apply corrections").click();
+    await button("Review & export").click();
+    await expect(page.getByLabel("Film player")).not.toHaveAttribute(
+      "src",
+      film,
+      { timeout: 60000 },
+    );
+    const corrected = await current();
+    expect(generator.submissions).toHaveLength(5);
+    expect(generator.submissions[4]["5"].inputs.text).toBe(
+      "Train arrives at the west platform",
+    );
+    expect(generator.submissions[4]["10"].inputs.noise_seed).toBe(
+      generator.submissions[2]["10"].inputs.noise_seed,
+    );
+    expect(await unchanged(corrected)).toEqual(originals);
+    await expect(
+      page.getByRole("link", { name: "Play previous cut" }),
+    ).toHaveAttribute("href", film);
+    expect(await hash(film)).toBe(originalFilm);
+    expect(corrected.takeIds[2]).not.toBe(initial.takeIds[2]);
+    await page
+      .getByLabel("Review shot")
+      .selectOption(initial.board.shots[2].id);
+    await page.getByLabel("Review take").selectOption(initial.takeIds[2]);
+    await button("Use this take").click();
+    await expect
+      .poll(async () => (await current()).takeIds, { timeout: 60000 })
+      .toEqual(initial.takeIds);
+    await button("Generate").click();
+    await button("Preview corrections").click();
+    await expect(plan.getByRole("listitem").nth(2)).toHaveText(
+      /Shot 3.*Render.*prompt/i,
+    );
+    await button("Storyboard").click();
+    await button("Lock shot").click();
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 3",
+    );
+    await button("Review & export").click();
+    await expect(
+      page.getByLabel("Retake shot 3", { exact: true }),
+    ).toBeDisabled();
+    const selected = await current();
+    const stale = await page.request.post(endpoint, {
+      data: {
+        action: "correct",
+        cutId: selected.id,
+        revision: 2,
+        seed: "same",
+      },
+    });
+    expect(stale.status()).toBe(409);
+    const locked = await page.request.post(endpoint, {
+      data: {
+        action: "retake",
+        shotIds: [initial.board.shots[2].id],
+        cutId: selected.id,
+        selection: "automatic",
+        seed: "fresh",
+      },
+    });
+    expect(locked.ok()).toBeFalsy();
+    expect(generator.submissions).toHaveLength(5);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
 
 test("a filmmaker editing shot 1 can compare retakes of only the marked shots in the current cut", async ({
   page,

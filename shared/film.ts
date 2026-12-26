@@ -78,6 +78,7 @@ export interface Cut {
   cancelRequested?: boolean;
   cancelledAtRevision?: number;
   failedJobId?: number;
+  correctedFrom?: number;
   startedAt?: number;
   finishedAt?: number;
   status:
@@ -99,6 +100,12 @@ export interface ContinuationImpact {
   downstream: boolean;
 }
 export interface FilmState {
+  correction?: {
+    cutId: number;
+    revision: number;
+    settings: ExportSettings;
+    changes: { render: boolean; reason: string }[];
+  };
   unresolved?: {
     takeId: string;
     shot: number;

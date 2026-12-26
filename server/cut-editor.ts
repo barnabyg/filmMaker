@@ -140,6 +140,11 @@ export async function editFilm(
     )
       throw new FilmError("The current cut changed during preflight.");
     const visiting = new Set<number>();
+    const locked = new Set(
+      readStoryboard(project.id)
+        .shots.filter((s) => s.locked)
+        .map((s) => s.id),
+    );
     function render(i: number) {
       if (!jobs.has(i)) return;
       if (visiting.has(i))
@@ -148,6 +153,10 @@ export async function editFilm(
         );
       visiting.add(i);
       const shot = board.shots[i];
+      if (locked.has(shot.id))
+        throw new FilmError(
+          `Shot ${i + 1} is locked. Unlock it before rendering a replacement.`,
+        );
       const update = updates.get(i);
       if (update && !update.proposed.binding?.pinnedTake)
         render(update.source - 1);
@@ -184,6 +193,7 @@ export async function editFilm(
       settings,
       pass: current.pass,
       target: current.target,
+      correctedFrom: current.correctedFrom,
       takeIds,
       trims,
       sourceOffsets,
