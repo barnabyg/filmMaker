@@ -1,5 +1,5 @@
 import type { Score, Verdict } from "./review-score.ts";
-export const visualVersion = "picture@2";
+export const visualVersion = "picture@3";
 export interface VisualFrame {
   frame: number;
   jpeg: string;

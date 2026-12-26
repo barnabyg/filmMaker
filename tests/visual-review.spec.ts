@@ -161,7 +161,10 @@ async function localVision() {
       return res.end(JSON.stringify({ done: !settings.unloadFailed }));
     }
     if (req.url !== "/api/chat") return res.writeHead(404).end();
-    if (data.think !== false)
+    if (
+      data.think !== false ||
+      !data.messages[0].content.includes("compact JSON")
+    )
       return res.end(JSON.stringify({ done: true, done_reason: "length" }));
     const prompt = data.messages.at(-1);
     prompts.push(prompt);
@@ -271,7 +274,7 @@ test("visual findings cite real evidence and distinguish a permitted jump from a
     );
     expect(report).toMatchObject({
       status: "needs-attention",
-      score: { verdict: "fail", evaluator: "picture@2/test:local/fixture" },
+      score: { verdict: "fail", evaluator: "picture@3/test:local/fixture" },
       cutId: original.id,
       takeIds: original.takeIds,
       model: "test:local",
