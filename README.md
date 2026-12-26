@@ -151,7 +151,7 @@ If a pinned source is smaller than the target, choose a full-size take or clear 
 For a synthetic mixed-film check from the repository root with dependencies installed, Chrome, FFmpeg and FFprobe available, run the following in PowerShell 7. Watch the cyclist workflow recover from a rejected source without repeating H3. The exported 20-second film should show matching bars across the first join and audible sound in the last ten seconds.
 
 ```powershell
-$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- auto-refs.spec.ts -g "mixed cyclist" --headed --output=dist/t
+$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- first-cut.spec.ts -g "mixed cyclist" --headed --output=dist/t
 ```
 
 The [RTX 3090 study](docs/h3-pairs-3090.md) verified all ten videos across five pairs. Human scoring is pending. A shared seed can still produce different framing, motion, timing and sound. Compare the result in **Review shot**. Pause the take, then switch between **Show approved draft** and **Show final** at the same time. Use **Preview corrections** to replace one shot independently.
@@ -381,7 +381,7 @@ The qualified text graph generates 17 frames for cuts up to 1.0625 s, or 81 fram
 To watch recovery without a GPU, run this command in PowerShell 7 from the repository root with Node.js 24.24+, npm dependencies, Chrome, FFmpeg and FFprobe installed. It launches isolated studios with synthetic footage and local test generators.
 
 ```powershell
-$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- auto-refs.spec.ts recovery.spec.ts draft-cut.spec.ts -g "pause finishes|cancel during|lost reference|malformed and incomplete|interrupting assembly|H3 promotion freezes" --headed --workers=1 --output=dist/t
+$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- first-cut.spec.ts recovery.spec.ts draft-cut.spec.ts -g "pause finishes|cancel during|lost reference|malformed and incomplete|interrupting assembly|H3 promotion freezes" --headed --workers=1 --output=dist/t
 ```
 
 Watch **Generate** after each restart. A paused job should show one completed reference and wait for **Resume film**. Cancellation should leave that image in the library. Rechecking an uncertain job should retrieve its original result. In **Review & export**, the selected draft and its final should both play, and a trimmed replacement should be available even while a temporary file is locked.
