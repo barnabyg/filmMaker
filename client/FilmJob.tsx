@@ -1,7 +1,12 @@
 import { shotTitle } from "./shotTitle.ts";
 import { type Ref, useImperativeHandle, useRef } from "react";
 import "./film-job.css";
-import type { Cut, FilmState } from "../shared/film.ts";
+import {
+  pendingPromotion,
+  remainingRenders,
+  type Cut,
+  type FilmState,
+} from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
 
 export const labels: Record<Take["status"], string> = {
@@ -58,7 +63,13 @@ export function describeJob({
     rendering:
       active >= 0 ? `Rendering ${active + 1} of ${progress.length}` : "Queued",
     assembling: "Assembling",
-    ready: "",
+    ready: pendingPromotion(cut)
+      ? "Checking final workflow"
+      : cut?.repair?.attention &&
+          !cut.automatic?.acceptedAt &&
+          !cut.automatic?.cancelledAt
+        ? "Needs attention"
+        : "",
     review: cut?.repair?.attention ? "Needs attention" : "",
     failed: "Needs attention",
   }[phase];
@@ -71,6 +82,12 @@ export function describeJob({
   return { active, completed, phase, navigation } as const;
 }
 export type JobSummary = ReturnType<typeof describeJob>;
+function memory(bytes?: number) {
+  if (bytes === undefined) return "Unavailable";
+  return bytes < 1024 ** 2
+    ? `${Math.round(bytes / 1024)} KiB`
+    : `${Math.round(bytes / 1024 ** 2)} MiB`;
+}
 export function FilmJob({
   job: { active, completed, phase },
   viewPrompt,
@@ -109,6 +126,9 @@ export function FilmJob({
     0,
   );
   const running = cut.status === "rendering";
+  const automatic = cut.automatic;
+  const start =
+    automatic?.draft?.finishedAt ?? automatic?.startedAt ?? cut.startedAt;
   const preparing = cut.status === "preparing";
   const detailsButton = useRef<HTMLButtonElement>(null);
   const details = useRef<HTMLDialogElement>(null);
@@ -133,7 +153,13 @@ export function FilmJob({
     cancelled: "Film cancelled",
     rendering: "Rendering film",
     assembling: "Assembling film",
-    ready: "Film complete",
+    ready: pendingPromotion(cut)
+      ? "Checking final workflow"
+      : cut.automatic?.cancelledAt
+        ? "Automatic final cancelled"
+        : cut.repair?.attention && !cut.automatic?.acceptedAt
+          ? "Needs attention"
+          : "Film complete",
     review: cut.repair?.attention
       ? "Needs attention"
       : cut.repair?.passed
@@ -191,10 +217,16 @@ export function FilmJob({
         )}
         <p>
           Elapsed ·{" "}
-          {cut.startedAt
-            ? elapsed((cut.finishedAt ?? Date.now()) - cut.startedAt)
+          {start
+            ? elapsed((cut.finishedAt ?? Date.now()) - start)
             : "Unavailable"}
         </p>
+        {automatic && cut.repair && (
+          <p>
+            Peak VRAM · {memory(automatic.peakVram)} ·{" "}
+            {remainingRenders(cut.repair)} of {cut.repair.ceiling} renders left
+          </p>
+        )}
       </div>
       <button
         type="button"
@@ -220,24 +252,41 @@ export function FilmJob({
                 : "Pause after active shot"}
           </button>
         )}
-      {(preparing || (running && queued)) && !cut.cancelRequested && (
+      {pendingPromotion(cut) && (
         <button
           type="button"
           disabled={pending}
           onClick={() => {
             if (
               window.confirm(
-                preparing
-                  ? "Cancel preparation? The active task will finish. Completed references will be kept. You cannot resume this run."
-                  : "Cancel remaining shots? Any active shot will finish. All other queued shots in this film will be skipped. Completed takes and the previous cut will be kept. You cannot resume this run.",
+                "Cancel final rendering and keep the checked draft?",
               )
             )
               submit("cancel");
           }}
         >
-          {preparing ? "Cancel preparation" : "Cancel remaining shots"}
+          Cancel automatic final
         </button>
       )}
+      {(preparing || (running && (queued || cut.automatic))) &&
+        !cut.cancelRequested && (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              if (
+                window.confirm(
+                  preparing
+                    ? "Cancel preparation? The active task will finish. Completed references will be kept. You cannot resume this run."
+                    : "Cancel remaining shots? Any active shot will finish. All other queued shots in this film will be skipped. Completed takes and the previous cut will be kept. You cannot resume this run.",
+                )
+              )
+                submit("cancel");
+            }}
+          >
+            {preparing ? "Cancel preparation" : "Cancel remaining shots"}
+          </button>
+        )}
       {unresolved && (
         <p role="alert">
           Shot {unresolved.shot} submission unconfirmed · revision{" "}
@@ -312,6 +361,29 @@ export function FilmJob({
           Close job details
         </button>
         <h3>Film job · revision {cut.board.revision}</h3>
+        {automatic && cut.repair && (
+          <>
+            <p>
+              Total elapsed ·{" "}
+              {elapsed((cut.finishedAt ?? Date.now()) - automatic.startedAt)} ·
+              Peak VRAM sampled on device during rendering
+            </p>
+            {automatic.draft && (
+              <p>
+                Draft ·{" "}
+                {elapsed(automatic.draft.finishedAt - automatic.startedAt)} ·
+                Peak VRAM {memory(automatic.draft.peakVram)} ·{" "}
+                {automatic.draft.verdict}
+              </p>
+            )}
+            <p>{cut.repair.attention ?? cut.repair.passed}</p>
+            {cut.repair.decisions.map((d) => (
+              <p key={d.selection}>
+                {d.pass} · Shot {d.shot} · {d.reason} · {d.change}
+              </p>
+            ))}
+          </>
+        )}
         <p>
           Last backend update ·{" "}
           {lastUpdate > 0 && lastUpdate >= (cut.startedAt ?? 0) ? (

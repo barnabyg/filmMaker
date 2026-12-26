@@ -1,4 +1,5 @@
 import { FilmFormat } from "./FilmFormat.tsx";
+import { automaticOption } from "../shared/automatic.ts";
 import { VisualReview } from "./VisualReview.tsx";
 import { CutRepairs } from "./CutRepairs.tsx";
 import { CorrectionPreview } from "./CorrectionPreview.tsx";
@@ -21,6 +22,8 @@ import {
   cutTimeline,
   invalidExportField,
   draftFormat,
+  awaitingDecision,
+  pendingPromotion,
   aspectRatio,
   initialExport,
   type FilmState,
@@ -173,8 +176,10 @@ export function FilmStudio({
         }
       : null);
   const [chosenFormat, setChosenFormat] = useState(false);
-  const [reviewMode, setReviewMode] = useState<boolean>();
-  const reviewDraft = reviewMode ?? latest?.reviewDraft ?? false;
+  const [mode, setMode] = useState<string>();
+  const automatic = mode === "automatic";
+  const [limit, setLimit] = useState("6");
+  const reviewDraft = mode ? mode === "review" : (latest?.reviewDraft ?? false);
   const guided = stage === "Brief" && !board.shots.length && firstCut;
   const formatBoard: Storyboard =
     guided &&
@@ -193,13 +198,18 @@ export function FilmStudio({
   };
   const { width, height, fps } = output;
   const draft = draftFormat(formatBoard, output);
+  const option = automaticOption(film.automatic, formatBoard, draft, output);
   useEffect(
     () => onOutput({ width, height, fps }),
     [onOutput, width, height, fps],
   );
   const monitoring =
     latest?.status === "rendering" || latest?.status === "assembling";
-  const busy = pending || monitoring || latest?.status === "preparing";
+  const busy =
+    pending ||
+    monitoring ||
+    pendingPromotion(latest) ||
+    latest?.status === "preparing";
   const blocker = !loaded
     ? pollError || "Loading film export."
     : busy
@@ -359,20 +369,39 @@ export function FilmStudio({
             <label>
               First cut mode
               <select
-                value={reviewDraft ? "review" : "draft"}
+                value={mode ?? (reviewDraft ? "review" : "draft")}
                 disabled={busy || disabled}
-                onChange={(e) => setReviewMode(e.target.value === "review")}
+                onChange={(e) => setMode(e.target.value)}
               >
                 <option value="draft">Draft only</option>
                 <option value="review">Draft and review</option>
+                <option value="automatic" disabled={!option.id}>
+                  Automatic
+                </option>
               </select>
             </label>
+            {option.reason && <p>{option.reason}</p>}
+            {automatic && (
+              <label>
+                Extra video render limit
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={limit}
+                  disabled={busy || disabled}
+                  onChange={(e) => setLimit(e.target.value)}
+                />
+              </label>
+            )}
             <p>
               Save the brief, create missing references, plan shots and render a
               playable draft.{" "}
-              {reviewDraft
-                ? "Review the cut before choosing Render final."
-                : "Stop after the draft."}
+              {automatic
+                ? "Check picture and sound, repair within budget and render final if the draft passes. Check the final again."
+                : reviewDraft
+                  ? "Review the cut before choosing Render final."
+                  : "Stop after the draft."}
             </p>
             <button
               type="button"
@@ -384,6 +413,11 @@ export function FilmStudio({
                 !!unresolved ||
                 !!latest?.firstCut?.reference ||
                 !draft ||
+                (automatic &&
+                  (!option.id ||
+                    !limit ||
+                    !Number.isSafeInteger(Number(limit)) ||
+                    Number(limit) < 0)) ||
                 !board.brief.scenario.trim() ||
                 !!resolveRuntime(board.brief).blocker
               }
@@ -391,6 +425,8 @@ export function FilmStudio({
                 submit({
                   ...formatBoard,
                   action: "first-cut",
+                  automatic,
+                  ceiling: Number(limit),
                   reviewDraft,
                   settings: output,
                 })
@@ -525,7 +561,7 @@ export function FilmStudio({
       >
         <div className={reviewing ? "production-pane current-cut" : undefined}>
           <div hidden={!reviewing}>
-            {loaded && !current && (
+            {loaded && !current && !awaitingDecision(latest) && (
               <div className="preview-message">
                 <strong>No cut yet</strong>
                 <p>
@@ -668,6 +704,48 @@ export function FilmStudio({
                 submit({ action: "repair", cutId: current?.id, ceiling })
               }
             />
+          )}
+          {reviewing && latest && awaitingDecision(latest) && (
+            <section>
+              <h3>Review the {latest.pass ?? "final"} before accepting</h3>
+              <video
+                aria-label={latest.pass ? "Draft preview" : "Final preview"}
+                controls
+                preload="metadata"
+                src={`/api/films/${latest.id}/preview`}
+              >
+                <track kind="captions" />
+              </video>
+              <p>
+                Watch the whole cut with sound. Accept only if you agree with
+                the difference.{" "}
+                {latest.pass
+                  ? "You can choose Render final later."
+                  : "Acceptance makes this the finished film."}
+              </p>
+              {latest.board.revision !== revision && (
+                <p>The storyboard changed. Review the latest revision.</p>
+              )}
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  dirty ||
+                  disabled ||
+                  !!unresolved ||
+                  latest.board.revision !== revision
+                }
+                onClick={() =>
+                  submit({
+                    action: "accept-review",
+                    cutId: latest.id,
+                    revision,
+                  })
+                }
+              >
+                Accept reviewed {latest.pass ?? "final"}
+              </button>
+            </section>
           )}
           {reviewing && current && (
             <AudioReview

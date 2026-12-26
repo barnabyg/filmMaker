@@ -23,9 +23,11 @@ export function CutRepairs({
           <p role="status">
             {latest?.status === "cancelled"
               ? "Repairs cancelled"
-              : run.attention
-                ? `Needs attention · ${run.attention}`
-                : (run.passed ?? "Checking picture, sound and joins…")}
+              : latest?.automatic?.acceptedAt
+                ? `Accepted after manual review · ${run.attention}`
+                : run.attention
+                  ? `Needs attention · ${run.attention}`
+                  : (run.passed ?? "Checking picture, sound and joins…")}
           </p>
           <p>
             {remainingRenders(run)} of {run.ceiling} renders left

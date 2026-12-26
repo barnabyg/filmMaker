@@ -1,5 +1,6 @@
 import type { planningProfiles, Storyboard } from "./storyboard.ts";
 import type { AudioEdit } from "./audio.ts";
+import type { Availability } from "./automatic.ts";
 import { isH3Film, presetSize } from "./production.ts";
 import { h3Profile } from "./h3.ts";
 import type { Continuation, Media, Take } from "./types.ts";
@@ -74,6 +75,14 @@ export interface ReferenceSubmission {
 }
 export interface Cut {
   id: number;
+  automatic?: {
+    qualification: string;
+    startedAt: number;
+    acceptedAt?: number;
+    cancelledAt?: number;
+    peakVram?: number;
+    draft?: { finishedAt: number; peakVram?: number; verdict: string };
+  };
   repair?: {
     source?: number;
     ceiling: number;
@@ -144,6 +153,23 @@ export interface ContinuationImpact {
   downstream: boolean;
 }
 export type RepairRun = NonNullable<Cut["repair"]>;
+export function awaitingDecision(cut?: Cut) {
+  return !!(
+    cut?.automatic &&
+    cut.status === "review" &&
+    cut.media &&
+    cut.repair?.attention
+  );
+}
+export function pendingPromotion(cut?: Cut) {
+  return !!(
+    cut?.automatic &&
+    cut.status === "ready" &&
+    cut.pass === "draft" &&
+    cut.repair?.passed &&
+    !cut.repair.attention
+  );
+}
 export function remainingRenders(run: RepairRun) {
   return run.ceiling - run.decisions.flatMap((d) => d.renders).length;
 }
@@ -159,6 +185,7 @@ export function remainingRetakes(
   );
 }
 export interface FilmState {
+  automatic?: Availability;
   correction?: {
     cutId: number;
     revision: number;

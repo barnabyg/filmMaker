@@ -1,4 +1,6 @@
 import { beginTask } from "./activity.ts";
+import { automaticOption } from "../shared/automatic.ts";
+import { availability } from "./automatic.ts";
 import { checkRepair } from "./repairs.ts";
 import { randomInt } from "node:crypto";
 import { filmSize } from "../shared/production.ts";
@@ -6,6 +8,8 @@ import type { Storyboard } from "../shared/storyboard.ts";
 import {
   initialExport,
   draftFormat,
+  awaitingDecision,
+  pendingPromotion,
   exportSettingsMessage,
   invalidExportField,
   type Cut,
@@ -20,7 +24,7 @@ import {
   collectReference,
   type SaveReference,
 } from "./reference-submission.ts";
-import { freeGenerator } from "./generator.ts";
+import { freeGenerator, usedVram } from "./generator.ts";
 import { projectImages } from "./assets.ts";
 import { resolveRuntime } from "../shared/timing.ts";
 import { promoteDraft } from "./promotion.ts";
@@ -162,6 +166,7 @@ export function films(projectId: string): FilmState {
     current && draft && continuationImpacts(current, draft, new Set());
   return {
     latest: cut,
+    automatic: availability(),
     unresolved: unresolved(projectId),
     progress,
     current,
@@ -199,11 +204,16 @@ export function makeFirstCut(
   board: Storyboard,
   requested: unknown,
   reviewDraft: boolean,
+  automatic: boolean,
+  ceiling: unknown = 6,
 ) {
   const { id } = project;
   const target = exportSettings(board, requested);
   const settings = draftFormat(board, target);
   if (!settings) throw new FilmError("Choose a film aspect ratio in Brief.");
+  const option = automaticOption(availability(), board, settings, target);
+  if (automatic && option.reason) throw new FilmError(option.reason);
+  if (automatic) validateCeiling(ceiling);
   const { blocker } = resolveRuntime(board.brief);
   if (blocker) throw new FilmError(blocker);
   if (!board.brief.scenario.trim())
@@ -224,6 +234,13 @@ export function makeFirstCut(
       takeIds: [],
       pass: "draft",
       firstCut: { stage: "Planning" },
+      automatic:
+        automatic && option.id
+          ? { qualification: option.id, startedAt: Date.now() }
+          : undefined,
+      repair: automatic
+        ? { ceiling: Number(ceiling), decisions: [] }
+        : undefined,
       reviewDraft,
       settings,
       target,
@@ -410,6 +427,21 @@ export async function generateFilm(
   const reviewDraft =
     base?.reviewDraft ?? (action && "draft" in action && action.review);
   const settings = draft ? draftFormat(board, target) : target;
+  const preparing =
+    action &&
+    "draft" in action &&
+    action.preparing === newest?.id &&
+    action.preparing !== undefined
+      ? newest
+      : undefined;
+  if (preparing?.automatic) {
+    const option = automaticOption(availability(), board, settings, target);
+    if (option.id !== preparing.automatic.qualification)
+      throw new FilmError(
+        option.reason ??
+          "Automatic qualification changed. Choose Draft and review.",
+      );
+  }
   if (!settings)
     throw new FilmError(
       "Choose and save a film aspect ratio before rendering a draft.",
@@ -475,6 +507,8 @@ export async function generateFilm(
         takeIds,
         settings,
         pass: draft ? "draft" : undefined,
+        automatic: preparing?.automatic,
+        repair: preparing?.repair,
         reviewDraft,
         target: draft ? target : undefined,
         trims: sourceCut?.trims,
@@ -488,6 +522,14 @@ export async function generateFilm(
     },
     action && "draft" in action ? action.preparing : undefined,
   );
+}
+function validateCeiling(ceiling: unknown): asserts ceiling is number {
+  if (
+    typeof ceiling !== "number" ||
+    !Number.isSafeInteger(ceiling) ||
+    ceiling < 0
+  )
+    throw new FilmError("Choose a nonnegative whole render limit.");
 }
 export function startRepair(
   projectId: string,
@@ -504,12 +546,7 @@ export function startRepair(
     current.board.revision !== readStoryboard(projectId).revision
   )
     throw new FilmError("Review the latest saved cut before repairing again.");
-  if (
-    typeof ceiling !== "number" ||
-    !Number.isSafeInteger(ceiling) ||
-    ceiling < 0
-  )
-    throw new FilmError("Choose a nonnegative whole render limit.");
+  validateCeiling(ceiling);
   return startCut(projectId, () => ({
     ...current,
     media: undefined,
@@ -519,6 +556,37 @@ export function startRepair(
   }));
 }
 
+export function acceptReview(
+  projectId: string,
+  cutId: unknown,
+  revision: unknown,
+) {
+  const cut = latest(projectId);
+  if (
+    !cut?.automatic ||
+    cut.id !== cutId ||
+    !awaitingDecision(cut) ||
+    cut.board.revision !== revision ||
+    readStoryboard(projectId).revision !== revision
+  )
+    throw new FilmError(
+      "The cut or storyboard changed. Review the latest version.",
+    );
+  requireResolved(projectId);
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (cut.repair?.correctedPrompt)
+      cut.board = saveStoryboard(projectId, { ...cut.board });
+    cut.automatic.acceptedAt = Date.now();
+    cut.status = "ready";
+    save(cut);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  return films(projectId);
+}
 export function requireAvailableReferences(projectId: string) {
   const pending = latest(projectId);
   if (pending?.status === "preparing")
@@ -612,9 +680,23 @@ function finishCancellation(cut: Cut) {
 export function cancelFilm(projectId: string, cutId: unknown) {
   const cut = latest(projectId);
   if (
+    cut?.automatic &&
+    cut.id === cutId &&
+    cut.repair &&
+    pendingPromotion(cut)
+  ) {
+    cut.automatic.cancelledAt = Date.now();
+    cut.repair.attention =
+      "Automatic final cancelled. Review your draft to render manually.";
+    save(cut);
+    return films(projectId);
+  }
+  if (
     cut &&
     cut.id === cutId &&
-    (cut.status === "cancelled" || cut.cancelRequested)
+    (cut.status === "cancelled" ||
+      cut.cancelRequested ||
+      cut.automatic?.cancelledAt)
   )
     return films(projectId);
   if (cut && cut.id === cutId && cut.status === "preparing") {
@@ -788,9 +870,49 @@ export function assembleBoardEdit(
   }));
 }
 
+async function promoteAutomatic(cut: Cut) {
+  if (!cut.repair) return;
+  try {
+    const project = projects().find((p) => p.id === cut.projectId);
+    if (project)
+      await promoteDraft(
+        project,
+        cut.id,
+        cut.board.revision,
+        cut.id,
+        undefined,
+        true,
+      );
+  } catch (error) {
+    const pending = latest(cut.projectId);
+    if (pending?.id !== cut.id || !pendingPromotion(pending)) return;
+    cut.repair.attention = (error as Error).message;
+    save(cut);
+  }
+}
+
+let nextSample = 0;
+function sampleVram(cut: Cut) {
+  if (Date.now() < nextSample) return;
+  nextSample = Date.now() + 1000;
+  void usedVram().then((bytes) => {
+    if (bytes === undefined) return;
+    const current = findCut(cut.id);
+    if (
+      current?.automatic &&
+      current.status === "rendering" &&
+      (current.automatic.peakVram ?? -1) < bytes
+    ) {
+      current.automatic.peakVram = bytes;
+      save(current);
+    }
+  });
+}
 async function complete(cut: Cut) {
   try {
     const selected = cut.takeIds.map(findTake);
+    if (cut.automatic && selected.some((take) => take?.status === "rendering"))
+      sampleVram(cut);
     if (
       selected.some(
         (take) =>
@@ -805,6 +927,37 @@ async function complete(cut: Cut) {
         throw Error(`Shot ${index + 1}: ${take?.error ?? "Take is missing"}`);
       if (take.status !== "ready") return;
       takes.push(take);
+    }
+    if (cut.automatic) {
+      const draft = cut.pass
+        ? cut
+        : cut.approvedDraftId
+          ? findCut(cut.approvedDraftId)
+          : undefined;
+      if (!draft?.target) throw new FilmError("Review the missing draft.");
+      const option = automaticOption(
+        availability(),
+        cut.board,
+        draft.settings,
+        draft.target,
+      );
+      if (!option.id || option.id !== cut.automatic.qualification)
+        throw new FilmError(
+          option.reason ??
+            "Automatic qualification changed. Review the footage manually.",
+        );
+      for (const [i, take] of takes.entries()) {
+        const { width, height } = cut.settings;
+        if (
+          take.media?.width !== width ||
+          take.media.height !== height ||
+          take.media.frames !== take.settings.frames ||
+          take.media.fps !== take.settings.fps
+        )
+          throw new FilmError(
+            `Shot ${i + 1} needs ${width} × ${height}, ${take.settings.frames} frames at ${take.settings.fps} fps. Review the generator output.`,
+          );
+      }
     }
     if (cut.compareFirst) {
       cut.finishedAt = Date.now();
@@ -851,6 +1004,7 @@ async function complete(cut: Cut) {
         throw error;
       }
       if (next?.jobs.length) drain();
+      if (pendingPromotion(cut)) void promoteAutomatic(cut);
       return;
     }
     cut.status = "ready";
@@ -909,6 +1063,10 @@ for (const project of projects()) {
       );
     else if (!preparation?.paused)
       setImmediate(() => void prepareFirstCut(project, pending));
+  } else if (pending && pendingPromotion(pending)) {
+    // The draft approval and final queue are separate durable transactions.
+    // Only the latest checked draft can still be awaiting final preflight.
+    setImmediate(() => void promoteAutomatic(pending));
   } else assembleBoardEdit(project.id);
 }
 void drainFilms();

@@ -98,6 +98,7 @@ export async function startGenerator(
     holdMedia: false,
     holdFirst: false,
     holdSecond: false,
+    holdInventoryAfter: 0,
   };
   let mediaRequests = 0;
   const entries = () =>
@@ -170,6 +171,12 @@ export async function startGenerator(
       return;
     }
     if (url.pathname === "/object_info") {
+      if (
+        faults.holdInventoryAfter &&
+        submissions.length >= faults.holdInventoryAfter
+      ) {
+        await held;
+      }
       const specs: Record<
         string,
         { input: { required: Record<string, [string[]]> } }

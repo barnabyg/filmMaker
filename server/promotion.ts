@@ -1,4 +1,6 @@
-import type { Cut } from "../shared/film.ts";
+import { pendingPromotion, type Cut } from "../shared/film.ts";
+import { automaticOption } from "../shared/automatic.ts";
+import { availability } from "./automatic.ts";
 import type { Project, Take } from "../shared/types.ts";
 import { selectFinalTakes } from "./final-takes.ts";
 import { checkGraph, inventory, type Inventory } from "./capabilities.ts";
@@ -14,6 +16,7 @@ export async function promoteDraft(
   revision: unknown,
   jobId: unknown,
   retry?: Cut,
+  automatic = false,
 ) {
   const { current, latest, retained } = films(project.id);
   if (
@@ -33,6 +36,30 @@ export async function promoteDraft(
     );
 
   const { board, target } = current;
+  const run = automatic ? current.repair : undefined;
+  if (automatic) {
+    const option = automaticOption(
+      availability(),
+      board,
+      current.settings,
+      target,
+    );
+    if (
+      !option.id ||
+      option.id !== current.automatic?.qualification ||
+      !run?.passed ||
+      run.attention
+    )
+      throw new FilmError(
+        option.reason ??
+          "Automatic qualification changed. Review the draft manually.",
+      );
+  } else if (
+    current.automatic &&
+    latest?.id === current.id &&
+    !current.repair?.attention
+  )
+    throw new FilmError("Automatic final promotion is already in progress.");
   const selected = selectFinalTakes(project, current, target, retry);
   let catalog: Inventory | undefined;
   const verified = new Set<string>();
@@ -48,6 +75,7 @@ export async function promoteDraft(
     const now = films(project.id);
     if (
       readStoryboard(project.id).revision !== revision ||
+      (automatic && !pendingPromotion(now.latest)) ||
       now.current?.id !== cutId ||
       now.latest?.id !== latest?.id
     )
@@ -60,6 +88,21 @@ export async function promoteDraft(
       board,
       settings: target,
       approvedDraftId: current.id,
+      automatic:
+        current.automatic && run?.passed
+          ? {
+              qualification: current.automatic.qualification,
+              startedAt: current.automatic.startedAt,
+              draft: {
+                finishedAt: current.finishedAt ?? Date.now(),
+                peakVram: current.automatic.peakVram,
+                verdict: run.passed,
+              },
+            }
+          : undefined,
+      repair: run
+        ? { ceiling: run.ceiling, decisions: run.decisions }
+        : undefined,
       correctedFrom: retained?.id,
       takeIds: selected.takeIds,
       trims: current.trims,

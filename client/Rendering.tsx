@@ -1,7 +1,11 @@
 import { shotTitle } from "./shotTitle.ts";
 import { cutPreview } from "./cutPreview.ts";
 import { useEffect, useRef, useState } from "react";
-import type { FilmState, ShotProgress } from "../shared/film.ts";
+import {
+  pendingPromotion,
+  type FilmState,
+  type ShotProgress,
+} from "../shared/film.ts";
 import type { Navigation } from "./Stages.tsx";
 import { elapsed, labels, type JobSummary } from "./FilmJob.tsx";
 import "./rendering.css";
@@ -101,7 +105,13 @@ export function Rendering({
     cancelled: "Film cancelled",
     rendering: renderingTitle,
     assembling: "Assembling film",
-    ready: "Film complete",
+    ready: pendingPromotion(cut)
+      ? "Checking final workflow"
+      : cut.automatic?.cancelledAt
+        ? "Automatic final cancelled"
+        : cut.repair?.attention && !cut.automatic?.acceptedAt
+          ? "Needs attention"
+          : "Film complete",
     review: cut.repair?.attention
       ? "Needs attention"
       : cut.repair?.passed

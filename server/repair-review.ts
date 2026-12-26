@@ -11,6 +11,8 @@ export type Assessment =
       alternatives: { offset: number; takeId?: string }[];
     };
 export const repairEvaluator: {
+  /** Versioned combination of picture, sound and join checks. */
+  id?: string;
   evaluate: (input: {
     cut: Cut;
     run: NonNullable<Cut["repair"]>;

@@ -168,6 +168,29 @@ async function queued(onResponse: () => void): Promise<QueueEntry[]> {
   return [...queue.queue_running, ...queue.queue_pending];
 }
 let referenceReleasePending = false;
+/** Total device usage, including other applications. Optional and sampled. */
+export async function usedVram() {
+  try {
+    const response = await request(
+      "/system_stats",
+      () => {},
+      { redirect: "error" },
+      5000,
+    );
+    const { devices } = await response.json();
+    const { vram_total: total, vram_free: free } = devices[0];
+    if (
+      Number.isSafeInteger(total) &&
+      total > 0 &&
+      Number.isSafeInteger(free) &&
+      free >= 0 &&
+      free <= total
+    )
+      return total - free;
+  } catch {
+    // A missing stats endpoint cannot prevent a render.
+  }
+}
 export async function freeGenerator(purpose?: string, minimumVram = 0) {
   const noop = () => {};
   try {

@@ -1,4 +1,5 @@
 import { nativePresets, nativeSize } from "../shared/native.ts";
+import { awaitingDecision } from "../shared/film.ts";
 import { configuration, saveConfiguration } from "./configuration.ts";
 import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
 import { prepareShots } from "./film-shot.ts";
@@ -29,6 +30,7 @@ import { inspectPicture } from "./visual-review.ts";
 import { filmPath, previewPath } from "./assemble.ts";
 import {
   films,
+  acceptReview,
   makeFirstCut,
   startRepair,
   generateFilm,
@@ -436,6 +438,8 @@ async function projectRoute(
           startRepair(project.id, data.cutId, data.ceiling),
           202,
         );
+      if (data.action === "accept-review")
+        return json(res, acceptReview(project.id, data.cutId, data.revision));
       if (data.action === "first-cut")
         return json(
           res,
@@ -444,6 +448,8 @@ async function projectRoute(
             parseBoard(data),
             data.settings,
             data.reviewDraft === true,
+            data.automatic === true,
+            data.ceiling,
           ),
           202,
         );
@@ -495,10 +501,17 @@ async function projectRoute(
       return;
     }
   }
-  const exportMedia = /^\/api\/films\/(\d+)\/media$/.exec(url.pathname);
+  const exportMedia = /^\/api\/films\/(\d+)\/(media|preview)$/.exec(
+    url.pathname,
+  );
   if (exportMedia && req.method === "GET") {
     const cut = findCut(Number(exportMedia[1]));
-    if (cut?.status !== "ready") {
+    if (
+      !cut ||
+      (exportMedia[2] === "preview"
+        ? !awaitingDecision(cut)
+        : cut.status !== "ready")
+    ) {
       json(res, { error: "Film is not ready" }, 404);
       return;
     }
