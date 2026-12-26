@@ -83,6 +83,7 @@ export async function startGenerator(
     busyQueue: false,
     rejectSetting: false,
     missingNode: "",
+    h3Width: { min: 32, max: 4096 },
     holdResponse: false,
     dropResponse: false,
     revealHistory: false,
@@ -196,6 +197,9 @@ export async function startGenerator(
         "night-rider.safetensors",
       );
       delete specs[faults.missingNode];
+      const h3 = specs.MiniMaxH3ReferenceToVideo;
+      if (h3)
+        Object.assign(h3.input.required, { width: ["INT", faults.h3Width] });
       res.end(JSON.stringify(specs));
       return;
     }

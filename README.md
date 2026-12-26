@@ -103,6 +103,22 @@ When workflows differ, the smallest size in the selected preset column and quali
 
 High renders more pixels. Memory requirements depend on clip length, model weights, references and ComfyUI memory management. The dedicated installation supports dynamic weight loading, offloading and tiled VAE retries. These can reduce peak VRAM use at a cost in speed. Only the model defaults have been hardware-qualified.
 
+### Render a draft cut
+
+Save the desired final format in the storyboard. Open **Generate** to compare the actual draft and final dimensions and aspect ratios. Both use the displayed running time and frame rate. New H3-only films start at 24 fps. A previous export rate or an explicit change takes precedence. For older projects with individual shot sizes, choose and save a film aspect ratio before using **Draft only**.
+
+**Draft only** checks both sizes and submits just the draft shots. Presets use the smaller size in the table. Custom H3 drafts keep the target ratio where the 32-pixel grid permits it and never enlarge a small target. Matching sizes need just one pass. **Generate film** still starts a fresh single pass at the selected final size.
+
+Choose **Review cut** to play or download the verified MP4. The draft records the saved revision, takes, trims and final target. Unsaved storyboard edits stay separate. Retakes and trims apply to the current cut. The last finished film stays playable alongside a new draft. **Retry draft** reuses compatible completed shots and stays at draft resolution.
+
+To watch a fixture-only walkthrough, run this from the repository root with the project dependencies installed, Chrome, FFmpeg and FFprobe available.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "chrome"; npm.cmd test -- draft-cut.spec.ts --headed --workers=1
+```
+
+The landscape example reopens an eight-second 512 × 288 draft at 24 fps with sound in its second shot. The final target remains 1024 × 576. No live generator is needed.
+
 Each running studio owns one library exclusively. To start a second studio, choose a different `FILMMAKER_LIBRARY` and port. After a crash, the operating system releases ownership so the studio can recover its jobs.
 
 Choose **Configuration → Storyboard planner → LLM provider**, then **Save planner**. The selection applies to **Plan shots** and **Draft image prompts** in every project and persists in `%LOCALAPPDATA%/filmMaker/planner.txt`. **Plan shots** sends the brief, storyboard and reference metadata, including descriptions. **Draft image prompts** sends the scenario and visual style with instructions for the requested roles. Images stay in the library.

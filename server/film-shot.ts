@@ -96,6 +96,7 @@ export async function prepareShots(
   settings = defaultExport,
   focus?: string,
   retry?: Cut,
+  target?: typeof settings,
 ) {
   if (!board.shots.length) throw new InputError("Add a shot to the storyboard");
   const required = new Set<string>();
@@ -165,6 +166,22 @@ export async function prepareShots(
         take.openingImage ??= previous.openingImage;
       }
       await checkTake(take, catalog, verified);
+      if (
+        target &&
+        (target.width !== settings.width || target.height !== settings.height)
+      )
+        await checkTake(
+          {
+            ...take,
+            settings: {
+              ...take.settings,
+              width: target.width,
+              height: target.height,
+            },
+          },
+          catalog,
+          verified,
+        );
       const selected =
         previous?.status === "ready" &&
         previous.media &&
