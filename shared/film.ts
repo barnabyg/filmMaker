@@ -65,6 +65,22 @@ export function draftFormat(board: Storyboard, target: ExportSettings) {
 
 export interface Cut {
   id: number;
+  repair?: {
+    source?: number;
+    ceiling: number;
+    attention?: string;
+    passed?: string;
+    correctedPrompt?: boolean;
+    decisions: {
+      shot: number;
+      reason: string;
+      change: string;
+      renders: number[];
+      previous: string;
+      selection: string;
+      pass: "draft" | "final";
+    }[];
+  };
   firstCut?: {
     stage:
       | "Planning"
@@ -85,6 +101,8 @@ export interface Cut {
   trims?: Record<string, { head: number; tail: number }>;
   /** Export frames into the source, before applying the shot's trims. */
   sourceOffsets?: Record<string, number>;
+  /** Explicit take and interval choices are protected during automatic repair. */
+  manualSelections?: string[];
   mix?: Record<string, AudioEdit>;
   compareFirst?: boolean;
   pauseRequested?: boolean;
@@ -112,6 +130,21 @@ export interface ContinuationImpact {
   consumed: Continuation;
   proposed: Continuation;
   downstream: boolean;
+}
+export type RepairRun = NonNullable<Cut["repair"]>;
+export function remainingRenders(run: RepairRun) {
+  return run.ceiling - run.decisions.flatMap((d) => d.renders).length;
+}
+export function remainingRetakes(
+  run: RepairRun,
+  pass: "draft" | "final",
+  shot: number,
+) {
+  return (
+    (pass === "draft" ? 2 : 1) -
+    run.decisions.filter((d) => d.pass === pass && d.renders.includes(shot))
+      .length
+  );
 }
 export interface FilmState {
   correction?: {

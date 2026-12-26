@@ -81,6 +81,8 @@ If the run stops, open **Generate** for the failed stage and recovery instructio
 
 Use [local visual review](docs/visual-review.md) to compare an exported cut against the saved action and continuity plan. **Inspect picture** also works without a vision model.
 
+[Check and repair](docs/cut-repairs.md) reports problems and limits extra renders. The local evaluators remain unqualified, so a live check stops for manual review.
+
 In **Review & export**, [check audio and adjust the mix](docs/audio-review.md) to hear suspect dialogue and joins, correct levels, fade edges or carry scene ambience without generating new footage. The optional whisper.cpp transcriber runs on the CPU.
 
 Projects open on **Storyboard**. Use **Brief** for planning, **Generate** to start a film and follow the live shot queue and **Review & export** for playback, retakes, trims and downloads. The header shows **Cut ready** when a playable cut is available. Switching stages preserves your edits, selection, batch marks and proposal. Applying a proposal returns you to **Storyboard**. Choose **Save storyboard** to keep the changes as a revision.
