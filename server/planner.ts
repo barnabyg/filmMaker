@@ -1,4 +1,9 @@
 import { beginTask } from "./activity.ts";
+import {
+  preparePictures,
+  pictureGuide,
+  referenceCatalog,
+} from "./picture-plan.ts";
 import { continuityText, withContinuity } from "../shared/continuity.ts";
 import {
   suppliedLines,
@@ -24,7 +29,7 @@ import { qwen } from "./qwen.ts";
 import type { Project, Take } from "../shared/types.ts";
 import { h3Profile } from "../shared/h3.ts";
 import type { ImageAsset } from "../shared/opening.ts";
-import { effectiveInputs } from "../shared/production.ts";
+import { effectiveInputs, inputRoles } from "../shared/production.ts";
 import { randomUUID } from "node:crypto";
 import {
   planningProfiles,
@@ -107,10 +112,18 @@ function plannerSchema(referenceIds: string[], profileIds: string[]) {
     },
   };
 }
-function checkBrief(board: Storyboard, images: ImageAsset[]) {
+function checkBrief(
+  board: Storyboard,
+  images: ImageAsset[],
+  prepareReferences = false,
+) {
   if (!board.brief.scenario.trim())
     throw new StoryboardError("Enter a scenario before planning shots");
-  if (board.defaults?.profile === h3Profile.id && !images.length)
+  if (
+    board.defaults?.profile === h3Profile.id &&
+    !images.length &&
+    !prepareReferences
+  )
     throw new StoryboardError(
       "MiniMax H3 needs at least one reference image. Choose Create missing references or import images in Storyboard.",
     );
@@ -201,16 +214,18 @@ async function outlineBeats(
   board: Storyboard,
   images: ImageAsset[],
   fps: number,
+  prepareReferences: boolean,
 ) {
-  const profiles = allowedProfiles(board, images);
+  const profiles = allowedProfiles(board, images, prepareReferences);
   return structured(
     target,
     "outline",
-    `${soundGuide}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],"beats":[{"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false,"state":[{"subject":"red box","attribute":"owner","start":"courier","change":"passes to watchmaker","end":"watchmaker","reason":""}]}]}. Include every required action, supplied dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
+    `${soundGuide}${prepareReferences ? pictureGuide : ""}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],"beats":[{"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false,"state":[{"subject":"red box","attribute":"owner","start":"courier","change":"passes to watchmaker","end":"watchmaker","reason":""}]}]}. Include every required action, supplied dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
 For state give each recurring person, place or prop a stable descriptive name. Reuse exact names, attribute labels and values. Track appearance, costume, location, screen direction, eyeline, ownership and physical states as relevant. Include at least one fact for every visible subject each time it appears. Prior facts about that subject carry forward. Leave start empty to inherit its last value. Set change and end for visible changes, otherwise empty strings. Use reason only for an intentional discontinuity in that attribute such as a time jump, location change or reverse angle. Use [] for a shot with no tracked subjects.`,
     {
       brief: board.brief,
       lines: suppliedLines(board.brief),
+      ...(prepareReferences && { references: referenceCatalog(board, images) }),
       profiles,
       defaults: board.defaults,
       scenes: board.scenes,
@@ -225,6 +240,21 @@ For state give each recurring person, place or prop a stable descriptive name. R
         type: "array",
         items: objectSchema({
           action: stringField,
+          ...(prepareReferences && {
+            scene: stringField,
+            continuePrevious: { type: "boolean" },
+            pictures: {
+              type: "array",
+              items: objectSchema({
+                subject: stringField,
+                role: {
+                  type: "string",
+                  enum: inputRoles,
+                },
+                details: stringField,
+              }),
+            },
+          }),
           state: {
             type: "array",
             items: objectSchema({
@@ -244,7 +274,7 @@ For state give each recurring person, place or prop a stable descriptive name. R
       },
     },
     (value) => {
-      const result = allocateBeats(board, fps, value);
+      const result = allocateBeats(board, fps, value, prepareReferences);
       planSound(board, result.beats, fps, value);
       return result;
     },
@@ -256,6 +286,7 @@ export async function proposeTimed(
   original: Storyboard,
   images: ImageAsset[],
   fps: number,
+  { prepareReferences = false } = {},
 ) {
   const runtime = resolveRuntime(original.brief);
   if (runtime.blocker) throw new StoryboardError(runtime.blocker);
@@ -266,11 +297,13 @@ export async function proposeTimed(
       original.brief.runtimeEdited ?? original.brief.runtime !== 20,
   };
   const board = planningBoard({ ...original, brief });
-  checkBrief(board, images);
+  checkBrief(board, images, prepareReferences);
   const lines = suppliedLines(brief);
   if (
     lines.length &&
-    !allowedProfiles(board, images).some((p) => p.id === h3Profile.id)
+    !allowedProfiles(board, images, prepareReferences).some(
+      (p) => p.id === h3Profile.id,
+    )
   )
     throw new StoryboardError(
       `“${lines[0].text}” needs audio. Wan is silent. Choose MiniMax H3 or Automatic and supply a reference image.`,
@@ -283,8 +316,17 @@ export async function proposeTimed(
     throw new StoryboardError(
       `Locked shots need ${Number(lockedTime.toFixed(3))} s, beyond the ${runtime.seconds} s target. Unlock shots or increase the target.`,
     );
-  return withPlanner("Planning timed beats", async (target) => {
-    const { facts, beats } = await outlineBeats(target, board, images, fps);
+  // Release the local planner before handing the GPU to Wan.
+  const outline = () =>
+    withPlanner("Planning timed beats", (target) =>
+      outlineBeats(target, board, images, fps, prepareReferences),
+    );
+  const prepared = prepareReferences
+    ? await preparePictures(project.id, board, fps, outline)
+    : { images, ...(await outline()) };
+  const { facts, beats } = prepared;
+  images = prepared.images;
+  return withPlanner("Writing shot prompts", async (target) => {
     const shots: Shot[] = [];
     async function expand(index: number, count: number) {
       const group = beats.slice(index, index + count);
@@ -356,7 +398,14 @@ export async function proposeTimed(
         )
           issues.set(i + 1, beats[i].action);
       if (!issues.size) {
-        if (shots.some((s) => s.locked))
+        // Link by final shot identity after all repairs, including across prompt groups.
+        for (const [i, beat] of beats.entries())
+          if (beat.continuePrevious)
+            shots[i].continuation = {
+              shotId: shots[i - 1].id,
+              frame: "cut-end",
+            };
+        if (shots.some((s) => s.locked || s.continuation))
           validateProposal(project, board, images, shots);
         const performances = beats.flatMap((beat, i) =>
           (beat.speech ?? []).map((line) => ({ ...line, shotId: shots[i].id })),
@@ -561,12 +610,16 @@ export async function draftReferencePrompts({
   });
 }
 
-function allowedProfiles(board: Storyboard, images: ImageAsset[]) {
+function allowedProfiles(
+  board: Storyboard,
+  images: ImageAsset[],
+  prepareReferences = false,
+) {
   const projectProfile = board.defaults?.profile;
   const sceneProfiles = Object.values(board.scenes ?? {}).map((s) => s.profile);
   const profiles = planningProfiles.filter(
     (p) =>
-      (p.id !== h3Profile.id || images.length >= 1) &&
+      (p.id !== h3Profile.id || images.length >= 1 || prepareReferences) &&
       (!projectProfile ||
         p.id === projectProfile ||
         sceneProfiles.includes(p.id)),
@@ -596,6 +649,9 @@ async function requestPlan(
       expansion
         ? "Stage each beat in line with its conditions. The studio inserts these visual facts into the prompt. Do not invent a change or repeat the list."
         : "",
+      expansion?.beats.some((b) => b.references)
+        ? "Use beat.scene and only the assigned beat.references in the supplied order. For H3 include all in prompt.references with the same role and imageId, and show each <Subject N> in description. For Wan copy them into inputs.references."
+        : "",
       !expansion && profiles.some((p) => p.id === openingProfile.id)
         ? frameInstructions
         : "Set continuation:null for every shot.",
@@ -613,11 +669,7 @@ async function requestPlan(
     profiles,
     defaults: board.defaults,
     scenes: board.scenes,
-    references: Array.from(catalog, ([id, i]) => ({
-      id,
-      assetId: i.id,
-      ...(board.library?.[i.id] ?? { name: i.name }),
-    })),
+    references: referenceCatalog(board, images),
     effectiveInputs: board.shots.map((s) => ({
       id: s.id,
       ...effectiveInputs(board, s),
@@ -681,6 +733,7 @@ async function requestPlan(
             );
           return {
             ...withSpeech(shot, beat),
+            scene: beat.scene ?? shot.scene,
             id: board.shots[i]?.id,
             state: {
               facts: beat.state,
@@ -692,7 +745,29 @@ async function requestPlan(
           };
         });
       }
-      return { shots: materialize(project, board, images, catalog, proposed) };
+      const shots = materialize(project, board, images, catalog, proposed);
+      for (const [i, shot] of shots.entries()) {
+        const beat = expansion?.beats[i];
+        if (!beat?.references) continue;
+        const assigned = effectiveInputs(board, shot).references;
+        if (
+          assigned.length !== beat.references.length ||
+          beat.references.some(
+            (ref, j) =>
+              assigned[j]?.imageId !== catalog.get(ref.imageId)?.id ||
+              assigned[j]?.role !== ref.role,
+          )
+        ) {
+          const expected = beat.references.map(
+            ({ role, imageId }) =>
+              `${role} · ${catalog.get(imageId)?.name} (${imageId})`,
+          );
+          throw new StoryboardError(
+            `Shot ${beat.shot}: use the planned references in order: ${expected.join(", ") || "no pictures"}.`,
+          );
+        }
+      }
+      return { shots };
     } catch (error) {
       const problem = (error as Error).message;
       if (repair) throw new StoryboardError(problem);

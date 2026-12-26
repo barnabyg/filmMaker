@@ -11,8 +11,15 @@ import {
 import { parseFacts, StoryboardError } from "./storyboard.ts";
 import { continuity, type Fact } from "../shared/continuity.ts";
 import type { Speech } from "./sound-plan.ts";
+import type { Picture } from "./references.ts";
+import type { Binding } from "../shared/production.ts";
+import { readPictures } from "./picture-plan.ts";
 
 export interface Beat {
+  pictures?: Picture[];
+  references?: Binding[];
+  scene?: string;
+  continuePrevious?: boolean;
   state: Fact[];
   conditions: Fact[];
   speech?: Speech[];
@@ -45,6 +52,7 @@ export function allocateBeats(
   board: Storyboard,
   fps: number,
   outline: unknown,
+  prepareReferences = false,
 ) {
   if (
     !outline ||
@@ -80,6 +88,9 @@ export function allocateBeats(
       ? duration
       : Math.max(p.min, Math.min(p.max, Math.round(duration * p.fps) / p.fps));
     return {
+      ...(prepareReferences &&
+        !locked &&
+        readPictures(board, profile, i + 1, item)),
       state: locked ? (original.state?.facts ?? []) : parseFacts(item.state),
       conditions: [],
       shot: i + 1,

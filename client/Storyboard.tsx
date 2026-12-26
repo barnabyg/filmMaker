@@ -28,7 +28,7 @@ import {
 } from "../shared/storyboard.ts";
 import type { Take } from "../shared/types.ts";
 import { OpeningTransition } from "./OpeningTransition.tsx";
-import { openingProfile } from "../shared/opening.ts";
+import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
 import { h3Profile } from "../shared/h3.ts";
@@ -223,6 +223,12 @@ export function Storyboard({
     setError("");
   }
   function updateShot(changes: Partial<Shot>) {
+    if (
+      shot.state &&
+      changes.inputs &&
+      changes.inputs.references !== shot.inputs?.references
+    )
+      changes = { ...changes, state: { ...shot.state, preserve: true } };
     edit({
       ...board,
       shots: board.shots.map((s) =>
@@ -372,14 +378,16 @@ export function Storyboard({
     select(shot.id);
     edit({ ...board, shots });
   }
-  async function plan(guided: boolean) {
+  async function plan(guided: boolean, prepareReferences = false) {
     setOperation("planning");
     setPlanError("");
     setError("");
     try {
       const result = await api<{ shots: Shot[]; brief?: Brief }>(
         `${endpoint}/plan`,
-        guided ? { ...board, guided, settings: output } : board,
+        guided
+          ? { ...board, guided, prepareReferences, settings: output }
+          : board,
       );
       setProposal(result);
       setStatus("Review the proposed changes");
@@ -387,6 +395,11 @@ export function Storyboard({
       setPlanError(e instanceof Error ? e.message : String(e));
       setStatus(dirty ? "Unsaved changes" : `Saved revision ${board.revision}`);
     } finally {
+      if (prepareReferences) {
+        await api<ImageAsset[]>(assets.endpoint)
+          .then((images) => images.forEach(assets.onImport))
+          .catch((e) => setError(String(e)));
+      }
       setOperation("idle");
     }
   }

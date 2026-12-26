@@ -29,6 +29,7 @@ export async function importImage(
   name: string,
   bytes: Buffer,
   generatedForTake?: string,
+  generated?: ImageAsset["generated"],
 ): Promise<ImageAsset> {
   // A restarted worker may have already imported this take's generated still.
   if (generatedForTake) {
@@ -49,6 +50,7 @@ export async function importImage(
     id: generatedForTake ?? randomUUID(),
     name,
     mime,
+    generated,
     sha256: createHash("sha256").update(bytes).digest("hex"),
   };
   const file = imagePath(projectId, asset);
