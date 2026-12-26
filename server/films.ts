@@ -30,7 +30,7 @@ import { projectImages } from "./assets.ts";
 import { resolveRuntime } from "../shared/timing.ts";
 import { promoteDraft } from "./promotion.ts";
 
-import { editorialDraft } from "./editorial.ts";
+import { editorialDraft, editorialSettings } from "./editorial.ts";
 import { continuationImpacts } from "./continuations.ts";
 import { nativeMediaProblem } from "./media.ts";
 import { assemble } from "./assemble.ts";
@@ -513,10 +513,7 @@ export async function generateFilm(
         repair: preparing?.repair,
         reviewDraft,
         target: draft ? target : undefined,
-        trims: sourceCut?.trims,
-        sourceOffsets: sourceCut?.sourceOffsets,
-        manualSelections: sourceCut?.manualSelections,
-        mix: sourceCut?.mix,
+        ...editorialSettings(sourceCut),
         compareFirst: sourceCut?.compareFirst,
         correctedFrom: current?.id ?? sourceCut?.correctedFrom,
         status: "rendering",
@@ -868,10 +865,7 @@ export function assembleBoardEdit(
     takeIds: draft.takeIds,
     failedJobId: latest?.status === "failed" ? latest.id : undefined,
     correctedFrom: current.correctedFrom,
-    trims: current.trims,
-    sourceOffsets: current.sourceOffsets,
-    manualSelections: current.manualSelections,
-    mix: current.mix,
+    ...editorialSettings(current),
     status: "assembling",
   }));
 }

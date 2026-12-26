@@ -5,6 +5,15 @@ import type { Cut } from "../shared/film.ts";
 import { checkSound } from "./sound-plan.ts";
 import { requireContinuity, StoryboardError } from "./storyboard.ts";
 
+export function editorialSettings(cut?: Cut) {
+  return {
+    trims: cut?.trims,
+    sourceOffsets: cut?.sourceOffsets,
+    manualSelections: cut?.manualSelections,
+    mix: cut?.mix,
+  };
+}
+
 export function editorialDraft(
   current: Cut,
   board: Storyboard,

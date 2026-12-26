@@ -4,6 +4,7 @@ import { availability } from "./automatic.ts";
 import type { Project, Take } from "../shared/types.ts";
 import { selectFinalTakes } from "./final-takes.ts";
 import { checkGraph, inventory, type Inventory } from "./capabilities.ts";
+import { editorialSettings } from "./editorial.ts";
 import { FilmError, films, startCut } from "./films.ts";
 import { finalGraph, type WorkflowGraph } from "./generator.ts";
 import { checkFiles } from "./production.ts";
@@ -105,10 +106,7 @@ export async function promoteDraft(
         : undefined,
       correctedFrom: retained?.id,
       takeIds: selected.takeIds,
-      trims: current.trims,
-      sourceOffsets: current.sourceOffsets,
-      manualSelections: current.manualSelections,
-      mix: current.mix,
+      ...editorialSettings(current),
       status: jobs.length ? "rendering" : "assembling",
     };
   });
