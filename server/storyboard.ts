@@ -14,6 +14,7 @@ import {
   shotFields,
   shotIssue,
   type Brief,
+  type Performance,
   type Shot,
   type Storyboard,
 } from "../shared/storyboard.ts";
@@ -66,6 +67,29 @@ function textField(value: unknown, name: string) {
     );
   return value;
 }
+function parsePerformance(value: unknown): Performance {
+  const p = record(value);
+  if (
+    typeof p.offScreen !== "boolean" ||
+    typeof p.voice !== "number" ||
+    !Number.isSafeInteger(p.voice) ||
+    p.voice < 1 ||
+    typeof p.start !== "number" ||
+    typeof p.end !== "number" ||
+    !(p.start >= 0 && p.end > p.start && p.end <= 15)
+  )
+    throw new StoryboardError("Invalid dialogue timing or voice.");
+  return {
+    text: textField(p.text, "line"),
+    speaker: textField(p.speaker, "speaker"),
+    language: textField(p.language, "language"),
+    shotId: textField(p.shotId, "shot"),
+    voice: p.voice,
+    offScreen: p.offScreen,
+    start: p.start,
+    end: p.end,
+  };
+}
 export function parseBrief(value: unknown): Brief {
   const b = record(value);
   if (
@@ -78,7 +102,12 @@ export function parseBrief(value: unknown): Brief {
       "Target runtime must be greater than zero and at most 3600 seconds",
       { field: "runtime" },
     );
+  if (b.performances !== undefined && !Array.isArray(b.performances))
+    throw new StoryboardError("Invalid dialogue plan.");
   return {
+    ...(b.performances && {
+      performances: b.performances.map(parsePerformance),
+    }),
     scenario: textField(b.scenario, "scenario"),
     runtime: b.runtime,
     ...(typeof b.runtimeEdited === "boolean" && {

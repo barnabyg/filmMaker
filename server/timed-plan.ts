@@ -10,10 +10,14 @@ import {
 } from "../shared/storyboard.ts";
 import { parseFacts, StoryboardError } from "./storyboard.ts";
 import { continuity, type Fact } from "../shared/continuity.ts";
+import type { Speech } from "./sound-plan.ts";
 
 export interface Beat {
   state: Fact[];
   conditions: Fact[];
+  speech?: Speech[];
+  ambience: string;
+  silence: boolean;
   shot: number;
   profile: string;
   action: string;
@@ -79,6 +83,8 @@ export function allocateBeats(
       state: locked ? (original.state?.facts ?? []) : parseFacts(item.state),
       conditions: [],
       shot: i + 1,
+      ambience: typeof item.ambience === "string" ? item.ambience.trim() : "",
+      silence: item.silence === true,
       profile,
       action: actionText(item?.action, i + 1),
       duration: seconds,

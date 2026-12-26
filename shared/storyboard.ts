@@ -27,7 +27,18 @@ export type Shot = Record<keyof typeof shotFields, string> & {
   scene?: string;
   inputs?: ProductionSettings;
 };
+export interface Performance {
+  text: string;
+  speaker: string;
+  language: string;
+  offScreen: boolean;
+  voice: number;
+  start: number;
+  end: number;
+  shotId: string;
+}
 export interface Brief {
+  performances?: Performance[];
   scenario: string;
   runtime: number;
   runtimeEdited?: boolean;

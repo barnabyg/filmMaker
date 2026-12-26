@@ -187,6 +187,18 @@ pwsh -File ./scripts/start-studio.ps1
 
 In [the studio](http://127.0.0.1:4173), create a Wan text project. In **Brief**, enter “A courier carries a red box into a shop, hands it to the watchmaker and leaves. Cut to a clock. The watchmaker opens the box.” Choose **Plan timed beats**, then **Apply proposal**. Check the handover and the owner in the closing shot. Change that shot's opening owner to the courier. Expect a conflict with the previous owner. Enter a reason such as “One year later the courier has bought it back”, update the prompt, save and reload. Confirm the reason and new owner remain. Discard or correct this deliberate test change before rendering.
 
+### Review timed dialogue
+
+In the same studio, create a project with **MiniMax H3** and import `examples/cyclist/signal-box.jpg` as a Location. Try this scenario in **Plan timed beats**.
+
+> Inside the signal box, rain taps the glass. A courier says “This is yours,” repeats “This is yours,” hands over a box and leaves. A watchmaker replies in French from off screen. The last shot is completely silent.
+
+In **Supplied dialogue** enter `Watchmaker [French]: Merci beaucoup !`. The planner reads quoted lines in scenario order, then adds each nonempty supplied line in order. Enter each occurrence once. Speaker and language labels are optional. The planner infers missing labels, so check the proposed speakers, languages and off-screen cues. Times are relative to each shot. The estimate allows 150 words per minute plus 0.25 seconds before each line.
+
+Expect two separate courier lines followed by the French reply. Expand the H3 prompts to check the words, rain and final silence. Apply, save and reload. Change one spoken word in **Render prompt** and choose **Check storyboard**. The studio should identify the affected shot and block generation. Restore the line or replan in **Brief**. Try the same brief with **Wan 2.2 · Text to video** alone and expect a warning that Wan is silent.
+
+Guided planning can move dialogue to a nearby unlocked H3 shot. It checks the planned performance against the visible cut, including trims and source offsets. These checks cover the prompt and available time. Listen to the result to judge the actual words, timing, voice continuity, ambience and silence.
+
 ### Recover a storyboard draft
 
 With the dedicated generator running on port 8189, launch the studio from the repository root in PowerShell 7.
