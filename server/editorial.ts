@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from "node:util";
 import { effectiveInputs } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import type { Cut } from "../shared/film.ts";
+import { checkSound } from "./sound-plan.ts";
+import { StoryboardError } from "./storyboard.ts";
 
 export function editorialDraft(
   current: Cut,
@@ -43,5 +45,11 @@ export function editorialDraft(
     )
   )
     return;
+  try {
+    checkSound(board, current.settings.fps, current);
+  } catch (error) {
+    if (error instanceof StoryboardError) return;
+    throw error;
+  }
   return { ...current, board, takeIds };
 }

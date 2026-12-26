@@ -1,5 +1,6 @@
 import { shotTitle } from "./shotTitle.ts";
 import { resolveRuntime } from "../shared/timing.ts";
+import { h3Profile } from "../shared/h3.ts";
 import { CheckField } from "./CheckField.tsx";
 import {
   planningProfiles,
@@ -126,6 +127,22 @@ export function FilmBrief({
 }
 export function dialogueNotes(shots: Shot[], brief: Brief) {
   const notes: string[] = [];
+  if (brief.performances) {
+    for (const [i, shot] of shots.entries()) {
+      if (
+        shot.sound === "Silent Wan" &&
+        [shots[i - 1], shots[i + 1]].some(
+          (next) =>
+            next?.profile === h3Profile.id &&
+            next.sound !== "Complete silence.",
+        )
+      )
+        notes.push(
+          `Shot ${i + 1} is silent. Check the break in ambience at this cut or use H3.`,
+        );
+    }
+    return notes;
+  }
   const lines = shots.map((s) => s.dialogue).join("\n");
   for (const line of brief.dialogue
     .split(/\r?\n/)
@@ -242,6 +259,15 @@ export function PlanReview({
                 <strong>
                   Shot {i + 1} · {shotTitle(s)}
                 </strong>
+                {brief.performances
+                  ?.filter((line) => line.shotId === s.id)
+                  .map((line) => (
+                    <p key={line.start}>
+                      Shot {i + 1} · {line.start}–{line.end} s · {line.speaker}{" "}
+                      (S{line.voice}) {line.offScreen && "off-screen"} ·{" "}
+                      {line.language} · “{line.text}”
+                    </p>
+                  ))}
                 <p>
                   {s.duration} s ·{" "}
                   {s.locked

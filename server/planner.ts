@@ -1,4 +1,12 @@
 import { beginTask } from "./activity.ts";
+import {
+  suppliedLines,
+  planSound,
+  audioSchema,
+  soundGuide,
+  withSpeech,
+  checkSound,
+} from "./sound-plan.ts";
 import { resolveRuntime } from "../shared/timing.ts";
 import {
   allocateBeats,
@@ -175,9 +183,11 @@ async function outlineBeats(
   return structured(
     target,
     "outline",
-    'Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","beats":[{"action":"short visible action phrase","duration":5,"profile":"workflow id"}]}. Include every required action, supplied dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.',
+    soundGuide +
+      'Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","beats":[{"action":"short visible action phrase","duration":5,"profile":"workflow id"}]}. Include every required action, supplied dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.',
     {
       brief: board.brief,
+      lines: suppliedLines(board.brief),
       profiles,
       defaults: board.defaults,
       scenes: board.scenes,
@@ -187,16 +197,23 @@ async function outlineBeats(
     },
     {
       facts: stringField,
+      ...audioSchema,
       beats: {
         type: "array",
         items: objectSchema({
           action: stringField,
+          ambience: stringField,
+          silence: { type: "boolean" },
           duration: { type: "number" },
           profile: { type: "string", enum: profiles.map((p) => p.id) },
         }),
       },
     },
-    (value) => allocateBeats(board, fps, value),
+    (value) => {
+      const result = allocateBeats(board, fps, value);
+      planSound(board, result.beats, fps, value);
+      return result;
+    },
   );
 }
 
@@ -216,6 +233,14 @@ export async function proposeTimed(
   };
   const board = { ...original, brief };
   checkBrief(board, images);
+  const lines = suppliedLines(brief);
+  if (
+    lines.length &&
+    !allowedProfiles(board, images).some((p) => p.id === h3Profile.id)
+  )
+    throw new StoryboardError(
+      `“${lines[0].text}” needs audio. Wan is silent. Choose MiniMax H3 or Automatic and supply a reference image.`,
+    );
   const lockedTime = board.shots.reduce(
     (seconds, shot) => seconds + (shot.locked ? shot.duration : 0),
     0,
@@ -298,7 +323,12 @@ export async function proposeTimed(
       if (!issues.size) {
         if (shots.some((s) => s.locked))
           validateProposal(project, board, images, shots);
-        return { shots, brief };
+        const performances = beats.flatMap((beat, i) =>
+          (beat.speech ?? []).map((line) => ({ ...line, shotId: shots[i].id })),
+        );
+        const planned = { ...brief, performances };
+        checkSound({ ...board, shots, brief: planned }, fps);
+        return { shots, brief: planned };
       }
       const repairs = [...issues].sort(([a], [b]) => a - b);
       const blocked = repairs.find(([position]) => shots[position - 1].locked);
@@ -532,7 +562,9 @@ async function requestPlan(
         ? frameInstructions
         : "Set continuation:null for every shot.",
       profiles.some((p) => p.id !== h3Profile.id) ? wanGuide : "",
-      profiles.some((p) => p.id === h3Profile.id) ? h3Guide(concise) : "",
+      profiles.some((p) => p.id === h3Profile.id)
+        ? h3Guide(concise, !!expansion)
+        : "",
       concise
         ? "Return compact JSON. Keep all requested shots, dialogue and required fields. Use short phrases for metadata and concise prompts."
         : "",
@@ -610,7 +642,7 @@ async function requestPlan(
               `Use ${beat.profile} for shot ${beat.shot}.`,
             );
           return {
-            ...shot,
+            ...withSpeech(shot, beat),
             id: board.shots[i]?.id,
             action: beat.action,
             duration: beat.duration,

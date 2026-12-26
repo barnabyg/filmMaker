@@ -9,8 +9,12 @@ import {
   type Shot,
 } from "../shared/storyboard.ts";
 import { StoryboardError } from "./storyboard.ts";
+import type { Speech } from "./sound-plan.ts";
 
 export interface Beat {
+  speech?: Speech[];
+  ambience: string;
+  silence: boolean;
   shot: number;
   profile: string;
   action: string;
@@ -74,6 +78,8 @@ export function allocateBeats(
       : Math.max(p.min, Math.min(p.max, Math.round(duration * p.fps) / p.fps));
     return {
       shot: i + 1,
+      ambience: typeof item.ambience === "string" ? item.ambience.trim() : "",
+      silence: item.silence === true,
       profile,
       action: actionText(item?.action, i + 1),
       duration: seconds,

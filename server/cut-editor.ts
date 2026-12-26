@@ -1,5 +1,6 @@
 import { checkTake, inventory } from "./capabilities.ts";
 import { editorialDraft } from "./editorial.ts";
+import { checkSound } from "./sound-plan.ts";
 import { readStoryboard } from "./storyboard.ts";
 import { randomInt } from "node:crypto";
 import { continuationImpacts } from "./continuations.ts";
@@ -86,6 +87,7 @@ export async function editFilm(
     trims = { ...trims, [board.shots[i].id]: { head, tail } };
   } else if (!editorial) throw new FilmError("Unknown cut edit.");
   const draft = { ...current, board, takeIds, trims, sourceOffsets };
+  checkSound(board, settings.fps, draft);
   for (const [i, span] of cutTimeline(draft).entries()) {
     if (!span.offset) continue;
     const media = candidates?.[board.shots[i].id]?.find(
