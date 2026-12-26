@@ -2,13 +2,18 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Cut } from "../shared/film.ts";
+import type { Verdict } from "../shared/review-score.ts";
 import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
-import { visualControls, writeVisualControl } from "./visual-controls.ts";
+import {
+  diagramFormat,
+  visualControls,
+  writeVisualControl,
+} from "./visual-controls.ts";
 
 interface Result {
   category: string;
   expected: "pass" | "fail";
-  actual: "pass" | "fail" | "inconclusive";
+  actual: Verdict;
 }
 
 // Only the pre-labelled event counts. A different problem in the same shot
@@ -43,14 +48,14 @@ async function pictures(dir: string) {
     board.shots = control.shots.map((s) => ({
       ...blankShot(),
       ...s,
-      duration: 2,
+      duration: diagramFormat.duration,
     }));
     const cut: Cut = {
       id: rows.length + 1,
       projectId: "controls",
       status: "ready",
       board,
-      settings: { width: 512, height: 288, fps: 24 },
+      settings: diagramFormat.settings,
       takeIds: board.shots.map((s) => s.id),
     };
     // The longest control is four seconds. Allow 15 s per FFmpeg call.

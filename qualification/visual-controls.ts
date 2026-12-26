@@ -66,8 +66,13 @@ export const visualControls = Object.entries(plans).flatMap(
 );
 
 type Control = (typeof visualControls)[number];
-const width = 512,
-  height = 288;
+export const diagramFormat = {
+  settings: { width: 512, height: 288, fps: 24 },
+  duration: 2,
+  posesPerSecond: 4,
+};
+const { width, height, fps } = diagramFormat.settings;
+const posesPerShot = diagramFormat.duration * diagramFormat.posesPerSecond;
 function draw(control: Control, n: number) {
   const pixels = Buffer.alloc(width * height * 3);
   function box(x: number, y: number, w: number, h: number, rgb: number) {
@@ -84,10 +89,10 @@ function draw(control: Control, n: number) {
     }
   }
   const correct = control.expected === "pass";
-  const second = n >= 8;
+  const second = n >= posesPerShot;
   const ink = 0x172134;
   const night = second && correct && control.category === "intentional-cut";
-  const progress = Math.min(1, Math.max(0, (n - 1) / 5));
+  const progress = Math.min(1, Math.max(0, (n - 1) / (posesPerShot - 3)));
   box(0, 0, width, height, night ? 0x101938 : 0x99d6f9);
   box(0, 222, width, 66, night ? 0x183030 : 0x438062);
   function person(x: number, y: number, unit: number, other = false) {
@@ -140,7 +145,7 @@ function draw(control: Control, n: number) {
       person(second ? 270 : 240, 96, 24, second && !correct);
       break;
     case "prop": {
-      const lit = correct && n >= 4;
+      const lit = correct && n >= posesPerShot / 2;
       box(0, 0, width, height, ink);
       box(0, 226, width, 62, 0x976343);
       box(245, 118, 22, 102, 0x797980);
@@ -166,8 +171,9 @@ function draw(control: Control, n: number) {
 
 // Four poses per second, encoded at the same rate and dimensions as an H3 draft.
 export async function writeVisualControl(control: Control, file: string) {
-  const poses = Array.from({ length: 8 * control.shots.length }, (_, n) =>
-    draw(control, n),
+  const poses = Array.from(
+    { length: posesPerShot * control.shots.length },
+    (_, n) => draw(control, n),
   );
   execFileSync(
     "ffmpeg",
@@ -180,13 +186,13 @@ export async function writeVisualControl(control: Control, file: string) {
       "-pix_fmt",
       "rgb24",
       "-s",
-      "512x288",
+      `${width}x${height}`,
       "-r",
-      "4",
+      String(diagramFormat.posesPerSecond),
       "-i",
       "pipe:0",
       "-r",
-      "24",
+      String(fps),
       "-c:v",
       "libx264",
       "-preset",
