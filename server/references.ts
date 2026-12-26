@@ -12,11 +12,32 @@ import { checkGraph, inventory } from "./capabilities.ts";
 import { backend, freeGenerator, referenceGraph } from "./generator.ts";
 import {
   collectReference,
+  guidedReference,
+  saveGuidedReference,
   type SaveReference,
 } from "./reference-submission.ts";
 import { InputError } from "./http.ts";
 import { qwen } from "./qwen.ts";
 import { withReferenceRender } from "./takes.ts";
+
+export async function resumeGuidedReference(projectId: string) {
+  const pending = guidedReference(projectId);
+  if (!pending) return;
+  await withReferenceRender(async () => {
+    try {
+      await collectReference(
+        projectId,
+        pending,
+        saveGuidedReference(projectId),
+      );
+      await freeGenerator("releasing Wan");
+    } catch (error) {
+      throw new InputError(
+        `Could not recover ${pending.subject}. ${(error as Error).message}`,
+      );
+    }
+  });
+}
 
 export function createReferences(
   projectId: string,
@@ -146,6 +167,12 @@ export async function generatePictures(
     (p) => p.quality === defaultReferenceQuality,
   );
   if (!preset) throw new InputError("Missing reference image preset.");
-  const result = await renderBatch(projectId, jobs, preset, onStart, save);
+  const result = await renderBatch(
+    projectId,
+    jobs,
+    preset,
+    onStart,
+    save ?? saveGuidedReference(projectId),
+  );
   if (result.error) throw new InputError(result.error);
 }

@@ -22,6 +22,7 @@ import { prepareShots } from "./film-shot.ts";
 import { proposeTimed } from "./planner.ts";
 import {
   collectReference,
+  guidedReference,
   type SaveReference,
 } from "./reference-submission.ts";
 import { freeGenerator, usedVram } from "./generator.ts";
@@ -589,6 +590,10 @@ export function acceptReview(
   return films(projectId);
 }
 export function requireAvailableReferences(projectId: string) {
+  if (guidedReference(projectId))
+    throw new FilmError(
+      "Recheck the original image in Brief with Create missing references with Wan and Plan timed beats.",
+    );
   const pending = latest(projectId);
   if (pending?.status === "preparing")
     throw new FilmError(

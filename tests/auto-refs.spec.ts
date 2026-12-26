@@ -1328,6 +1328,50 @@ test("a Wan opening still starts a continuous move across prompt groups", async 
   expect(studio.generator.submissions).toHaveLength(1);
 });
 
+test("guided planning rechecks an ambiguous reference on retry after restart", async ({
+  page,
+  studio,
+}) => {
+  const { generator } = studio;
+  generator.faults.dropResponse = true;
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Brief").click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist enters the station and sits down.");
+  await button("Storyboard").click();
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 1",
+  );
+  const guided = async () => {
+    await button("Brief").click();
+    await page.getByLabel("Create missing references with Wan").check();
+    await button("Plan timed beats").click();
+  };
+  await guided();
+  await expect(
+    page.getByRole("alert").filter({ hasText: /reference generation failed/i }),
+  ).toBeVisible({ timeout: 30000 });
+  await studio.restart();
+  await guided();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: /No matching job|reference generation failed/i }),
+  ).toBeVisible({ timeout: 30000 });
+  expect(generator.submissions).toHaveLength(1);
+  generator.faults.dropResponse = false;
+  generator.faults.revealHistory = true;
+  await button("Plan timed beats").click();
+  await expect(button("Apply proposal")).toBeVisible({ timeout: 30000 });
+  expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
+    expect.stringContaining(rider.details),
+    expect.stringContaining(station.details),
+  ]);
+});
+
 test("save the first assigned image even when the second fails", async ({
   page,
   studio,

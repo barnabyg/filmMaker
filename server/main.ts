@@ -47,7 +47,7 @@ import {
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
 import { propose, proposeTimed, draftReferencePrompts } from "./planner.ts";
-import { createReferences } from "./references.ts";
+import { createReferences, resumeGuidedReference } from "./references.ts";
 import { koboldConfiguration } from "./kobold.ts";
 import { subscribeActivity } from "./activity.ts";
 import { plannerConfiguration } from "./planner-provider.ts";
@@ -262,9 +262,11 @@ async function projectRoute(
       const data = await body(req, 4 * 1024 * 1024);
       const board = parseBoard(data);
       const project = { id, name: "" };
-      const images = projectImages(id);
-      if (data.guided === true && data.prepareReferences === true)
+      if (data.guided === true && data.prepareReferences === true) {
+        await resumeGuidedReference(id);
         requireAvailableReferences(id);
+      }
+      const images = projectImages(id);
       json(
         res,
         data.guided === true

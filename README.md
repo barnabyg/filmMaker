@@ -260,7 +260,7 @@ Expect matching references for the visible subjects, with at most one Character 
 
 For imported images, set **Reference name**, **Reference category** (Character, Location or Opening image) and **Persistent details**. The planner sees this metadata and scene changes. Matching uses the name, role and description including changes for the scene, ignoring case and repeated whitespace. A different description can produce another still. Check the pictures yourself since the studio cannot confirm their visual content.
 
-Each completed image stays in the project, even if you discard the proposal. If generation fails, reopen the same project, restore the brief draft if prompted and retry **Plan timed beats** with the option checked. An unchanged storyboard and frame rate reuse the pending outline and completed images. Editing the plan requests a new outline.
+Each completed image stays in the project, even if you discard the proposal. If generation fails, reopen the same project, restore the brief draft if prompted and retry **Plan timed beats** with the option checked. If ComfyUI might already have accepted an image, the studio checks the original submission before generating another. Until it can resolve that submission, check the generator queue and history and retry from the same project. An unchanged storyboard and frame rate reuse the pending outline and completed images. Editing the plan requests a new outline.
 
 ### Check continuity across cuts
 
