@@ -1,10 +1,26 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { portable, qwen } from "../server/workstation.ts";
+import type { PlannerConfiguration } from "../shared/configuration.ts";
 import { get } from "./first-cut.ts";
 
 const backend = "http://127.0.0.1:8189";
 const kobold = { ...qwen, manage: true };
+
+export async function requireManagedPlanner(url: string) {
+  const config = await get<PlannerConfiguration>(
+    `${url}/api/configuration/planner`,
+  );
+  if (
+    config.provider !== "local" ||
+    !config.managedQwen ||
+    config.localModel ||
+    config.qwenState !== "unloaded"
+  )
+    throw Error(
+      "Use local managed Qwen4 and leave its port free before starting.",
+    );
+}
 
 export async function dedicatedGenerator() {
   if (

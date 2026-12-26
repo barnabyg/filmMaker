@@ -7,8 +7,7 @@ import type { Cut, FilmState } from "../shared/film.ts";
 import { startStudio } from "../tests/studio.ts";
 import type { Take } from "../shared/types.ts";
 import { sample } from "./h3-pairs.ts";
-import { prepareLocalLibrary } from "./local-studio.ts";
-import type { PlannerConfiguration } from "../shared/configuration.ts";
+import { prepareLocalLibrary, requireManagedPlanner } from "./local-studio.ts";
 import {
   firstCut,
   h3Submission,
@@ -193,20 +192,7 @@ async function run(dir: string, environment: Environment, draft?: Approved) {
     deliveredSeconds: 0,
   });
   try {
-    if (!planner) {
-      const config = await get<PlannerConfiguration>(
-        `${app.url}/api/configuration/planner`,
-      );
-      if (
-        config.provider !== "local" ||
-        !config.managedQwen ||
-        config.localModel ||
-        config.qwenState !== "unloaded"
-      )
-        throw Error(
-          "Use local managed Qwen4 and leave its port free before starting.",
-        );
-    }
+    if (!planner) await requireManagedPlanner(app.url);
     const job = draft
       ? await promote(app.url, dir, draft, environment.filmTimeoutMs)
       : await firstCut(

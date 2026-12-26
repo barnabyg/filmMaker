@@ -13,13 +13,16 @@ import {
   waitForFilm,
   withBrowser,
 } from "./first-cut.ts";
-import { dedicatedGenerator, prepareLocalLibrary } from "./local-studio.ts";
+import {
+  dedicatedGenerator,
+  prepareLocalLibrary,
+  requireManagedPlanner,
+} from "./local-studio.ts";
 import { sample } from "./h3-pairs.ts";
 import { automaticOption } from "../shared/automatic.ts";
 import type { FilmState, Cut } from "../shared/film.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import type { Take } from "../shared/types.ts";
-import type { PlannerConfiguration } from "../shared/configuration.ts";
 
 const draftSize = { width: 512, height: 288, fps: 24 };
 const finalSize = { width: 1024, height: 576, fps: 24 };
@@ -273,20 +276,7 @@ async function run(
   const stats = { startedAt: Date.now(), samples: 0 };
   const sampling = sample(environment.backend, stats, stop.signal);
   try {
-    if (!fixture) {
-      const config = await get<PlannerConfiguration>(
-        `${app.url}/api/configuration/planner`,
-      );
-      if (
-        config.provider !== "local" ||
-        !config.managedQwen ||
-        config.localModel ||
-        config.qwenState !== "unloaded"
-      )
-        throw Error(
-          "Use local managed Qwen4 and leave its port free before starting.",
-        );
-    }
+    if (!fixture) await requireManagedPlanner(app.url);
     const job = await firstCut(
       app.url,
       name,
