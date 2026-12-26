@@ -21,7 +21,7 @@ export async function editFilm(
 
   const editorial =
     data.action === "storyboard"
-      ? editorialDraft(current, readStoryboard(project.id))
+      ? editorialDraft(current, readStoryboard(project.id), "manual")
       : undefined;
   if (
     data.action === "storyboard" &&

@@ -3,11 +3,12 @@ import { effectiveInputs } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import type { Cut } from "../shared/film.ts";
 import { checkSound } from "./sound-plan.ts";
-import { StoryboardError } from "./storyboard.ts";
+import { requireContinuity, StoryboardError } from "./storyboard.ts";
 
 export function editorialDraft(
   current: Cut,
   board: Storyboard,
+  mode: "automatic" | "manual" = "automatic",
 ): Cut | undefined {
   if (
     current.board.revision >= board.revision ||
@@ -46,9 +47,10 @@ export function editorialDraft(
   )
     return;
   try {
+    requireContinuity(board.shots);
     checkSound(board, current.settings.fps, current);
   } catch (error) {
-    if (error instanceof StoryboardError) return;
+    if (mode === "automatic" && error instanceof StoryboardError) return;
     throw error;
   }
   return { ...current, board, takeIds };

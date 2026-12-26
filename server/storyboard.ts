@@ -6,6 +6,7 @@ import {
   type H3Resolution,
 } from "../shared/native.ts";
 import { InputError } from "./http.ts";
+import { checkContinuity } from "../shared/continuity.ts";
 import { parseSettings, dictionary, parseCard } from "./production.ts";
 import { effectiveInputs } from "../shared/production.ts";
 import { db } from "./store.ts";
@@ -20,6 +21,19 @@ import {
 } from "../shared/storyboard.ts";
 export class StoryboardError extends InputError {}
 export class StoryboardConflict extends StoryboardError {}
+export function requireContinuity(
+  shots: Shot[],
+  required?: ReadonlySet<string>,
+) {
+  for (const [i, check] of checkContinuity(shots).entries()) {
+    const shot = shots[i];
+    if (check.message && (!required || required.has(shot.id)))
+      throw new StoryboardError(`Shot ${i + 1}: ${check.message}`, {
+        field: "continuity",
+        shotId: shot.id,
+      });
+  }
+}
 export function parseFacts(raw: unknown) {
   if (!Array.isArray(raw) || raw.length > 64)
     throw new StoryboardError("List up to 64 continuity facts per shot.");

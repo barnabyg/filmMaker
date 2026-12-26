@@ -223,6 +223,56 @@ test("red box returns", async ({ page, plan }) => {
   );
 });
 
+test("reordering the handover keeps the last playable cut when ownership conflicts", async ({
+  page,
+  plan,
+}) => {
+  plan.beats = [
+    beat("Courier arrives", fact("Red box", "owner", "courier")),
+    beat(
+      "Courier hands over the box",
+      fact("Red box", "owner", "courier", "hands it over", "watchmaker"),
+    ),
+    beat("Watchmaker opens the box", fact("Red box", "owner", "watchmaker")),
+    beat("Pendulum swings"),
+  ];
+  await page
+    .getByLabel("Scenario")
+    .fill(
+      "A courier arrives and hands over a red box. The watchmaker opens it. A pendulum swings.",
+    );
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Plan timed beats").click();
+  await button("Apply proposal").click();
+  await button("Save storyboard").click();
+  const status = page.getByLabel("Storyboard status");
+  await expect(status).toContainText("Saved revision 1");
+  await renderPlan(page);
+  const url = new URL(page.url());
+  const endpoint = `${url.origin}/api/projects/${url.searchParams.get("project")}/films`;
+  const { current } = await (await page.request.get(endpoint)).json();
+  await button("Move down").click();
+  await button("Save storyboard").click();
+  await expect(status).toContainText("Saved revision 2");
+  const conflict =
+    /shot 2.*red box.*owner.*courier.*watchmaker.*shot 1.*reason/i;
+  await expect(page.getByLabel("Workflow check")).toContainText(conflict);
+  const { latest } = await (await page.request.get(endpoint)).json();
+  expect(latest.id).toBe(current.id);
+  const edit = await page.request.post(endpoint, {
+    data: { action: "storyboard", cutId: current.id, revision: 2 },
+  });
+  expect(edit.status()).toBe(400);
+  expect((await edit.json()).error).toMatch(conflict);
+  await page.reload();
+  await button("Review & export").click();
+  const player = page.getByLabel("Film player");
+  await expect(player).toHaveAttribute("src", `/api/films/${current.id}/media`);
+  await player.evaluate((video: HTMLVideoElement) => video.play());
+  expect(plan.submissions).toHaveLength(4);
+});
+
 test("reverse angle on one shot", async ({ page, plan }) => {
   plan.beats = [
     beat("Cyclist approaches", fact("Cyclist", "screen direction", "right")),
