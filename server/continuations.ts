@@ -42,7 +42,7 @@ export function continuationImpacts(
     const switched =
       !pinnedTake && draft.takeIds[src] !== current.takeIds[oldSrc];
     const end = (span: (typeof before)[number]) => ({
-      frame: span.frames - span.tail - 1,
+      frame: span.sourceEnd - 1,
       fps: draft.settings.fps,
     });
     const cutEnd = followsEnd ? end(after[src]) : undefined;

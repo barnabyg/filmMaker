@@ -1,4 +1,5 @@
 import { shotTitle } from "./shotTitle.ts";
+import { cutPreview } from "./cutPreview.ts";
 import { useEffect, useRef, useState } from "react";
 import type { FilmState, ShotProgress } from "../shared/film.ts";
 import type { Navigation } from "./Stages.tsx";
@@ -178,7 +179,7 @@ export function Rendering({
               onPlay={() => select(preview)}
               preload="auto"
               aria-label={`Rendered shot ${preview + 1}`}
-              src={`/api/takes/${cut.takeIds[preview]}/media`}
+              src={cutPreview(cut)(cut.takeIds[preview])}
             >
               <track kind="captions" />
             </video>

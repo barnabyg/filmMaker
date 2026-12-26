@@ -347,4 +347,8 @@ For the trimming example, open a 16 fps film of two one-second shots. Pause in t
 
 Choose a shot and switch **Review take** at a paused position to compare the same moment. **Loop join** plays the last half-second of the preceding shot and the first half-second of the selected candidate. For the first shot it loops the outgoing join. Choose **Use this take**, then select the earlier take and use it again. Each choice produces a new MP4 from the saved footage.
 
+With a five-second shot from a ten-second take, choose the take marked **in cut** under **Review take**. At 16 fps, enter 32 in **Source offset (frames)** to preview seconds 2–7. At 24 fps, enter 48. **Loop join** previews the new timing. Choose **Apply source offset** to move picture and sound together. The offset is measured before the start trim. Existing trims and the length of the cut stay fixed. Switching candidates discards a pending offset. A saved offset stays with the shot when restoring a take or reordering shots. If the take and film rates differ, the studio caches a smaller preview beside the take for frame-accurate comparison.
+
+An independent shot needs no new render. If the last displayed frame changes, review any affected continuations and choose whether to keep or regenerate them. Exact frame choices stay fixed. Reload the project and check the selected interval in **Review & export** and the downloaded film.
+
 In the second shot, set **Trim start (frames)** to 1 and choose **Apply trims**. A 32-frame cut now contains 31 frames. Select shot 2 again under **Review shot**. Use **Move up** and **Save storyboard** to change its order. Both changes assemble automatically. The previous MP4 remains playable until the new version is ready.

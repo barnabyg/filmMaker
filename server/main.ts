@@ -23,7 +23,7 @@ import {
   takes,
 } from "./takes.ts";
 import { editFilm } from "./cut-editor.ts";
-import { filmPath } from "./assemble.ts";
+import { filmPath, previewPath } from "./assemble.ts";
 import {
   films,
   generateFilm,
@@ -438,7 +438,17 @@ async function projectRoute(
       json(res, { error: "Take is not ready" }, 404);
       return;
     }
-    await serveMedia(req, res, takePath(take));
+    const preview = url.searchParams.get("preview");
+    if (preview) {
+      const cut = findCut(Number(preview));
+      if (
+        !cut ||
+        cut.projectId !== take.projectId ||
+        !cut.board.shots.some((s) => s.id === take.shotId)
+      )
+        throw new InputError("Choose a cut containing this shot.");
+      await serveMedia(req, res, await previewPath(take, cut.settings.fps));
+    } else await serveMedia(req, res, takePath(take));
     return;
   }
   const staticFiles: Record<string, [string, string]> = {

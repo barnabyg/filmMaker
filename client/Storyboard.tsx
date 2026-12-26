@@ -4,6 +4,7 @@ import type { Navigation } from "./Stages.tsx";
 import { CheckField, FieldIssue } from "./CheckField.tsx";
 import { FilmStudio } from "./FilmStudio.tsx";
 import { minimumCutDuration, exportSettingsMessage } from "../shared/film.ts";
+import { cutPreview } from "./cutPreview.ts";
 import {
   type ReactNode,
   useEffect,
@@ -555,6 +556,7 @@ export function Storyboard({
   }, [takes, cut]);
   const take = shot && shotTakes.get(shot.id);
   const readyTake = take?.status === "ready" ? take : undefined;
+  const previewUrl = useMemo(() => cutPreview(cut), [cut]);
   const picture =
     libraryOpen && assetId ? assetId : (resolved?.references[0]?.imageId ?? "");
   function referenceName(id: string) {
@@ -763,7 +765,7 @@ export function Storyboard({
                     onLoadedMetadata={() => mediaState(readyTake.id, false)}
                     aria-label="Selected shot preview"
                     key={readyTake.id}
-                    src={`/api/takes/${readyTake.id}/media`}
+                    src={previewUrl(readyTake.id)}
                     controls
                     preload="metadata"
                   >
@@ -865,7 +867,7 @@ export function Storyboard({
                         <video
                           muted
                           preload="metadata"
-                          src={`/api/takes/${shotTake.id}/media#t=0.01`}
+                          src={previewUrl(shotTake.id, true)}
                         >
                           <track kind="captions" />
                         </video>

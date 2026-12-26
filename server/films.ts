@@ -104,7 +104,7 @@ export function films(projectId: string): FilmState {
   const rows = db
     .prepare(`
     SELECT DISTINCT json_extract(c.record, '$.board.shots[' || choice.key || '].id') AS shot,
-      t.id, json_extract(t.record, '$.seed') AS seed, t.rowid AS sequence
+      t.id, json_extract(t.record, '$.seed') AS seed, json_extract(t.record, '$.media') AS media, t.rowid AS sequence
     FROM cuts c JOIN json_each(c.record, '$.takeIds') choice
     JOIN takes t ON t.id=choice.value
     WHERE c.project_id=? AND json_extract(c.record,'$.pass') IS ?
@@ -117,6 +117,7 @@ export function films(projectId: string): FilmState {
     candidates[shot].push({
       id: String(row.id),
       seed: Number(row.seed),
+      media: JSON.parse(String(row.media)),
     });
   }
   const cut = generationJob(latest(projectId));
@@ -209,14 +210,14 @@ export async function generateFilm(
     throw new FilmError(
       "Choose and save a film aspect ratio before rendering a draft.",
     );
+  const keepEdit =
+    previous?.board.revision === board.revision &&
+    settings.fps === previous.settings.fps;
   const retryCut = retry &&
     previous && {
       ...previous,
-      trims:
-        previous.board.revision === board.revision &&
-        settings.fps === previous.settings.fps
-          ? previous.trims
-          : undefined,
+      trims: keepEdit ? previous.trims : undefined,
+      sourceOffsets: keepEdit ? previous.sourceOffsets : undefined,
     };
   const prepared = await prepareShots(
     project,
@@ -247,6 +248,7 @@ export async function generateFilm(
       pass: draft ? "draft" : undefined,
       target: draft ? target : undefined,
       trims: retryCut?.trims,
+      sourceOffsets: retryCut?.sourceOffsets,
       compareFirst: retryCut?.compareFirst,
       status: "rendering",
     };
@@ -436,6 +438,7 @@ export function assembleBoardEdit(
     takeIds: draft.takeIds,
     failedJobId: latest?.status === "failed" ? latest.id : undefined,
     trims: current.trims,
+    sourceOffsets: current.sourceOffsets,
     status: "assembling",
   }));
 }

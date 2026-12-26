@@ -71,6 +71,8 @@ export interface Cut {
   takeIds: string[];
   settings: ExportSettings;
   trims?: Record<string, { head: number; tail: number }>;
+  /** Export frames into the source, before applying the shot's trims. */
+  sourceOffsets?: Record<string, number>;
   compareFirst?: boolean;
   pauseRequested?: boolean;
   cancelRequested?: boolean;
@@ -109,7 +111,7 @@ export interface FilmState {
   progress?: ShotProgress[];
   current?: Cut;
   retained?: Cut;
-  candidates?: Record<string, { id: string; seed: number }[]>;
+  candidates?: Record<string, { id: string; seed: number; media: Media }[]>;
 }
 
 export type ShotProgress = Pick<
@@ -146,7 +148,28 @@ export function minimumCutDuration(
   return frame / profile.fps;
 }
 
-export function cutTimeline(cut: Pick<Cut, "board" | "trims" | "settings">) {
+export function availableFrames(media: Media, fps: number) {
+  const seconds =
+    media.frames && media.fps ? media.frames / media.fps : media.duration;
+  return Math.floor(seconds * fps + 1e-8);
+}
+
+export function fitsSource(
+  media: Media,
+  fps: number,
+  span: { offset: number; sourceEnd: number },
+) {
+  // Keep existing cuts' one-frame rounding allowance. Sliding into extra
+  // footage requires a full interval, with no cloned frames at the end.
+  return (
+    span.sourceEnd <=
+    (span.offset ? availableFrames(media, fps) : media.duration * fps + 1)
+  );
+}
+
+export function cutTimeline(
+  cut: Pick<Cut, "board" | "trims" | "settings" | "sourceOffsets">,
+) {
   const fps = cut.settings.fps;
   let plannedTime = 0,
     endFrame = 0;
@@ -160,6 +183,22 @@ export function cutTimeline(cut: Pick<Cut, "board" | "trims" | "settings">) {
         : { head: 0, tail: 0 };
     const startFrame = endFrame;
     endFrame += frames - head - tail;
-    return { startFrame, endFrame, head, tail, frames, startSeconds };
+    const offset =
+      cut.sourceOffsets && Object.hasOwn(cut.sourceOffsets, shot.id)
+        ? cut.sourceOffsets[shot.id]
+        : 0;
+    const sourceStart = offset + head;
+    const sourceEnd = offset + frames - tail;
+    return {
+      startFrame,
+      endFrame,
+      head,
+      tail,
+      frames,
+      startSeconds,
+      offset,
+      sourceStart,
+      sourceEnd,
+    };
   });
 }

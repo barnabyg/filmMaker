@@ -3,7 +3,7 @@ import { editorialDraft } from "./editorial.ts";
 import { readStoryboard } from "./storyboard.ts";
 import { randomInt } from "node:crypto";
 import { continuationImpacts } from "./continuations.ts";
-import { cutTimeline } from "../shared/film.ts";
+import { fitsSource, cutTimeline } from "../shared/film.ts";
 import type { Project } from "../shared/types.ts";
 import { FilmError, films, startCut } from "./films.ts";
 import { newTake, storeTake, findTake } from "./takes.ts";
@@ -29,6 +29,7 @@ export async function editFilm(
     throw new FilmError("The storyboard changed. Review the latest edit.");
   const { board, settings } = editorial ?? current;
   let trims = current.trims;
+  let sourceOffsets = current.sourceOffsets;
   const takeIds = [...(editorial ?? current).takeIds];
   const compareFirst = data.action === "retake" && data.selection === "compare";
   const marked = new Set<string>();
@@ -55,6 +56,19 @@ export async function editFilm(
     )
       throw new FilmError("Choose an available take for this shot.");
     takeIds[i] = String(data.takeId);
+  } else if (data.action === "offset") {
+    const { shotId, offset } = data;
+    if (
+      typeof shotId !== "string" ||
+      !board.shots.some((s) => s.id === shotId) ||
+      typeof offset !== "number" ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0
+    )
+      throw new FilmError(
+        "Choose a shot and enter a nonnegative whole source offset in frames.",
+      );
+    sourceOffsets = { ...sourceOffsets, [shotId]: offset };
   } else if (data.action === "trim") {
     const i = board.shots.findIndex((s) => s.id === data.shotId);
     const { head, tail } = data;
@@ -71,7 +85,17 @@ export async function editFilm(
       throw new FilmError("Trim whole frames and keep at least one frame.");
     trims = { ...trims, [board.shots[i].id]: { head, tail } };
   } else if (!editorial) throw new FilmError("Unknown cut edit.");
-  const draft = { ...current, board, takeIds, trims };
+  const draft = { ...current, board, takeIds, trims, sourceOffsets };
+  for (const [i, span] of cutTimeline(draft).entries()) {
+    if (!span.offset) continue;
+    const media = candidates?.[board.shots[i].id]?.find(
+      (t) => t.id === takeIds[i],
+    )?.media;
+    if (!media || !fitsSource(media, settings.fps, span))
+      throw new FilmError(
+        `Shot ${i + 1}: The selected interval extends beyond the available footage.`,
+      );
+  }
   const impacts = compareFirst
     ? []
     : continuationImpacts(current, draft, marked);
@@ -162,6 +186,7 @@ export async function editFilm(
       target: current.target,
       takeIds,
       trims,
+      sourceOffsets,
       compareFirst,
       status:
         marked.size || (impacts.length && data.continuations === "regenerate")

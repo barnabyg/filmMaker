@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { blankShot, type Shot } from "../shared/storyboard.ts";
 import { startGenerator } from "./generator.ts";
+import { frameNumbers, numberedTake } from "./footage.ts";
 import { generateFilm, startStudio } from "./studio.ts";
 
 async function cyclist(page: Page, url: string, extra: Shot[] = []) {
@@ -390,6 +391,89 @@ test("trims follow the displayed source frame through a chain while exact frames
       reorderedTakes.find((t) => t.id === reorderedCut.takeIds[stand])
         ?.continuation?.takeId,
     ).toBe(reorderedCut.takeIds[dismount]);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
+test("sliding a trimmed source changes only the continuations following its displayed end", async ({
+  page,
+}, info) => {
+  test.setTimeout(300000);
+  const generator = await startGenerator(
+    info.outputPath("backend"),
+    false,
+    true,
+  );
+  generator.release();
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  try {
+    generator.outputOverrides.set(
+      1,
+      await numberedTake(info.outputPath("source.mp4")),
+    );
+    const endpoint = await cyclist(page, studio.url, [
+      {
+        ...blankShot(),
+        profile: "wan-opening@1",
+        duration: 0.5,
+        id: "fixed",
+        prompt: "Fixed bicycle",
+        continuation: { shotId: "source", frame: 2 },
+      },
+    ]);
+    const film = page.getByLabel("Film player");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    let previous = await film.getAttribute("src");
+    const nextCut = async () => {
+      await expect(film).not.toHaveAttribute("src", previous ?? "", {
+        timeout: 60000,
+      });
+      previous = await film.getAttribute("src");
+    };
+    await page.getByLabel("Trim start (frames)").fill("1");
+    await button("Apply trims").click();
+    await nextCut();
+    const offset = page.getByLabel("Source offset (frames)");
+    await offset.fill("4");
+    await button("Apply source offset").click();
+    const effects = page.getByRole("region", {
+      name: "Affected continuations",
+    });
+    await expect(effects).toContainText("supplies frame 17");
+    await expect(effects).not.toContainText("Fixed bicycle");
+    await button("Keep existing continuations").click();
+    await nextCut();
+    expect(generator.submissions).toHaveLength(4);
+    await expect(page.getByLabel("Trim start (frames)")).toHaveValue("1");
+    await offset.fill("6");
+    await button("Apply source offset").click();
+    await expect(effects).toContainText("supplies frame 20");
+    generator.outputOverrides.set(5, Buffer.from("failed transfer"));
+    await button("Regenerate affected continuations").click();
+    await button("Generate").click();
+    await expect(button("Retry film")).toBeEnabled({ timeout: 60000 });
+    await button("Retry film").click();
+    await button("Review & export").click();
+    await nextCut();
+    await expect(offset).toHaveValue("6");
+    const { current } = await (
+      await page.request.get(`${endpoint}/films`)
+    ).json();
+    const takes = (await (
+      await page.request.get(`${endpoint}/takes`)
+    ).json()) as import("../shared/types.ts").Take[];
+    expect(
+      takes.find((t) => t.id === current.takeIds[1])?.continuation?.frame,
+    ).toBe(20);
+    expect(generator.submissions).toHaveLength(6);
+    const input = generator.inputs.get(
+      String(generator.submissions[5]["15"].inputs.image),
+    );
+    if (!input) throw Error("Missing continuation image");
+    expect(frameNumbers(input)).toEqual([20]);
   } finally {
     await studio.stop();
     await generator.stop();

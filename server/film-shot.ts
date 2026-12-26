@@ -7,7 +7,12 @@ import type { Project, Take } from "../shared/types.ts";
 
 import { sourceFrame } from "./source-frame.ts";
 import type { ExportFrame } from "../shared/types.ts";
-import { cutTimeline, defaultExport, type Cut } from "../shared/film.ts";
+import {
+  fitsSource,
+  cutTimeline,
+  defaultExport,
+  type Cut,
+} from "../shared/film.ts";
 import { projectImages } from "./assets.ts";
 import { findTake, takePath } from "./takes.ts";
 import { shotTake } from "./production.ts";
@@ -125,7 +130,12 @@ export async function prepareShots(
   const size = board.filmPreset
     ? { width: settings.width, height: settings.height }
     : undefined;
-  const timeline = cutTimeline({ board, settings, trims: retry?.trims });
+  const timeline = cutTimeline({
+    board,
+    settings,
+    trims: retry?.trims,
+    sourceOffsets: retry?.sourceOffsets,
+  });
   for (const [i, shot] of board.shots.entries()) {
     if (focus && !required.has(shot.id)) continue;
     try {
@@ -185,8 +195,7 @@ export async function prepareShots(
       const selected =
         previous?.status === "ready" &&
         previous.media &&
-        previous.media.duration * settings.fps + 1 >=
-          timeline[i].frames - timeline[i].tail &&
+        fitsSource(previous.media, settings.fps, timeline[i]) &&
         compatible &&
         existsSync(takePath(previous))
           ? previous
@@ -195,7 +204,7 @@ export async function prepareShots(
         shot,
         take: selected,
         end: {
-          frame: timeline[i].frames - timeline[i].tail - 1,
+          frame: timeline[i].sourceEnd - 1,
           fps: settings.fps,
         },
       });

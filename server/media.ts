@@ -79,7 +79,9 @@ export async function inspectMedia(file: string): Promise<Media> {
     duration <= 0
   )
     throw Error("Expected a playable MP4 video stream");
-  await exec(
+  // Fragmented MP4s can lack nb_frames and have audio beyond the last
+  // picture. Count actual frames during the existing full decode.
+  const decoded = await exec(
     "ffmpeg",
     [
       "-nostdin",
@@ -92,6 +94,10 @@ export async function inspectMedia(file: string): Promise<Media> {
       "0:v:0",
       "-map",
       "0:a?",
+      "-fps_mode",
+      "passthrough",
+      "-progress",
+      "pipe:1",
       "-f",
       "null",
       "-",
@@ -100,7 +106,10 @@ export async function inspectMedia(file: string): Promise<Media> {
   );
   const [rate, base] = (video.avg_frame_rate ?? "").split("/").map(Number);
   return {
-    frames: Number(video.nb_frames) || undefined,
+    frames:
+      Number([...decoded.stdout.matchAll(/^frame=(\d+)/gm)].at(-1)?.[1]) ||
+      Number(video.nb_frames) ||
+      undefined,
     fps: base ? rate / base : undefined,
     duration,
     width: video.width,

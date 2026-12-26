@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { cutTimeline, type Cut } from "../shared/film.ts";
+import { fitsSource, cutTimeline, type Cut } from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
 import { inspectMedia } from "./media.ts";
 import { library } from "./store.ts";
@@ -25,6 +25,58 @@ async function ffmpeg(args: string[], cwd: string) {
     { cwd, timeout: 60 * 60 * 1000, windowsHide: true },
   );
 }
+// A browser seeking native footage by time can show a different frame from
+// FFmpeg's fps filter. Cache one small, seekable preview per take/export rate
+// so moving the in-point or looping a join never needs another encode.
+const previews = new Map<string, Promise<string>>();
+export async function previewPath(take: Take, fps: number) {
+  const source = takePath(take);
+  if (take.media?.fps === fps) return source;
+  const target = `${source}.${fps}.mp4`;
+  if (existsSync(target)) return target;
+  const active = previews.get(target);
+  if (active) return active;
+  const pending = (async () => {
+    const temp = `${target}.part`;
+    try {
+      await ffmpeg(
+        [
+          "-y",
+          "-i",
+          source,
+          "-map",
+          "0:v:0",
+          "-map",
+          "0:a:0?",
+          "-vf",
+          `fps=${fps},scale=w='min(640,iw)':h=-2,setsar=1`,
+          "-c:v",
+          "libx264",
+          "-preset",
+          "veryfast",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-af",
+          "aresample=48000,asetpts=PTS-STARTPTS",
+          "-f",
+          "mp4",
+          temp,
+        ],
+        path.dirname(source),
+      );
+      await rename(temp, target);
+      return target;
+    } finally {
+      previews.delete(target);
+      await rm(temp, { force: true });
+    }
+  })();
+  previews.set(target, pending);
+  return pending;
+}
+
 export async function assemble(cut: Cut, takes: Take[]) {
   const { width, height, fps } = cut.settings;
   const target = filmPath(cut);
@@ -71,12 +123,13 @@ export async function assemble(cut: Cut, takes: Take[]) {
   try {
     const manifest: string[] = [];
     for (const [index, take] of takes.entries()) {
-      const { startFrame, head, endFrame } = timeline[index];
+      const { startFrame, sourceStart, sourceEnd, offset, endFrame } =
+        timeline[index];
       const frameCount = endFrame - startFrame;
       const duration = frameCount / fps;
       if (frameCount < 1)
         throw Error(`Shot ${index + 1} must keep at least one export frame.`);
-      if (!take.media || take.media.duration + 1 / fps < head / fps + duration)
+      if (!take.media || !fitsSource(take.media, fps, timeline[index]))
         throw Error(`Shot ${index + 1} is shorter than its cut duration.`);
       const input = ["-i", takePath(take)];
       const sound = take.media.streams.includes("audio");
@@ -87,11 +140,15 @@ export async function assemble(cut: Cut, takes: Take[]) {
         `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
         `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
         "setsar=1",
-        "tpad=stop_mode=clone:stop_duration=1",
-        `trim=start_frame=${head}:end_frame=${head + frameCount}`,
+        ...(offset ? [] : ["tpad=stop_mode=clone:stop_duration=1"]),
+        `trim=start_frame=${sourceStart}:end_frame=${sourceEnd}`,
         "setpts=PTS-STARTPTS",
       ].join(",");
-      const audio = `aresample=48000,apad,atrim=start_sample=${Math.round((head * 48000) / fps)}:end_sample=${Math.round((head * 48000) / fps) + Math.round((endFrame * 48000) / fps) - Math.round((startFrame * 48000) / fps)},asetpts=PTS-STARTPTS`;
+      const firstSample = Math.round((sourceStart * 48000) / fps);
+      const sampleCount =
+        Math.round((endFrame * 48000) / fps) -
+        Math.round((startFrame * 48000) / fps);
+      const audio = `aresample=48000,apad,atrim=start_sample=${firstSample}:end_sample=${firstSample + sampleCount},asetpts=PTS-STARTPTS`;
       // PCM intermediates avoid inserting AAC encoder delay at each join.
       await ffmpeg(
         [

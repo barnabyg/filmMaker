@@ -45,7 +45,9 @@ export function CutEditor({
     review(id);
     setSeek({
       time:
-        (timeline[at].head + frame - timeline[at].startFrame) /
+        (timeline[at].sourceStart +
+          Math.min(frame, timeline[at].endFrame - 1) -
+          timeline[at].startFrame) /
         cut.settings.fps,
       serial: seek.serial + 1,
     });
@@ -134,6 +136,7 @@ export function CutEditor({
           busy={busy}
           reviewing={reviewing}
           initialTime={seek.time}
+          applyOffset={(offset) => submit({ action: "offset", shotId, offset })}
           accept={(id) => submit({ action: "select", shotId, takeId: id })}
         />
         <form
