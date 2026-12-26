@@ -54,6 +54,9 @@ export type AudioFinding = {
   end: number;
   expected: string;
   observed: string;
+  activity?: AudioVerdict;
+  words?: AudioVerdict;
+  language?: AudioVerdict;
   kind: "problem" | "uncertain" | "info" | "pass";
 };
 export type AudioReport = {

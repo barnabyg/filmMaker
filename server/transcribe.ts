@@ -44,6 +44,8 @@ function compare({ line, finding }: SpeechCheck, output: string) {
   const changed = ![language, result.language].some(
     (value) => normalize(value) === normalize(line.language),
   );
+  finding.words = mismatch ? "fail" : "pass";
+  finding.language = changed ? "fail" : "pass";
   if (mismatch || changed) finding.kind = "problem";
   else if (finding.kind !== "problem") finding.kind = "pass";
   return `${mismatch ? "Words differ" : "Words match"} · “${text}”. ${changed ? "Possible language change. " : ""}Detected ${language}.`;

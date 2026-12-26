@@ -11,6 +11,7 @@ const rate = 16000;
 type Control = {
   id: string;
   check: AudioFinding["check"];
+  dimension?: "words" | "language" | "missing" | "late" | "truncated";
   expected: "pass" | "fail";
   signal: Buffer;
   sound?: string;
@@ -83,6 +84,7 @@ function waveform(): Control[] {
     },
     {
       id: "missing-line",
+      dimension: "missing",
       check: "line",
       expected: "fail",
       line,
@@ -90,6 +92,7 @@ function waveform(): Control[] {
     },
     {
       id: "late-line",
+      dimension: "late",
       check: "line",
       expected: "fail",
       line,
@@ -97,6 +100,7 @@ function waveform(): Control[] {
     },
     {
       id: "truncated-line",
+      dimension: "truncated",
       check: "line",
       expected: "fail",
       line,
@@ -171,13 +175,21 @@ async function measure(
     },
   );
   const report = await assessAudio(cut, file, { waveformOnly });
-  return controls.map(({ id, check, expected }, i) => {
+  return controls.map(({ id, check, dimension, expected }, i) => {
     const evidence = report.findings.find(
       (f) => f.shot === i + 1 && f.check === check,
     );
     if (!evidence) throw Error(`No ${check} evidence for ${id}.`);
-    const { transcriber } = report;
-    const source = waveformOnly
+    // A word error is not evidence of a language error. Measure only the
+    // labelled dimension even when the line as a whole failed another check.
+    const transcript = dimension === "words" || dimension === "language";
+    const actual = transcript
+      ? evidence[dimension]
+      : dimension
+        ? evidence.activity
+        : evidence.verdict;
+    const transcriber = transcript ? report.transcriber : undefined;
+    const source = !transcript
       ? "waveform"
       : !transcriber
         ? "unavailable"
@@ -186,9 +198,9 @@ async function measure(
           : "transcription";
     return {
       id,
-      category: check,
+      category: dimension ?? check,
       expected,
-      actual: evidence.verdict,
+      actual: actual ?? "inconclusive",
       evidence,
       evaluator: report.score.evaluator,
       scripted: transcriber?.scripted ?? false,
@@ -238,9 +250,16 @@ function speech(dir: string): Control[] {
   }
   const original = delivery(first);
   const controls: Control[] = [
-    { id: "correct-words", check: "line", expected: "pass", ...original },
+    {
+      id: "correct-words",
+      check: "line",
+      dimension: "words",
+      expected: "pass",
+      ...original,
+    },
     {
       id: "wrong-words",
+      dimension: "words",
       check: "line",
       expected: "fail",
       ...original,
@@ -248,6 +267,7 @@ function speech(dir: string): Control[] {
     },
     {
       id: "wrong-language",
+      dimension: "language",
       check: "line",
       expected: "fail",
       ...original,
@@ -264,12 +284,14 @@ function speech(dir: string): Control[] {
   controls.push(
     {
       id: "late-speech",
+      dimension: "late",
       check: "line",
       expected: "fail",
       ...delivery(first, 5),
     },
     {
       id: "truncated-speech",
+      dimension: "truncated",
       check: "line",
       expected: "fail",
       ...delivery(first, 0, 0.25),

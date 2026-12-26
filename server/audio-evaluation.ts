@@ -174,7 +174,7 @@ export async function assessAudio(
       observed: string,
       from = start,
       to = end,
-    ) {
+    ): Omit<AudioFinding, "verdict"> {
       const finding = {
         check,
         shot: i + 1,
@@ -275,6 +275,7 @@ export async function assessAudio(
         from,
         to,
       );
+      finding.activity = problem ? "fail" : "pass";
       if (!window.quiet) {
         checks.push({ line, finding });
         const hz = pitch(pcm, from, to);

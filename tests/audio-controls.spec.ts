@@ -101,7 +101,8 @@ test("scripted transcription cannot certify a speaker or rescue missed timing", 
     `
     import {writeFileSync} from 'node:fs';
     for(const f of process.argv.filter(arg=>arg.endsWith(".wav"))){
-      writeFileSync(f+".json", JSON.stringify({result:{language:"en"},transcription:[{text:"The last train has gone."}]}));
+      const wrongLanguageCase = f === "line-2.wav";
+      writeFileSync(f+".json", JSON.stringify({result:{language:wrongLanguageCase ? "fr" : "en"},transcription:[{text:wrongLanguageCase ? "Bonjour." : "The last train has gone."}]}));
     }
   `,
   );
@@ -120,7 +121,18 @@ test("scripted transcription cannot certify a speaker or rescue missed timing", 
     ).toEqual([
       ["correct-words", "pass", "pass"],
       ["wrong-words", "fail", "fail"],
-      ["wrong-language", "fail", "fail"],
+      // Misheard words cannot earn credit for spotting a language change.
+      ["wrong-language", "fail", "pass"],
+    ]);
+    expect(rows.find((row) => row.id === "wrong-language")?.category).toBe(
+      "language",
+    );
+    expect(
+      rows
+        .slice(-3)
+        .filter((row) => row.source === "waveform" && !row.transcriber)
+        .map((row) => [row.id, row.expected, row.actual]),
+    ).toEqual([
       ["different-voice", "fail", "inconclusive"],
       ["late-speech", "fail", "fail"],
       ["truncated-speech", "fail", "fail"],

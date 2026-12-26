@@ -35,7 +35,7 @@ The `audio@1` report marks each event **Pass**, **Fail** or **Inconclusive**. An
 - The report fails unexpected sound in intentional silence, missing required sound, unplanned level jumps, speech outside the selected interval and lines with very little activity. A planned change passes the join check. A large spectral change alone is inconclusive.
 - The speech check uses just the planned interval. A line that falls entirely after a silent planned window fails as missing in that window. The check does not determine whether the line appears somewhere else. Word or language mismatches fail. A matching transcript can pass the line check only if timing and activity also pass.
 - A separate speaker finding remains inconclusive even if the words match. Pitch shifts are clues only. Audible named cues, unspecified ambience, untimed dialogue and missing transcription cannot be certified from levels. A missing or undecodable track leaves the score inconclusive.
-- The API retains each finding's original `kind` for compatibility and adds `check` and `verdict`. Use `score.verdict` for the overall result. A passing audio report alone cannot qualify automatic promotion.
+- The API retains the `kind` field. A planned join or a verified line can now return `pass`. Each finding includes `check` and `verdict`. Timed lines report `activity` separately from recognised `words` and `language` when available. Use `score.verdict` for the overall result. A passing audio report alone cannot qualify automatic promotion.
 
 ## Known-answer calibration
 
