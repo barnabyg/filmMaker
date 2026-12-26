@@ -9,6 +9,7 @@ import {
 } from "../shared/audio.ts";
 import { cutTimeline, type Cut } from "../shared/film.ts";
 import { transcribe, type SpeechCheck } from "./transcribe.ts";
+import { reviewScore } from "../shared/review-score.ts";
 
 const run = promisify(execFile);
 const rate = 16000;
@@ -100,15 +101,9 @@ export async function assessAudio(
             ? "pass"
             : "inconclusive",
     }));
-    const verdict = findings.some((f) => f.verdict === "fail")
-      ? "fail"
-      : findings.length && findings.every((f) => f.verdict === "pass")
-        ? "pass"
-        : "inconclusive";
     return {
       cutId: cut.id,
-      score: { verdict, evaluator: "audio@1" },
-      status: verdict === "pass" ? "scored" : "needs-attention",
+      ...reviewScore("audio@1", findings),
       findings,
       transcriber,
     };

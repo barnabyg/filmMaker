@@ -1,12 +1,12 @@
+import type { Score, Verdict } from "./review-score.ts";
 export const visualVersion = "picture@2";
-type Verdict = "pass" | "fail" | "inconclusive";
 export interface VisualFrame {
   frame: number;
   jpeg: string;
 }
 export interface VisualReview {
   status: "needs-attention" | "scored";
-  score: { verdict: Verdict; evaluator: string };
+  score: Score;
   cutId: number;
   digest?: string;
   shots: VisualFrame[][];

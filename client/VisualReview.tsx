@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import type { Cut } from "../shared/film.ts";
 import { checkContinuity } from "../shared/continuity.ts";
+import { verdictLabels as labels } from "../shared/review-score.ts";
 import {
   visualChecks,
   visualVersion,
@@ -34,7 +35,6 @@ function expectations(cut: Cut) {
   }));
 }
 
-const labels = { pass: "Pass", fail: "Fail", inconclusive: "Inconclusive" };
 function summary(report: Report) {
   const checks = visualChecks(report.assessments);
   const count = (verdict: VisualCheck["verdict"]) =>

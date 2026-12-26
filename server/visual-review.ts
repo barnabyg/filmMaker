@@ -10,6 +10,7 @@ import {
 } from "../shared/visual-review.ts";
 import { filmPath } from "./assemble.ts";
 import { assessPicture } from "./local-vision.ts";
+import { reviewScore } from "../shared/review-score.ts";
 
 const run = promisify(execFile);
 async function decode(
@@ -149,24 +150,16 @@ export async function assessVisual(
       (frames, i) => result.assessments[i] ?? missing(frames, i),
     );
     const checks = visualChecks(assessments);
-    const verdict = checks.some((check) => check.verdict === "fail")
-      ? "fail"
-      : !result.issue &&
-          shots.length &&
-          checks.length === 2 * shots.length - 1 &&
-          checks.every((check) => check.verdict === "pass")
-        ? "pass"
-        : "inconclusive";
     return {
       cutId: cut.id,
       shots,
       ...result,
       assessments,
-      status: verdict === "pass" ? "scored" : "needs-attention",
-      score: {
-        verdict,
-        evaluator: `${visualVersion}/${result.model}/${result.digest}`,
-      },
+      ...reviewScore(
+        `${visualVersion}/${result.model}/${result.digest}`,
+        checks,
+        !result.issue && checks.length === 2 * shots.length - 1,
+      ),
     };
   } catch (error) {
     return {

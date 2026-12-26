@@ -9,7 +9,7 @@ import {
 } from "../shared/audio.ts";
 import { shotTitle } from "./shotTitle.ts";
 
-const labels = { pass: "Pass", fail: "Fail", inconclusive: "Inconclusive" };
+import { verdictLabels as labels } from "../shared/review-score.ts";
 
 export function AudioReview({
   assessment,
