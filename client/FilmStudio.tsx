@@ -795,6 +795,9 @@ export function FilmStudio({
                 revision={revision}
                 dirty={dirty}
                 cut={latest}
+                approvedDraft={[current, retained].find(
+                  (cut) => cut?.id === latest.approvedDraftId,
+                )}
                 retry={retryable ? () => generate(latest.id) : undefined}
                 retryDisabled={!!reason || disabled}
                 unresolved={unresolved}

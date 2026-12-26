@@ -693,6 +693,7 @@ test("Draft only keeps the H3 target while rendering an audible landscape cut", 
 }, info) => {
   const generator = await startGenerator(info.outputPath("backend"));
   generator.faults.holdFirst = true;
+  generator.faults.freeVram = -1;
   generator.outputOverrides.set(
     1,
     await h3Clip(info.outputPath("s.mp4"), "512x288", "red", true),
@@ -714,6 +715,7 @@ test("Draft only keeps the H3 target while rendering an audible landscape cut", 
     await expect(job).toContainText("Draft · Rendering film");
     await expect(job).toContainText("Active shot 1");
     await expect(job).toContainText("Elapsed");
+    await expect(job).toContainText("Peak VRAM · Unavailable");
     generator.releaseFirst();
     await expect(job).toContainText("2 of 2 shots completed", {
       timeout: 60000,

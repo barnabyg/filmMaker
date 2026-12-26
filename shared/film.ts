@@ -133,6 +133,7 @@ export interface Cut {
   correctedFrom?: number;
   startedAt?: number;
   finishedAt?: number;
+  peakVram?: number;
   status:
     | "preparing"
     | "rendering"

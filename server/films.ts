@@ -897,19 +897,18 @@ async function promoteAutomatic(cut: Cut) {
   }
 }
 
-let nextSample = 0;
+let lastSample: { cutId: number; time: number } | undefined;
 function sampleVram(cut: Cut) {
-  if (Date.now() < nextSample) return;
-  nextSample = Date.now() + 1000;
+  const time = Date.now();
+  if (lastSample?.cutId === cut.id && time - lastSample.time < 1000) return;
+  lastSample = { cutId: cut.id, time };
   void usedVram().then((bytes) => {
     if (bytes === undefined) return;
     const current = findCut(cut.id);
-    if (
-      current?.automatic &&
-      current.status === "rendering" &&
-      (current.automatic.peakVram ?? -1) < bytes
-    ) {
-      current.automatic.peakVram = bytes;
+    if (current?.status !== "rendering") return;
+    const pass = current.automatic ?? current;
+    if ((pass.peakVram ?? -1) < bytes) {
+      pass.peakVram = bytes;
       save(current);
     }
   });
@@ -917,7 +916,10 @@ function sampleVram(cut: Cut) {
 async function complete(cut: Cut) {
   try {
     const selected = cut.takeIds.map(findTake);
-    if (cut.automatic && selected.some((take) => take?.status === "rendering"))
+    if (
+      (cut.pass || cut.approvedDraftId) &&
+      selected.some((take) => take?.status === "rendering")
+    )
       sampleVram(cut);
     if (
       selected.some(

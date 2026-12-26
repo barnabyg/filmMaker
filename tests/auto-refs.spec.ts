@@ -800,10 +800,13 @@ test("Make first cut waits for review and promotes the saved draft after restart
     "Ready for review",
     { timeout: 60000 },
   );
+  const job = page.getByLabel("Film job", { exact: true });
+  await expect(job).toContainText(/Elapsed.*Peak VRAM · 6 KiB/);
   await studio.restart();
   await button("Review & export").click();
   await expect(page.getByLabel("Draft player")).toBeVisible();
   expect(generator.submissions).toHaveLength(4);
+  generator.faults.freeVram = 4096;
   await button("Render final").click();
   const film = page.getByLabel("Film player");
   await expect(film).toBeVisible({ timeout: 60000 });
@@ -825,6 +828,12 @@ test("Make first cut waits for review and promotes the saved draft after restart
     });
   }
   await expect(page.getByLabel("Draft player")).toBeVisible();
+  await button("Generate").click();
+  await expect(job).toContainText(/Elapsed.*Peak VRAM · 4 KiB/);
+  await button("Job details").click();
+  await expect(page.getByRole("dialog")).toContainText(
+    /Draft · \d\d:\d\d:\d\d · Peak VRAM 6 KiB/,
+  );
 });
 
 test("mixed cyclist first cut retries the failed final source and opens on its displayed frame", async ({

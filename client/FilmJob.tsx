@@ -95,6 +95,7 @@ export function FilmJob({
   revision,
   dirty,
   cut,
+  approvedDraft,
   progress,
   unresolved,
   pending,
@@ -109,6 +110,7 @@ export function FilmJob({
   revision: number;
   dirty: boolean;
   cut: Cut;
+  approvedDraft?: Cut;
   unresolved: FilmState["unresolved"];
   progress: NonNullable<FilmState["progress"]>;
   pending: boolean;
@@ -221,10 +223,16 @@ export function FilmJob({
             ? elapsed((cut.finishedAt ?? Date.now()) - start)
             : "Unavailable"}
         </p>
-        {automatic && cut.repair && (
+        {(cut.pass || cut.approvedDraftId) && (
           <p>
-            Peak VRAM · {memory(automatic.peakVram)} ·{" "}
-            {remainingRenders(cut.repair)} of {cut.repair.ceiling} renders left
+            Peak VRAM · {memory(automatic?.peakVram ?? cut.peakVram)}
+            {automatic && cut.repair && (
+              <>
+                {" "}
+                · {remainingRenders(cut.repair)} of {cut.repair.ceiling} renders
+                left
+              </>
+            )}
           </p>
         )}
       </div>
@@ -361,6 +369,23 @@ export function FilmJob({
           Close job details
         </button>
         <h3>Film job · revision {cut.board.revision}</h3>
+        {!automatic && (cut.pass || cut.approvedDraftId) && (
+          <>
+            <p>Peak VRAM sampled on device during rendering</p>
+            {approvedDraft && (
+              <p>
+                Draft ·{" "}
+                {approvedDraft.startedAt && approvedDraft.finishedAt
+                  ? elapsed(approvedDraft.finishedAt - approvedDraft.startedAt)
+                  : "Unavailable"}{" "}
+                · Peak VRAM{" "}
+                {memory(
+                  approvedDraft.automatic?.peakVram ?? approvedDraft.peakVram,
+                )}
+              </p>
+            )}
+          </>
+        )}
         {automatic && cut.repair && (
           <>
             <p>
