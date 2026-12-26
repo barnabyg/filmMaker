@@ -126,8 +126,22 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
           if (!ctx) throw Error("Missing canvas");
           const colors = [];
           for (const seconds of [2, 7, 15]) {
-            await new Promise<void>((done) => {
-              video.addEventListener("seeked", () => done(), { once: true });
+            // A completed seek can still expose the preceding shot to canvas.
+            // Sample only after Chrome presents a frame at the requested time.
+            await new Promise<void>((done, reject) => {
+              const timer = setTimeout(() => {
+                video.cancelVideoFrameCallback(callback);
+                reject(Error(`No film frame presented at ${seconds} s`));
+              }, 15000);
+              const presented: VideoFrameRequestCallback = (_, frame) => {
+                if (Math.abs(frame.mediaTime - seconds) > 0.1) {
+                  callback = video.requestVideoFrameCallback(presented);
+                  return;
+                }
+                clearTimeout(timer);
+                done();
+              };
+              let callback = video.requestVideoFrameCallback(presented);
               video.currentTime = seconds;
             });
             ctx.drawImage(
