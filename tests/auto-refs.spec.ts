@@ -485,6 +485,14 @@ test("Automatic refuses an unqualified draft resolution even if the MP4 decodes"
   await expect(job).toContainText(/Shot 1.*512 × 288/);
   expect(studio.generator.submissions).toHaveLength(4);
 });
+async function mockDraft(generator: Services["generator"], size = "512x288") {
+  for (const [index, color] of ["red", "blue"].entries())
+    generator.outputOverrides.set(
+      3 + index,
+      await h3Clip(test.info().outputPath(`${color}.mp4`), size, color),
+    );
+}
+
 function piratePlan(request: Request) {
   const captain = {
     subject: "Captain",
@@ -537,12 +545,30 @@ test("pirate qualification records reference failure without approving a final",
   expect(generator.submissions).toHaveLength(1);
 });
 
+test("pirate qualification rejects scaled draft sources before approval", async ({
+  services,
+}, info) => {
+  services.reply = piratePlan;
+  const { generator, planner } = services;
+  const small = await h3Clip(info.outputPath("wrong.mp4"), "256x144", "blue");
+  for (const n of [3, 4]) generator.outputOverrides.set(n, small);
+  await expect(
+    pirateDraft(info.outputPath("run"), { backend: generator.url, planner }),
+  ).rejects.toThrow(/Shot 1.*512 × 288.*256 × 144/);
+  expect(generator.submissions).toHaveLength(4);
+});
+
 test("pirate qualification flags a silent soundtrack before approval", async ({
   services,
 }, info) => {
   services.reply = piratePlan;
   const { generator, planner } = services;
-  const silent = footage("blue", 10, "silent");
+  const silent = await h3Clip(
+    info.outputPath("s.mp4"),
+    "512x288",
+    "blue",
+    true,
+  );
   for (const n of [3, 4]) generator.outputOverrides.set(n, silent);
   await expect(
     pirateDraft(info.outputPath("run"), { backend: generator.url, planner }),
@@ -645,8 +671,7 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
   studio.reply = piratePlan;
   const { generator } = studio;
   generator.faults.holdFirst = true;
-  generator.outputOverrides.set(3, footage("red", 10, true));
-  generator.outputOverrides.set(4, footage("blue", 10, true));
+  await mockDraft(generator);
   const scenario =
     "A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.";
   await page.getByRole("button", { name: "Brief", exact: true }).click();
@@ -800,8 +825,14 @@ test("mixed cyclist first cut retries the failed final source and opens on its d
   };
   const { generator } = studio;
   const { submissions, outputOverrides } = generator;
-  outputOverrides.set(3, footage("red", 5, false));
-  outputOverrides.set(5, footage("blue", 10, true));
+  outputOverrides.set(
+    3,
+    await wanClip(info.outputPath("draft.mp4"), "512:288"),
+  );
+  outputOverrides.set(
+    5,
+    await h3Clip(info.outputPath("d.mp4"), "512x288", "blue"),
+  );
   generator.faults.rejectSubmission = 6;
   outputOverrides.set(
     7,
@@ -924,8 +955,7 @@ test("Make first cut keeps the brief, output and completed references when the n
     /Draft 288 × 512.*Final 576 × 1024.*16 fps/,
   );
   generator.faults.rejectSetting = false;
-  generator.outputOverrides.set(3, footage("red", 10, true));
-  generator.outputOverrides.set(4, footage("blue", 10, true));
+  await mockDraft(generator, "288x512");
   studio.reply = (request) =>
     request.stage === "outline" ? {} : plan(request);
   await button("Make first cut").click();
@@ -995,8 +1025,7 @@ test("Make first cut recovers the accepted reference after a studio restart with
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const scenario = "A cyclist enters a station.";
-  generator.outputOverrides.set(3, footage("red", 10, true));
-  generator.outputOverrides.set(4, footage("blue", 10, true));
+  await mockDraft(generator);
   await button("Brief").click();
   await page.getByLabel("Scenario").fill(scenario);
   try {
@@ -1064,8 +1093,7 @@ test("a lost reference submission can only recheck the original job after restar
 }) => {
   const { generator } = studio;
   generator.faults.dropResponse = true;
-  generator.outputOverrides.set(3, footage("red", 10, true));
-  generator.outputOverrides.set(4, footage("blue", 10, true));
+  await mockDraft(generator);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Brief").click();
@@ -1104,8 +1132,7 @@ test("pause finishes only the active reference and resumes after restart", async
 }) => {
   const { generator } = studio;
   generator.faults.holdFirst = true;
-  generator.outputOverrides.set(3, footage("red", 10, true));
-  generator.outputOverrides.set(4, footage("blue", 10, true));
+  await mockDraft(generator);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const job = page.getByLabel("Film job", { exact: true });

@@ -31,6 +31,7 @@ import { promoteDraft } from "./promotion.ts";
 
 import { editorialDraft } from "./editorial.ts";
 import { continuationImpacts } from "./continuations.ts";
+import { nativeMediaProblem } from "./media.ts";
 import { assemble } from "./assemble.ts";
 import { activityFor } from "./render-progress.ts";
 import {
@@ -946,17 +947,11 @@ async function complete(cut: Cut) {
           option.reason ??
             "Automatic qualification changed. Review the footage manually.",
         );
+    }
+    if (cut.pass === "draft" || cut.approvedDraftId) {
       for (const [i, take] of takes.entries()) {
-        const { width, height } = cut.settings;
-        if (
-          take.media?.width !== width ||
-          take.media.height !== height ||
-          take.media.frames !== take.settings.frames ||
-          take.media.fps !== take.settings.fps
-        )
-          throw new FilmError(
-            `Shot ${i + 1} needs ${width} × ${height}, ${take.settings.frames} frames at ${take.settings.fps} fps. Review the generator output.`,
-          );
+        const issue = nativeMediaProblem(take, cut.settings);
+        if (issue) throw new FilmError(`Shot ${i + 1}: ${issue}`);
       }
     }
     if (cut.compareFirst) {

@@ -1,6 +1,27 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { Media } from "../shared/types.ts";
+import type { Media, Take } from "../shared/types.ts";
+import { h3Profile } from "../shared/h3.ts";
+
+export function nativeMediaProblem(
+  take: Take,
+  { width, height }: Pick<Media, "width" | "height"> = take.settings,
+) {
+  const { settings, media } = take;
+  const { frames, fps } = settings;
+  const audio = take.profile === h3Profile.id;
+  if (
+    settings.width !== width ||
+    settings.height !== height ||
+    media?.width !== width ||
+    media.height !== height ||
+    media.frames !== frames ||
+    media.fps !== fps ||
+    Math.abs(media.duration - frames / fps) > 1 / fps ||
+    media.streams.includes("audio") !== audio
+  )
+    return `Expected native footage at ${width} × ${height}, ${frames} frames at ${fps} fps ${audio ? "with" : "without"} audio. Received ${media?.width} × ${media?.height}, ${media?.frames} frames at ${media?.fps} fps, ${media?.duration} s (${media?.streams.join(", ")}).`;
+}
 const run = promisify(execFile);
 async function exec(
   program: string,

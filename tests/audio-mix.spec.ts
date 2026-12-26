@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { type Page, expect, test as base } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
-import { footage } from "./footage.ts";
+import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
+import { h3Clip, h3Shot, wanClip } from "./footage.ts";
 
 const test = base.extend<{
   studio: Awaited<ReturnType<typeof startGenerator>>;
@@ -12,18 +13,38 @@ const test = base.extend<{
     generator.release();
     const app = await startStudio(info.outputPath("library"), generator.url);
     try {
-      generator.outputOverrides.set(1, footage("blue", 4, true));
+      generator.outputOverrides.set(
+        1,
+        await h3Clip(info.outputPath("d1.mp4"), "512x288", "blue"),
+      );
+      generator.outputOverrides.set(
+        2,
+        await wanClip(info.outputPath("d2.mp4"), "512:288", 17),
+      );
       await page.goto(app.url);
       const button = (name: string) =>
         page.getByRole("button", { name, exact: true });
-      await page.getByLabel("Project name").fill("Harbour");
-      await button("Create project").click();
-      await page.getByLabel("Project workflow").selectOption("wan-text@1");
-      for (const prompt of ["Rain on a stone pier", "A boat rocks"]) {
-        await button("Add shot").click();
-        await page.getByLabel("Render prompt", { exact: true }).fill(prompt);
-      }
-      await button("Save storyboard").click();
+      const { id } = await (
+        await page.request.post(`${app.url}/api/projects`, {
+          data: { name: "Harbour" },
+        })
+      ).json();
+      const endpoint = `${app.url}/api/projects/${id}`;
+      const board = await page.request.post(`${endpoint}/storyboard`, {
+        data: {
+          ...blankStoryboard(),
+          filmPreset: "wide-large",
+          shots: [
+            {
+              ...blankShot(),
+              ...(await h3Shot(page, endpoint, "Rain on a stone pier", 4)),
+            },
+            { ...blankShot(), profile: "wan-text@1", prompt: "A boat rocks" },
+          ],
+        },
+      });
+      expect(board.ok()).toBeTruthy();
+      await page.goto(`${app.url}?project=${id}`);
       await button("Generate").click();
       await button("Draft only").click();
       await button("Review cut").click({ timeout: 60000 });
@@ -73,7 +94,7 @@ async function edit(page: Page, action: string) {
   });
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.duration))
-    .toBeCloseTo(2, 2);
+    .toBeCloseTo(5, 2);
 }
 
 test("carry adjacent unused ambience into an otherwise empty shot and restore the silent cut", async ({
@@ -81,7 +102,7 @@ test("carry adjacent unused ambience into an otherwise empty shot and restore th
   studio,
 }, info) => {
   const before = await audio(page, info.outputPath("d.mp4"));
-  expect(before(1.2, 1.8)).toBeLessThan(10);
+  expect(before(4.2, 4.8)).toBeLessThan(10);
   await page.getByRole("button", { name: "Check audio" }).click();
   await expect(page.getByLabel("Audio review")).toContainText("Level jump");
   await page.getByText("Adjust sound", { exact: true }).click();
@@ -89,8 +110,8 @@ test("carry adjacent unused ambience into an otherwise empty shot and restore th
   await page.getByLabel("Continue ambience from shot 1").check();
   await edit(page, "Apply sound");
   const after = await audio(page, info.outputPath("e.mp4"));
-  expect(after(1.2, 1.8)).toBeGreaterThan(1000);
-  expect(after(0.98, 1.02)).toBeGreaterThan(1000);
+  expect(after(4.2, 4.8)).toBeGreaterThan(1000);
+  expect(after(3.98, 4.02)).toBeGreaterThan(1000);
   await page.getByRole("button", { name: "Check audio" }).click();
   await expect(page.getByLabel("Audio review")).toContainText(
     "Similar edge levels",
@@ -99,7 +120,7 @@ test("carry adjacent unused ambience into an otherwise empty shot and restore th
   await page.getByLabel("Mix shot").selectOption("1");
   await edit(page, "Reset sound");
   const reset = await audio(page, info.outputPath("f.mp4"));
-  expect(reset(1.2, 1.8)).toBeLessThan(10);
+  expect(reset(4.2, 4.8)).toBeLessThan(10);
   expect(studio.submissions).toHaveLength(2);
 });
 
@@ -115,8 +136,8 @@ test("level and short fades survive reload and reset without changing source aud
   const after = await audio(page, info.outputPath("b.mp4"));
   expect(after(0.25, 0.75) / before(0.25, 0.75)).toBeCloseTo(0.5, 1);
   expect(after(0, 0.012)).toBeLessThan(after(0.25, 0.75) / 3);
-  expect(after(0.988, 1)).toBeLessThan(after(0.25, 0.75) / 3);
-  expect(after(1.1, 1.9)).toBeLessThan(10);
+  expect(after(3.988, 4)).toBeLessThan(after(0.25, 0.75) / 3);
+  expect(after(4.1, 4.9)).toBeLessThan(10);
   await page.reload();
   await page.getByRole("button", { name: "Review & export" }).click();
   await page.getByText("Adjust sound", { exact: true }).click();

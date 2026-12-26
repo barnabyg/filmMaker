@@ -3,7 +3,7 @@ import { blankShot, type Shot } from "../shared/storyboard.ts";
 import type { Cut } from "../shared/film.ts";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
-import { frameNumbers, numberedTake } from "./footage.ts";
+import { frameNumbers, numberedTake, wanClip, h3Shot } from "./footage.ts";
 import type { Assessment } from "../server/repair-review.ts";
 
 async function scenario(
@@ -11,8 +11,18 @@ async function scenario(
   info: TestInfo,
   shots: Shot[],
   reviews?: Assessment[],
+  numbered = false,
 ) {
   const generator = await startGenerator(info.outputPath("backend"));
+  generator.wanByLength.set(
+    17,
+    await wanClip(info.outputPath("short.mp4"), "512:288", 17),
+  );
+  if (shots.some((s) => s.profile === "wan-opening@1"))
+    generator.wanByLength.set(
+      81,
+      await wanClip(info.outputPath("long.mp4"), "512:288"),
+    );
   const library = info.outputPath("library");
   const launch = () =>
     startStudio(
@@ -35,6 +45,11 @@ async function scenario(
   ).json();
   let endpoint = `${studio.url}/api/projects/${id}`;
   const board = await (await page.request.get(`${endpoint}/storyboard`)).json();
+  if (numbered)
+    shots[0] = {
+      ...shots[0],
+      ...(await h3Shot(page, endpoint, shots[0].action, 5)),
+    };
   const saved = await page.request.post(`${endpoint}/storyboard`, {
     data: { ...board, shots },
   });
@@ -405,11 +420,12 @@ test("recover a late entrance in existing footage and check the new sound and jo
       },
       pass,
     ],
+    true,
   );
   try {
     run.generator.outputOverrides.set(
       1,
-      await numberedTake(info.outputPath("clock.mp4")),
+      await numberedTake(info.outputPath("clock.mp4"), false, true),
     );
     await run.open();
     const original = await run.current();

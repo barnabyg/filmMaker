@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import type { Cut } from "../shared/film.ts";
 import { blankShot } from "../shared/storyboard.ts";
 import { startGenerator } from "./generator.ts";
-import { footage, h3Clip } from "./footage.ts";
+import { footage, h3Clip, wanClip } from "./footage.ts";
 import { startStudio, restartInGenerate } from "./studio.ts";
 
 function settingPicture() {
@@ -297,7 +297,7 @@ test("approval rejects an obsolete edit or saved revision before submitting any 
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   try {
-    const clip = footage("blue", 5, true);
+    const clip = await h3Clip(info.outputPath("d.mp4"), "512x288", "blue");
     for (const n of [1, 2]) generator.outputOverrides.set(n, clip);
     const project = await savedFilm(page, studio.url);
     await button("Draft and review").click();
@@ -454,7 +454,7 @@ test("draft corrections ignore a reference rename and send changed picture bytes
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   try {
-    const clip = footage("blue", 5, true);
+    const clip = await h3Clip(info.outputPath("d.mp4"), "512x288", "blue");
     for (const n of [1, 2, 4]) generator.outputOverrides.set(n, clip);
     generator.outputOverrides.set(3, Buffer.from("failed replacement"));
     const endpoint = await savedFilm(page, studio.url);
@@ -639,7 +639,7 @@ test("aligned custom H3 targets keep their own aspect ratio and a chosen 16 fps"
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   try {
-    const clip = footage("blue", 4, true);
+    const clip = await h3Clip(info.outputPath("d.mp4"), "512x384", "blue");
     generator.outputOverrides.set(1, clip);
     generator.outputOverrides.set(2, clip);
     await savedFilm(page, studio.url);
@@ -693,8 +693,14 @@ test("Draft only keeps the H3 target while rendering an audible landscape cut", 
 }, info) => {
   const generator = await startGenerator(info.outputPath("backend"));
   generator.faults.holdFirst = true;
-  generator.outputOverrides.set(1, footage("red", 4, "silent"));
-  generator.outputOverrides.set(2, footage("blue", 4, true));
+  generator.outputOverrides.set(
+    1,
+    await h3Clip(info.outputPath("s.mp4"), "512x288", "red", true),
+  );
+  generator.outputOverrides.set(
+    2,
+    await h3Clip(info.outputPath("d.mp4"), "512x288", "blue"),
+  );
   const library = info.outputPath("library");
   let studio = await startStudio(library, generator.url);
   try {
@@ -773,7 +779,14 @@ test("a legacy mixed film stays playable through a portrait draft and trim", asy
   try {
     const clip = footage("blue", 4, true);
     generator.outputOverrides.set(2, clip);
-    generator.outputOverrides.set(4, clip);
+    generator.outputOverrides.set(
+      3,
+      await wanClip(info.outputPath("w.mp4"), "288:512", 17),
+    );
+    generator.outputOverrides.set(
+      4,
+      await h3Clip(info.outputPath("d.mp4"), "288x512", "blue"),
+    );
     await savedFilm(page, studio.url, true);
     await expect(button("Draft only")).toBeDisabled();
     await expect(page.getByLabel("Film summary")).toContainText(

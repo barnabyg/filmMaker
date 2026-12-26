@@ -9,6 +9,7 @@ import {
   type Take,
   type Continuation,
 } from "../shared/types.ts";
+import { nativeMediaProblem } from "./media.ts";
 import { FilmError } from "./films.ts";
 import { findTake, newTake, takePath } from "./takes.ts";
 
@@ -63,6 +64,8 @@ export function selectFinalTakes(
       (draft.continuation && draft.profile !== openingProfile.id)
     )
       throw new FilmError(`Shot ${i + 1}: Choose a ready draft take.`);
+    const issue = nativeMediaProblem(draft, cut.settings);
+    if (issue) throw new FilmError(`Shot ${i + 1}: ${issue}`);
     return draft;
   });
   const jobs: (Take & { draftTakeId: string })[] = [];

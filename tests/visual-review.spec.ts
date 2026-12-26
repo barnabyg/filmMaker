@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { expect, test, type Page } from "@playwright/test";
 import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
-import { frameNumbers, numberedTake } from "./footage.ts";
+import { frameNumbers, numberedTake, wanClip, h3Shot } from "./footage.ts";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
 
@@ -14,6 +14,7 @@ async function draft(page: Page, url: string) {
     })
   ).json();
   const endpoint = `${url}/api/projects/${id}`;
+  const first = await h3Shot(page, endpoint, "Cyclist enters the station.", 5);
   const saved = await page.request.post(`${endpoint}/storyboard`, {
     data: {
       ...blankStoryboard(),
@@ -26,6 +27,7 @@ async function draft(page: Page, url: string) {
         profile: "wan-text@1",
         duration: i ? 1 : 5,
         prompt: action,
+        ...(!i && first),
         action,
         continuity: i ? "Intentional jump to dusk." : "",
         startState: i ? "Lamp off" : "Cyclist outside",
@@ -53,7 +55,11 @@ test("a missing evaluator leaves timecoded evidence from the selected draft avai
   try {
     generator.outputOverrides.set(
       1,
-      await numberedTake(info.outputPath("count.mp4")),
+      await numberedTake(info.outputPath("count.mp4"), false, true),
+    );
+    generator.outputOverrides.set(
+      2,
+      await wanClip(info.outputPath("lamp.mp4"), "512:288", 17),
     );
     const { button, endpoint } = await draft(page, studio.url);
     const player = page.getByLabel("Draft player");
@@ -190,7 +196,11 @@ test("visual findings cite real evidence and distinguish a permitted jump from a
   try {
     generator.outputOverrides.set(
       1,
-      await numberedTake(info.outputPath("count.mp4")),
+      await numberedTake(info.outputPath("count.mp4"), false, true),
+    );
+    generator.outputOverrides.set(
+      2,
+      await wanClip(info.outputPath("lamp.mp4"), "512:288", 17),
     );
     const { button, endpoint } = await draft(page, studio.url);
     generator.faults.unavailableQueue = true;
@@ -265,7 +275,11 @@ test("unsafe or unavailable evaluation sends no frames and invalid evidence cann
   try {
     generator.outputOverrides.set(
       1,
-      await numberedTake(info.outputPath("count.mp4")),
+      await numberedTake(info.outputPath("count.mp4"), false, true),
+    );
+    generator.outputOverrides.set(
+      2,
+      await wanClip(info.outputPath("lamp.mp4"), "512:288", 17),
     );
     const { button } = await draft(page, studio.url);
     const review = page.getByRole("region", { name: "Visual review" });

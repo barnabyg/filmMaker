@@ -26,7 +26,7 @@ import {
 } from "./generator.ts";
 import { sourceFrame } from "../shared/source-frame.ts";
 import { trackRender } from "./render-progress.ts";
-import { extractFrame, inspectMedia } from "./media.ts";
+import { extractFrame, inspectMedia, nativeMediaProblem } from "./media.ts";
 db.exec(
   "CREATE TABLE IF NOT EXISTS takes(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),record TEXT NOT NULL,graph TEXT NOT NULL,backend_id TEXT)",
 );
@@ -280,18 +280,8 @@ async function work() {
       )
         throw Error("H3 returned a video without its generated audio stream");
       if (take.draftTakeId) {
-        const { width, height, frames, fps } = take.settings;
-        const video = take.media;
-        if (
-          video.width !== width ||
-          video.height !== height ||
-          video.frames !== frames ||
-          video.fps !== fps ||
-          Math.abs(video.duration - frames / fps) > 1 / fps
-        )
-          throw Error(
-            `Expected final footage at ${width} × ${height}, ${frames} frames at ${fps} fps. Received ${video.width} × ${video.height}, ${video.frames} frames at ${video.fps} fps, ${video.duration} s.`,
-          );
+        const issue = nativeMediaProblem(take);
+        if (issue) throw Error(issue);
       }
       if (!published) await rename(temp, file);
       take.status = "ready";

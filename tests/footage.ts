@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
+import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
-export async function wanClip(file: string, size: string) {
+export async function wanClip(file: string, size: string, frames = 81) {
   execFileSync(
     "ffmpeg",
     [
@@ -12,7 +13,7 @@ export async function wanClip(file: string, size: string) {
       "-i",
       `nullsrc=s=160x90:r=16,geq=lum='16+219*bitand(floor(N/pow(2,floor(X/20))),1)':cb=128:cr=128,scale=${size}:flags=neighbor`,
       "-frames:v",
-      "81",
+      String(frames),
       "-c:v",
       "libx264",
       "-preset",
@@ -24,7 +25,12 @@ export async function wanClip(file: string, size: string) {
   return readFile(file);
 }
 
-export async function h3Clip(file: string, size: string, color: string) {
+export async function h3Clip(
+  file: string,
+  size: string,
+  color: string,
+  silent = false,
+) {
   execFileSync(
     "ffmpeg",
     [
@@ -37,7 +43,7 @@ export async function h3Clip(file: string, size: string, color: string) {
       "-f",
       "lavfi",
       "-i",
-      "sine=duration=10.125",
+      `sine=frequency=${silent ? 0 : 440}:duration=10.125`,
       "-preset",
       "ultrafast",
       "-c:v",
@@ -53,8 +59,35 @@ export async function h3Clip(file: string, size: string, color: string) {
   return readFile(file);
 }
 
+export async function h3Shot(
+  page: Page,
+  endpoint: string,
+  action: string,
+  duration: number,
+) {
+  const image = await (
+    await page.request.post(`${endpoint}/images?name=subject.png`, {
+      headers: { "Content-Type": "application/octet-stream" },
+      data: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPSkAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    })
+  ).json();
+  return {
+    profile: "h3-ref2va@1",
+    duration,
+    prompt: `<Picture 1> ${action}`,
+    inputs: { references: [{ role: "Character" as const, imageId: image.id }] },
+  };
+}
+
 // Each of the eight bars encodes one bit of the native frame number.
-export async function numberedTake(file: string, fragmented = false) {
+export async function numberedTake(
+  file: string,
+  fragmented = false,
+  nativeH3 = false,
+) {
   execFileSync(
     "ffmpeg",
     [
@@ -63,11 +96,11 @@ export async function numberedTake(file: string, fragmented = false) {
       "-f",
       "lavfi",
       "-i",
-      "nullsrc=s=160x96:r=24:d=10,geq=lum='16+219*bitand(floor(N/pow(2,floor(X/20))),1)':cb=128:cr=128",
+      `nullsrc=s=160x96:r=24:d=${nativeH3 ? 10.125 : 10},geq=lum='16+219*bitand(floor(N/pow(2,floor(X/20))),1)':cb=128:cr=128${nativeH3 ? ",scale=512:288:flags=neighbor" : ""}`,
       "-f",
       "lavfi",
       "-i",
-      `aevalsrc='if(between(t,2.5,2.75),0.5*sin(2*PI*440*t),0)':s=48000:d=${fragmented ? 12 : 10}`,
+      `aevalsrc='if(between(t,2.5,2.75),0.5*sin(2*PI*440*t),0)':s=48000:d=${fragmented ? 12 : nativeH3 ? 10.125 : 10}`,
       "-c:v",
       "libx264",
       "-pix_fmt",

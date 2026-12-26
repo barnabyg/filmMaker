@@ -1,3 +1,4 @@
+import { nativeMediaProblem } from "./media.ts";
 import { isDeepStrictEqual } from "node:util";
 import { existsSync } from "node:fs";
 import { requireContinuity } from "./storyboard.ts";
@@ -218,6 +219,7 @@ export async function prepareShots(
         previous?.status === "ready" &&
         previous.media &&
         fitsSource(previous.media, settings.fps, timeline[i]) &&
+        (!target || !nativeMediaProblem(previous, settings)) &&
         compatible &&
         existsSync(takePath(previous))
           ? previous
