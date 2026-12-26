@@ -105,6 +105,12 @@ test("carry adjacent unused ambience into an otherwise empty shot and restore th
   expect(before(4.2, 4.8)).toBeLessThan(10);
   await page.getByRole("button", { name: "Check audio" }).click();
   await expect(page.getByLabel("Audio review")).toContainText("Level jump");
+  const review = page.getByLabel("Audio review");
+  await expect(review.getByRole("status")).toContainText("Audio · Fail");
+  await expect(review.getByRole("status")).toContainText("audio@1");
+  await expect(
+    review.getByRole("listitem").filter({ hasText: "Level jump" }),
+  ).toContainText("Fail");
   await page.getByText("Adjust sound", { exact: true }).click();
   await page.getByLabel("Mix shot").selectOption("1");
   await page.getByLabel("Continue ambience from shot 1").check();
@@ -115,6 +121,12 @@ test("carry adjacent unused ambience into an otherwise empty shot and restore th
   await page.getByRole("button", { name: "Check audio" }).click();
   await expect(page.getByLabel("Audio review")).toContainText(
     "Similar edge levels",
+  );
+  await expect(
+    review.getByRole("listitem").filter({ hasText: "Similar edge levels" }),
+  ).toContainText("Pass");
+  await expect(review.getByRole("status")).toContainText(
+    "Audio · Inconclusive",
   );
   await page.getByText("Adjust sound", { exact: true }).click();
   await page.getByLabel("Mix shot").selectOption("1");

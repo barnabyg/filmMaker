@@ -10,6 +10,8 @@ import {
 } from "../shared/audio.ts";
 import { shotTitle } from "./shotTitle.ts";
 
+const labels = { pass: "Pass", fail: "Fail", inconclusive: "Inconclusive" };
+
 export function AudioReview({
   cut,
   player,
@@ -186,8 +188,9 @@ export function AudioReview({
       {report && (
         <>
           <p role="status">
-            Needs attention · Local checks only. Check the sound against the
-            plan by ear.
+            Audio · {labels[report.score.verdict]} · {report.score.evaluator}
+            {report.status === "needs-attention" && " · Needs attention"}
+            {report.transcriber?.scripted && " · Scripted transcription"}
           </p>
           <a
             download={`audio-${cut.id}.json`}
@@ -197,14 +200,24 @@ export function AudioReview({
           </a>
           <ol>
             {report.findings.map(
-              ({ shot, start, end, expected, observed, kind }) => (
+              ({
+                shot,
+                start,
+                end,
+                expected,
+                observed,
+                kind,
+                check,
+                verdict,
+              }) => (
                 <li
-                  key={`${shot}-${start}-${end}-${expected}`}
+                  key={`${shot}-${check}-${start}-${end}-${expected}`}
                   data-kind={kind}
                 >
                   <strong>
                     Shot {shot} · {start.toFixed(2)}
-                    {end > start && `–${end.toFixed(2)}`} s
+                    {end > start && `–${end.toFixed(2)}`} s · {labels[verdict]}{" "}
+                    · {check}
                   </strong>
                   <p>
                     {expected} · {observed}
