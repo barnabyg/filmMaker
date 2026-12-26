@@ -152,7 +152,7 @@ async function queued(onResponse: () => void): Promise<QueueEntry[]> {
   return [...queue.queue_running, ...queue.queue_pending];
 }
 let referenceReleasePending = false;
-export async function freeGenerator(purpose?: string) {
+export async function freeGenerator(purpose?: string, minimumVram = 0) {
   const noop = () => {};
   try {
     if ((await queued(noop)).length)
@@ -185,6 +185,16 @@ export async function freeGenerator(purpose?: string) {
       )
     ) {
       if (!(await queued(noop)).length) {
+        if (
+          minimumVram &&
+          !(
+            Number.isFinite(devices[0]?.vram_free) &&
+            devices[0].vram_free >= minimumVram
+          )
+        )
+          throw Error(
+            `Insufficient free GPU memory for ${purpose}. Allow at least ${Math.ceil(minimumVram / 1024 ** 2)} MiB.`,
+          );
         referenceReleasePending = false;
         return;
       }

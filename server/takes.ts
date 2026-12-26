@@ -91,11 +91,13 @@ export function rendering() {
   return running;
 }
 // Share the take worker's GPU slot. Takes queued during the batch resume on release.
-export async function withReferenceRender<T>(run: () => Promise<T>) {
+export const withReferenceRender = withGpuSlot;
+export async function withGpuSlot<T>(
+  run: () => Promise<T>,
+  purpose = "creating references",
+) {
   if (running)
-    throw new InputError(
-      "Wait for rendering to finish before creating references.",
-    );
+    throw new InputError(`Wait for rendering to finish before ${purpose}.`);
   running = true;
   try {
     return await run();

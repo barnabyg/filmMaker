@@ -1,0 +1,30 @@
+.visual-review,
+.visual-review article {
+  border-top: 1px solid #40525e;
+  margin-top: 16px;
+  padding-top: 16px;
+  overflow-wrap: anywhere;
+}
+.visual-review [role="status"],
+.visual-review [data-finding="uncertain"] {
+  color: #ffda99;
+}
+.visual-review [data-finding="issue"] {
+  color: #ffb5a8;
+}
+.evidence-frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  gap: 6px;
+}
+.evidence-frames button {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  padding: 6px;
+  min-width: 0;
+}
+.evidence-frames img {
+  width: 100%;
+  display: block;
+  margin-bottom: 6px;
+}
