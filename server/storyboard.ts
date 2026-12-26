@@ -39,7 +39,10 @@ export function parseFacts(raw: unknown) {
     throw new StoryboardError("List up to 64 continuity facts per shot.");
   return raw.map((value) => {
     const fact = record(value);
-    function field(name: string) {
+    function field(name: string, optional = false) {
+      // An omitted blank in a planner reply supplies no change or exemption.
+      // Continuity still checks first appearances and every state transition.
+      if (optional && fact[name] == null) return "";
       const value = textField(fact[name], name).trim();
       if (value.length > 240 || /[<>\r\n]|\[shot\s+\d+\]/i.test(value))
         throw new StoryboardError(
@@ -56,10 +59,10 @@ export function parseFacts(raw: unknown) {
     return {
       subject,
       attribute,
-      start: field("start"),
-      change: field("change"),
-      end: field("end"),
-      reason: field("reason"),
+      start: field("start", true),
+      change: field("change", true),
+      end: field("end", true),
+      reason: field("reason", true),
     };
   });
 }

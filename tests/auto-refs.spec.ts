@@ -5,6 +5,45 @@ import { playFilm } from "./cyclist.ts";
 import { footage } from "./footage.ts";
 import { test, beats, rider, station, plan } from "./planning-fixture.ts";
 
+test("repair a missing first location before creating the planned references", async ({
+  page,
+  studio,
+}) => {
+  const fact = {
+    subject: "Cyclist",
+    attribute: "location",
+    start: "",
+    change: "enters the station",
+    end: "inside",
+    reason: "",
+  };
+  let outlines = 0;
+  studio.reply = (request) => {
+    if (request.stage !== "outline") return plan(request);
+    outlines++;
+    const retry = "previous" in request && "problem" in request;
+    // The local planner can omit a blank reason when fixing the opening.
+    const location = retry
+      ? { ...fact, start: "outside", reason: undefined }
+      : fact;
+    return {
+      facts: "The cyclist arrives from outside.",
+      beats: [{ ...beats[0], state: [location] }, beats[1]],
+    };
+  };
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist enters the station and sits down.");
+  await page.getByLabel("Create missing references with Wan").check();
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(
+    page.getByRole("button", { name: "Apply proposal" }),
+  ).toBeVisible();
+  expect(outlines).toBe(2);
+  expect(studio.generator.submissions).toHaveLength(2);
+});
+
 test("stop an impossible H3 assignment before spending time generating images", async ({
   page,
   studio,

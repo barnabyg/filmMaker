@@ -180,11 +180,12 @@ async function structured<T>(
     },
   };
   let problem: string | undefined;
+  let previous: unknown;
   for (;;) {
     const content = await complete(
       target,
       system,
-      { stage, ...context, problem },
+      { stage, ...context, problem, previous },
       schema,
       4096,
     ).catch((error: unknown) => {
@@ -196,7 +197,11 @@ async function structured<T>(
     });
     if (content === undefined) continue;
     try {
-      return read(JSON.parse(content));
+      const proposal = JSON.parse(content);
+      // Keep a short rejected outline available for correction without
+      // crowding the replacement out of a local model's context.
+      if (stage === "outline" && content.length <= 8000) previous = proposal;
+      return read(proposal);
     } catch (error) {
       if (!(error instanceof SyntaxError || error instanceof StoryboardError))
         throw error;
@@ -222,7 +227,9 @@ async function outlineBeats(
     target,
     "outline",
     `${soundGuide}${prepareReferences ? pictureGuide : ""}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],"beats":[{"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false,"state":[{"subject":"red box","attribute":"owner","start":"courier","change":"passes to watchmaker","end":"watchmaker","reason":""}]}]}. Include every required action, supplied dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
-For state give each recurring person, place or prop a stable descriptive name. Reuse exact names, attribute labels and values. Track appearance, costume, location, screen direction, eyeline, ownership and physical states as relevant. Include at least one fact for every visible subject each time it appears. Prior facts about that subject carry forward. Leave start empty to inherit its last value. Set change and end for visible changes, otherwise empty strings. Use reason only for an intentional discontinuity in that attribute such as a time jump, location change or reverse angle. Use [] for a shot with no tracked subjects.`,
+For state give each recurring person, place or prop a stable descriptive name. Track appearance, costume, location, screen direction, eyeline, ownership and physical states as relevant. Include at least one fact for every visible subject each time it appears. Keep the list compact. Reuse exact subject names and attribute labels.
+For EVERY new subject/attribute pair, supply a concrete nonempty start value, including every fact in shot 1. Shared facts, scene and pictures do not set start. For a static fact set start to its current value and both change and end to "". For visible changes set start to the value before the action, change to the action, and end to the resulting value. In later shots inherit an established value with start="" only when that exact subject/attribute pair appeared in a previous shot. Use reason only for an intentional discontinuity such as a time jump, location change or reverse angle. Use [] for a shot with no tracked subjects.
+If problem is provided, fix it in the previous outline when available. Return the complete corrected outline, preserving valid actions and assignments.`,
     {
       brief: board.brief,
       lines: suppliedLines(board.brief),
