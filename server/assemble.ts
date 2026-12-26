@@ -9,6 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { fitsSource, cutTimeline, type Cut } from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
@@ -79,6 +80,31 @@ export async function previewPath(take: Take, fps: number) {
   return pending;
 }
 
+// A lingering encoder or indexer can lock a file after an interrupted build.
+// Cleanup runs separately so it cannot delay or invalidate a verified export.
+async function discardBuild(directory: string) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await rm(directory, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? "";
+      if (
+        attempt > 8 ||
+        !["EPERM", "EBUSY", "EACCES", "ENOTEMPTY"].includes(code)
+      ) {
+        console.error(
+          "Could not remove temporary film directory",
+          directory,
+          error,
+        );
+        return;
+      }
+      await sleep(attempt * 250);
+    }
+  }
+}
+
 export async function assemble(cut: Cut, takes: Take[]) {
   const { width, height, fps } = cut.settings;
   const target = filmPath(cut);
@@ -105,21 +131,12 @@ export async function assemble(cut: Cut, takes: Take[]) {
       entry.isDirectory() &&
       new RegExp(`^build-${cut.id}-[a-zA-Z0-9]{6}$`).test(entry.name),
   );
-  async function cleanAbandoned() {
-    for (const entry of abandoned)
-      await rm(path.join(directory, entry.name), {
-        recursive: true,
-        force: true,
-        maxRetries: 8,
-        retryDelay: 250,
-      });
-  }
+  for (const entry of abandoned)
+    void discardBuild(path.join(directory, entry.name));
   // The final rename follows verification. A crash between rename and the
   // database update can therefore reuse the already published cut.
   if (existsSync(target)) {
-    const media = await verify(target);
-    await cleanAbandoned();
-    return media;
+    return verify(target);
   }
   const workspace = await mkdtemp(path.join(directory, `build-${cut.id}-`));
   try {
@@ -232,9 +249,8 @@ export async function assemble(cut: Cut, takes: Take[]) {
     const result = path.join(workspace, "film.mp4");
     const media = await verify(result);
     await rename(result, target);
-    await cleanAbandoned();
     return media;
   } finally {
-    await rm(workspace, { recursive: true, force: true });
+    void discardBuild(workspace);
   }
 }

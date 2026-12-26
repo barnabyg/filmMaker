@@ -132,9 +132,10 @@ export function FilmStudio({
     latest?.firstCut &&
     (latest.status !== "preparing" ||
       latest.firstCut.stage === "Writing prompts");
+  const completedReferences = latest?.firstCut?.references?.completed;
   useEffect(() => {
-    if (referencesDone) refreshImages();
-  }, [referencesDone]);
+    if (referencesDone || completedReferences) refreshImages();
+  }, [referencesDone, completedReferences]);
   useEffect(() => {
     if (
       (latest?.firstCut || (latest?.repair?.passed && !dirty)) &&
@@ -203,7 +204,7 @@ export function FilmStudio({
     ? pollError || "Loading film export."
     : busy
       ? "Wait for the current film job to finish."
-      : unresolved
+      : unresolved || latest?.firstCut?.reference
         ? "Resolve the unconfirmed submission before rendering again."
         : generationBlocker;
   const needsSave = !blocker && (dirty || revision < 1);
@@ -381,6 +382,7 @@ export function FilmStudio({
                 busy ||
                 disabled ||
                 !!unresolved ||
+                !!latest?.firstCut?.reference ||
                 !draft ||
                 !board.brief.scenario.trim() ||
                 !!resolveRuntime(board.brief).blocker

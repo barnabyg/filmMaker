@@ -34,11 +34,15 @@ export function describeJob({
   const completed = progress.filter((take) => take.status === "ready").length;
   const phase = cut?.cancelRequested
     ? "cancelling"
-    : cut?.status === "rendering" && cut.pauseRequested
-      ? active >= 0
-        ? "pausing"
-        : "paused"
-      : (cut?.status ?? "idle");
+    : cut?.status === "preparing" && cut.pauseRequested
+      ? cut.firstCut?.paused
+        ? "paused"
+        : "pausing"
+      : cut?.status === "rendering" && cut.pauseRequested
+        ? active >= 0
+          ? "pausing"
+          : "paused"
+        : (cut?.status ?? "idle");
   const interrupted =
     cut?.status === "rendering" &&
     progress.some((take) =>
@@ -94,7 +98,7 @@ export function FilmJob({
   retry?: () => void;
   retryDisabled: boolean;
   recheck: (takeId: string) => void;
-  submit: (action: "pause" | "resume" | "cancel") => void;
+  submit: (action: "pause" | "resume" | "cancel" | "recheck-reference") => void;
 }) {
   const queued = progress.some(
     (take) => take.status === "queued" || take.status === "waiting",
@@ -105,6 +109,7 @@ export function FilmJob({
     0,
   );
   const running = cut.status === "rendering";
+  const preparing = cut.status === "preparing";
   const detailsButton = useRef<HTMLButtonElement>(null);
   const details = useRef<HTMLDialogElement>(null);
   useImperativeHandle(viewPrompt, () => (index) => {
@@ -118,8 +123,12 @@ export function FilmJob({
   const heading = {
     idle: "",
     preparing: cut.firstCut?.stage ?? "Preparing draft",
-    cancelling: "Cancelling after the active shot",
-    pausing: "Pausing after the active shot",
+    cancelling: preparing
+      ? "Cancelling after the active task"
+      : "Cancelling after the active shot",
+    pausing: preparing
+      ? "Pausing after the active task"
+      : "Pausing after the active shot",
     paused: "Paused",
     cancelled: "Film cancelled",
     rendering: "Rendering film",
@@ -161,6 +170,13 @@ export function FilmJob({
         )}
       </div>
       <div className="job-count">
+        {cut.firstCut?.references && (
+          <p>
+            {cut.firstCut.references.completed} of{" "}
+            {cut.firstCut.references.total} references ready
+            {cut.firstCut.reference && ` · ${cut.firstCut.reference.subject}`}
+          </p>
+        )}
         {progress.length > 0 && (
           <>
             <p>
@@ -188,30 +204,38 @@ export function FilmJob({
       >
         Job details
       </button>
-      {running && queued && phase !== "pausing" && (
-        <button
-          type="button"
-          className={cut.pauseRequested && !unresolved ? primary : undefined}
-          disabled={pending}
-          onClick={() => submit(cut.pauseRequested ? "resume" : "pause")}
-        >
-          {cut.pauseRequested ? "Resume film" : "Pause after active shot"}
-        </button>
-      )}
-      {running && queued && (
+      {(preparing || (running && queued)) &&
+        phase !== "pausing" &&
+        !cut.cancelRequested && (
+          <button
+            type="button"
+            className={cut.pauseRequested && !unresolved ? primary : undefined}
+            disabled={pending}
+            onClick={() => submit(cut.pauseRequested ? "resume" : "pause")}
+          >
+            {cut.pauseRequested
+              ? "Resume film"
+              : preparing
+                ? "Pause after active task"
+                : "Pause after active shot"}
+          </button>
+        )}
+      {(preparing || (running && queued)) && !cut.cancelRequested && (
         <button
           type="button"
           disabled={pending}
           onClick={() => {
             if (
               window.confirm(
-                "Cancel remaining shots? Any active shot will finish. All other queued shots in this film will be skipped. Completed takes and the previous cut will be kept. You cannot resume this run.",
+                preparing
+                  ? "Cancel preparation? The active task will finish. Completed references will be kept. You cannot resume this run."
+                  : "Cancel remaining shots? Any active shot will finish. All other queued shots in this film will be skipped. Completed takes and the previous cut will be kept. You cannot resume this run.",
               )
             )
               submit("cancel");
           }}
         >
-          Cancel remaining shots
+          {preparing ? "Cancel preparation" : "Cancel remaining shots"}
         </button>
       )}
       {unresolved && (
@@ -229,6 +253,22 @@ export function FilmJob({
           onClick={() => recheck(unresolved.takeId)}
         >
           Recheck shot {unresolved.shot}
+        </button>
+      )}
+      {cut.status === "cancelled" && cut.firstCut?.reference && (
+        <p role="alert">
+          Recheck {cut.firstCut.reference.subject} to collect the active image.
+          The film will stay cancelled. {cut.error}
+        </p>
+      )}
+      {!preparing && cut.firstCut?.reference && (
+        <button
+          type="button"
+          className={primary}
+          disabled={pending}
+          onClick={() => submit("recheck-reference")}
+        >
+          Recheck reference
         </button>
       )}
       {retry && (

@@ -7,9 +7,13 @@ import {
   defaultReferenceQuality,
   referencePresets,
 } from "../shared/opening.ts";
-import { importImage, projectImages } from "./assets.ts";
+import { projectImages } from "./assets.ts";
 import { checkGraph, inventory } from "./capabilities.ts";
-import { freeGenerator, referenceGraph, renderReference } from "./generator.ts";
+import { backend, freeGenerator, referenceGraph } from "./generator.ts";
+import {
+  collectReference,
+  type SaveReference,
+} from "./reference-submission.ts";
 import { InputError } from "./http.ts";
 import { qwen } from "./qwen.ts";
 import { withReferenceRender } from "./takes.ts";
@@ -54,6 +58,7 @@ function renderBatch<R extends Binding["role"]>(
   requests: (Picture & { role: R; prompt: string })[],
   preset: (typeof referencePresets)[number],
   onStart?: () => void,
+  save?: SaveReference,
 ) {
   const jobs = requests.map(({ subject, role, prompt, details }) => {
     const id = randomUUID();
@@ -86,18 +91,16 @@ function renderBatch<R extends Binding["role"]>(
       const created: { role: R; image: ImageAsset }[] = [];
       const errors: string[] = [];
       try {
-        for (const { role, graph, subject, generated } of jobs) {
+        for (const { role, graph, subject, generated, id } of jobs) {
           task.update(
             `Generating reference image · ${role} · ${subject}`,
             "Wan 2.2 · Image",
           );
-          const bytes = await renderReference(graph);
-          const image = await importImage(
+          const image = await collectReference(
             projectId,
-            subject,
-            bytes,
-            undefined,
-            generated,
+            { id, subject, generated, backend },
+            save,
+            graph,
           );
           created.push({ role, image });
         }
@@ -127,7 +130,8 @@ function renderBatch<R extends Binding["role"]>(
 export async function generatePictures(
   projectId: string,
   pictures: Picture[],
-  onStart: () => void,
+  onStart?: () => void,
+  save?: SaveReference,
 ) {
   const framing = {
     Character: "Single portrait on a plain background",
@@ -142,6 +146,6 @@ export async function generatePictures(
     (p) => p.quality === defaultReferenceQuality,
   );
   if (!preset) throw new InputError("Missing reference image preset.");
-  const result = await renderBatch(projectId, jobs, preset, onStart);
+  const result = await renderBatch(projectId, jobs, preset, onStart, save);
   if (result.error) throw new InputError(result.error);
 }

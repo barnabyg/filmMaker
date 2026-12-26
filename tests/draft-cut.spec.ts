@@ -102,8 +102,21 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
     for (const n of [4, 5]) generator.outputOverrides.set(n, final);
     const setting = settingPicture();
     await savedFilm(page, studio.url, false, setting);
+    const query = new URL(page.url()).search;
+    generator.faults.holdFirst = true;
     await expect(button("Draft and review")).toBeEnabled();
     await button("Draft and review").click();
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 30000 })
+      .toBe(1);
+    studio = await restartInGenerate(
+      page,
+      studio,
+      library,
+      generator.url,
+      query,
+    );
+    generator.releaseFirst();
     await button("Review cut").click({ timeout: 60000 });
     expect(generator.submissions).toHaveLength(2);
     await page.getByLabel("Retake shot 1").check();
@@ -137,7 +150,17 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
       /#t=1,4.5$/,
     );
     await expect(button("Render final")).toBeEnabled({ timeout: 60000 });
+    studio = await restartInGenerate(
+      page,
+      studio,
+      library,
+      generator.url,
+      query,
+    );
+    await button("Review cut").click();
+    await expect(take).toHaveValue(chosen);
     expect(generator.submissions).toHaveLength(3);
+    generator.faults.holdResponse = true;
     const approval = page.waitForRequest(
       (r) => r.method() === "POST" && r.url().endsWith("/films"),
     );
@@ -147,6 +170,23 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
       data: request.postDataJSON(),
     });
     expect(repeated.ok()).toBeFalsy();
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 30000 })
+      .toBe(4);
+    studio = await restartInGenerate(
+      page,
+      studio,
+      library,
+      generator.url,
+      query,
+    );
+    generator.release();
+    const duplicate = await page.request.post(
+      studio.url + new URL(request.url()).pathname,
+      { data: request.postDataJSON() },
+    );
+    expect(duplicate.ok()).toBeFalsy();
+    await button("Review & export").click();
     const film = page.getByLabel("Film player");
     await expect(film).toBeVisible({ timeout: 60000 });
     await expect
@@ -242,6 +282,8 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
       )
       .toEqual([1024, 2.75]);
   } finally {
+    generator.releaseFirst();
+    generator.release();
     await studio.stop();
     await generator.stop();
   }
