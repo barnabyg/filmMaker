@@ -30,6 +30,7 @@
     "qualify:long": "npm run build && playwright test --config qualification.config.ts --output=dist/t long-films.spec.ts",
     "report:long": "node qualification/report-long.ts",
     "report:h3-pairs": "node qualification/report-h3-pairs.ts",
+    "qualify:review": "node qualification/calibrate.ts",
     "qualify:references": "npm run build && playwright test --config qualification.config.ts references.spec.ts"
   },
   "dependencies": {

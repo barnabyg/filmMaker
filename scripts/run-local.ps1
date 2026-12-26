@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser)
+param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview)
 
 $ErrorActionPreference = 'Stop'
 $portable = & $NodePath "$PSScriptRoot/../server/configuration.ts"
@@ -38,7 +38,25 @@ function Get-ListenerProcess($port) {
 
 $ownedGenerator = $null
 $studio = $null
+$vision = $null
 try {
+    if ($WithReview) {
+        if (!$portable) { throw 'Configure the dedicated ComfyUI installation first.' }
+        if (Get-ListenerProcess 11435) { throw 'The private review port 11435 is already in use.' }
+        $root = Join-Path $env:LOCALAPPDATA 'filmMaker/evaluators'
+        $env:FILMMAKER_WHISPER_CLI = (Get-Item -LiteralPath "$root/whisper-b5907/Release/whisper-cli.exe").FullName
+        $env:FILMMAKER_WHISPER_MODEL = (Get-Item -LiteralPath "$root/ggml-base.bin").FullName
+        $env:FILMMAKER_VISION_MODEL = 'qwen3-vl:4b-instruct'
+        $env:FILMMAKER_VISION_PORT = '11435'
+        $env:OLLAMA_HOST = '127.0.0.1:11435'
+        $env:OLLAMA_NO_CLOUD = '1'
+        $env:OLLAMA_MODELS = Join-Path $root 'models'
+        $vision = Start-ConsoleChild "$root/ollama-0.40.26/ollama.exe" $root @('serve')
+        Wait-ForService $vision "http://$env:OLLAMA_HOST/api/version"
+        if ((Get-ListenerProcess 11435).Id -ne $vision.Id) { throw 'Review listener changed during startup.' }
+        $inventory = Invoke-RestMethod "http://$env:OLLAMA_HOST/api/tags" -TimeoutSec 30 -NoProxy
+        if ($env:FILMMAKER_VISION_MODEL -notin $inventory.models.name) { throw "Install $env:FILMMAKER_VISION_MODEL locally first." }
+    }
     $generator = Get-ListenerProcess 8189
     if (!$portable -and $generator) {
         throw 'Stop the existing service on port 8189 before configuring ComfyUI.'
@@ -60,6 +78,10 @@ try {
         if ((Get-ListenerProcess 8189).Id -ne $generator.Id) { throw 'The ComfyUI listener changed during startup.' }
     }
 
+    if ($CalibrateReview) {
+        & "$PSScriptRoot/calibrate-review.ps1" -NodePath $NodePath
+        return
+    }
     $studio = Start-ConsoleChild $NodePath (Split-Path $PSScriptRoot -Parent) @('server/main.ts')
     Wait-ForService $studio "$studioUrl/api/projects"
     if ((Get-ListenerProcess $StudioPort).Id -ne $studio.Id) { throw "Another process is using $studioUrl." }
@@ -71,7 +93,7 @@ try {
     }
     $null = Read-Host 'Press Enter here to stop filmMaker and the services this launcher started'
 } finally {
-    foreach ($child in $studio, $ownedGenerator) {
+    foreach ($child in $studio, $ownedGenerator, $vision) {
         if ($child) {
             try {
                 if (!$child.HasExited) {
