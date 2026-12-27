@@ -4,25 +4,26 @@
 
 ## Repeat on the Windows workstation
 
-From the repository root, use PowerShell 7, Node 24.24+, installed dependencies, FFmpeg, FFprobe, NVIDIA device 0, the configured dedicated ComfyUI and [local vision and speech models](calibration.md). Close the studio, leave ports 4173, 8189 and 11435 available and keep the GPU free. The launcher checks the generator queue and releases model memory for offline vision. No generated footage is bundled with a clone.
+From the repository root, use PowerShell 7, Node 24.24+, installed dependencies, FFmpeg, FFprobe and [local Whisper](calibration.md). The recorded replay uses CPU only. It verifies the saved films, samples the same frames and checks the motion readings before rescoring the original vision responses. It runs Whisper and the waveform and instrument checks again. No generated footage is bundled with a clone.
 
 Keep the private inputs under `projects` on this workstation.
 
+- `reliability/6f4bbd90-d583-4bca-87a4-ea10f0a92103` holds the five original picture assessments, including the observations before reconciliation.
 - `courier/1798398475266` includes the original draft, manual recut, library and pre-resume snapshot. The manual recut starts shots two and four at frames 24 and 120 of the respective sources and changes the mix. It is development evidence.
 - `pirate/1798318597505`, `pirate/1798320946795` and `pirate/1798377561932` contain the three drafts A, B and C.
 - `h3-studies/h3-1798303133384` contains the optional matched train dialogue takes. Missing or unverified H3 inputs skip that comparison. `isolated/ba648004-3757-4488-95c4-a485ab9316b5` contains six development takes and one framing retry from [#103](isolated-shots.md).
 
 ```powershell
-pwsh -File ./scripts/start-studio.ps1 -Reliability Scoring
+pwsh -File ./scripts/start-studio.ps1 -Reliability RecordedScoring
 ```
 
-The launcher prints a new directory in `projects/reliability`. Check `plan.json` for the scoring code hashes. The replay rechecks stored reference answers against image hashes, decodes each movie, runs fresh picture and sound assessments and compares the original isolated observations with new pixel measurements. It preserves the original plans, observations and reports. Inspect the timecodes and conflicting observations in each JSON file alongside the locally stored movies. A successful command means the replay completed and the rule controls passed. The films can still fail.
+The launcher prints a new directory in `projects/reliability`. Check `plan.json` for the scoring code hashes. The replay rechecks stored reference answers against image hashes, decodes each movie, rechecks picture and sound evidence and compares the original isolated observations with new pixel measurements. It preserves the original plans, observations and reports. Inspect the timecodes and conflicting observations in each JSON file alongside the locally stored movies. A successful command means the replay completed and the rule controls passed. The films can still fail. For new vision responses, use the `Scoring` mode instead of `RecordedScoring`. That mode also requires the configured dedicated ComfyUI, local Ollama and vision model, an idle NVIDIA GPU on device 0 and available ports 4173, 8189 and 11435. It checks the generator queue and releases model memory for local vision.
 
 ## What the controls establish
 
 Before comparing results, require every positive and fault to be classified correctly and every ambiguity guard to hold. Freeze the rules before running the second set. A missed or unresolved critical fault, a rejected positive or an unresolved required positive blocks that capability. Report separate counts using `development.json` and `holdout.json`. The reserved cases change scenery, identities, objects, phrases, timestamps, channel, impulse spacing and tube geometry. After the first measurement these are regression cases.
 
-Each set has 15 cases covering an explicitly empty setting, early disclosure, a reverse angle, substitution, ownership, words and timing, four sound patterns and two motion cases. Six additional guards check duplicated speech, a neighbour's line, conflicting views, occlusion, missing observations and contradictory reference evidence. The labels come from predefined descriptions, transcript segments, PCM impulses and pixel positions. These test decision rules. They cannot measure how often a model recognises an unfamiliar person, word or prop. The actual recordings are familiar development material. Keep #103’s reserved video seeds and subtle hull controls unused until its prerequisites pass.
+Each set has 15 cases covering an explicitly empty setting, early disclosure, a reverse angle, substitution, ownership, words and timing, four sound patterns and two motion cases. The original six additional guards check duplicated speech, a neighbour's line, conflicting views, occlusion, missing observations and contradictory reference evidence. The revised rules add two guards for incompatible owners and unsupported failures with matching verdicts. The labels come from predefined descriptions, transcript segments, PCM impulses and pixel positions. These test decision rules. They cannot measure how often a model recognises an unfamiliar person, word or prop. The actual recordings are familiar development material. Keep #103’s reserved video seeds and subtle hull controls unused until its prerequisites pass.
 
 ## What changed
 
@@ -30,7 +31,7 @@ Each set has 15 cases covering an explicitly empty setting, early disclosure, a 
 - `audio@2` checks each complete selected dialogue shot once. Each line keeps separate word, language, timing and activity results. A shared segment cannot confirm two speakers. Segment timestamps are coarse. A short burst of energy cannot identify a speaker.
 - The ticking check measures first differences on each channel in 5 ms blocks. Candidates must exceed a noise-relative threshold, last under 40 ms and be separated by at least 80 ms. Four or more candidates with intervals of 0.1–1.25 s within 8% or 15 ms of the median, whichever is greater, support rhythmic activity. Rhythm alone does not prove a watch is audible.
 - `picture@5` compares nearby views on each side of the cut as well as the original shot assessment. The two questions share one model. Keep missing evidence and disagreement unresolved. Preserve the original observation in the report.
-- `isolated@2` uses three aligned brass sections when the connected-metal detector finds no landmarks across a triple. Require matching evidence for two bands, stable geometry and consistent changes in both spacing and span. Keep conflicts with the original silhouette check. The detector is specific to a nearly horizontal, clearly framed instrument.
+- `isolated@2` uses three aligned brass sections when the connected-metal detector finds no landmarks across a triple. Require matching evidence for two bands, stable geometry and consistent changes in both spacing and span. Keep conflicts with the original silhouette check. If both trackers return complete trajectories, disagreement blocks the decision. The detector is specific to a nearly horizontal, clearly framed instrument.
 
 ## Workstation observations
 
@@ -41,7 +42,11 @@ Run `6f4bbd90-d583-4bca-87a4-ea10f0a92103` on 27 December 2026 took 147.2 s afte
 | Development |             9/9 |                6/6 |      0 |            0 |                 0 |                    0 |
 | Held out    |             9/9 |                6/6 |      0 |            0 |                 0 |                    0 |
 
-All six ambiguity guards held in each set. These counts cover controlled rules only. They exclude the real results below.
+All six original ambiguity guards held in each set. These counts cover controlled rules only. They exclude the real results below.
+
+After review, `scoring@2` tightened setting descriptions, speech attribution, frame citations and conflicts between observations and trackers. It compares simple explicit holder, colour and state descriptions. Paraphrases and complex changes can escape these checks. The revised tests use distinct descriptions and include cases where both labels agree for incompatible reasons.
+
+Recorded replay `7dbc05ee-b7d8-49bb-8e60-ced5a1e95851` took 7.74 s after setup. Both sets retained the counts above and all eight guards held in each. The five picture and audio assessments, reference decisions and movement summaries matched the original run. This is a regression check on known evidence. It does not give a second independent estimate of accuracy. The table below gives the original evaluation times.
 
 | Export               | Picture      | Audio        | Unresolved joins | Evaluation |
 | -------------------- | ------------ | ------------ | ---------------: | ---------: |

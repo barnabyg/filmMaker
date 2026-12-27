@@ -41,11 +41,16 @@ $studio = $null
 $vision = $null
 try {
     if ($WithReview) {
-        if (!$portable) { throw 'Configure the dedicated ComfyUI installation first.' }
-        if (Get-ListenerProcess 11435) { throw 'The private review port 11435 is already in use.' }
         $root = Join-Path $env:LOCALAPPDATA 'filmMaker/evaluators'
         $env:FILMMAKER_WHISPER_CLI = (Get-Item -LiteralPath "$root/whisper-b5907/Release/whisper-cli.exe").FullName
         $env:FILMMAKER_WHISPER_MODEL = (Get-Item -LiteralPath "$root/ggml-base.bin").FullName
+        if ($Reliability -eq 'RecordedScoring') {
+            & $NodePath qualification/scoring-replay.ts --recorded
+            if ($LASTEXITCODE) { throw 'Recorded scoring replay stopped. Check the private report.' }
+            return
+        }
+        if (!$portable) { throw 'Configure the dedicated ComfyUI installation first.' }
+        if (Get-ListenerProcess 11435) { throw 'The private review port 11435 is already in use.' }
         $env:FILMMAKER_VISION_MODEL = 'qwen3-vl:4b-instruct'
         $env:FILMMAKER_VISION_PORT = '11435'
         $env:OLLAMA_HOST = '127.0.0.1:11435'

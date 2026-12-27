@@ -8,7 +8,14 @@ import {
   visibilityVersion,
 } from "../server/reference-evidence.ts";
 import { assessAudio } from "../server/audio-evaluation.ts";
-import { visualVersion, type VisualCheck } from "../shared/visual-review.ts";
+import { reconcileJoin } from "../server/join-evidence.ts";
+import { reviewScore } from "../shared/review-score.ts";
+import {
+  visualVersion,
+  visualChecks,
+  type VisualReview,
+  type VisualCheck,
+} from "../shared/visual-review.ts";
 import type { Cut } from "../shared/film.ts";
 import { monitor } from "./motion-memory.ts";
 import { scoringControls } from "./scoring-controls.ts";
@@ -46,6 +53,8 @@ const rules = [
   "qualification/isolated-score.ts",
   "qualification/motion-pair.ts",
   "qualification/relative-motion.ts",
+  "qualification/control-counts.ts",
+  "shared/review-score.ts",
   "qualification/scoring-controls.ts",
   "qualification/scoring-replay.ts",
 ];
@@ -172,10 +181,64 @@ async function isolated() {
   return summary;
 }
 
-const backend = process.env.COMFYUI_URL;
+const recorded =
+  process.argv[2] === "--recorded"
+    ? "6f4bbd90-d583-4bca-87a4-ea10f0a92103"
+    : undefined;
+
+// Re-apply the rules to the raw responses. Keep the model fixed and
+// confirm the same frames still come from the same movie.
+async function recordedPicture(
+  label: string,
+  film: Film,
+): Promise<VisualReview> {
+  const { sampleCut } = await import("../server/visual-review.ts");
+  const source = path.join("projects/reliability", String(recorded), label);
+  const prior: {
+    sha256: string;
+    picture: Omit<VisualReview, "shots">;
+    frames: number[][];
+  } = await json(source);
+  const { shots, motion } = await sampleCut(film.cut, film.file, 600000);
+  const { picture, frames } = prior;
+  if (
+    prior.sha256 !== film.sha256 ||
+    picture.cutId !== film.cut.id ||
+    picture.issue ||
+    !picture.assessments ||
+    picture.assessments.length !== shots.length ||
+    !isDeepStrictEqual(
+      frames,
+      shots.map((group) => group.map((f) => f.frame)),
+    ) ||
+    !isDeepStrictEqual(picture.motion, JSON.parse(JSON.stringify(motion)))
+  )
+    throw Error("Mismatched saved picture evidence.");
+  const assessments = picture.assessments.map((entry, i) => {
+    if (!i) return { shot: entry.shot };
+    const { shot, join } = entry.original ?? entry;
+    if (!join || !entry.comparison) throw Error("Missing saved comparison.");
+    return reconcileJoin(shot, join, entry.comparison, {
+      primary: [...frames[i - 1].slice(-1), frames[i][0]],
+      comparison: [...frames[i - 1].slice(-2), ...frames[i].slice(0, 2)],
+    });
+  });
+  return {
+    ...picture,
+    shots,
+    assessments,
+    ...reviewScore(picture.score.evaluator, visualChecks(assessments)),
+  };
+}
+type Film = Pick<
+  Awaited<ReturnType<typeof savedPirate>>,
+  "cut" | "file" | "sha256"
+>;
+const backend = process.env.COMFYUI_URL ?? "";
 if (
-  backend !== "http://127.0.0.1:8189" ||
-  process.env.FILMMAKER_MOTION_DEVICE !== "nvidia:0"
+  !recorded &&
+  (backend !== "http://127.0.0.1:8189" ||
+    process.env.FILMMAKER_MOTION_DEVICE !== "nvidia:0")
 )
   throw Error("Use the scoring launcher.");
 await mkdir(dir, { recursive: true });
@@ -183,9 +246,10 @@ console.log("Replay", dir);
 process.env.FILMMAKER_LIBRARY = path.join(dir, "evaluation");
 process.env.FILMMAKER_MANAGE_QWEN = "0";
 const frozen = await freeze();
-const version = "scoring@1";
+const version = "scoring@2";
 await save("plan", {
   version,
+  recorded,
   visualVersion,
   visibilityVersion,
   isolatedVersion,
@@ -197,7 +261,7 @@ if (!development.passed) throw Error("Development controls failed.");
 const start = Date.now(),
   stats = { samples: 0, peakVramBytes: 0 };
 const stop = new AbortController();
-const sampling = monitor(backend, stats, stop.signal);
+const sampling = recorded ? undefined : monitor(backend, stats, stop.signal);
 try {
   const { assessVisual } = await import("../server/visual-review.ts");
   const films: {
@@ -206,22 +270,26 @@ try {
     elapsedMs: number;
     visual: string;
     sound: string;
+    observationsSha256?: string;
   }[] = [];
   let digest = "";
-  async function picture(
-    label: string,
-    file: string,
-    cut: Cut,
-    sha256: string,
-  ) {
+  async function assessFilm(label: string, film: Film) {
+    const { file, cut, sha256 } = film;
     if ((await hash(file)) !== sha256) throw Error(`Changed film ${label}`);
     const started = Date.now();
     const audio = await assessAudio(cut, file);
-    const { shots, ...picture } = await assessVisual(cut, file);
+    const { shots, ...picture } = recorded
+      ? await recordedPicture(label, film)
+      : await assessVisual(cut, file);
     digest ||= picture.digest ?? "";
     const entry = {
       label,
       sha256,
+      observationsSha256: recorded
+        ? await hash(
+            path.join("projects/reliability", recorded, `${label}.json`),
+          )
+        : undefined,
       elapsedMs: Date.now() - started,
       visual: picture.score.verdict,
       sound: audio.score.verdict,
@@ -246,25 +314,23 @@ try {
   }
   const { cut, exported } = await json(path.join(courier, "draft"));
   await savedReferences(cut);
-  await picture(
-    "courier",
-    path.join(courier, "draft.mp4"),
+  await assessFilm("courier", {
+    file: path.join(courier, "draft.mp4"),
     cut,
-    exported.sha256,
-  );
+    sha256: exported.sha256,
+  });
   const edited: Cut = structuredClone(cut);
   edited.sourceOffsets = Object.fromEntries(
     edited.board.shots.map((s, i) => [s.id, [0, 24, 0, 120][i]]),
   );
-  await picture(
-    "manual",
-    path.join(courier, "The Red Box - recut.mp4"),
-    edited,
-    "a17bb13a3102e4a83850a37a04efaeebc6f574c85979701fca4e51c6fe628296",
-  );
+  await assessFilm("manual", {
+    file: path.join(courier, "The Red Box - recut.mp4"),
+    cut: edited,
+    sha256: "a17bb13a3102e4a83850a37a04efaeebc6f574c85979701fca4e51c6fe628296",
+  });
   for (const id of ["1798318597505", "1798320946795", "1798377561932"]) {
     const source = await savedPirate(path.resolve("projects/pirate", id));
-    await picture(id, source.file, source.cut, source.sha256);
+    await assessFilm(id, source);
   }
   const movement = await isolated();
   // H3 is an additional historical comparison. It must never prevent
@@ -282,7 +348,10 @@ try {
     const audio = await assessAudio(studyCut(shot), file);
     await save(`train-${pass}`, { sha256, audio });
   }
-  if (!stats.samples || !isDeepStrictEqual(frozen, await freeze()))
+  if (
+    (!recorded && !stats.samples) ||
+    !isDeepStrictEqual(frozen, await freeze())
+  )
     throw Error("Missing readings or rules changed.");
   const holdout = scoringControls("holdout");
   await save("holdout", holdout);
@@ -294,11 +363,16 @@ try {
     films,
     movement,
     trainComparison: train ? "included" : "skipped",
-    ...stats,
+    recorded,
+    ...(recorded ? {} : stats),
     elapsedMs: Date.now() - start,
   };
   await save("report", report);
-  console.log("Complete", report.elapsedMs, report.peakVramBytes);
+  console.log(
+    "Complete",
+    report.elapsedMs,
+    recorded ? "Recorded observations" : report.peakVramBytes,
+  );
   if (!holdout.passed) throw Error("Independent controls failed.");
 } finally {
   stop.abort();
