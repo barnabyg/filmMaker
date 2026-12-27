@@ -303,7 +303,7 @@ test("full qualification separates twelve sources from eight controls and blocks
   const backend = await startGenerator(info.outputPath("studybackend"));
   try {
     for (const [offset, size] of ["512x288", "1024x576"].entries()) {
-      const file = await h3Clip(info.outputPath(size + ".mp4"), size, "blue");
+      const file = await h3Clip(info.outputPath(`${size}.mp4`), size, "blue");
       for (let n = 1 + offset; n <= 10; n += 2)
         backend.outputOverrides.set(n, file);
     }
