@@ -33,12 +33,14 @@ export interface Probe {
   reference?: string | number;
 }
 
-function evidenceProblem(
+export function evidenceProblem(
   check: VisualCheck | undefined,
   reference?: number | string,
 ) {
   if (!check) return "No valid answer";
-  const text = check.observation;
+  const text = check.observation.trim();
+  if (!text || /^(?:yes|no|unknown|uncertain|unclear)[.!?]?$/i.test(text))
+    return "Missing observation";
   if (
     (check.status === "consistent" && /^no[,.:!]/i.test(text)) ||
     (check.status === "issue" && /^yes[,.:!]/i.test(text))

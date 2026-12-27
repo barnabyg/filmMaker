@@ -90,6 +90,7 @@ const report = {
   controls,
   version: "events@3",
   entranceRule: "threshold@2",
+  evidenceRules: "evidence@2",
   picture: visualVersion,
   qualified: false,
   development,

@@ -194,7 +194,11 @@ test("saved draft analysis verifies its bytes and leaves approval and the queue 
           ? "No, they differ."
           : requests.length === 4
             ? "Frame 1000 shows a match."
-            : "Fixture state",
+            : requests.length === 5
+              ? "unknown"
+              : requests.length === 6
+                ? "no."
+                : "Fixture state",
     };
     res.end(
       JSON.stringify({
@@ -235,6 +239,12 @@ test("saved draft analysis verifies its bytes and leaves approval and the queue 
     answer: "yes",
     flag: "Contradictory answer",
   });
+  for (const index of [4, 5])
+    expect(scored.development[0].evidence[index]).toMatchObject({
+      value: null,
+      answer: "no",
+      flag: "Missing observation",
+    });
   expect(scored.development[0].evidence[3].value).toBeNull();
   expect(scored.development[0].evidence[1].value).toBeNull();
   expect(scored.development[0].evidence[2].frame).toBe(336);
