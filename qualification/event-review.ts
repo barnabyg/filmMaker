@@ -169,8 +169,8 @@ export function lampChange(samples: Fact[]) {
   );
 }
 
-type Shot = PlannedShot["id"];
-export function studyProbes(id: Shot, [portrait, room]: string[]): Probe[] {
+type ShotId = PlannedShot["id"];
+export function studyProbes(id: ShotId, [portrait, room]: string[]): Probe[] {
   const probes: Probe[] = [];
   const add = (
     question: Probe["question"],
@@ -204,7 +204,7 @@ export function studyProbes(id: Shot, [portrait, room]: string[]): Probe[] {
   return probes;
 }
 
-export function studyEvents(id: Shot, facts: Fact[]) {
+export function studyEvents(id: ShotId, facts: Fact[]) {
   const samples = (q: Probe["question"]) =>
     facts.filter((s) => s.question === q);
   const events: Record<string, ReturnType<typeof event>> = {
