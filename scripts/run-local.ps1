@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [string]$Reliability)
+param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [string]$Reliability, [switch]$Pirate, [string]$ReplayPirate)
 
 $ErrorActionPreference = 'Stop'
 $portable = & $NodePath "$PSScriptRoot/../server/configuration.ts"
@@ -78,6 +78,20 @@ try {
         if ((Get-ListenerProcess 8189).Id -ne $generator.Id) { throw 'The ComfyUI listener changed during startup.' }
     }
 
+    if ($ReplayPirate) {
+        $output = Join-Path (Resolve-Path -LiteralPath $ReplayPirate).Path ("replay-" + [guid]::NewGuid())
+        $env:FILMMAKER_LIBRARY = Join-Path $output 'evaluation'
+        $env:FILMMAKER_MANAGE_QWEN = '0'
+        & $NodePath qualification/score-pirate.ts $ReplayPirate draft $output
+        if ($LASTEXITCODE) { throw 'Could not replay the pirate draft.' }
+        Write-Host "Independent replay saved in $output"
+        return
+    }
+    if ($Pirate) {
+        & npm.cmd run qualify:pirate
+        if ($LASTEXITCODE) { throw 'Pirate study stopped. Check the private study directory.' }
+        return
+    }
     if ($Reliability) {
         & $NodePath qualification/reliability.ts "--$($Reliability.ToLowerInvariant())"
         if ($LASTEXITCODE) { throw 'Could not evaluate the saved footage.' }

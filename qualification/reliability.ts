@@ -36,7 +36,7 @@ const pirates = await Promise.all(
   (dir
     ? [dir]
     : ["projects/pirate/1798318597505", "projects/pirate/1798320946795"]
-  ).map(savedPirate),
+  ).map((studyDir) => savedPirate(studyDir)),
 );
 const study = dir ? undefined : await savedStudy();
 const output = path.resolve(

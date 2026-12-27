@@ -18,10 +18,17 @@ const questions = {
   burner:
     "Is the wick or burner at the bottom of the foreground lamp's glass chimney clearly in frame? If only the top of the lamp can be seen answer no.",
   lamp: "Is there a visible flame or a strong warm glow inside the glass of the foreground lamp? A reflection alone is not a flame. If the burner is hidden, answer uncertain.",
+  visibleFace:
+    "Can you see the eyes and nose of a person in this single photograph? Answer no for a cropped head or a view showing only a torso or hands.",
+  traits:
+    "Compare the person in photograph 2 with the portrait in photograph 1. Are the visible hair, facial hair and distinctive facial features consistent? Describe visible traits. If either face is obscured or too small to compare, answer unknown.",
   appearance:
     "Does the person in photograph 2 match the person in photograph 1 in outer garment colour and headwear? A clear difference in any one counts as no. Ignore lighting and viewpoint. If the person is not visible, answer uncertain.",
   looking:
     "Is the person looking through a telescope held against the eye? If there is no telescope at the eye answer no.",
+  wheel:
+    "Is a person clearly stationed at a large wooden steering wheel, facing or scanning the distance?",
+  sail: "Is a distant sail visible out at sea beyond the foreground vessel? Exclude rigging and sails attached to the foreground vessel.",
   ship: "Can you see a separate sailing vessel on the water, with both its sail and hull distinguishable? Inspect the distant background. A sail alone or the foreground deck counts as no.",
   extension:
     "Comparing image one to image two, is there visible sliding of nested metal tube sections relative to each other, lengthening a telescope? Rotation, lifting or uncovering a long tube is insufficient. If either end is hidden, answer uncertain.",
@@ -349,7 +356,9 @@ export function pirateEvents(facts: Fact[]) {
       ),
     ),
     continuity: matchAll(
-      facts.filter((s) => s.question === "appearance" && s.comparedTo === 24),
+      facts.filter(
+        (s) => s.question === "appearance" && typeof s.comparedTo === "number",
+      ),
     ),
     extension,
     reveal: reveal(

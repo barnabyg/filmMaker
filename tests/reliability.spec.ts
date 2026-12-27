@@ -152,6 +152,18 @@ test("saved draft analysis verifies its bytes and leaves approval and the queue 
     filmTimeoutMs: 45000,
   });
   const review = path.join(dir, "draft-review.json");
+  const { sha256 } = JSON.parse(
+    await readFile(path.join(dir, "draft.json"), "utf8"),
+  );
+  await writeFile(
+    review,
+    JSON.stringify({
+      sha256,
+      approveFinal: false,
+      observations: "Earlier review",
+    }),
+    { flag: "wx" },
+  );
   const before = await readFile(review, "utf8");
   const mp4 = path.join(dir, "draft.mp4");
   const original = await readFile(mp4);

@@ -19,6 +19,7 @@ type Beat = {
   endFrame: number;
 };
 type Request = {
+  instructions: string;
   stage: string;
   correction?: { prompt: string; action: string };
   brief: { scenario: string; runtime: number };
@@ -64,7 +65,10 @@ const test = base.extend<{ brief: Fixture }>({
         let data = "";
         for await (const chunk of req) data += chunk;
         const request = JSON.parse(JSON.parse(data).messages.at(-1).content);
-        fixture.requests.push(request);
+        fixture.requests.push({
+          ...request,
+          instructions: JSON.parse(data).messages[0].content,
+        });
         const result = fixture.reply(request);
         res.writeHead(200, { "content-type": "application/json" }).end(
           JSON.stringify({
@@ -257,6 +261,13 @@ test("repair a short 20 s plan and the missing extension without rewriting the r
   ).toEqual([[1, 2, 3], [4], [3]]);
   const check = requests.find((r) => r.stage === "verify");
   expect(check?.brief.scenario).toBe(scenario);
+  expect(requests.find((r) => r.stage === "outline")?.instructions).toContain(
+    "separate beat for the reveal",
+  );
+  expect(requests.find((r) => r.stage === "expand")?.instructions).toContain(
+    "out of earlier backgrounds",
+  );
+  expect(check?.instructions).toContain("premature reveal");
   expect(check?.prompts[2].prompt).toContain("raises a brass telescope");
   expect(
     requests.filter((r) => r.stage === "expand").at(-1)?.correction,
@@ -371,6 +382,10 @@ test("fit a 40 s film across H3 groups and repair an action present only in the 
     [2],
   ]);
   expect(groups[1].facts).toBe("Yellow coat");
+  for (const request of requests)
+    expect(request.instructions).not.toMatch(
+      /separate beat for the reveal|frame the observer|premature reveal/i,
+    );
   expect(groups[1].beats[0]).toMatchObject({
     duration: 13,
     startFrame: 648,
