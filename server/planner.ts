@@ -517,6 +517,7 @@ export async function proposeTimed(
       )
     : { images, ...(await outline()) };
   const { facts, beats } = prepared;
+  const trackReveal = beats.some((b) => b.conditions.some((f) => f.identity));
   images = prepared.images;
   onStage?.("Writing prompts");
   return withPlanner("Writing shot prompts", async (target) => {
@@ -552,6 +553,13 @@ export async function proposeTimed(
           },
         },
       );
+      // Review protection follows the complete identity plan, even when
+      // the local writer expands just one untracked cutaway at a time.
+      if (trackReveal)
+        for (const [i, shot] of result.shots.entries()) {
+          const conceal = group[i].visibility?.conceal;
+          if (shot.state && conceal) shot.state.conceal = conceal;
+        }
       shots.splice(index, count, ...result.shots);
     }
     for (let i = 0; i < beats.length; ) {
@@ -1017,9 +1025,6 @@ async function requestPlan(
               : undefined,
             state: {
               facts: beat.state,
-              ...(beat.visibility?.conceal && {
-                conceal: beat.visibility.conceal,
-              }),
               applied: continuityText(beat.conditions),
             },
             action: beat.action,
