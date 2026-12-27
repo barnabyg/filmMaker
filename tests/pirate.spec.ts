@@ -177,6 +177,7 @@ const scored = test.extend<{
     model: string;
     early: boolean;
     incomplete?: boolean;
+    wrongPeople?: boolean;
     uncertain: boolean;
   };
 }>({
@@ -186,6 +187,7 @@ const scored = test.extend<{
       model: `fixture:${browserName}`,
       early: false,
       incomplete: false,
+      wrongPeople: false,
       uncertain: false,
     };
     const vision = createServer(async (req, res) => {
@@ -206,7 +208,8 @@ const scored = test.extend<{
       if (currentFrames) {
         const check = {
           frame: currentFrames[0],
-          status: "consistent",
+          status:
+            observer.early && currentFrames[0] === 0 ? "issue" : "consistent",
           observation: "Recorded movement matches the planned action.",
         };
         return res.end(
@@ -225,7 +228,7 @@ const scored = test.extend<{
         extension: 120,
         looking: 240,
         ship: observer.early ? 216 : 300,
-        appearance: 0,
+        appearance: observer.wrongPeople ? 500 : 0,
         traits: 0,
       };
       const answer =
@@ -387,7 +390,7 @@ scored(
     }
     expect(await load("final-score.json")).toMatchObject({
       verdict: "fail",
-      failed: ["reveal"],
+      failed: ["reveal", "plan"],
       sha256: finished.sha256,
       events: { reveal: { seconds: 9 } },
     });
@@ -425,7 +428,7 @@ scored(
     await pirateDraft(dir, env);
     const first = await load("draft.json");
     const score = await load("draft-score.json");
-    expect(score.failed).toEqual(["reveal"]);
+    expect(score.failed).toEqual(["reveal", "plan"]);
     await expect(pirateFinal(dir, env, first.sha256)).rejects.toThrow(
       /Failed evidence/,
     );
@@ -548,6 +551,28 @@ scored(
     await expect(pirateFinal(dir, env, score.sha256)).rejects.toThrow(
       /unresolved/,
     );
+    expect(generator.submissions).toHaveLength(4);
+  },
+);
+scored(
+  "multiple portrait mismatches cannot be repaired as a single failed shot",
+  async ({ services, observer }, info) => {
+    test.setTimeout(900000);
+    services.reply = scoredPlan;
+    const { generator, planner } = services;
+    generator.faults.freeVram = 8 * 1024 ** 3;
+    generator.faults.unavailableQueue = true;
+    const env = {
+      backend: generator.url,
+      planner,
+      vision: observer,
+      filmTimeoutMs: 45000,
+    };
+    await mockDraft(generator);
+    const dir = info.outputPath("run");
+    observer.wrongPeople = true;
+    await pirateDraft(dir, env);
+    await expect(repairPirate(dir, env)).rejects.toThrow(/one affected shot/);
     expect(generator.submissions).toHaveLength(4);
   },
 );

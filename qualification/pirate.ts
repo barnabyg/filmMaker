@@ -7,6 +7,8 @@ import type { Cut, FilmState } from "../shared/film.ts";
 import { reportPirate } from "./pirate-report.ts";
 import { runQualification } from "../tests/run-qualification.ts";
 import { startStudio } from "../tests/studio.ts";
+import { visualChecks } from "../shared/visual-review.ts";
+import type { Fact } from "./event-review.ts";
 import type { Take } from "../shared/types.ts";
 import { sample } from "./h3-pairs.ts";
 import { prepareLocalLibrary, requireManagedPlanner } from "./local-studio.ts";
@@ -119,14 +121,31 @@ export async function repairPirate(dir: string, environment: Environment) {
       "Only a clear failure without unresolved evidence permits a selective retake.",
     );
   const positions = new Set<number>();
-  for (const key of score.failed) {
-    const frame = score.events[key]?.frame;
+  function mark(frame: number) {
     const position = score.shots.find(
       (s: { startFrame: number; endFrame: number }) =>
         s.startFrame <= frame && frame < s.endFrame,
     )?.shot;
     if (!position) throw Error("No single shot identified for repair.");
     positions.add(position);
+  }
+  for (const key of score.failed) {
+    if (key === "plan") {
+      const failed = visualChecks(score.plan.assessments).filter(
+        (c) => c.verdict === "fail",
+      );
+      if (!failed.length) throw Error("Missing failure location.");
+      for (const check of failed) mark(check.frame);
+    } else mark(score.events[key]?.frame);
+  }
+  // A single event verdict cites its first mismatch. Include every other
+  // failing comparison before concluding that one replacement can fix it.
+  for (const sample of score.evidence as Fact[]) {
+    if (
+      (sample.question === "appearance" || sample.question === "traits") &&
+      sample.value === false
+    )
+      mark(sample.frame);
   }
   const [position] = positions;
   if (positions.size !== 1) throw Error("Repair requires one affected shot.");
