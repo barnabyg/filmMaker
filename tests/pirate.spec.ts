@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { writeFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { frameNumbers, h3Clip } from "./footage.ts";
 import {
@@ -576,3 +577,30 @@ scored(
     expect(generator.submissions).toHaveLength(4);
   },
 );
+test("failed scoring preserves the error and evaluation cost without overwriting earlier evidence", async ({
+  services,
+}, info) => {
+  test.setTimeout(900000);
+  const { generator, planner } = services;
+  const file = info.outputPath("run", "draft-score.json");
+  services.reply = (request) => {
+    if (request.stage === "outline") writeFileSync(file, "older result");
+    return piratePlan(request);
+  };
+  await mockDraft(generator);
+  await expect(
+    pirateDraft(info.outputPath("run"), {
+      backend: generator.url,
+      planner,
+      filmTimeoutMs: 45000,
+    }),
+  ).rejects.toThrow(/EEXIST/);
+  const report = JSON.parse(
+    await readFile(info.outputPath("run", "study.json"), "utf8"),
+  );
+  expect(report.attempts[0].evaluationError).toContain("EEXIST");
+  expect(report.evaluationMs).toBeGreaterThan(0);
+  expect(report.decision).toBe("unscored");
+  expect(await readFile(file, "utf8")).toBe("older result");
+  expect(generator.submissions).toHaveLength(4);
+});

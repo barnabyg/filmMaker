@@ -30,7 +30,10 @@ export async function reportPirate(dir: string) {
         const run = await read(path.join(folder, name));
         const scoreName = `${pass}-score.json`;
         const score =
-          run.sha256 && name === `${pass}.json` && files.includes(scoreName)
+          !run.evaluationError &&
+          run.sha256 &&
+          name === `${pass}.json` &&
+          files.includes(scoreName)
             ? await read(path.join(folder, scoreName))
             : undefined;
         if (score && score.sha256 !== run.sha256)
@@ -52,10 +55,10 @@ export async function reportPirate(dir: string) {
           )
         )
           incomplete = true;
-        const elapsed =
-          run.wallMs ?? run.elapsedMs + (score?.evaluationMs ?? 0);
+        const evaluation = run.evaluationMs ?? score?.evaluationMs ?? 0;
+        const elapsed = run.wallMs ?? run.elapsedMs + evaluation;
         activeMs += elapsed + (run.exceptionSeconds ?? 0) * 1000;
-        evaluationMs += score?.evaluationMs ?? 0;
+        evaluationMs += evaluation;
         peakVramBytes = Math.max(
           peakVramBytes,
           run.peakVramBytes ?? 0,
@@ -71,7 +74,8 @@ export async function reportPirate(dir: string) {
           outcome: score?.verdict ?? (run.sha256 ? "unscored" : run.status),
           elapsedMs: elapsed,
           exceptionSeconds: run.exceptionSeconds,
-          evaluationMs: score?.evaluationMs,
+          evaluationMs: evaluation,
+          evaluationError: run.evaluationError,
           selected: run.cut?.takeIds,
           exportSeconds: run.deliveredSeconds,
           unresolved: score?.unresolved,

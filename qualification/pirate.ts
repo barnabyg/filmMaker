@@ -540,6 +540,10 @@ async function run(
     await app.stop();
   }
   const evaluator = environment.vision;
+  const evidence = JSON.parse(
+    await readFile(path.join(dir, `${pass}.json`), "utf8"),
+  );
+  const started = Date.now();
   try {
     await runQualification(
       ["qualification/score-pirate.ts", dir, pass],
@@ -560,15 +564,16 @@ async function run(
       },
     );
     const score = await readFile(path.join(dir, `${pass}-score.json`));
-    const evidence = JSON.parse(
-      await readFile(path.join(dir, `${pass}.json`), "utf8"),
-    );
+    evidence.scoreSha256 = createHash("sha256").update(score).digest("hex");
+  } catch (error) {
+    evidence.evaluationError = String(error);
+    throw error;
+  } finally {
     await save(dir, `${pass}.json`, {
       ...evidence,
-      scoreSha256: createHash("sha256").update(score).digest("hex"),
       wallMs: Date.now() - stats.startedAt,
+      evaluationMs: Date.now() - started,
     });
-  } finally {
     await reportPirate(dir);
   }
 }
