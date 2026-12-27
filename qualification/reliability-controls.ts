@@ -97,11 +97,28 @@ export async function heldOutControls(
   const [original, reused] = pirates;
   const close = draft("close"),
     prop = draft("prop");
-  const comparison = await observe(close.file, [
+  const evaluators: {
+    source: string;
+    model: string | undefined;
+    digest: string | undefined;
+    issue: string | undefined;
+  }[] = [];
+  async function examine(
+    source: { file: string; sha256: string },
+    probes: Probe[],
+  ) {
+    const { evidence, model, digest, issue } = await observe(
+      source.file,
+      probes,
+    );
+    evaluators.push({ source: source.sha256, model, digest, issue });
+    return evidence;
+  }
+  const comparison = await examine(close, [
     { frame: 33, question: "appearance", reference: study.references[0] },
     { frame: 33, question: "appearance", reference: reused.reference },
   ]);
-  const lamp = await observe(prop.file, [
+  const lamp = await examine(prop, [
     { question: "burner", frame: 9 },
     { question: "lamp", frame: 9 },
     { question: "lamp", frame: 201 },
@@ -111,8 +128,8 @@ export async function heldOutControls(
     { frame, question: "looking" },
     { frame, question: "ship" },
   ];
-  const eye = await observe(original.file, view(345));
-  const vessel = await observe(reused.file, [...view(345), ...view(441)]);
+  const eye = await examine(original, view(345));
+  const vessel = await examine(reused, [...view(345), ...view(441)]);
   const audio = await audibilityControls(reused.file, output);
   const cases: (Result & { evidence: unknown })[] = [];
   function pair(
@@ -134,27 +151,13 @@ export async function heldOutControls(
       });
     }
   }
-  pair(
-    "appearance",
-    matchAll,
-    [comparison.evidence[0]],
-    [comparison.evidence[1]],
-  );
-  pair("lamp", lampChange, lamp.evidence, [...lamp.evidence].reverse());
-  const looking = eye.evidence.map((s) => ({ ...s, source: original.sha256 }));
-  const ship = vessel.evidence.map((s) => ({ ...s, source: reused.sha256 }));
+  pair("appearance", matchAll, [comparison[0]], [comparison[1]]);
+  pair("lamp", lampChange, lamp, [...lamp].reverse());
+  const looking = eye.map((s) => ({ ...s, source: original.sha256 }));
+  const ship = vessel.map((s) => ({ ...s, source: reused.sha256 }));
   const ordered = [...looking, ...ship.slice(2)];
   pair("reveal", reveal, ordered, [...ship.slice(0, 2), ...ordered]);
   cases.push(...audio);
-  const inputs = [close, prop, original, reused].map((c) => c.sha256);
-  const evaluators = [comparison, lamp, eye, vessel].map(
-    ({ model, digest, issue }, i) => ({
-      source: inputs[i],
-      model,
-      digest,
-      issue,
-    }),
-  );
   return {
     version: "saved-controls@1",
     cases,

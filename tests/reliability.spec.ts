@@ -342,5 +342,8 @@ test("full qualification separates twelve sources from eight controls and blocks
   });
   expect(report.development).toHaveLength(12);
   expect(report.controls.cases).toHaveLength(8);
+  expect(
+    report.controls.evaluators.map((e: { source: string }) => e.source),
+  ).toEqual([4, 8, 0, 1].map((i) => report.development[i].sha256));
   expect(generator.submissions).toHaveLength(4);
 });
