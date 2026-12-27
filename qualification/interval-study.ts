@@ -163,6 +163,8 @@ const sampling = monitor(backend, stats, stop.signal);
 const stages: unknown[] = [];
 const scans: IntervalScan[] = [];
 let digest = "";
+let complete = false;
+let issue: string | undefined;
 function verify(report: { digest?: string; issue?: string }) {
   if (!report.digest || (digest && digest !== report.digest) || report.issue)
     throw Error(report.issue ?? "Missing or changed evaluator.");
@@ -291,6 +293,10 @@ try {
     verify(picture);
     verify(identity);
   }
+  complete = true;
+} catch (error) {
+  issue = (error as Error).message;
+  throw error;
 } finally {
   stop.abort();
   await sampling;
@@ -298,7 +304,8 @@ try {
     version,
     digest,
     stages,
-    complete: stages.length === 6 && scans.length === 4,
+    complete,
+    issue,
     qualified: false,
     videoJobs: 0,
     elapsedMs: Date.now() - start,
