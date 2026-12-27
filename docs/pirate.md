@@ -1,6 +1,6 @@
 # Review a 20-second pirate film
 
-This is the [#88 qualification](https://github.com/barnabyg/filmMaker/issues/88). It has two separate hardware runs with a human decision between them. Passing the synthetic browser tests establishes the workflow only. The live result remains unscored until someone watches both cuts.
+This is the existing hardware driver for [#88](https://github.com/barnabyg/filmMaker/issues/88). It still uses a manual review sheet between passes. [#93 evaluates the existing drafts](evaluator-reliability.md) separately without submitting jobs or changing approval. Integrating that evidence with a fresh prompt-only draft, one explicit approval and independent final scoring remains part of #88.
 
 ## Prepare the workstation
 

@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs)
+param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [string]$Reliability)
 
 $ErrorActionPreference = 'Stop'
 $portable = & $NodePath "$PSScriptRoot/../server/configuration.ts"
@@ -78,6 +78,11 @@ try {
         if ((Get-ListenerProcess 8189).Id -ne $generator.Id) { throw 'The ComfyUI listener changed during startup.' }
     }
 
+    if ($Reliability) {
+        & $NodePath qualification/reliability.ts "--$($Reliability.ToLowerInvariant())"
+        if ($LASTEXITCODE) { throw 'Could not evaluate the saved footage.' }
+        return
+    }
     if ($ScoreH3Pairs) {
         & $NodePath qualification/report-h3-pairs.ts $ScoreH3Pairs --auto
         if ($LASTEXITCODE) { throw 'Could not score the saved H3 study.' }

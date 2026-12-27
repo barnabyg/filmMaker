@@ -51,6 +51,8 @@ The fixed controls specify which shot, join or audio event to score before the e
 
 These are synthetic events scored by the actual evaluators. Scripted browser responses only test the interface. The totals measure the selected events, not whole-film coherence, and do not establish reliability on generated footage.
 
+Use the [saved-footage study](evaluator-reliability.md) to compare the two pirate drafts and ten H3 takes with separate event controls. Keep those results separate from these synthetic counts.
+
 ## Windows calibration on 26 December 2026
 
 These measurements used the Windows profile above, an RTX 3090 with 24 GiB, Microsoft Hazel Desktop and Microsoft George. The vision model digest was `84f7ed8042fa7cdbd902f7dcb7d0370e032095047cc3244179f263b77b5bc318`. This is a development set. The examples and answer key stayed fixed while the evaluator changed. Repeat with unseen footage before relying on these scores for automatic decisions.

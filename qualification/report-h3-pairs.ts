@@ -1,13 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { isDeepStrictEqual } from "node:util";
-import {
-  criteria,
-  type Criterion,
-  type PlannedShot,
-  type StudyRun,
-} from "./h3-protocol.ts";
-import { verifyStudy } from "./h3-inputs.ts";
+import { criteria, type Criterion, type StudyRun } from "./h3-protocol.ts";
+import { verifyStudy, checkInputs } from "./h3-inputs.ts";
 import { scoreStudy } from "./h3-scoring.ts";
 import type { Verdict as Score } from "../shared/review-score.ts";
 
@@ -20,8 +14,7 @@ if (!dir)
 const load = async (name: string) =>
   JSON.parse(await readFile(path.join(dir, name), "utf8"));
 const study: StudyRun = await load("run.json");
-const { profile, template, environment, backend, shots, passes, attempts } =
-  study;
+const { profile, environment, backend, shots, passes, attempts } = study;
 interface Clip {
   file: string;
   shot: string;
@@ -111,41 +104,6 @@ function countOutcomes(key: Criterion) {
 }
 let avoidedSeconds = 0;
 let confirmedWasteSeconds = 0;
-function checkInputs(shot: PlannedShot) {
-  const pair = attempts.filter((a) => a.shot === shot.id);
-  for (const { pass, graph, take, referenceHashes, failure } of pair) {
-    if (failure && !graph) continue;
-    const expected = structuredClone(template);
-    expected["92"].inputs.filename_prefix = `filmMaker/${take?.id}`;
-    expected["129"].inputs.noise_seed = shot.seed;
-    Object.assign(expected["136"].inputs, {
-      prompt: shot.prompt,
-      width: pass === "draft" ? 512 : 1024,
-      height: pass === "draft" ? 288 : 576,
-    });
-    for (const loader of ["137", "139"])
-      expected[loader].inputs.image = graph?.[loader].inputs.image;
-    if (
-      !isDeepStrictEqual(graph, expected) ||
-      take?.profile !== profile ||
-      !isDeepStrictEqual(
-        take?.references?.map((r) => r.role),
-        ["Character", "Setting"],
-      ) ||
-      !isDeepStrictEqual(
-        take.references?.map((r) => r.image.sha256),
-        referenceHashes,
-      ) ||
-      !isDeepStrictEqual(
-        referenceHashes,
-        pair.find((a) => a.referenceHashes)?.referenceHashes,
-      )
-    )
-      throw Error(
-        `Unmatched inputs for ${shot.id} ${pass}. Check the submitted graph and ordered references.`,
-      );
-  }
-}
 let retrySeconds = 0;
 const finalExtras = new Map<string, number>();
 function recordExtra(shot: string, pass: string, cost: number) {
@@ -176,7 +134,7 @@ for (const review of exceptionReviews) {
   exceptionSeconds += review.seconds;
 }
 const started = performance.now();
-for (const shot of shots) checkInputs(shot);
+for (const shot of shots) checkInputs(study, shot);
 let output = dir;
 if (automated) {
   const checked = await verifyStudy(dir, study);

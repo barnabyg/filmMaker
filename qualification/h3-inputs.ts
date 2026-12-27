@@ -10,6 +10,44 @@ const hash = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 
+export function checkInputs(
+  { attempts, template, profile }: StudyRun,
+  shot: StudyRun["shots"][number],
+) {
+  const pair = attempts.filter((a) => a.shot === shot.id);
+  for (const { pass, graph, take, referenceHashes, failure } of pair) {
+    if (failure && !graph) continue;
+    const expected = structuredClone(template);
+    expected["92"].inputs.filename_prefix = `filmMaker/${take?.id}`;
+    expected["129"].inputs.noise_seed = shot.seed;
+    Object.assign(expected["136"].inputs, {
+      prompt: shot.prompt,
+      width: pass === "draft" ? 512 : 1024,
+      height: pass === "draft" ? 288 : 576,
+    });
+    for (const loader of ["137", "139"])
+      expected[loader].inputs.image = graph?.[loader].inputs.image;
+    if (
+      !isDeepStrictEqual(graph, expected) ||
+      take?.profile !== profile ||
+      !isDeepStrictEqual(
+        take?.references?.map((r) => r.role),
+        ["Character", "Setting"],
+      ) ||
+      !isDeepStrictEqual(
+        take.references?.map((r) => r.image.sha256),
+        referenceHashes,
+      ) ||
+      !isDeepStrictEqual(
+        referenceHashes,
+        pair.find((a) => a.referenceHashes)?.referenceHashes,
+      )
+    )
+      throw Error(
+        `Unmatched inputs for ${shot.id} ${pass}. Check the submitted graph and ordered references.`,
+      );
+  }
+}
 // Only pass the opaque file, the frozen shot and its source digest to
 // the scoring loop. Never use a previous review as the scoring plan.
 export async function verifyStudy(dir: string, study: StudyRun) {
