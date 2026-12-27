@@ -4,7 +4,7 @@
 
 ## Prepare the workstation
 
-Use PowerShell 7 from the repository root on Windows 11. Install Node 24.24 or later, Chrome, FFmpeg and FFprobe. Install project dependencies once with `npm.cmd ci`. Reserve the RTX 3090 with 24 GiB of VRAM. Use the dedicated `C:/ai/ComfyUI_windows_portable` installation with ComfyUI 0.48.0 and the [Wan text and H3 weights](dedicated-comfyui.md#copy-the-weights). Leave the queue idle on loopback port 8189.
+Use PowerShell 7 from the repository root on Windows 11. Install Node 24.24 or later, Chrome, FFmpeg and FFprobe. Install project dependencies once with `npm.cmd ci`. Reserve the RTX 3090 with 24 GiB of VRAM. Use the configured dedicated installation with ComfyUI 0.48.0 and the [Wan text and H3 weights](dedicated-comfyui.md#copy-the-weights). Leave the queue idle on loopback port 8189. This trial used the operator-selected `C:/ai/ComfyUI_windows_portable` because the D drive installation was absent.
 
 Install KoboldCpp, the Qwen4-35B-A3B-Uncensored-Q4_K_M GGUF and `qwen4-35b-a3b.kcpps` under `C:/ai/kobold`. The preset must select that local model and port 5001. Install the [offline evaluators](calibration.md). Leave ports 5001 and 11435 free. The launcher starts the local services and shuts down the ones it owns.
 
@@ -64,6 +64,27 @@ If prompt writing failed before any video submission, reuse the saved outline an
 Before the fresh run, `-Reliability Development` replayed all twelve saved clips in 151.15 s. The original pirate draft failed appearance and continuity at 14 s. The portrait-reuse draft failed reveal order at 14 s, before the first sampled look at 16 s. Extension remained inconclusive in both. This replay submitted no renders and is excluded from the fresh qualification cost.
 
 The earlier plan combined physical extension, looking and discovering the vessel in a single ending. Guided planning now asks for distinct stages, early completion within the visible interval and a separate reveal with no premature background disclosure.
+
+## Fresh RTX 3090 trial, 27 December 2026
+
+**Draft failed. No approval, repair or final.** The studio generated four reference images and four H3 takes from the single prompt in a new empty library. Chrome closed during production and reopened for playback and download. The four submitted jobs matched the saved draft settings, prompts, seeds and ordered reference hashes. The same captain portrait was used in the three shots showing him. The final view used only a setting reference.
+
+| Cut interval |       Seed | Observations                                                                                                                                                                                        |
+| ------------ | ---------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0–5 s        | 1747859332 | Captain at the wheel.                                                                                                                                                                               |
+| 5–9 s        | 3067471052 | A distant sail appears behind him at 6.5 s. The event check identified a hull as well at 7 s. It could not establish that he spotted the sail in the required sequence.                             |
+| 9–15 s       | 4073141090 | The telescope appears to lengthen, but the comparisons did not establish relative movement of the sections. The model reported a look at 14.5 s. Contact is clearer in the last frames of the shot. |
+| 15–20 s      | 1504718787 | The ship is clear in a separate point-of-view shot. The double circular mask resembles binoculars.                                                                                                  |
+
+The original `pirate@1` report recorded 155 observations. Appearance, the independent shot and join review and critical audio passed. The reveal failed. Extension and the initial sighting remained unresolved. The event results blocked promotion despite a positive general review. The early hull is small, and the model contradicted itself at 7.5 s by answering yes while describing an indistinct hull. Do not use that sample as proof. The original appearance result was also overconfident. At 12 s it described a face despite the crop showing the torso and hands.
+
+The 512 × 288 draft played for 20 s at 24 fps with 480 frames and an audio peak of −14.6 dBFS. The studio took 991.984 s through assembly. Scoring took 108.143 s. Together these measured phases took 1,100.127 s (18 min 20 s), excluding launch, export checks and shutdown. Peak sampled device use was 23.78 GiB. Four renders generated 40.5 s of video, or 2.025 s per draft second. There were zero operator interventions. No final seconds were delivered. The cost to reach a usable film remains unknown.
+
+### Follow-up evaluation on the same MP4
+
+Two diagnostic replays took 101.200 s and 109.576 s. These were development checks after inspecting the film, separate from the qualification cost. The final `pirate@2` replay independently confirmed the visible face at 2.5 and 7 s and rejected visibility at 12 s. It therefore withheld the overall appearance, traits and continuity judgements. The `hull@2` rule excluded the contradictory 7.5 s answer. The early ship at 7 s still failed. The system preserved the original study and its score.
+
+This run cannot demonstrate the live approval or final path. Controlled studio tests exercise those steps, including a failed final after a passing draft, interrupted final recovery, separate exception review and a single-shot retake. The mixed failure and uncertainty in this trial made it ineligible for that retake. Keep #89 blocked.
 
 ## RTX 3090 draft study, 26 December 2026
 
