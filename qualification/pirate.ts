@@ -543,7 +543,7 @@ async function run(
   try {
     await runQualification(
       ["qualification/score-pirate.ts", dir, pass],
-      3 * 3600000,
+      planner ? 90000 : 3 * 3600000,
       {
         COMFYUI_URL: backend,
         FILMMAKER_LIBRARY: path.join(dir, "evaluation"),

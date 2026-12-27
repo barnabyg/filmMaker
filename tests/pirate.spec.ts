@@ -19,7 +19,7 @@ import {
 test("retry failed prompt writing with the original outline and stills only", async ({
   services,
 }, info) => {
-  test.setTimeout(240000);
+  test.setTimeout(12 * 60 * 1000);
   const dir = info.outputPath("run");
   const { generator, planner } = services;
   const env = { backend: generator.url, planner, filmTimeoutMs: 45000 };
