@@ -25,12 +25,19 @@ export class ReferenceUncertain extends StoryboardError {}
 
 function supported(check?: VisualCheck) {
   if (!check || evidenceProblem(check)) return false;
+  const absence =
+    /\b(?:no|none|absent|missing|without|not visible|not present|not seen|cannot see)\b/i.test(
+      check.observation,
+    );
+  // Two negative labels alone cannot clear a still when the descriptions
+  // affirm a visible object. Require a negative observation or an explicit
+  // account of what alone occupies the scene.
+  if (check.verdict === "pass" && absence) return false;
   if (
-    check.verdict === "pass" &&
-    /^(?:no\b|there (?:is|are) no\b)/i.test(check.observation)
+    check.verdict === "fail" &&
+    (/^yes\b/i.test(check.observation) ||
+      (!absence && !/^only\b/i.test(check.observation)))
   )
-    return false;
-  if (check.verdict === "fail" && /^yes\b/i.test(check.observation))
     return false;
   // A "no" based on resolution or occlusion cannot establish absence.
   return !/\b(?:indistinct|obscured|unclear|uncertain|ambiguous|too (?:distant|small|far)|cannot (?:tell|determine|distinguish)|not (?:clearly|discernible|distinguishable)|no .{0,60}clearly|due to (?:distance|resolution))\b/i.test(

@@ -103,6 +103,11 @@ test("a repeated early reveal consumes one retry even across a studio restart", 
 
 for (const [name, second] of [
   ["contradictory answers", visible],
+  ["a negative label describing a visible watch", { ...visible, answer: "no" }],
+  [
+    "a positive label denying a visible watch",
+    { answer: "yes", observation: "No watch is visible beside the lid." },
+  ],
   [
     "limited resolution",
     {
@@ -119,7 +124,11 @@ for (const [name, second] of [
     await begin(page, studio);
     let n = 0;
     studio.inspect = (q) =>
-      q.includes("pocket watch") ? (++n === 1 ? hidden : second) : lid;
+      q.includes("pocket watch")
+        ? name === "contradictory answers" && ++n === 1
+          ? hidden
+          : second
+        : lid;
     await propose(page);
     await expect(
       page
