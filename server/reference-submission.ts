@@ -15,6 +15,7 @@ import { db } from "./store.ts";
 
 export type SaveReference = (
   job: ReferenceSubmission | "ready" | "failed",
+  rejected?: ReferenceSubmission,
 ) => void;
 
 // Guided proposals have no film job. Keep the in-flight submission separate
@@ -76,7 +77,7 @@ export async function collectReference(
       job.promptId = await submitReference(graph);
     } catch (error) {
       if (error instanceof RejectedSubmission || !save) {
-        save?.("failed");
+        save?.("failed", job);
         throw error;
       }
     }

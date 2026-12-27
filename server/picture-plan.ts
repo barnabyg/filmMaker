@@ -164,15 +164,24 @@ function trackReplacements(
   persist: SaveReference,
   remember: () => void,
 ): SaveReference {
-  return (job) => {
-    if (typeof job === "string") return persist(job);
+  return (job, rejected) => {
+    const request = typeof job === "string" ? rejected : job;
+    if (!request) return persist(job);
     const replacement =
-      replacements[pictureKey({ ...job.generated, subject: job.subject })];
-    if (!replacement || replacement.id) return persist(job);
+      replacements[
+        pictureKey({ ...request.generated, subject: request.subject })
+      ];
+    if (
+      !replacement ||
+      (rejected ? replacement.id !== request.id : replacement.id)
+    )
+      return persist(job);
     db.exec("BEGIN IMMEDIATE");
     try {
       persist(job);
-      replacement.id = job.id;
+      // Only a definite rejection before acceptance releases this slot.
+      // An accepted job that fails execution has already spent the attempt.
+      replacement.id = rejected ? undefined : request.id;
       remember();
       db.exec("COMMIT");
     } catch (error) {
@@ -294,7 +303,7 @@ export async function preparePictures(
         if (!selected) {
           if (replacement?.id)
             throw new StoryboardError(
-              `Shot ${beat.shot}: check the saved replacement for ${picture.subject} before retrying.`,
+              `Shot ${beat.shot}: missing replacement for ${picture.subject}. Check filmMaker/${replacement.id}-reference in ComfyUI. Restore its image or revise the brief.`,
             );
           missing.set(key, picture);
           return [];

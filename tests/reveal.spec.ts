@@ -195,6 +195,28 @@ test("a conflicting imported setting blocks the proposal without replacing the f
   ]);
 });
 
+test("a definite rejection lets a later retry submit the unspent replacement", async ({
+  page,
+  studio,
+}) => {
+  await begin(page, studio);
+  const { generator } = studio;
+  generator.faults.rejectSubmission = 3;
+  let seen = 0;
+  studio.inspect = (q) =>
+    q.includes("pocket watch") ? (++seen <= 2 ? visible : hidden) : lid;
+  await propose(page);
+  await expect(
+    page.getByRole("alert").filter({ hasText: /Generator rejected shot/ }),
+  ).toBeVisible({ timeout: 30000 });
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(
+    page.getByRole("button", { name: "Apply proposal" }),
+  ).toBeVisible({ timeout: 30000 });
+  expect(generator.submissions).toHaveLength(4);
+  expect(seen).toBe(4);
+});
+
 test("recovery collects the submitted replacement once and screens it before writing prompts", async ({
   page,
   studio,
