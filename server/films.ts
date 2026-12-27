@@ -1,3 +1,4 @@
+import { checkTiming } from "./sound-plan.ts";
 import { beginTask } from "./activity.ts";
 import { automaticOption } from "../shared/automatic.ts";
 import { availability } from "./automatic.ts";
@@ -560,6 +561,30 @@ export function startRepair(
   }));
 }
 
+export function undoIntervalRepair(projectId: string, cutId: unknown) {
+  const { current, latest } = films(projectId);
+  const original = current?.correctedFrom && findCut(current.correctedFrom);
+  if (
+    !current ||
+    !original ||
+    current.id !== cutId ||
+    latest?.id !== cutId ||
+    !current.repair?.passed ||
+    current.repair.intervals?.first.cutId !== original.id ||
+    original.projectId !== projectId ||
+    original.status !== "ready" ||
+    original.board.revision !== readStoryboard(projectId).revision
+  )
+    throw new FilmError("Review the latest interval repair before undoing.");
+  requireResolved(projectId);
+  return startCut(projectId, () => ({
+    ...original,
+    media: undefined,
+    finishedAt: undefined,
+    status: "assembling",
+  }));
+}
+
 export function acceptReview(
   projectId: string,
   cutId: unknown,
@@ -636,6 +661,8 @@ export function startCut(
   db.exec("BEGIN IMMEDIATE");
   try {
     const next = build();
+    if (next.observedMotion)
+      checkTiming(next.board, next.settings.fps, { ...next, id: 0 });
     if (next.status === "rendering" || next.status === "preparing")
       requireResolved(projectId);
     if (preparing !== undefined)

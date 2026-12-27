@@ -196,7 +196,48 @@ export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
     trims: cut?.trims,
     sourceOffsets: cut?.sourceOffsets,
   });
-  checkMotion(board, fps, timeline);
+  // Timing evidence belongs to one source, never to a new seed or resolution.
+  // Keep the storyboard intact and re-run the same guard on the measured window.
+  const shots = board.shots.map((shot, i) => {
+    const revision = cut?.observedMotion?.[shot.id];
+    const plan = shot.staging?.window;
+    if (
+      !cut ||
+      !revision ||
+      !shot.staging ||
+      !plan ||
+      revision.fps !== fps ||
+      revision.takeId !== cut.takeIds[i] ||
+      revision.action !== shot.action ||
+      revision.planned.start !== plan.start ||
+      revision.planned.end !== plan.end
+    )
+      return shot;
+    const { events } = revision;
+    if (
+      !events.length ||
+      events.some(
+        ({ start, end }, j) =>
+          !Number.isSafeInteger(start) ||
+          !Number.isSafeInteger(end) ||
+          start < 0 ||
+          end <= start + 2 ||
+          (j > 0 && start < events[j - 1].end - 1),
+      )
+    )
+      throw new StoryboardError("Invalid observed action interval.");
+    return {
+      ...shot,
+      staging: {
+        ...shot.staging,
+        window: {
+          start: events[0].start / fps,
+          end: events[events.length - 1].end / fps,
+        },
+      },
+    };
+  });
+  checkMotion({ ...board, shots }, fps, timeline);
   const plan = board.brief.performances;
   if (!plan) return;
   const lines = suppliedLines(board.brief);

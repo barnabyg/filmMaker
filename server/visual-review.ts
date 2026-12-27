@@ -134,6 +134,7 @@ export async function readFrames(
   timeout: number,
   size: number,
   region?: "left" | "right",
+  exportFps?: number,
 ) {
   const numbers = shots.flat();
   if (
@@ -154,7 +155,7 @@ export async function readFrames(
     : "";
   const images = await decode(
     file,
-    `select=${selection},${crop}scale=${size}:${size}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
+    `${exportFps ? `fps=${exportFps},` : ""}select=${selection},${crop}scale=${size}:${size}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
     ["-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe"],
     timeout,
   );

@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [ValidateSet('Development','Full','Temporal','Motion','Isolated','Scoring','RecordedScoring','Identity','IdentityReplay')][string]$Reliability, [switch]$Pirate, [string]$ApprovePirate, [string]$RetryPirate, [string]$RepairPirate, [string]$ReplayPirate)
+param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [ValidateSet('Development','Full','Temporal','Motion','Isolated','Scoring','RecordedScoring','Identity','IdentityReplay','Intervals')][string]$Reliability, [switch]$Pirate, [string]$ApprovePirate, [string]$RetryPirate, [string]$RepairPirate, [string]$ReplayPirate)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)

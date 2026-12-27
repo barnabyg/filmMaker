@@ -97,15 +97,16 @@ try {
         if ($LASTEXITCODE) { throw 'Pirate study stopped. Check the private study directory.' }
         return
     }
-    if ($Reliability -in 'Identity','IdentityReplay') {
-        $env:FILMMAKER_LIBRARY = Join-Path $PWD "projects/identity/$([guid]::NewGuid())/library"
+    if ($Reliability -in 'Identity','IdentityReplay','Intervals') {
+        $studyName = if ($Reliability -eq 'Intervals') { 'interval' } else { 'identity' }
+        $env:FILMMAKER_LIBRARY = Join-Path $PWD "projects/$studyName/$([guid]::NewGuid())/library"
         $env:FILMMAKER_MOTION_DEVICE = 'nvidia:0'
-        $study = Start-ConsoleChild $NodePath $PWD.Path @('qualification/identity-study.ts', $Reliability)
+        $study = Start-ConsoleChild $NodePath $PWD.Path @("qualification/$studyName-study.ts", $Reliability)
         try {
             if (!$study.WaitForExit(14400000)) {
-                throw 'Identity study exceeded four hours. Inspect saved jobs before starting another study.'
+                throw 'Local study exceeded four hours. Inspect saved jobs before starting another study.'
             }
-            if ($study.ExitCode) { throw 'Identity study stopped. Inspect saved jobs before starting a new run.' }
+            if ($study.ExitCode) { throw 'Local study stopped. Inspect saved jobs before starting a new run.' }
         } finally {
             if (!$study.HasExited) {
                 $study.Kill($true)

@@ -3,11 +3,22 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { expect, test, type Page } from "@playwright/test";
 import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
-import { frameNumbers, numberedTake, wanClip, h3Shot } from "./footage.ts";
+import {
+  frameNumbers,
+  numberedTake,
+  wanClip,
+  h3Shot,
+  h3Clip,
+} from "./footage.ts";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
 
-async function draft(page: Page, url: string, identity = false) {
+async function draft(
+  page: Page,
+  url: string,
+  identity = false,
+  interval = false,
+) {
   const { id } = await (
     await page.request.post(`${url}/api/projects`, {
       data: { name: "Signal box" },
@@ -22,32 +33,38 @@ async function draft(page: Page, url: string, identity = false) {
       shots: [
         "Cyclist enters the station.",
         "Lamp changes from dark to glowing.",
-      ].map((action, i) => ({
-        ...blankShot(),
-        profile: "wan-text@1",
-        duration: i ? 1 : 5,
-        prompt: action,
-        ...(!i && first),
-        action,
-        ...(identity &&
-          i === 1 && {
-            state: {
-              facts: [
-                {
-                  subject: "Lamp",
-                  attribute: "prop identity",
-                  identity: true,
-                  start: "brass body",
-                },
-              ],
-              applied: "Lamp prop identity is brass body.",
-            },
-            prompt: `${action} Lamp prop identity is brass body.`,
+      ]
+        .slice(0, interval ? 1 : 2)
+        .map((action, i) => ({
+          ...(interval && {
+            staging: { view: "person", window: { start: 0.5, end: 4.5 } },
           }),
-        continuity: i ? "Intentional jump to dusk." : "",
-        startState: i ? "Lamp off" : "Cyclist outside",
-        endState: i ? "Lamp lit" : "Cyclist inside",
-      })),
+          ...blankShot(),
+          profile: "wan-text@1",
+          duration: i ? 1 : 5,
+          prompt: action,
+          ...(!i && first),
+          ...(interval && { sound: "Intentional silence" }),
+          action,
+          ...(identity &&
+            i === 1 && {
+              state: {
+                facts: [
+                  {
+                    subject: "Lamp",
+                    attribute: "prop identity",
+                    identity: true,
+                    start: "brass body",
+                  },
+                ],
+                applied: "Lamp prop identity is brass body.",
+              },
+              prompt: `${action} Lamp prop identity is brass body.`,
+            }),
+          continuity: i ? "Intentional jump to dusk." : "",
+          startState: i ? "Lamp off" : "Cyclist outside",
+          endState: i ? "Lamp lit" : "Cyclist inside",
+        })),
     },
   });
   expect(saved.ok()).toBeTruthy();
@@ -140,6 +157,8 @@ async function localVision() {
   const settings = {
     unloaded: false,
     outcome: "fail",
+    omitAfter: false,
+    scans: 0,
     invalidDone: false,
     incompleteSecond: false,
     unloadFailed: false,
@@ -183,7 +202,30 @@ async function localVision() {
       return res.end(JSON.stringify({ done: true, done_reason: "length" }));
     const prompt = data.messages.at(-1);
     prompts.push(prompt);
-    const question = JSON.parse(prompt.content).question;
+    const { question, questions, currentFrames } = JSON.parse(prompt.content);
+    if (questions) {
+      const n = frameNumbers(Buffer.from(prompt.images[0], "base64"))[0];
+      const answer =
+        n < 108
+          ? "before"
+          : n < 168 || (settings.omitAfter && settings.scans >= 33)
+            ? "during"
+            : "after";
+      settings.scans++;
+      const observation = {
+        before: "Rider outside station.",
+        during: "Rider passing doorway.",
+        after: "Rider inside station.",
+      }[answer];
+      return res.end(
+        JSON.stringify({
+          done: true,
+          message: {
+            content: JSON.stringify({ action0: { answer, observation } }),
+          },
+        }),
+      );
+    }
     if (question) {
       const duplicate = question.includes("multiple copies");
       const count = question.includes("quantity");
@@ -207,7 +249,11 @@ async function localVision() {
         ? {
             shot: {
               status: settings.outcome !== "fail" ? "consistent" : "issue",
-              frame: settings.badCitation ? 5000 : 40,
+              frame: settings.badCitation
+                ? 5000
+                : currentFrames.includes(40)
+                  ? 40
+                  : currentFrames[0],
               observation:
                 settings.outcome !== "fail"
                   ? "Rider moves inside."
@@ -462,3 +508,94 @@ test("a visible second lamp blocks a passing general assessment and cites the ob
     await evaluator.stop();
   }
 });
+
+for (const mode of ["reject", "undo", "alternate"] as const)
+  test(`interval repair · ${mode}`, async ({ page }, info) => {
+    const generator = await startGenerator(info.outputPath("backend"));
+    const vision = await localVision();
+    vision.settings.outcome = "pass";
+    const missing = mode === "reject";
+    vision.settings.omitAfter = missing;
+    generator.faults.freeVram = 12 * 1024 ** 3;
+    const launch = () =>
+      startStudio(info.outputPath("library"), generator.url, vision.env);
+    let studio = await launch();
+    try {
+      const clock = await numberedTake(
+        info.outputPath("clock.mp4"),
+        false,
+        true,
+      );
+      const alternate = mode === "alternate";
+      generator.outputOverrides.set(
+        1,
+        alternate
+          ? await h3Clip(info.outputPath("still.mp4"), "512x288", "black")
+          : clock,
+      );
+      const { button, endpoint } = await draft(page, studio.url, false, true);
+      if (alternate) {
+        generator.outputOverrides.set(2, clock);
+        await page.getByLabel("Retake shot 1").check();
+        await page.getByLabel("Retake seed").selectOption("fresh");
+        await button("Render 1 marked shot").click();
+        await expect(page.getByText("Retakes ready to compare")).toBeVisible({
+          timeout: 60000,
+        });
+      }
+      generator.faults.unavailableQueue = true;
+      const id = endpoint.split("/").at(-1);
+      const state = async () =>
+        (
+          await page.request.get(`${studio.url}/api/projects/${id}/films`)
+        ).json();
+      const original = (await state()).current;
+      await page.getByLabel("Extra video render limit").fill("0");
+      await button("Check and repair").click();
+      const panel = page.getByRole("region", { name: "Cut repairs" });
+      await expect(panel.getByRole("status")).toContainText(
+        missing ? "Missing ordered action" : "Verified interval repair",
+        { timeout: 90000 },
+      );
+      const { current, latest } = await state();
+      expect(latest.repair.intervals.first.cutId).toBe(original.id);
+      expect(latest.repair.intervals.revised.cutId).toBe(latest.id);
+      expect(generator.submissions).toHaveLength(alternate ? 2 : 1);
+      if (missing) {
+        expect(current.id).toBe(original.id);
+        return;
+      }
+      expect(current.correctedFrom).toBe(original.id);
+      if (alternate) {
+        expect(current.takeIds[0]).not.toBe(original.takeIds[0]);
+        expect(latest.repair.intervals.sources).toHaveLength(2);
+      }
+      const shot = current.board.shots[0];
+      expect(shot.staging.window.start).toBe(0.5);
+      expect(current.sourceOffsets[shot.id]).toBeGreaterThan(
+        current.settings.fps / 2,
+      );
+      expect(current.mix[shot.id].mute).toBeTruthy();
+      expect(current.media.frames).toBe(original.media.frames);
+      await studio.stop();
+      studio = await launch();
+      await page.goto(`${studio.url}?project=${id}`);
+      await button("Review & export").click();
+      await panel.getByText("Interval evidence").click();
+      await expect(panel).toContainText("Planned 0.5–4.5 s");
+      await expect(panel).toContainText("Observed");
+      await button("Undo interval repair").click();
+      await expect
+        .poll(async () => (await state()).current.id, { timeout: 30000 })
+        .not.toBe(current.id);
+      const restored = (await state()).current;
+      expect(restored.takeIds).toEqual(original.takeIds);
+      expect(restored.sourceOffsets).toEqual(original.sourceOffsets);
+      expect(restored.mix).toEqual(original.mix);
+      expect(generator.submissions).toHaveLength(alternate ? 2 : 1);
+    } finally {
+      await studio.stop();
+      await vision.stop();
+      await generator.stop();
+    }
+  });

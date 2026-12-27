@@ -1,4 +1,5 @@
 import type { planningProfiles, Storyboard } from "./storyboard.ts";
+import type { IntervalReview, MotionRevision } from "./intervals.ts";
 import type { AudioEdit } from "./audio.ts";
 import type { Availability } from "./automatic.ts";
 import { isH3Film, presetSize } from "./production.ts";
@@ -83,7 +84,9 @@ export interface Cut {
     peakVram?: number;
     draft?: { finishedAt: number; peakVram?: number; verdict: string };
   };
+  observedMotion?: Record<string, MotionRevision>;
   repair?: {
+    intervals?: IntervalReview;
     source?: number;
     ceiling: number;
     attention?: string;

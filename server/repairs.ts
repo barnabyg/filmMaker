@@ -6,6 +6,7 @@ import {
   type Cut,
   type RepairRun,
 } from "../shared/film.ts";
+import { reviewIntervals } from "./interval-repair.ts";
 import { inspectPicture } from "./visual-review.ts";
 import { reviewAudio } from "./audio-review.ts";
 import { repairEvaluator, type Assessment } from "./repair-review.ts";
@@ -304,6 +305,24 @@ export async function checkRepair(cut: Cut, source?: Cut) {
     audio,
     available,
   });
+  if (result.status === "interval") {
+    const options = cut.takeIds.map((id) => {
+      const current = available.find((t) => t.id === id);
+      return current
+        ? available.filter(
+            (t) =>
+              t.media &&
+              isDeepStrictEqual(inputs(t), inputs(current)) &&
+              existsSync(takePath(t)),
+          )
+        : [];
+    });
+    return reviewIntervals(
+      { cut: source, run, picture, audio },
+      options,
+      cut.takeIds.map((_, i) => conflict(cut, i + 1)),
+    );
+  }
   if (result.status === "pass") {
     run.passed = result.reason;
     return;

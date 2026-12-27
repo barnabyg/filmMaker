@@ -33,6 +33,7 @@ import {
   acceptReview,
   makeFirstCut,
   startRepair,
+  undoIntervalRepair,
   generateFilm,
   assembleBoardEdit,
   exportSettings,
@@ -434,6 +435,8 @@ async function projectRoute(
           throw new FilmError("The cut changed. Check the latest audio.");
         return json(res, await reviewAudio(current));
       }
+      if (data.action === "undo-interval")
+        return json(res, undoIntervalRepair(project.id, data.cutId), 202);
       if (data.action === "repair")
         return json(
           res,

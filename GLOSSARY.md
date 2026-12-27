@@ -9,6 +9,7 @@
 - **Shot** — one planned action or camera view, with a duration in the cut and instructions for generating its footage.
 - **Take** — one render of a shot, with its media and the settings and reference inputs used to produce it. A shot can have several takes.
 - **Cut** — an ordered selection of takes, source offsets and trims with a common export size and frame rate. A finished cut has a playable MP4.
+- **Observed action interval** — the source frames that show a planned action in a particular take. [Interval repair](docs/action-intervals.md) keeps this evidence separate from the planned timing.
 - **Source offset** — the number of export frames to skip in a take before applying the shot’s trims. Moving this offset moves the visible interval without changing the cut’s duration.
 - **Reference** — a project asset supplied to a shot in a specific role, such as an opening frame, a character, or a setting.
 - **Continuation** — a shot that consumes media from a particular earlier take. Replacing that take can affect the continuation.
