@@ -6,9 +6,11 @@ export async function runQualification(
   args: string[],
   timeout: number,
   env: NodeJS.ProcessEnv = {},
+  cwd?: string,
 ) {
   const windows = process.platform === "win32";
   const child = spawn(process.execPath, args, {
+    cwd,
     env: {
       ...process.env,
       FILMMAKER_WHISPER_CLI: "",

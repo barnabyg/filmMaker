@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -13,6 +13,14 @@ import {
 import { soundEvents } from "../qualification/event-sound.ts";
 import { studyCut } from "../qualification/h3-scoring.ts";
 import { planned } from "../qualification/h3-protocol.ts";
+import {
+  lampChange,
+  reveal,
+  studyEvents,
+  type Fact,
+} from "../qualification/event-review.ts";
+import { capturePairs } from "../qualification/h3-pairs.ts";
+import { startGenerator } from "./generator.ts";
 import { h3Clip } from "./footage.ts";
 
 test("audibility controls cannot establish named effects or dialogue", async () => {
@@ -42,12 +50,6 @@ test("audibility controls cannot establish named effects or dialogue", async () 
   const line = await soundEvents(studyCut(planned[4]), file, false);
   expect(line.critical).not.toBe("pass");
 });
-import {
-  lampChange,
-  reveal,
-  studyEvents,
-  type Fact,
-} from "../qualification/event-review.ts";
 
 test("a visible action needs the right order and a held closing state", () => {
   const sample = (
@@ -272,4 +274,73 @@ test("saved draft analysis verifies its bytes and leaves approval and the queue 
     );
   expect(generator.submissions).toHaveLength(4);
   expect(await readFile(review, "utf8")).toBe(before);
+});
+
+test("full qualification separates twelve sources from eight controls and blocks unsupported decisions", async ({
+  services,
+  page,
+}, info) => {
+  test.setTimeout(25 * 60 * 1000);
+  const root = info.outputPath("workspace");
+  const first = path.join(root, "projects/pirate/1798318597505");
+  await mkdir(path.dirname(first), { recursive: true });
+  const { generator, planner } = services;
+  services.reply = piratePlan;
+  await mockDraft(generator);
+  await pirateDraft(first, {
+    backend: generator.url,
+    planner,
+    filmTimeoutMs: 45000,
+  });
+  await cp(first, path.join(root, "projects/pirate/1798320946795"), {
+    recursive: true,
+  });
+  await cp("examples/cyclist", path.join(root, "examples/cyclist"), {
+    recursive: true,
+  });
+  const study = path.join(root, "projects/h3-studies/h3-1798303133384");
+  await mkdir(path.dirname(study), { recursive: true });
+  const backend = await startGenerator(info.outputPath("studybackend"));
+  try {
+    for (const [offset, size] of ["512x288", "1024x576"].entries()) {
+      const file = await h3Clip(info.outputPath(size + ".mp4"), size, "blue");
+      for (let n = 1 + offset; n <= 10; n += 2)
+        backend.outputOverrides.set(n, file);
+    }
+    await capturePairs(page, backend.url, study, undefined, 20000);
+    expect(backend.submissions).toHaveLength(10);
+  } finally {
+    await backend.stop();
+  }
+  const batch = info.outputPath("batch");
+  await runQualification(
+    [path.resolve("qualification/reliability.ts"), "--full"],
+    300000,
+    { FILMMAKER_QUALIFICATION_DIR: batch, COMFYUI_URL: generator.url },
+    root,
+  );
+  const [run] = await readdir(batch);
+  const report = JSON.parse(
+    await readFile(path.join(batch, run, "report.json"), "utf8"),
+  );
+  expect(report).toMatchObject({
+    version: "events@3",
+    qualified: false,
+    evidenceRules: "evidence@2",
+    controls: {
+      blocked: ["appearance", "lamp", "reveal"],
+      totals: {
+        cases: 8,
+        hits: 1,
+        correctPasses: 1,
+        missedCritical: 0,
+        falseAlarms: 0,
+        unresolved: 6,
+        unresolvedCritical: 3,
+      },
+    },
+  });
+  expect(report.development).toHaveLength(12);
+  expect(report.controls.cases).toHaveLength(8);
+  expect(generator.submissions).toHaveLength(4);
 });
