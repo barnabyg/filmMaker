@@ -8,7 +8,7 @@ import type { Cut } from "../shared/film.ts";
 import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
 import { reviewScore, type Verdict } from "../shared/review-score.ts";
 import { visualVersion, type VisualCheck } from "../shared/visual-review.ts";
-import type { Scenario } from "./h3-protocol.ts";
+import type { PlannedShot } from "./h3-protocol.ts";
 import type { verifyStudy } from "./h3-inputs.ts";
 
 const dimensions = [
@@ -23,9 +23,9 @@ Return compact JSON with exactly five fields: identity, framing, motion, directi
 Compare identity with the original rider, white helmet, mustard coat and workshop wherever visible. Check framing against required shot size and visibility. Check direction for screen movement, gaze or the order of state changes.
 For timing describe the visible state at the supplied deadline image, comparing with earlier images. Check whether the required action has happened by then. For motion describe the closing image compared with the opening, checking for completed action, required hold, unintended cuts or text. Use the provided frame for each checkpoint. Describe what is visible in words without inventing times or frame numbers. A clear contradiction is an issue. Missing evidence is uncertain. Never infer sound from a picture.`;
 
-// The frozen scenarios give deadlines in seconds. Keep the original recorded
+// The frozen shots give deadlines in seconds. Keep the original recorded
 // plan unchanged and identify the corresponding images for the evaluator.
-const deadlines: Record<Scenario["id"], number> = {
+const deadlines: Record<PlannedShot["id"], number> = {
   wide: 8,
   close: 6,
   entrance: 7,
@@ -35,7 +35,7 @@ const deadlines: Record<Scenario["id"], number> = {
 const rubric = "h3-study@2";
 
 // The H3 source has three extra frames. The frozen plan judges [0,10).
-function plan({ action, sound, line }: Scenario): Cut {
+function plan({ action, sound, line }: PlannedShot): Cut {
   const board = blankStoryboard();
   const shot = { ...blankShot(), action, sound, duration: 10 };
   board.shots = [shot];
@@ -159,11 +159,11 @@ async function monitor(usage: Memory, signal: AbortSignal) {
 
 async function score(
   dir: string,
-  { file, scenario, sha256 }: Study["inputs"][number],
+  { file, shot, sha256 }: Study["inputs"][number],
   references: string[],
 ) {
   const { assessAudio } = await import("../server/audio-evaluation.ts");
-  const cut = plan(scenario);
+  const cut = plan(shot);
   // Whisper extracts clips in a temporary working directory.
   const source = path.resolve(dir, file);
   const started = performance.now();
@@ -171,12 +171,7 @@ async function score(
   const stop = new AbortController();
   const sampling = monitor(usage, stop.signal);
   try {
-    const visual = await picture(
-      cut,
-      source,
-      references,
-      deadlines[scenario.id],
-    );
+    const visual = await picture(cut, source, references, deadlines[shot.id]);
     const audio = await assessAudio(cut, source);
     const scores: Record<string, Verdict> = {};
     const observations = [];
@@ -201,7 +196,7 @@ async function score(
     ).score.verdict;
     return {
       file,
-      shot: scenario.id,
+      shot: shot.id,
       sha256,
       scores,
       observations: observations.join("\n"),

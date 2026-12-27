@@ -68,7 +68,7 @@ non_diegetic_music: None.`;
 }
 
 export const planned = shots.map((s) => ({ ...s, prompt: prompt(s) }));
-export type Scenario = (typeof planned)[number];
+export type PlannedShot = (typeof planned)[number];
 
 export interface Attempt {
   shot: string;

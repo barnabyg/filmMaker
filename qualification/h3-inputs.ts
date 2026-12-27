@@ -10,7 +10,7 @@ const hash = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 
-// Only pass the opaque file, the frozen scenario and its source digest to
+// Only pass the opaque file, the frozen shot and its source digest to
 // the scoring loop. Never use a previous review as the scoring plan.
 export async function verifyStudy(
   dir: string,
@@ -37,10 +37,10 @@ export async function verifyStudy(
   const hashes = references.map(hash);
   const seen = new Set<string>();
   const inputs = [];
-  for (const scenario of planned)
+  for (const shot of planned)
     for (const size of passes) {
       const matches = study.attempts.filter(
-        (a) => a.shot === scenario.id && a.pass === size.pass,
+        (a) => a.shot === shot.id && a.pass === size.pass,
       );
       if (matches.length !== 1)
         throw Error("Expected one attempt per shot and pass.");
@@ -51,8 +51,8 @@ export async function verifyStudy(
       if (failure) continue;
       if (
         take?.status !== "ready" ||
-        take.prompt !== scenario.prompt ||
-        take.seed !== scenario.seed ||
+        take.prompt !== shot.prompt ||
+        take.seed !== shot.seed ||
         !isDeepStrictEqual(referenceHashes, hashes) ||
         !uuid.test(take.projectId) ||
         !uuid.test(take.id) ||
@@ -85,7 +85,7 @@ export async function verifyStudy(
       const media = await inspectMedia(source);
       if (nativeMediaProblem({ ...take, media }, size))
         throw Error(`Invalid decoded media: ${file}`);
-      inputs.push({ file, sha256, scenario });
+      inputs.push({ file, sha256, shot });
     }
   return { inputs, references: references.map((b) => b.toString("base64")) };
 }
