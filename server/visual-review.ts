@@ -132,6 +132,7 @@ export async function readFrames(
   shots: number[][],
   timeout: number,
   size: number,
+  region?: "left" | "right",
 ) {
   const numbers = shots.flat();
   if (
@@ -146,9 +147,13 @@ export async function readFrames(
     .flat()
     .map((n) => `eq(n\\,${n})`)
     .join("+");
+  // Overlap both views so a vessel near the centre is not cut in half.
+  const crop = region
+    ? `crop=iw*0.6:ih*0.65:${region === "left" ? "0" : "iw-ow"}:(ih-oh)/2,`
+    : "";
   const images = await decode(
     file,
-    `select=${selection},scale=${size}:${size}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
+    `select=${selection},${crop}scale=${size}:${size}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
     ["-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe"],
     timeout,
   );

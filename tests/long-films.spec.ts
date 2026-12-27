@@ -17,6 +17,10 @@ test("long film qualification records unsupported briefs without planner or gene
       videoRenders: 0,
       deliveredSeconds: 0,
     });
+    if (name === "courier")
+      expect(report.missingControls).toContain("audible ticking");
+    if (name === "cyclist")
+      expect(report.missingControls).toContain("lamp ignition and persistence");
     if (name === "cyclist")
       expect(report.scenario).toContain(
         "40-second film. At dusk a cyclist parks",

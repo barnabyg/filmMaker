@@ -1,7 +1,9 @@
 import { expect } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { runQualification } from "./run-qualification.ts";
-import { readFile, writeFile } from "node:fs/promises";
+import { assessTimeline, type Evidence } from "../qualification/temporal.ts";
+import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { frameNumbers, h3Clip } from "./footage.ts";
 import {
   pirateDraft,
@@ -183,6 +185,11 @@ const scored = test.extend<{
     incomplete?: boolean;
     wrongPeople?: boolean;
     cropped?: boolean;
+    conflict?: boolean;
+    late?: boolean;
+    wrongView?: boolean;
+    isolated?: boolean;
+    missingSight?: boolean;
     uncertain: boolean;
   };
 }>({
@@ -206,6 +213,11 @@ const scored = test.extend<{
       incomplete: false,
       wrongPeople: false,
       cropped: false,
+      conflict: false,
+      late: false,
+      wrongView: false,
+      isolated: false,
+      missingSight: false,
       uncertain: false,
     };
     const vision = createServer(async (req, res) => {
@@ -243,25 +255,70 @@ const scored = test.extend<{
       const first: Record<string, number> = {
         wheel: 0,
         sail: 48,
-        extension: 120,
-        looking: 240,
+        sighting: observer.missingSight ? 108 : 48,
+        slide: 120,
+        rigid: observer.conflict ? 0 : 500,
+        hands: 0,
+        sleeves: 0,
+        prop: 0,
+        looking: observer.late ? 84 : 240,
         ship: observer.early ? 216 : 300,
         appearance: observer.wrongPeople ? 500 : 0,
         traits: 0,
-        visibleFace: observer.cropped ? 999 : 0,
+        visibleFace:
+          observer.cropped ||
+          (observer.wrongView && frame >= 120 && frame < 240)
+            ? 999
+            : 0,
       };
       const answer =
         observer.uncertain && question === "ship"
           ? "unknown"
-          : frame >= first[question]
+          : (
+                observer.isolated && question === "ship"
+                  ? frame === 312
+                  : frame >= first[question]
+              )
             ? "yes"
             : "no";
+      const observations: Record<string, [string, string]> = {
+        visibleFace: [
+          "Only hands and torso in view.",
+          "Face visible with both eyes and nose.",
+        ],
+        looking: [
+          "No telescope at the eye.",
+          "Telescope eyepiece held against his eye.",
+        ],
+        ship: [
+          "No other boat visible.",
+          "Separate ship with hull and sail on the horizon.",
+        ],
+        wheel: ["No wheel visible.", "Captain at a wooden wheel."],
+        sail: ["No distant sail.", "A triangular sail on open water."],
+        sighting: [
+          "Sail behind the captain.",
+          "Sail directly along the captain's gaze.",
+        ],
+        rigid: [
+          "Joints move relative to the barrel.",
+          "Rigid sections stay fixed.",
+        ],
+        hands: ["No hands in view.", "Both hands hold a brass tool."],
+        sleeves: ["Different clothes.", "Dark sleeves match."],
+        prop: ["Different grip.", "Brass telescope matches."],
+        traits: ["Faces differ.", "Same beard and facial features."],
+        appearance: ["Different coat.", "Dark coat and headwear match."],
+      };
       const evidence = {
         answer,
         observation:
           question === "ship" && frame === 300
             ? "Distant sail visible, hull indistinct."
-            : `Recorded fixture for ${question}`,
+            : question === "slide" && answer === "yes"
+              ? "Inner tube slides apart from brass ring."
+              : (observations[question]?.[answer === "yes" ? 1 : 0] ??
+                "Joints remain fixed."),
       };
       res.end(
         JSON.stringify({
@@ -287,7 +344,7 @@ function scoredPlan(request: Parameters<typeof plan>[0]) {
     { subject: "Captain", role: "Character", details: "Pirate in blue" },
     { subject: "Sea", role: "Setting", details: "Blue sea" },
   ];
-  return plan(
+  const reply = plan(
     request,
     beats.map((b, i) => ({
       ...b,
@@ -298,14 +355,191 @@ function scoredPlan(request: Parameters<typeof plan>[0]) {
         : "spots a sail and extends a brass telescope",
     })),
   );
+  if (reply.moments) for (const moment of reply.moments) moment.view = "person";
+  return reply;
+}
+async function movingDraft(
+  generator: Parameters<typeof mockDraft>[0],
+  count = 2,
+) {
+  const clip = await h3Clip(
+    test.info().outputPath("motion.mp4"),
+    "512x288",
+    "motion",
+  );
+  for (let i = 0; i < count; i++) generator.outputOverrides.set(3 + i, clip);
 }
 
+scored(
+  "temporal controls and replays stay separate from qualification and the saved cuts",
+  async ({ services, env, observer }, info) => {
+    test.setTimeout(1200000);
+    const { generator } = services;
+    services.reply = piratePlan;
+    await movingDraft(generator, 4);
+    const ids = ["1798318597505", "1798320946795", "1798377561932"];
+    const parent = info.outputPath("workspace", "projects", "pirate");
+    await mkdir(parent, { recursive: true });
+    const first = path.join(parent, ids[0]);
+    await pirateDraft(first, env);
+    const original = await readFile(
+      path.join(first, "draft-score.json"),
+      "utf8",
+    );
+    for (const id of ids.slice(1))
+      await cp(first, path.join(parent, id), { recursive: true });
+    const output = info.outputPath("results");
+    await runQualification(
+      [path.resolve("qualification/temporal-controls.ts")],
+      900000,
+      {
+        COMFYUI_URL: generator.url,
+        FILMMAKER_QUALIFICATION_DIR: output,
+        FILMMAKER_VISION_MODEL: observer.model,
+        FILMMAKER_VISION_PORT: String(observer.port),
+      },
+      info.outputPath("workspace"),
+    );
+    const [folder] = await readdir(output);
+    const report = path.join(output, folder);
+    expect(
+      JSON.parse(await readFile(path.join(report, "controls.json"), "utf8")),
+    ).toMatchObject({
+      version: "pirate@4",
+      development: { totals: { cases: 12 } },
+      independentHoldouts: 0,
+      qualified: false,
+    });
+    for (const id of ids) {
+      expect(
+        await readFile(path.join(parent, id, "draft-score.json"), "utf8"),
+      ).toBe(original);
+      expect(
+        JSON.parse(
+          await readFile(path.join(report, id, "draft-score.json"), "utf8"),
+        ),
+      ).toMatchObject({
+        version: "pirate@4",
+        complete: true,
+      });
+    }
+    expect(generator.submissions).toHaveLength(6);
+  },
+);
+scored(
+  "an insert can omit the face, but motion needs its own interval before use",
+  async ({ services, env, observer }, info) => {
+    test.setTimeout(900000);
+    const { generator } = services;
+    services.reply = piratePlan;
+    await movingDraft(generator, 4);
+    observer.wrongView = true;
+    const dir = info.outputPath("run");
+    await pirateDraft(dir, env);
+    const read = async (folder: string) =>
+      JSON.parse(
+        await readFile(info.outputPath(folder, "draft-score.json"), "utf8"),
+      );
+    const score = await read("run");
+    expect(score).toMatchObject({
+      verdict: "pass",
+      events: {
+        appearance: { verdict: "pass" },
+        extension: { frame: 156 },
+        contact: { frame: 240 },
+      },
+    });
+    expect(score.shots.map((s: { view: string }) => s.view)).toEqual([
+      "person",
+      "detail",
+      "person",
+      "scene",
+    ]);
+    expect(score.evidence).toContainEqual(
+      expect.objectContaining({ question: "prop", comparedTo: 180 }),
+    );
+    expect(score.evidence).toContainEqual(
+      expect.objectContaining({
+        frame: 168,
+        question: "ship",
+        region: "right",
+      }),
+    );
+    expect(
+      score.evidence.some(
+        (f: { question: string; frame: number }) =>
+          f.frame >= 120 && f.frame < 240 && f.question === "traits",
+      ),
+    ).toBe(false);
+    observer.late = true;
+    await runQualification(
+      [
+        "qualification/score-pirate.ts",
+        dir,
+        "draft",
+        info.outputPath("wrong-order"),
+      ],
+      180000,
+      {
+        FILMMAKER_LIBRARY: info.outputPath("offline"),
+        COMFYUI_URL: generator.url,
+        FILMMAKER_VISION_MODEL: observer.model,
+        FILMMAKER_VISION_PORT: String(observer.port),
+      },
+    );
+    expect((await read("wrong-order")).events.extension.verdict).toBe("fail");
+    expect(generator.submissions).toHaveLength(6);
+
+    // Reuse the passing export's observations with unsupported answers.
+    // Motion in the use shot cannot replace missing motion in the insert.
+    const evidence: Evidence[] = score.evidence;
+    for (const e of evidence) {
+      if (e.question === "rigid" && e.frame < 240)
+        e.observation = "The joint spacing remains fixed.";
+      if (e.question === "visibleFace")
+        e.observation = "Only hands holding a telescope.";
+      if (e.question === "ship" && e.value)
+        e.observation = "A sail only, no hull is visible.";
+      if (e.question === "sighting" && e.value)
+        e.observation = "Sail behind the captain.";
+    }
+    const disputed = assessTimeline(score.shots, evidence);
+    for (const event of [
+      "appearance",
+      "traits",
+      "extension",
+      "clue",
+      "reveal",
+    ] as const)
+      expect(disputed.events[event].verdict).toBe("inconclusive");
+    expect(disputed.failedFrames).toEqual([]);
+    expect(disputed.earlyFrames).toEqual([]);
+  },
+);
+scored(
+  "a single unconfirmed reveal and sighting during the change remain unresolved",
+  async ({ services, env, observer }, info) => {
+    test.setTimeout(900000);
+    await movingDraft(services.generator);
+    observer.isolated = true;
+    observer.missingSight = true;
+    await pirateDraft(info.outputPath("run"), env);
+    const score = JSON.parse(
+      await readFile(info.outputPath("run", "draft-score.json"), "utf8"),
+    );
+    expect(score.unresolved).toEqual(["clue", "reveal"]);
+    await expect(repairPirate(info.outputPath("run"), env)).rejects.toThrow(
+      /proven failure/,
+    );
+    expect(services.generator.submissions).toHaveLength(4);
+  },
+);
 scored(
   "pirate qualification requires explicit approval and independently catches a premature final reveal",
   async ({ services, observer, env: environment }, info) => {
     test.setTimeout(900000);
     const { generator } = services;
-    const draft = await h3Clip(info.outputPath("d.mp4"), "512x288", "blue");
+    const draft = await h3Clip(info.outputPath("d.mp4"), "512x288", "motion");
     for (const n of [3, 4]) generator.outputOverrides.set(n, draft);
     const dir = info.outputPath("run");
     await pirateDraft(dir, environment);
@@ -357,7 +591,7 @@ scored(
     await expect(promote()).rejects.toThrow(/evidence/);
     await writeFile(file, original);
     expect(generator.submissions).toHaveLength(4);
-    const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "red");
+    const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "motion");
     for (const n of [5, 6]) generator.outputOverrides.set(n, final);
     observer.early = true;
     await expect(
@@ -420,26 +654,28 @@ scored(
   },
 );
 scored(
-  "a failed draft blocks approval and a selective retake keeps the other shot and first evidence",
+  "a proven defect can be repaired while uncertain movement still blocks the new selection",
   async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
     const { generator } = services;
-    await mockDraft(generator);
+    await movingDraft(generator);
     const dir = info.outputPath("run");
     const load = async (...files: string[]) =>
       JSON.parse(await readFile(info.outputPath("run", ...files), "utf8"));
     observer.early = true;
+    observer.conflict = true;
     await pirateDraft(dir, env);
     const first = await load("draft.json");
     const score = await load("draft-score.json");
     expect(score.failed).toEqual(["reveal", "plan"]);
+    expect(score.unresolved).toEqual(["extension"]);
     await expect(pirateFinal(dir, env, first.sha256)).rejects.toThrow(
       /Failed evidence/,
     );
     expect(generator.submissions).toHaveLength(4);
     generator.outputOverrides.set(
       5,
-      await h3Clip(info.outputPath("repair.mp4"), "512x288", "green"),
+      await h3Clip(info.outputPath("repair.mp4"), "512x288", "motion"),
     );
     observer.early = false;
     await repairPirate(dir, env);
@@ -456,17 +692,24 @@ scored(
       interventions: 1,
       deliveredSeconds: 0,
       usableFilmMs: null,
-      decision: "awaiting approval",
+      decision: "inconclusive",
     });
     expect(cost.attempts.map((a: { outcome: string }) => a.outcome)).toEqual([
       "fail",
-      "pass",
+      "inconclusive",
     ]);
     expect(cost.evaluationMs).toBeGreaterThan(0);
     expect(await load("draft-score.json")).toEqual(score);
     expect(await load("repair", "draft-score.json")).toMatchObject({
-      verdict: "pass",
+      verdict: "inconclusive",
+      unresolved: ["extension"],
+      events: { reveal: { verdict: "pass" } },
     });
+    const child = info.outputPath("run", "repair");
+    await expect(pirateFinal(child, env, repair.sha256)).rejects.toThrow(
+      /unresolved/,
+    );
+    await expect(repairPirate(child, env)).rejects.toThrow(/already/);
     await expect(repairPirate(dir, env)).rejects.toThrow(/already/);
     expect(generator.submissions).toHaveLength(5);
   },
@@ -476,7 +719,7 @@ scored(
   async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
     const { generator } = services;
-    await mockDraft(generator);
+    await movingDraft(generator);
     const dir = info.outputPath("run");
     const load = async (file: string) =>
       JSON.parse(await readFile(info.outputPath("run", file), "utf8"));
@@ -504,7 +747,7 @@ scored(
     const final = await h3Clip(
       info.outputPath("final.mp4"),
       "1024x576",
-      "blue",
+      "motion",
     );
     for (const n of [5, 6]) generator.outputOverrides.set(n, final);
     observer.uncertain = false;
@@ -522,7 +765,7 @@ scored(
     const cost = await load("study.json");
     expect(cost).toMatchObject({
       interventions: 3,
-      decision: "pass",
+      decision: "reviewed exception",
       generatedPerDeliveredSecond: 2.025,
     });
     expect(
@@ -530,7 +773,7 @@ scored(
         (r: { exceptionSeconds?: number }) => r.exceptionSeconds === 23,
       ),
     ).toHaveLength(1);
-    expect(cost.usableFilmMs).toBeGreaterThan(0);
+    expect(cost.usableFilmMs).toBeNull();
   },
 );
 scored(
@@ -538,7 +781,7 @@ scored(
   async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
     const { generator } = services;
-    await mockDraft(generator);
+    await movingDraft(generator);
     const dir = info.outputPath("run");
     observer.incomplete = true;
     await pirateDraft(dir, env);
@@ -558,7 +801,7 @@ scored(
   async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
     const { generator } = services;
-    await mockDraft(generator);
+    await movingDraft(generator);
     const dir = info.outputPath("run");
     observer.wrongPeople = true;
     await pirateDraft(dir, env);
@@ -598,7 +841,7 @@ scored(
   async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
     const { generator } = services;
-    await mockDraft(generator);
+    await movingDraft(generator);
     const dir = info.outputPath("run");
     observer.cropped = true;
     await pirateDraft(dir, env);

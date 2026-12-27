@@ -38,6 +38,8 @@ The planner first proposes an ordered sequence. Each moment needs one feasible s
 
 The proposal shows the estimated source duration for one complete pass using each workflow’s generated frame count. Four five-second H3 shots estimate 40.5 s of footage, the same as the four measured takes in #88. Five four-second shots estimate 50.625 s. Neither estimate includes retries, reuse, stills or evaluation. Extra cuts can improve readability at a real cost. The planner and verifier use the same model and can share a mistake. A proposed motion still needs checking on the exported frames.
 
+Four local Qwen4 planning probes with simulated still generation and image review stopped before video. Earlier attempts replaced the discovery with a reaction, omitted a required reference or brought the telescope to the eye too early. The last proposed five four-second H3 shots in the intended order, an estimated 50.625 s of source. The prompt verifier still questioned the use shot after the single repair, so the studio withheld the proposal. No actual generation cost or success rate can be inferred from these probes.
+
 ## Run the study
 
 Use this command in the repository root. It creates an isolated library, starts real generation and scores the draft. Allow the command to finish.
@@ -58,7 +60,7 @@ The command prints a private study directory under `projects/pirate`. Keep the e
 
 - `draft.json` and `final.json` record the saved selection, generator submissions, seeds, ordered image hashes, times, sampled peak VRAM, media and failures. A successful export awaits an independent score. Both exports must play in Chrome and have a decoded audio peak above −50 dBFS.
 - `draft-score.json` and `final-score.json` contain separate evaluations of the actual exports. Check the overall verdict and the lists of failed and unresolved checks. The shot plan and join assessments use [picture review](evaluator-reliability.md). A positive plan assessment cannot overrule a failing event. Critical audio includes track and join problems. Background ambience is incidental. Levels alone cannot verify the identity of a sound.
-- The event checks use the [saved-footage evidence rules](evaluator-reliability.md) with a fresh sampling schedule from each cut. They compare the captain’s clothes and features with the portrait at the midpoint of shots that use it, and compare clothing across those shots. They sample the wheel and distant sail in the first half. Every half second from each shot boundary they check the eyepiece and a distinct ship with a hull and sail. They check for sliding sections within the same shot before looking. These samples can miss brief events. A gesture or an ambiguous order cannot establish success.
+- The [temporal review](temporal-review.md) checks multiple views of the captain, clothing, hands and tool when applicable. It distinguishes a deliberate detail shot from a required face. It checks the sighting, relative motion of sections within the planned interval, contact at the eye and the first appearance of a distinct ship. Samples can miss brief events. Missing or conflicting evidence can block approval.
 - `study.json` separates attempts and records measured time including evaluation, interventions, peak sampled device memory and unique generated video seconds. Reused takes count once. The draft has its own export length. Only an exported final contributes delivered seconds. Time to a usable film remains unknown until the final passes with complete costs. Active time excludes waiting for approval, service setup, debugging and idle time. Keep separate failed study directories when totalling a campaign.
 
 To recheck a saved draft without generating footage, use the same setup and supply the original study directory.
@@ -67,7 +69,7 @@ To recheck a saved draft without generating footage, use the same setup and supp
 pwsh -File ./scripts/start-studio.ps1 -ReplayPirate (Read-Host 'Saved study directory')
 ```
 
-This writes a separate `replay-<id>/draft-score.json`. It cannot overwrite the original score, change the selection or authorize a final. The current `pirate@2` evaluator asks about face visibility in a single frame before trusting comparisons. A missing face leaves the comparison unresolved.
+This writes a separate `replay-<id>/draft-score.json`. It cannot overwrite the original score, change the selection or authorize a final. The current `pirate@4` checks face visibility before accepting identity evidence. Historical results remain readable. Only studies scored with the current rules can be repaired or approved.
 
 ## Continue only on the evidence
 
@@ -79,9 +81,9 @@ pwsh -File ./scripts/start-studio.ps1 -ApprovePirate (Read-Host 'Approved study 
 
 The driver checks the score and film digests, the cut and the selected takes against the isolated studio. It records the approval and submits through **Render final**. It verifies the final retains the selected seeds, prompts, references and draft links, and scores the 1024 × 576 export independently at the same frame rate and duration. If interrupted during rendering, the same command can rejoin an existing approved final without sending the jobs twice. Stop if the final fails or remains unresolved.
 
-**Inconclusive.** Pause. For genuine ambiguities only, a local `draft-exceptions.json` can record optional review of the listed events. Watch the relevant intervals with sound. For each supported event set `seconds` to its timestamp, add a concrete `observation` and set `confirmed` to true. Record total `reviewSeconds`. Leave the file unchanged if uncertain. This counts as an intervention and preserves the original automated verdict. Explicit approval is still required. Missing evaluator services, failed checks and changed evidence cannot be cleared this way. An inconclusive final remains unqualified.
+**Inconclusive.** Pause. For genuine ambiguities only, a local `draft-exceptions.json` can record optional review of the listed events. Watch the relevant intervals with sound. For each supported event set `seconds` to its timestamp, add a concrete `observation` and set `confirmed` to true. Record total `reviewSeconds`. Leave the file unchanged if uncertain. This counts as an intervention and preserves the original automated verdict. A subsequent successful final is reported as **reviewed exception** with no unattended time to a usable film. Explicit approval is still required. Missing evaluator services, failed checks and changed evidence cannot be cleared this way. An inconclusive final remains unqualified.
 
-**Failure.** A failed draft cannot be approved. If all failures point to one shot with no unresolved evidence, the following command makes one fresh-seed retake in a copy of the stopped library. It checks that the other selections did not change. It exports and scores the repaired draft separately. Use the printed `repair` subdirectory for any subsequent approval. No automatic retry loop runs.
+**Failure.** A failed draft cannot be approved. With complete evaluator coverage, all confirmed failures must independently identify the same editable shot. Unrelated uncertainty can remain. Failed joins, ambiguous locations, locks, pinned inputs and dependent unpinned continuations block the retake. The following command spends the single repair attempt in a copy of the stopped library, even if interrupted. It changes the seed, checks that other selections stay fixed and scores the entire new export. Any remaining uncertainty still blocks unattended success. Use the printed `repair` subdirectory for any subsequent approval. No automatic retry loop runs.
 
 ```powershell
 pwsh -File ./scripts/start-studio.ps1 -RepairPirate (Read-Host 'Failed study directory')

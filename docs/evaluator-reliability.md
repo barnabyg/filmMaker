@@ -4,6 +4,8 @@
 
 **The scorer caught the captain's coat change and the premature ship reveal at 14 s in their respective drafts.** Telescope extension remains unresolved in both. After evidence review, all four deliberately faulty controls failed as expected and two of the four positive controls remained inconclusive. Keep automatic approval blocked.
 
+For the current pirate evaluator and its separate three-draft replay, see [temporal review](temporal-review.md). The results and commands below describe the earlier study.
+
 ## Repeat the measurement
 
 Use Windows 11, PowerShell 7, Node 24.24 or later, installed project dependencies, FFmpeg and FFprobe, the [offline evaluators](calibration.md) and configured dedicated ComfyUI. Close the studio and reserve the GPU. The launcher uses loopback port 8189 for the queue and GPU memory checks and 11435 for private, offline Ollama. It stops services it started.

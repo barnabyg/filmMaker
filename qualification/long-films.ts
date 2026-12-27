@@ -196,20 +196,45 @@ export async function qualifyLongFilm(
   };
   const scenario = briefs[name];
   const { id, reason } = await availability(dir, env);
-  if (!id || name === "mixed") {
+  // A paired workflow record cannot establish the scenario-specific
+  // unattended evidence required by #89. Keep the fixture path isolated.
+  const missing =
+    name === "courier"
+      ? [
+          "speaker and line timing",
+          "handover and ownership",
+          "departure before the concealed watch",
+          "audible ticking",
+        ]
+      : name === "mixed"
+        ? ["mixed workflow continuation"]
+        : [
+            "entrance direction",
+            "bicycle outside",
+            "lamp ignition and persistence",
+            "view back",
+          ];
+  if ((!fixture && missing.length) || !id || name === "mixed") {
     const result = {
       scenario,
       status: "unsupported",
       reason:
         name === "mixed"
           ? "Automatic unavailable for the mixed Wan/H3 control. A single qualified workflow is required."
-          : reason,
+          : [
+              reason,
+              `Automatic unavailable without independent controls for ${missing.join(", ")}.`,
+            ]
+              .filter(Boolean)
+              .join(" "),
+      missingControls: missing,
       videoRenders: 0,
       deliveredSeconds: 0,
     };
     await save(dir, "result.json", result);
     return result;
   }
+
   if (mode === "probe")
     throw Error("This study now has a qualified workflow. No jobs submitted.");
   try {
