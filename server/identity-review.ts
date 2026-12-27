@@ -9,20 +9,15 @@ import {
   type VisualFrame,
   type VisualCheck,
   type IdentityFinding,
+  type IdentityTarget,
 } from "../shared/visual-review.ts";
 import { referenceVerdict } from "./reference-evidence.ts";
 import { limited, conflicts } from "./join-evidence.ts";
 
 const observationLimit = 360;
 
-export interface IdentityProbe {
-  subject: string;
-  shot: number;
-  attribute: string;
-  expected: string;
+export interface IdentityProbe extends IdentityTarget {
   views: VisualFrame[];
-  anchor?: number;
-  conceal?: string;
 }
 
 // Compare against the first planned appearance, including across cutaways.

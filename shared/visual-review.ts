@@ -54,12 +54,15 @@ export function evidenceProblem(
       return "Unsupplied frame";
   }
 }
-export interface IdentityFinding extends VisualCheck {
+export interface IdentityTarget {
   subject: string;
   shot: number;
   attribute: string;
   expected: string;
   anchor?: number;
+  conceal?: string;
+}
+export interface IdentityFinding extends IdentityTarget, VisualCheck {
   frames: number[];
   version: string;
   support?: VisualCheck;
