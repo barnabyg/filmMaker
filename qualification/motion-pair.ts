@@ -56,7 +56,7 @@ export function corroborate(
   samples: Evidence[],
   marks: Mark[],
   aspects: (number | null)[],
-) {
+): ReturnType<typeof event> & { silhouetteConflict?: true } {
   const movement = measureMotion(marks);
   const last = samples.at(-1);
   const [a, b, c] = aspects;
@@ -102,9 +102,12 @@ export function corroborate(
       : a - c >= minGrowth && Math.min(a - b, b - c) >= step;
   return agrees
     ? event(movement.verdict, last, "Joint spacing and silhouette agree.")
-    : event(
-        "inconclusive",
-        last,
-        "Silhouette does not corroborate joint movement.",
-      );
+    : {
+        ...event(
+          "inconclusive",
+          last,
+          "Silhouette does not corroborate joint movement.",
+        ),
+        silhouetteConflict: true,
+      };
 }

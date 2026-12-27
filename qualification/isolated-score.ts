@@ -111,6 +111,46 @@ export function schedule(kind: Kind) {
       probes.push({ frame, question: "sail" }, { frame, question: "sighting" });
   return probes;
 }
+// Select one tracker for the whole trajectory. A second complete track
+// can contradict a reading, but it cannot fill isolated missing landmarks.
+export function reconcileTracks(
+  samples: Evidence[],
+  subset: {
+    mark: ReturnType<typeof landmarks>;
+    bands: {
+      mark: NonNullable<ReturnType<typeof landmarks>>;
+      span: number;
+    } | null;
+    aspect: number | null;
+  }[],
+) {
+  const completeBands = subset.every((s) => s.bands);
+  const insert = completeBands && subset.every((s) => !s.mark);
+  const connected = subset.map((s) => s.mark);
+  const bands = subset.map((s) => s.bands?.mark ?? null);
+  const aspects = subset.map((s) => s.aspect);
+  const spans = subset.map((s) => s.bands?.span ?? null);
+  const marks = insert ? bands : connected;
+  const measured = measureMotion(marks);
+  const decision = corroborate(samples, marks, insert ? spans : aspects);
+  let conflict = !!decision.silhouetteConflict;
+  if (insert && aspects.every((a) => a !== null))
+    conflict ||= !!corroborate(samples, bands, aspects).silhouetteConflict;
+  if (completeBands && connected.every(Boolean)) {
+    const other = measureMotion(bands);
+    conflict ||=
+      other.verdict !== measured.verdict ||
+      other.rigid !== measured.rigid ||
+      !!corroborate(samples, bands, spans).silhouetteConflict;
+  }
+  return {
+    tracker: insert ? "dark bands" : "connected brass",
+    conflict,
+    measured,
+    decision,
+  };
+}
+
 export function jointChecks(
   evidence: Evidence[],
   images: ReturnType<typeof readRasters>,
@@ -132,26 +172,7 @@ export function jointChecks(
             subset.some((s) => s.frame === e.frame),
         )
         .sort((a, b) => a.frame - b.frame);
-      // Do not switch trackers midway through a trajectory or discard a
-      // measurement that contradicts extension. The insert method has its
-      // own span estimate, independent of the two band positions.
-      const insert = subset.every((s) => !s.mark && s.bands);
-      const marks = subset.map((s) =>
-        insert ? (s.bands?.mark ?? null) : s.mark,
-      );
-      const spans = subset.map((s) =>
-        insert ? (s.bands?.span ?? null) : s.aspect,
-      );
-      const measured = measureMotion(marks);
-      const decision = corroborate(samples, marks, spans);
-      const conflict =
-        insert &&
-        subset.every((s) => s.aspect !== null) &&
-        corroborate(
-          samples,
-          marks,
-          subset.map((s) => s.aspect),
-        ).reason.startsWith("Silhouette does not");
+      const result = reconcileTracks(samples, subset);
       const low = subset.every((s) =>
         evidence.some(
           (e) =>
@@ -163,10 +184,7 @@ export function jointChecks(
       );
       triples.push({
         frames: subset.map((s) => s.frame),
-        tracker: insert ? "dark bands" : "connected brass",
-        conflict,
-        measured,
-        decision,
+        ...result,
         low,
       });
     }
@@ -211,10 +229,7 @@ export function decide(
       t.frames[2] - t.frames[0] >= 48,
   );
   const conflict = triples.some(
-    (t) =>
-      t.conflict ||
-      t.decision.reason.startsWith("Silhouette does not") ||
-      (t.decision.verdict === "fail" && !t.measured.rigid),
+    (t) => t.conflict || (t.decision.verdict === "fail" && !t.measured.rigid),
   );
   const issues: string[] = [];
   const unknown: string[] = [];

@@ -1,3 +1,5 @@
+import { landmarks } from "../qualification/relative-motion.ts";
+import { aspect } from "../qualification/motion-pair.ts";
 import { diagnose } from "../qualification/broadside.ts";
 import { test, expect } from "@playwright/test";
 import { readFile, mkdir } from "node:fs/promises";
@@ -10,6 +12,7 @@ import {
   hullControl,
   stageDecision,
   jointChecks,
+  reconcileTracks,
   schedule,
 } from "../qualification/isolated-score.ts";
 import { instrument, protocol } from "../qualification/motion-controls.ts";
@@ -198,4 +201,25 @@ test("isolated development uses six versioned test takes and changes only framin
   } finally {
     await generator.stop();
   }
+});
+
+test("a conflicting dark-band trajectory vetoes a connected-brass extension", () => {
+  const samples = controlled("extend")
+    .filter((e) => e.question === "instrument")
+    .slice(0, 3);
+  const frames = protocol("development", true)[0].views.map(instrument);
+  const fixed = landmarks(frames[0]);
+  if (!fixed) throw Error("Missing controlled landmarks");
+  const both = frames.map((frame) => ({
+    mark: landmarks(frame),
+    aspect: aspect(frame),
+    bands: { mark: fixed, span: 5 },
+  }));
+  expect(reconcileTracks(samples, both).conflict).toBe(true);
+  expect(
+    reconcileTracks(
+      samples,
+      both.map((s) => ({ ...s, bands: null })),
+    ).conflict,
+  ).toBe(false);
 });
