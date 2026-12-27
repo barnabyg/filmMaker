@@ -30,6 +30,7 @@ export function identityPictures(
   identities: Identity[],
   input: Picture[],
   reveal: boolean,
+  visible = "",
 ) {
   const props = identities
     .filter((x) => x.kind === "prop")
@@ -51,6 +52,32 @@ export function identityPictures(
     }
   }
   const setting = result.find((p) => p.role === "Setting");
+  // Retain a clue supplied for this view without copying it into a
+  // later insert. Camera wording alone must not split a prop reference.
+  const detail = setting?.details;
+  const extra =
+    background &&
+    detail &&
+    !includesPhrase(background.appearance, detail) &&
+    !props.some(
+      (p) =>
+        includesPhrase(detail, p.subject) ||
+        includesPhrase(setting.subject, p.subject),
+    ) &&
+    (!props.length ||
+      visible
+        .match(/[\p{L}\p{N}]{3,}/gu)
+        ?.some(
+          (word) =>
+            !/^(?:the|with|from|and|into|for|over|near|its|his|her|their)$/i.test(
+              word,
+            ) &&
+            includesPhrase(detail, word) &&
+            !includesPhrase(background.appearance, word) &&
+            !props.some((p) => includesPhrase(p.subject, word)),
+        ))
+      ? detail
+      : "";
   if (!props.length) {
     if (
       setting &&
@@ -58,7 +85,9 @@ export function identityPictures(
       canonical(setting.subject) === background.id &&
       !reveal
     )
-      setting.details = background.appearance;
+      setting.details = [background.appearance, extra]
+        .filter(Boolean)
+        .join(". ");
     return result;
   }
   const surface =
@@ -67,7 +96,11 @@ export function identityPictures(
   const composition: Picture = {
     role: "Setting",
     subject: props.map((p) => p.subject).join(" and "),
-    details: [...props.map(objectText), surface, reveal ? setting?.details : ""]
+    details: [
+      ...props.map(objectText),
+      surface,
+      reveal ? setting?.details : extra,
+    ]
       .filter(Boolean)
       .join(". "),
     stillLife: true,
@@ -156,6 +189,9 @@ function planBeat(
     identities,
     beat.pictures,
     beat.moment?.kind === "reveal",
+    beat.visibility
+      ? `${beat.visibility.mustShow} ${beat.visibility.mayShow}`
+      : beat.action,
   );
   const setting = beat.pictures.find((p) => p.role === "Setting");
   if (beat.visibility) beat.visibility.still = setting?.details ?? "";

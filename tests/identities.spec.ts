@@ -355,7 +355,9 @@ for (const captain of [false, true]) {
             details: captain
               ? i === 3
                 ? "Ship on the horizon"
-                : "wooden deck"
+                : i === 0
+                  ? "distant white sail above fog"
+                  : "wooden deck"
               : i === 0 || i === 3
                 ? "stone wall"
                 : "wooden desk",
@@ -364,6 +366,7 @@ for (const captain of [false, true]) {
       }));
       const tracks = captain
         ? [
+            track("View", "setting identity", "wooden deck", [1, 2, 3]),
             track("Telescope", "prop identity", appearance, [2, 3]),
             track(
               "Telescope",
@@ -433,6 +436,9 @@ for (const captain of [false, true]) {
       expect(prompts).toHaveLength(4);
       expect(prompts.filter((p) => p.includes(appearance))).toHaveLength(2);
       if (captain) {
+        expect(prompts[0]).toContain("distant white sail above fog");
+        expect(prompts[0]).toContain("wooden deck");
+        expect(prompts[1]).not.toContain("sail");
         expect(prompts[1]).toContain("compact");
         expect(prompts[2]).toContain("extended");
         expect(prompts.slice(0, 3).join(" ")).not.toContain(
