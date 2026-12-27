@@ -199,6 +199,7 @@ export async function editFilm(
       manualSelections.add(String(data.shotId));
     if (!compareFirst) for (const id of marked) manualSelections.add(id);
     return {
+      observedMotion: current.observedMotion,
       manualSelections: [...manualSelections],
       projectId: project.id,
       board,

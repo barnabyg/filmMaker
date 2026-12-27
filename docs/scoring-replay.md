@@ -2,6 +2,8 @@
 
 [Issue #104](https://github.com/barnabyg/filmMaker/issues/104) checks what the studio can establish from existing footage. The study cannot approve a draft, change a selection, submit a render or enable Automatic. No human score sheet is required.
 
+See [action intervals](action-intervals.md) for the full courier takes and the two 20-second edits.
+
 ## Repeat on the Windows workstation
 
 From the repository root, use PowerShell 7, Node 24.24+, installed dependencies, FFmpeg, FFprobe and [local Whisper](calibration.md). The recorded replay uses CPU only. It verifies the saved films, samples the same frames and checks the motion readings before rescoring the original vision responses. It runs Whisper and the waveform and instrument checks again. No generated footage is bundled with a clone.

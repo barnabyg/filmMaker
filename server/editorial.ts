@@ -7,6 +7,7 @@ import { requireContinuity, StoryboardError } from "./storyboard.ts";
 
 export function editorialSettings(cut?: Cut) {
   return {
+    observedMotion: cut?.observedMotion,
     trims: cut?.trims,
     sourceOffsets: cut?.sourceOffsets,
     manualSelections: cut?.manualSelections,
@@ -57,7 +58,7 @@ export function editorialDraft(
     return;
   try {
     requireContinuity(board.shots);
-    checkTiming(board, current.settings.fps, current);
+    checkTiming(board, current.settings.fps, { ...current, takeIds });
   } catch (error) {
     if (mode === "automatic" && error instanceof StoryboardError) return;
     throw error;

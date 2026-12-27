@@ -3,6 +3,7 @@ import type { AudioReport } from "../shared/audio.ts";
 import type { VisualReview } from "../shared/visual-review.ts";
 import type { Take } from "../shared/types.ts";
 export type Assessment =
+  | { status: "interval" }
   | { status: "pass" | "uncertain"; reason: string }
   | {
       status: "performance" | "omission";
@@ -21,7 +22,9 @@ export const repairEvaluator: {
     available: Take[];
   }) => Promise<Assessment>;
 } = {
-  async evaluate({ picture, audio }) {
+  async evaluate({ picture, audio, cut, run }) {
+    if (!cut.automatic && (run.intervals || (picture.digest && !picture.issue)))
+      return { status: "interval" };
     const sound = audio.findings.find((f) => f.kind === "problem");
     return {
       status: "uncertain",

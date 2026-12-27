@@ -299,34 +299,54 @@ export async function inspectIdentities(probes: IdentityProbe[]) {
 
 interface FrameReview {
   observationLimit?: number;
+  choices?: Record<string, string[]>;
   guidance: string;
   content: string;
   images: string[];
   fields: Record<string, number[]>;
 }
 
-const observationSchema = (maxLength = 180) => ({
+const observationSchema = (
+  maxLength = 180,
+  choices = ["yes", "no", "unknown"],
+) => ({
   type: "object",
   properties: {
     observation: { type: "string", maxLength },
-    answer: { type: "string", enum: ["yes", "no", "unknown"] },
+    answer: { type: "string", enum: choices },
   },
   required: ["observation", "answer"],
 });
 
 // Each observation request supplies one specific target frame. Bind it here
 // instead of asking the model to infer when the pictured event took place.
-function observation(value: unknown, numbers: number[]): VisualCheck {
+type Observation = VisualCheck & { choice?: string };
+function observation(
+  value: unknown,
+  numbers: number[],
+  choices?: string[],
+): Observation {
   const result = value as { answer: string; observation: string };
   const answer = result?.answer;
-  if (numbers.length !== 1 || !["yes", "no", "unknown"].includes(answer))
+  if (
+    numbers.length !== 1 ||
+    !(choices ?? ["yes", "no", "unknown"]).includes(answer)
+  )
     throw new InvalidEvidence("Missing visual answer.");
-  const status =
-    answer === "yes" ? "consistent" : answer === "no" ? "issue" : "uncertain";
-  return check(
-    { status, observation: result.observation, frame: numbers[0] },
-    numbers,
-  );
+  const status = choices
+    ? "uncertain"
+    : answer === "yes"
+      ? "consistent"
+      : answer === "no"
+        ? "issue"
+        : "uncertain";
+  return {
+    ...check(
+      { status, observation: result.observation, frame: numbers[0] },
+      numbers,
+    ),
+    ...(choices && { choice: answer }),
+  };
 }
 
 // The studio and offline studies share the same GPU gate, structured checks,
@@ -351,12 +371,12 @@ export async function inspectFrames(
         "inspecting the picture",
         weights.size + 2 * 1024 ** 3,
       );
-      const assessments: Record<string, VisualCheck>[] = [];
+      const assessments: Record<string, Observation>[] = [];
       const issues: string[] = [];
       try {
         for (const [
           i,
-          { guidance, content, images, fields, observationLimit },
+          { guidance, content, images, fields, observationLimit, choices },
         ] of requests.entries()) {
           task.update(`Inspecting shot ${i + 1} of ${requests.length}`, model);
 
@@ -367,7 +387,7 @@ export async function inspectFrames(
               keys.map((k) => [
                 k,
                 mode === "observation"
-                  ? observationSchema(observationLimit)
+                  ? observationSchema(observationLimit, choices?.[k])
                   : schema(fields[k]),
               ]),
             ),
@@ -412,7 +432,7 @@ export async function inspectFrames(
                 keys.map((k) => [
                   k,
                   mode === "observation"
-                    ? observation(report?.[k], fields[k])
+                    ? observation(report?.[k], fields[k], choices?.[k])
                     : check(report?.[k], fields[k]),
                 ]),
               ),

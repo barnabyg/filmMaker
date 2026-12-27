@@ -6,10 +6,12 @@ import {
 } from "../shared/film.ts";
 export function CutRepairs({
   latest,
+  undo,
   disabled,
   start,
 }: {
   latest?: Cut;
+  undo: () => void;
   disabled: boolean;
   start: (limit: number) => void;
 }) {
@@ -32,6 +34,51 @@ export function CutRepairs({
           <p>
             {remainingRenders(run)} of {run.ceiling} renders left
           </p>
+          {run.intervals && (
+            <details>
+              <summary>Interval evidence</summary>
+              {[run.intervals.first, run.intervals.revised].map(
+                (pass, i) =>
+                  pass && (
+                    <p key={pass.cutId}>
+                      {i ? "Revised" : "First pass"} · cut {pass.cutId} ·{" "}
+                      {pass.frames} frames · picture {pass.picture} ·{" "}
+                      {pass.problems.join(" ") || "No issues recorded"}
+                    </p>
+                  ),
+              )}
+              {run.intervals.sources.map((s) => (
+                <p key={`${s.shot}-${s.takeId}`}>
+                  Shot {s.shot} · {s.takeId} · {s.scan.frames} frames at{" "}
+                  {s.scan.fps} fps
+                  <br />
+                  {s.planned && (
+                    <>
+                      Planned {s.planned.start}–{s.planned.end} s ·{" "}
+                    </>
+                  )}
+                  Observed{" "}
+                  {s.best?.events
+                    .map((e) => `${e.action} at frames ${e.start}–${e.end - 1}`)
+                    .join(", ") ?? "unresolved"}{" "}
+                  · {s.problem}
+                  {s.audio.map((f) => (
+                    <span key={f.check + f.start}>
+                      {" "}
+                      {f.check} · {f.observed}
+                    </span>
+                  ))}
+                </p>
+              ))}
+            </details>
+          )}
+          {run.intervals?.revised &&
+            run.passed &&
+            latest?.status === "ready" && (
+              <button type="button" disabled={disabled} onClick={undo}>
+                Undo interval repair
+              </button>
+            )}
           <ol>
             {run.decisions.map((d) => (
               <li key={`${d.pass}-${d.selection}`}>

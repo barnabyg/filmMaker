@@ -699,6 +699,9 @@ export function FilmStudio({
           {stage !== "Generate" && !guided && settings}
           {reviewing && (current || latest?.repair) && (
             <CutRepairs
+              undo={() =>
+                submit({ action: "undo-interval", cutId: current?.id })
+              }
               latest={latest}
               disabled={
                 busy ||
