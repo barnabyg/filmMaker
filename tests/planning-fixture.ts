@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { test as base } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
-import { startStudio } from "./studio.ts";
+import { startStudio, fixtureVision } from "./studio.ts";
 import { h3Clip } from "./footage.ts";
 
 export const rider = {
@@ -28,6 +28,7 @@ export const beats = [
 
 type Request = {
   stage: string;
+  prompts?: { shot: number; prompt?: string }[];
   beats: ((typeof beats)[number] & {
     references?: { imageId: string; role: string }[];
   })[];
@@ -35,11 +36,36 @@ type Request = {
 };
 
 export function plan(
-  { stage, beats: group, references }: Request,
+  { stage, beats: group, references, prompts }: Request,
   outline = beats,
 ) {
-  if (stage === "outline") return { facts: "Cyclist at dusk", beats: outline };
-  if (stage === "verify") return { issues: [] };
+  if (stage === "outline")
+    return {
+      facts: "Cyclist at dusk",
+      beats: outline.map((b) => ({
+        ...b,
+        visibility: {
+          mustShow: b.action,
+          mayShow: "",
+          view: "Looking ahead, over shoulder",
+        },
+      })),
+      reveal: {
+        subject: outline.at(-1)?.action.includes("watch")
+          ? "pocket watch"
+          : "distinct hull",
+        shot: outline.length,
+      },
+    };
+  if (stage === "verify")
+    return {
+      issues: [],
+      visibility: prompts?.map(({ shot }) => ({
+        shot,
+        eyeline: "pass",
+        disclosure: "pass",
+      })),
+    };
   return {
     shots: group.map(
       ({ action, duration, profile, scene, references: required }) => {
@@ -84,6 +110,10 @@ export function plan(
 
 export type Services = {
   generator: Awaited<ReturnType<typeof startGenerator>>;
+  inspect: (
+    question: string,
+    images: string[],
+  ) => { answer: string; observation: string };
   reply: (request: Request) => unknown;
   planner: string;
 };
@@ -100,9 +130,29 @@ export const test = base.extend<{
       info.outputPath("backend", browserName),
     );
     const planner = createServer(async (req, res) => {
+      if (req.url === "/api/show") {
+        generator.faults.freeVram = 8 * 1024 ** 3;
+        return res.end('{"model_info":{},"capabilities":["vision"]}');
+      }
+      if (req.url === "/api/tags")
+        return res.end(
+          '{"models":[{"name":"references:test","digest":"controlled","size":1024}]}',
+        );
+      if (req.url === "/api/ps") return res.end('{"models":[]}');
+      if (req.url === "/api/generate") return res.end('{"done":true}');
       let body = "";
       for await (const chunk of req) body += chunk;
-      const context = JSON.parse(JSON.parse(body).messages.at(-1).content);
+      const message = JSON.parse(body).messages.at(-1);
+      const context = JSON.parse(message.content);
+      if (req.url === "/api/chat") {
+        const finding = services.inspect(context.question, message.images);
+        return res.end(
+          JSON.stringify({
+            done: true,
+            message: { content: JSON.stringify({ finding }) },
+          }),
+        );
+      }
       const content = JSON.stringify(services.reply(context));
       res.end(JSON.stringify({ choices: [{ message: { content } }] }));
     });
@@ -112,6 +162,13 @@ export const test = base.extend<{
     if (!addr || typeof addr === "string") throw Error("No planner");
     const services: Services = {
       generator,
+      inspect: (question) =>
+        /distinct hull|pocket watch/.test(question)
+          ? {
+              answer: "no",
+              observation: "Only the foreground subject is visible.",
+            }
+          : { answer: "yes", observation: "Open water fills the scene." },
       planner: `http://127.0.0.1:${addr.port}/v1`,
       reply: (request: Request): unknown => plan(request),
     };
@@ -126,6 +183,7 @@ export const test = base.extend<{
     const environment: NodeJS.ProcessEnv = {};
     const start = () =>
       startStudio(info.outputPath("library"), services.generator.url, {
+        ...fixtureVision(services.planner),
         ...environment,
         FILMMAKER_PLANNER_BASE_URL: services.planner,
       });

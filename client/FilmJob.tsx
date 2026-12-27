@@ -349,6 +349,12 @@ export function FilmJob({
             : "Retry the saved storyboard and reuse compatible completed takes."}
         </p>
       )}
+      {cut.firstCut?.paused && cut.error && (
+        <p role="alert">
+          {cut.error} Resume to check the saved references again, or cancel
+          preparation to revise the brief.
+        </p>
+      )}
       {cut.status === "failed" && !unresolved && (
         <p role="alert">
           {cut.firstCut && !progress.length

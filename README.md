@@ -64,10 +64,10 @@ The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the
 
 ## Make a first cut from a scenario
 
-On the [configured Windows PC](docs/dedicated-comfyui.md), with a working storyboard planner and the Wan still and H3 workflows installed, run this command in PowerShell 7 from the repository root.
+On the [configured Windows PC](docs/dedicated-comfyui.md), install the [local evaluators](docs/calibration.md) for discovery scenes. With a working storyboard planner and the Wan still and H3 workflows installed, run this command in PowerShell 7 from the repository root.
 
 ```powershell
-./run.bat
+./run.bat -WithReview
 ```
 
 1. Create an empty project, open **Brief** and enter “A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.”
@@ -76,6 +76,8 @@ On the [configured Windows PC](docs/dedicated-comfyui.md), with a working storyb
 4. Reopen the project. In **Review & export**, play or download the 20-second draft. In **Storyboard**, check that the submitted actions include extending the telescope and revealing the other ship. Inspect the footage to judge whether those actions are visible.
 
 For a first plan with an empty library, the studio reuses the first H3 portrait of each named character across poses, expressions and scene cuts. A planned change to appearance or costume allows a new portrait. Check the character thumbnails in **Storyboard**. Existing libraries and saved reference batches keep their assignments.
+
+For a discovery, the studio [checks references and sightlines](docs/pirate.md#check-a-reveal-without-making-video) before submitting video. It can replace an unsuitable generated image once. Uncertain evidence pauses the first cut. Use **Resume film** to check the same images again after fixing the local evaluator, or **Cancel preparation** to revise the brief.
 
 After a restart, open **Generate** to follow the same job. During preparation, **Pause after active task** keeps the current image and waits for **Resume film**. **Cancel preparation** keeps completed images and stops the run permanently. If a reference submission is uncertain, check the displayed job ID or output prefix in ComfyUI and choose **Recheck reference**. This retrieves the original image without submitting it again. A cancelled job stays cancelled. If ComfyUI rejected the request, fix the reported problem and repeat **Make first cut** with the same brief and settings to reuse saved images. Once shots are saved, use **Retry draft** or edit the storyboard. A concurrent save stops preparation. **Make first cut** requires an empty storyboard so it cannot replace an existing plan or locked shots.
 

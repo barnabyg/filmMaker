@@ -14,8 +14,10 @@ import type { Speech } from "./sound-plan.ts";
 import type { Picture } from "./references.ts";
 import type { Binding } from "../shared/production.ts";
 import { readPictures } from "./picture-plan.ts";
+import type { Visibility } from "./visibility.ts";
 
 export interface Beat {
+  visibility?: Visibility;
   pictures?: Picture[];
   references?: Binding[];
   scene?: string;

@@ -2,6 +2,14 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import type { Page } from "@playwright/test";
 
+// Controlled planning and still inspection share one loopback fixture.
+export function fixtureVision(planner: string) {
+  return {
+    FILMMAKER_VISION_MODEL: "references:test",
+    FILMMAKER_VISION_PORT: new URL(planner).port,
+  };
+}
+
 export async function generateFilm(page: Page) {
   await page.getByRole("button", { name: "Generate", exact: true }).click();
   await page

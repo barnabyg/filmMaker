@@ -1,4 +1,4 @@
-import type { VisualCheck } from "../shared/visual-review.ts";
+import { evidenceProblem, type VisualCheck } from "../shared/visual-review.ts";
 import type { Verdict } from "../shared/review-score.ts";
 import type { PlannedShot } from "./h3-protocol.ts";
 import { createHash } from "node:crypto";
@@ -38,31 +38,6 @@ export interface Probe {
   frame: number;
   question: keyof typeof questions;
   reference?: string | number;
-}
-
-export function evidenceProblem(
-  check: VisualCheck | undefined,
-  reference?: number | string,
-) {
-  if (!check) return "No valid answer";
-  const text = check.observation.trim();
-  if (!text || /^(?:yes|no|unknown|uncertain|unclear)[.!?]?$/i.test(text))
-    return "Missing observation";
-  if (
-    (check.status === "consistent" && /^no[,.:!]/i.test(text)) ||
-    (check.status === "issue" && /^yes[,.:!]/i.test(text))
-  )
-    return "Contradictory answer";
-  if (
-    /\b(?:cannot compare|comparison is not possible|no comparison can be made)\b/i.test(
-      text,
-    )
-  )
-    return "Missing comparison";
-  for (const [, number] of text.matchAll(/\bframe\s*(\d+)/gi)) {
-    if (Number(number) !== check.frame && Number(number) !== reference)
-      return "Unsupplied frame";
-  }
 }
 
 export async function observe(file: string, probes: Probe[]) {

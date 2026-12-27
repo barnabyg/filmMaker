@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import type { Cut, FilmState } from "../shared/film.ts";
 import { reportPirate } from "./pirate-report.ts";
 import { runQualification } from "../tests/run-qualification.ts";
-import { startStudio } from "../tests/studio.ts";
+import { startStudio, fixtureVision } from "../tests/studio.ts";
 import { visualChecks } from "../shared/visual-review.ts";
 import type { Fact } from "./event-review.ts";
 import type { Take } from "../shared/types.ts";
@@ -341,6 +341,7 @@ async function run(
   const pass = draft ? "final" : "draft";
   const [width, height] = draft ? [1024, 576] : [512, 288];
   const app = await startStudio(path.join(dir, "library"), backend, {
+    ...(planner && fixtureVision(planner)),
     FILMMAKER_PLANNER_BASE_URL: planner,
     FILMMAKER_PLANNER_API_KEY: undefined,
     OPENAI_API_KEY: undefined,
