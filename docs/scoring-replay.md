@@ -10,7 +10,7 @@ Keep the private inputs under `projects` on this workstation.
 
 - `courier/1798398475266` includes the original draft, manual recut, library and pre-resume snapshot. The manual recut starts shots two and four at frames 24 and 120 of the respective sources and changes the mix. It is development evidence.
 - `pirate/1798318597505`, `pirate/1798320946795` and `pirate/1798377561932` contain the three drafts A, B and C.
-- `h3-studies/h3-1798303133384` contains the matched train dialogue takes. `isolated/ba648004-3757-4488-95c4-a485ab9316b5` contains six development takes and one framing retry from [#103](isolated-shots.md).
+- `h3-studies/h3-1798303133384` contains the optional matched train dialogue takes. Missing or unverified H3 inputs skip that comparison. `isolated/ba648004-3757-4488-95c4-a485ab9316b5` contains six development takes and one framing retry from [#103](isolated-shots.md).
 
 ```powershell
 pwsh -File ./scripts/start-studio.ps1 -Reliability Scoring

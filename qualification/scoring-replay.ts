@@ -266,12 +266,22 @@ try {
     const source = await savedPirate(path.resolve("projects/pirate", id));
     await picture(id, source.file, source.cut, source.sha256);
   }
-  const { clips } = await savedStudy();
-  for (const { file, sha256, shot, pass } of clips.filter((c) => c.shot.line)) {
+  const movement = await isolated();
+  // H3 is an additional historical comparison. It must never prevent
+  // validation of the courier and pirate fixtures.
+  const train = await savedStudy().catch((error: unknown) => {
+    console.warn(
+      "Skipping optional train comparison.",
+      (error as Error).message,
+    );
+    return undefined;
+  });
+  for (const { file, sha256, shot, pass } of train?.clips.filter(
+    (c) => c.shot.line,
+  ) ?? []) {
     const audio = await assessAudio(studyCut(shot), file);
     await save(`train-${pass}`, { sha256, audio });
   }
-  const movement = await isolated();
   if (!stats.samples || !isDeepStrictEqual(frozen, await freeze()))
     throw Error("Missing readings or rules changed.");
   const holdout = scoringControls("holdout");
@@ -283,6 +293,7 @@ try {
     holdout: holdout.totals,
     films,
     movement,
+    trainComparison: train ? "included" : "skipped",
     ...stats,
     elapsedMs: Date.now() - start,
   };
