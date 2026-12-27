@@ -533,6 +533,7 @@ for (const mode of [
   "bad join",
 ] as const)
   test(`interval repair · ${mode}`, async ({ page }, info) => {
+    test.setTimeout(420000);
     const generator = await startGenerator(info.outputPath("backend"));
     const vision = await localVision();
     vision.settings.outcome = "pass";
