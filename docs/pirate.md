@@ -31,6 +31,14 @@ The command prints a private study directory under `projects/pirate`. Keep the e
 - The event checks use the [saved-footage evidence rules](evaluator-reliability.md) with a fresh sampling schedule from each cut. They compare the captain’s clothes and features with the portrait at the midpoint of shots that use it, and compare clothing across those shots. They sample the wheel and distant sail in the first half. Every half second from each shot boundary they check the eyepiece and a distinct ship with a hull and sail. They check for sliding sections within the same shot before looking. These samples can miss brief events. A gesture or an ambiguous order cannot establish success.
 - `study.json` separates attempts and records measured time including evaluation, interventions, peak sampled device memory and unique generated video seconds. Reused takes count once. The draft has its own export length. Only an exported final contributes delivered seconds. Time to a usable film remains unknown until the final passes with complete costs. Active time excludes waiting for approval, service setup, debugging and idle time. Keep separate failed study directories when totalling a campaign.
 
+To recheck a saved draft without generating footage, use the same setup and supply the original study directory.
+
+```powershell
+pwsh -File ./scripts/start-studio.ps1 -ReplayPirate (Read-Host 'Saved study directory')
+```
+
+This writes a separate `replay-<id>/draft-score.json`. It cannot overwrite the original score, change the selection or authorize a final. The current `pirate@2` evaluator asks about face visibility in a single frame before trusting comparisons. A missing face leaves the comparison unresolved.
+
 ## Continue only on the evidence
 
 **Pass.** Once the filmmaker explicitly approves this selection, use the following command. Supplying the study directory here is the approval action. It can start expensive final renders.

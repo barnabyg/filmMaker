@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { writeFileSync } from "node:fs";
+import { runQualification } from "./run-qualification.ts";
 import { readFile, writeFile } from "node:fs/promises";
 import { frameNumbers, h3Clip } from "./footage.ts";
 import {
@@ -641,6 +642,27 @@ scored(
     const score = JSON.parse(
       await readFile(info.outputPath("run", "draft-score.json"), "utf8"),
     );
+    const replay = info.outputPath("evaluation");
+    observer.cropped = false;
+    await runQualification(
+      ["qualification/score-pirate.ts", dir, "draft", replay],
+      90000,
+      {
+        FILMMAKER_LIBRARY: info.outputPath("offline"),
+        COMFYUI_URL: generator.url,
+        FILMMAKER_VISION_MODEL: observer.model,
+        FILMMAKER_VISION_PORT: String(observer.port),
+      },
+    );
+    const reassessed = JSON.parse(
+      await readFile(info.outputPath("evaluation", "draft-score.json"), "utf8"),
+    );
+    expect(reassessed.verdict).toBe("pass");
+    expect(
+      JSON.parse(
+        await readFile(info.outputPath("run", "draft-score.json"), "utf8"),
+      ),
+    ).toEqual(score);
     expect(score.events.traits.verdict).toBe("inconclusive");
     expect(score.events.appearance.verdict).toBe("inconclusive");
     expect(score.verdict).toBe("inconclusive");

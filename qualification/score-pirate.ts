@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Verdict } from "../shared/review-score.ts";
 import { cutTimeline } from "../shared/film.ts";
@@ -15,10 +15,12 @@ import {
 } from "./event-review.ts";
 import { sample } from "./h3-protocol.ts";
 
-const [, , dir, pass] = process.argv;
+const [, , dir, pass, replay] = process.argv;
 if (!dir || (pass !== "draft" && pass !== "final"))
   throw Error("Expected a study and pass.");
 const start = Date.now();
+const output = replay ?? dir;
+if (replay) await mkdir(replay);
 const { cut, file, reference, sha256, takes, frames, portraitHashes } =
   await savedPirate(dir, pass);
 const shots = cutTimeline(cut).map(({ startFrame, endFrame }, i) => {
@@ -171,11 +173,11 @@ try {
     evaluationMs: Date.now() - start,
   };
   await writeFile(
-    path.join(dir, `${pass}-score.json`),
+    path.join(output, `${pass}-score.json`),
     JSON.stringify(report, null, 2),
     { flag: "wx" },
   );
-  if (verdict === "inconclusive" && complete) {
+  if (!replay && verdict === "inconclusive" && complete) {
     const review = {
       cutId: cut.id,
       sha256,

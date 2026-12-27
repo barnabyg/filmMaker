@@ -1,9 +1,9 @@
 #Requires -Version 7.0
-param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [ValidateSet('Development','Full')][string]$Reliability, [switch]$Pirate, [string]$ApprovePirate, [string]$RetryPirate, [string]$RepairPirate)
+param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [ValidateSet('Development','Full')][string]$Reliability, [switch]$Pirate, [string]$ApprovePirate, [string]$RetryPirate, [string]$RepairPirate, [string]$ReplayPirate)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
-$actions = @($Pirate, $ApprovePirate, $RetryPirate, $RepairPirate) | Where-Object { $_ }
+$actions = @($Pirate, $ApprovePirate, $RetryPirate, $RepairPirate, $ReplayPirate) | Where-Object { $_ }
 $pirateMode = [bool]$actions
 if ($pirateMode -and ($ScoreH3Pairs -or $CalibrateReview -or $Reliability -or @($actions).Count -gt 1)) { throw 'Choose one pirate action.' }
 if (($ScoreH3Pairs -and $CalibrateReview) -or ($Reliability -and ($ScoreH3Pairs -or $CalibrateReview))) { throw 'Choose a single evaluation mode.' }
@@ -30,6 +30,10 @@ if ([version](& $nodePath -p 'process.versions.node') -lt [version]'24.24.0') {
     $nodePath = ($nodePath | Select-Object -Last 1).Trim()
 }
 $env:Path = (Split-Path $nodePath -Parent) + [IO.Path]::PathSeparator + $env:Path
+if ($ReplayPirate) {
+    & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -WithReview -ReplayPirate $ReplayPirate
+    exit 0
+}
 if ($pirateMode) {
     $env:FILMMAKER_MANAGE_QWEN = '1'
     $env:PLAYWRIGHT_CHANNEL = 'chrome'
