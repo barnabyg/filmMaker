@@ -110,6 +110,11 @@ export function selectInterval(
           end: finish.frame + 1,
         });
       } else {
+        if (
+          i > 0 &&
+          points.some((p) => p.frame < first && p.phases[i] === "visible")
+        )
+          break;
         const visible = views.filter((p) => p.phases[i] === "visible");
         const pair = visible.findIndex(
           (v, index) =>

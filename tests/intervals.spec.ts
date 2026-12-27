@@ -212,3 +212,24 @@ test("the assembled action must match the source in local frame coordinates", ()
   expect(matches(source, shifted(14), 24)).toBeFalsy();
   expect(selectInterval(transfer, 120, -1, true)).toBeUndefined();
 });
+
+test("a later reveal cannot appear before the first action and remain visible", () => {
+  const scene: IntervalScan = {
+    frames: 49,
+    fps: 24,
+    actions: [
+      { action: "lift", change: true },
+      { action: "watch", change: false },
+    ],
+    points: [
+      { frame: 0, phases: ["before", "absent"] },
+      { frame: 12, phases: ["during", "absent"] },
+      { frame: 24, phases: ["after", "absent"] },
+      { frame: 36, phases: ["after", "visible"] },
+      { frame: 48, phases: ["after", "visible"] },
+    ],
+  };
+  expect(selectInterval(scene, 49, 0)).toBeDefined();
+  scene.points[0].phases[1] = "visible";
+  expect(selectInterval(scene, 49, 0)).toBeUndefined();
+});
