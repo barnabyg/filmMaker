@@ -514,15 +514,28 @@ scored(
     );
     for (const n of [5, 6]) generator.outputOverrides.set(n, final);
     observer.uncertain = false;
+    generator.faults.holdHistory = 6;
+    try {
+      await expect(
+        pirateFinal(dir, { ...env, filmTimeoutMs: 8000 }, first.sha256),
+      ).rejects.toThrow(/timed out/);
+    } finally {
+      generator.release();
+    }
     await approve();
     expect(await load("draft-score.json")).toEqual(score);
     expect(await load("approval.json")).toMatchObject({ exceptions: review });
     const cost = await load("study.json");
     expect(cost).toMatchObject({
-      interventions: 2,
+      interventions: 3,
       decision: "pass",
       generatedPerDeliveredSecond: 2.025,
     });
+    expect(
+      cost.attempts.filter(
+        (r: { exceptionSeconds?: number }) => r.exceptionSeconds === 23,
+      ),
+    ).toHaveLength(1);
     expect(cost.usableFilmMs).toBeGreaterThan(0);
   },
 );

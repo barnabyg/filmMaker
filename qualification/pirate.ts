@@ -346,15 +346,14 @@ async function run(
     OPENAI_API_KEY: undefined,
   });
   const stop = new AbortController();
+  const newReview = existsSync(path.join(dir, "approval.json"))
+    ? undefined
+    : draft?.review.exceptions;
   const stats = {
     startedAt: Date.now(),
     samples: 0,
-    interventions: draft?.review.exceptions
-      ? 2
-      : draft || retry || repair
-        ? 1
-        : 0,
-    exceptionSeconds: draft?.review.exceptions?.reviewSeconds,
+    interventions: newReview ? 2 : draft || retry || repair ? 1 : 0,
+    exceptionSeconds: newReview?.reviewSeconds,
     repairedShot: repair?.position,
     previousAttempt: retry?.id,
   };
