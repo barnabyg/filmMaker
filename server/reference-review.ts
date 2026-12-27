@@ -1,5 +1,6 @@
 import type { Identity } from "../shared/identity.ts";
 import {
+  countConflict,
   identityFinding,
   identityQuestions,
   type IdentityProbe,
@@ -51,6 +52,7 @@ export async function inspectReferences(
           image,
           shot,
           feature: `multiple copies of ${prop.subject} together`,
+          counted: prop.subject,
           required: false,
         });
       if (!portrait && visibility.still)
@@ -127,19 +129,21 @@ export async function inspectReferences(
       digest: undefined,
     }),
   );
-  const results = questions.map(({ image, shot, feature, required }) => {
+  const results = questions.map((entry) => {
+    const { image, shot, feature, required } = entry;
     const i = unique.get(JSON.stringify([image.id, feature]));
     if (i === undefined)
       throw new StoryboardError("Missing reference question.");
     const present = report.assessments[2 * i]?.finding;
     const located = report.assessments[2 * i + 1]?.finding;
-    const verdict = referenceVerdict(
-      feature,
-      required,
-      present,
-      located,
-      report.issue,
-    );
+    const counted = "counted" in entry ? entry.counted : undefined;
+    const verdict =
+      counted &&
+      [present, located].some(
+        (a) => a && countConflict(counted, a.observation, a.verdict === "fail"),
+      )
+        ? "inconclusive"
+        : referenceVerdict(feature, required, present, located, report.issue);
     return {
       imageId: image.id,
       sha256: image.sha256,

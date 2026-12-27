@@ -120,6 +120,31 @@ export function identityQuestions(probe: IdentityProbe) {
   }));
 }
 
+// Explicit counts can veto a label. They cannot establish quantity by
+// themselves. Count the object, never its fittings or the number of views.
+export function countConflict(
+  subject: string,
+  observation: string,
+  expectOne: boolean,
+) {
+  const noun = subject
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu)
+    ?.at(-1);
+  if (!noun) return false;
+  const count = expectOne
+    ? "two|three|four|[2-9]|multiple|several"
+    : "one|single|1";
+  const object = expectOne ? `${noun}(?:s|es)|copies|duplicates` : noun;
+  const evidence = observation
+    .toLowerCase()
+    .replace(/\b(?:no|not|without) (?:multiple|two|several)\b/g, "");
+  return new RegExp(
+    `\\b(?:${count}) (?:[\\p{L}-]+ ){0,3}(?:${object})\\b`,
+    "u",
+  ).test(evidence);
+}
+
 export function identityFinding(
   probe: IdentityProbe,
   support?: VisualCheck,
@@ -156,6 +181,16 @@ export function identityFinding(
     contradiction &&
     valid(support) &&
     valid(contradiction) &&
+    !(
+      probe.attribute === "quantity" &&
+      [support, contradiction].some((answer) =>
+        countConflict(
+          probe.subject,
+          answer.observation,
+          support.verdict === "pass",
+        ),
+      )
+    ) &&
     !conflicts(support.observation, contradiction.observation);
   // For concealment both questions ask about presence. A pair of
   // affirmative sightings is evidence against the planned restriction.

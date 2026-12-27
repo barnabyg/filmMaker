@@ -168,3 +168,34 @@ test("old libraries retain free-form identity names and significant internal spa
   expect(state.entries).toHaveLength(2);
   expect(identityProbes([state], [[{ frame: 0, jpeg: "old" }]])).toEqual([]);
 });
+
+test("quantity labels cannot overrule an explicit count of the named object", () => {
+  const [state] = checkContinuity([
+    shot(fact("Red box", "prop identity", "brass trim")),
+  ]);
+  const quantity = identityProbes([state], [[{ frame: 0, jpeg: "view" }]]).find(
+    (p) => p.attribute === "quantity",
+  );
+  if (!quantity) throw Error("Missing count check");
+  const check = (observation: string, one: boolean) => {
+    const yes: VisualCheck = {
+      frame: 0,
+      status: "consistent",
+      verdict: "pass",
+      observation,
+    };
+    const no: VisualCheck = {
+      frame: 0,
+      status: "issue",
+      verdict: "fail",
+      observation,
+    };
+    return identityFinding(quantity, one ? yes : no, one ? no : yes).verdict;
+  };
+  expect(check("Two identical boxes stand together.", true)).toBe(
+    "inconclusive",
+  );
+  expect(check("A single red box sits on oak.", false)).toBe("inconclusive");
+  expect(check("Two identical boxes stand together.", false)).toBe("fail");
+  expect(check("One box with two dark bands on its lid.", true)).toBe("pass");
+});
