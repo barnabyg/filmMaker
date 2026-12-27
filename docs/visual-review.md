@@ -8,7 +8,9 @@ pwsh -File ./scripts/start-studio.ps1 -WithComfyUI
 
 Open the project at [the local studio](http://127.0.0.1:4173), then **Review & export → Inspect picture**. With no vision model configured, expect **Needs attention** and a strip of frames for each shot. Click a timecode to pause the current player on that frame. Times are minutes, seconds and frames from the beginning of this cut. Compare the last image of one shot to the first of the next. Change a source offset, wait for the new cut and inspect again. The old report disappears. Inspection never schedules a retake or approves a final.
 
-FFmpeg reads the assembled MP4, including the applied offsets, trims, framing and rate conversion. It takes opening, middle and closing images and up to four around the largest within-shot change in a 16 × 10 brightness grid. Tiny actions can be missed and a lighting change or a camera move can dominate. Review the moving footage too. A failed frame decode is a technical problem. A successful decode says nothing about whether an action happened.
+FFmpeg reads the assembled MP4, including the applied offsets, trims, framing and rate conversion. It samples the opening, quarter, middle, three-quarter and closing frames, then adds up to four frames around the largest within-shot change in a 16 × 10 brightness grid. Tiny actions can be missed and a lighting change or a camera move can dominate. Review the moving footage too. A failed frame decode is a technical problem. A successful decode says nothing about whether an action happened.
+
+The motion check flags a nearly still shot when all 160 grid cells remain within two brightness levels of the opening image throughout the shot, on a scale of 0 to 255. It also compares the two frames at each join. This evidence helps the evaluator check whether a planned movement or transition happened. It cannot establish identity or rule out small or colour-only changes. A planned hold may be correct.
 
 ## Optional evaluator
 
@@ -18,21 +20,30 @@ Set `FILMMAKER_VISION_MODEL` to the exact local `name:tag` from the server's inv
 
 The studio reserves its render slot, checks that Ollama is idle, hands off managed Qwen and asks the idle dedicated generator to release memory. It requires reported free GPU memory of at least the model size plus 2 GiB. This is an estimate and does not guarantee that the context will fit. Each call includes the current planned action, state and ordered JPEG samples, plus the previous plan and closing frame when available. The evaluator is asked to respect intentional discontinuities. It must cite a sampled frame for the action and one of the two boundary frames for each join. The studio requests [model unloading](https://docs.ollama.com/faq#how-do-i-keep-a-model-loaded-in-memory-or-make-it-unload-immediately) on success or failure and checks residency. If unavailable, inspect manually.
 
-**Download visual report** saves local JSON with the cut, revision, take IDs, frame rate, sampled frame numbers and any observations, model name and digest. The report omits the images. Observations can contain sensitive story details. Keep the report with the corresponding MP4 and storyboard. Results are advisory and limited to the current cut. This evaluator has no authority to promote or repair footage.
+## Read the score
 
-## Human calibration record
+The studio scores each shot and each join. A **Pass** requires a consistent finding for every event. A supported discrepancy gives **Fail** even with other events marked **Inconclusive**. If there are no failures but evidence is uncertain, the overall result is **Inconclusive**. Failures and uncertainty show **Needs attention**. A malformed reply, invalid frame citation or unavailable service leaves the picture inconclusive. The studio still displays any decoded samples. A successful render or decode cannot earn a passing score.
 
-**Unqualified.** No representative clips with independent human scores have been evaluated on the target machine. Browser fixtures validate evidence handling only. Dashes below mean unmeasured.
+With a local model configured, inspect a cut with a person moving between rooms. Click the timecode where the movement ends and compare it with the next opening frame. A supported direction reversal should show a failure at the relevant shot or join. A planned angle change preserving direction should pass when clearly visible. The studio shows finding counts. If evaluation stops partway through a cut, earlier validated findings survive. An interrupted review or an unload error prevents an overall pass. Review unclear cases if they matter for the next edit.
 
-| Case                 | Human check                                                | Scored | Missed critical errors | False alarms | Inconclusive |
-| -------------------- | ---------------------------------------------------------- | -----: | ---------------------: | -----------: | -----------: |
-| Omitted extension    | Brass telescope visibly lengthens before the captain looks |      0 |                      — |            — |            — |
-| Reversed entrance    | Cyclist crosses from outside to inside                     |      0 |                      — |            — |            — |
-| Changed character    | Same person across the join with the planned appearance    |      0 |                      — |            — |            — |
-| Incorrect prop state | Lamp becomes lit and stays lit on the next view            |      0 |                      — |            — |            — |
-| Intentional cut      | Planned change of time or angle is acceptable              |      0 |                      — |            — |            — |
+**Download visual report** saves the plan, continuity intent, cut, revision, take IDs, frame rate, frame numbers, score and observations in local JSON. The versioned evaluator identifier combines the picture check version, model tag and installed digest for validated results. Reports omit the images and may contain private story details. Keep each report with the corresponding MP4. Scores are advisory and never approve or replace a take.
 
-1. In an isolated library, retain representative passing and deliberately wrong cuts for each case. Include valid motivated changes in the continuity intent. Keep draft and final results separate. Record the workflow, dimensions, machine, software versions and model digest.
-2. Before revealing the evaluator output, have a person watch each selected interval and both sides of each join. Record cut ID, shot or join, timecode, case, expected event and human verdict (critical error, acceptable or uncertain).
-3. Run **Inspect picture** on that same cut. Save its report. Check the cited images and observation against the pre-recorded event. Count a critical error judged consistent or missed by an unrelated finding as a miss. Count an acceptable event incorrectly flagged as a false alarm. Record uncertain, missing or invalid results separately, including any critical events left unresolved.
-4. Record raw counts by case and retain the individual disagreements. Repeat after changes to sampling, prompts, model or render profile. Leave automatic decisions disabled pending independent qualification.
+## Known-answer controls
+
+Run the [local calibration procedure](calibration.md) after setting up the evaluator above. From the repository root, use PowerShell 7.
+
+```powershell
+npm.cmd run qualify:review -- picture
+```
+
+Each case has a fixed pair of original diagrams with identical plans. The model sees only plans and sampled frames. Each shot lasts two seconds at 24 fps, 512 × 288. The last two cases test the join between two shots.
+
+| Event     | Expected pass                                             | Deliberate failure                               |
+| --------- | --------------------------------------------------------- | ------------------------------------------------ |
+| Telescope | Nested sections slide out, more than doubling the length  | The telescope remains short                      |
+| Entrance  | A person crosses from the grass on the left into the room | The person walks outside instead                 |
+| Lamp      | A dark lamp lights up and stays bright                    | The lamp stays dark                              |
+| Identity  | The red coat, hat and face remain consistent              | A different person in blue replaces the original |
+| Time jump | A planned cut changes day to night                        | The next view stays in daylight                  |
+
+Report missed errors, false alarms and unresolved cases separately. A browser test with scripted responses exercises the scoring and review interface only. Real model performance on these simple diagrams can differ from performance on generated footage. Repeat calibration after changing the model, prompts, frame sampling or checks.

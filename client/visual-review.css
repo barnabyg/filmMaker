@@ -5,12 +5,16 @@
   padding-top: 16px;
   overflow-wrap: anywhere;
 }
-.visual-review [role="status"],
+.visual-review [data-verdict="inconclusive"],
 .visual-review [data-finding="uncertain"] {
   color: #ffda99;
 }
+.visual-review [data-verdict="fail"],
 .visual-review [data-finding="issue"] {
   color: #ffb5a8;
+}
+.visual-review [data-verdict="pass"] {
+  color: #a3ead1;
 }
 .evidence-frames {
   display: grid;

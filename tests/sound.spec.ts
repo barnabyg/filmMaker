@@ -466,11 +466,47 @@ test.describe("local transcription", () => {
     await (await download).saveAs(file);
     const report = JSON.parse(await readFile(file, "utf8"));
     expect(report.takeIds).toHaveLength(4);
+    expect(report.score).toEqual({ verdict: "fail", evaluator: "audio@1" });
+    expect(report.transcriber).toMatchObject({
+      modelSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+      cliSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
+    expect(JSON.stringify(report)).not.toContain("whisper-fixture.mjs");
     expect(report.findings).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           shot: 2,
+          start: 5.25,
+          end: 6.45,
+          check: "line",
+          verdict: "pass",
+        }),
+        expect.objectContaining({
+          shot: 2,
+          start: 5.25,
+          end: 6.45,
+          check: "speaker",
+          verdict: "inconclusive",
+        }),
+        expect.objectContaining({
+          shot: 2,
           start: 6.7,
+          check: "speaker",
+          verdict: "inconclusive",
+          observed: expect.stringMatching(/Possible speaker change/),
+        }),
+        expect.objectContaining({
+          shot: 3,
+          check: "line",
+          verdict: "fail",
+          observed: expect.stringMatching(/Possible language change/),
+        }),
+        expect.objectContaining({ shot: 4, check: "silence", verdict: "pass" }),
+        expect.objectContaining({
+          shot: 2,
+          start: 6.7,
+          check: "line",
+          verdict: "fail",
           kind: "problem",
           observed: expect.stringContaining("This is mine."),
         }),

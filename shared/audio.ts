@@ -1,6 +1,7 @@
 import type { Shot, Storyboard } from "./storyboard.ts";
 import { availableFrames, cutTimeline, type Cut } from "./film.ts";
 import type { Media } from "./types.ts";
+import type { Score, Verdict } from "./review-score.ts";
 
 export type AudioEdit = {
   gain: number;
@@ -46,16 +47,27 @@ export function hasSpeech(board: Storyboard, shot: Shot) {
 }
 
 export type AudioFinding = {
+  check: "join" | "silence" | "cue" | "line" | "speaker" | "track";
+  verdict: Verdict;
   shot: number;
   start: number;
   end: number;
   expected: string;
   observed: string;
+  activity?: Verdict;
+  words?: Verdict;
+  language?: Verdict;
   kind: "problem" | "uncertain" | "info" | "pass";
 };
 export type AudioReport = {
   cutId: number;
-  status: "needs-attention";
+  score: Score;
+  transcriber?: {
+    cliSha256: string;
+    modelSha256: string;
+    scripted: boolean;
+  };
+  status: "needs-attention" | "scored";
   findings: AudioFinding[];
 };
 

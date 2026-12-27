@@ -1,12 +1,25 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { cutTimeline, type Cut } from "../shared/film.ts";
-import type { VisualFrame, VisualReview } from "../shared/visual-review.ts";
+import {
+  visualChecks,
+  visualVersion,
+  type MotionEvidence,
+  type VisualCheck,
+  type VisualFrame,
+  type VisualReview,
+} from "../shared/visual-review.ts";
 import { filmPath } from "./assemble.ts";
 import { assessPicture } from "./local-vision.ts";
+import { reviewScore } from "../shared/review-score.ts";
 
 const run = promisify(execFile);
-async function decode(cut: Cut, filter: string, format: string[]) {
+async function decode(
+  file: string,
+  filter: string,
+  format: string[],
+  timeout: number,
+) {
   const { stdout } = await run(
     "ffmpeg",
     [
@@ -15,7 +28,7 @@ async function decode(cut: Cut, filter: string, format: string[]) {
       "error",
       "-xerror",
       "-i",
-      filmPath(cut),
+      file,
       "-map",
       "0:v:0",
       "-vf",
@@ -26,7 +39,7 @@ async function decode(cut: Cut, filter: string, format: string[]) {
       "pipe:1",
     ],
     {
-      timeout: 600000,
+      timeout,
       maxBuffer: 64 * 1024 * 1024,
       windowsHide: true,
       encoding: "buffer",
@@ -38,8 +51,23 @@ async function decode(cut: Cut, filter: string, format: string[]) {
 // Compare small luma grids inside each shot. A hard cut must never win
 // the search for the strongest movement in the following shot.
 const pixels = 16 * 10;
+// Compare every grid cell to the opening frame. Tiny changes can be codec
+// noise, while small or colour-only actions can escape this coarse check.
+function nearlyUnchanged(luma: Buffer, start: number, end: number) {
+  for (let n = start + 1; n < end; n++) {
+    for (let k = 0; k < pixels; k++) {
+      if (Math.abs(luma[start * pixels + k] - luma[n * pixels + k]) > 2)
+        return false;
+    }
+  }
+  return true;
+}
+
 function samples(luma: Buffer, start: number, end: number) {
-  const frames = new Set([start, Math.floor((start + end) / 2), end - 1]);
+  // Sample evenly even when a camera move dominates the motion peak.
+  const frames = new Set([start, end - 1]);
+  for (let k = 1; k < 4; k++)
+    frames.add(start + Math.floor((k * (end - start)) / 4));
   let peak = start,
     largest = 0;
   for (let n = start + 1; n < end; n++) {
@@ -58,24 +86,38 @@ function samples(luma: Buffer, start: number, end: number) {
   return [...frames].sort((a, b) => a - b);
 }
 
-async function sampleCut(cut: Cut) {
+async function sampleCut(cut: Cut, file: string, timeout: number) {
   const timeline = cutTimeline(cut);
-  const luma = await decode(cut, "scale=16:10,format=gray", ["-f", "rawvideo"]);
+  if (!timeline.length || timeline.some((s) => s.endFrame <= s.startFrame))
+    throw Error("Empty visual interval.");
+  const luma = await decode(
+    file,
+    "scale=16:10,format=gray",
+    ["-f", "rawvideo"],
+    timeout,
+  );
   if (luma.length !== pixels * (timeline.at(-1)?.endFrame ?? 0))
     throw Error("Frame count differs from the selected cut.");
   const shots = timeline.map((s) => samples(luma, s.startFrame, s.endFrame));
+  const motion = timeline.map(({ startFrame, endFrame }, i) => ({
+    still: nearlyUnchanged(luma, startFrame, endFrame),
+    unchangedJoin: i
+      ? nearlyUnchanged(luma, startFrame - 1, startFrame + 1)
+      : undefined,
+  }));
   const selection = shots
     .flat()
     .map((n) => `eq(n\\,${n})`)
     .join("+");
   const images = await decode(
-    cut,
+    file,
     `select=${selection},scale=416:416:force_original_aspect_ratio=decrease:force_divisible_by=2`,
     ["-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe"],
+    timeout,
   );
   let start = 0;
   const marker = Buffer.from([0xff, 0xd9]);
-  return shots.map((frames) =>
+  const sampled = shots.map((frames) =>
     frames.map((frame): VisualFrame => {
       const end = images.indexOf(marker, start);
       if (end < 0) throw Error("Missing evidence frame.");
@@ -84,13 +126,27 @@ async function sampleCut(cut: Cut) {
       return { frame, jpeg };
     }),
   );
+  return { shots: sampled, motion };
 }
 
 export async function inspectPicture(cut: Cut): Promise<VisualReview> {
-  const identity = { status: "needs-attention", cutId: cut.id } as const;
+  return assessVisual(cut, filmPath(cut));
+}
+
+export async function assessVisual(
+  cut: Cut,
+  file: string,
+  decodeTimeout = 600000,
+): Promise<VisualReview> {
+  const identity = {
+    status: "needs-attention",
+    cutId: cut.id,
+    score: { verdict: "inconclusive", evaluator: visualVersion },
+  } as const;
   let shots: VisualFrame[][];
+  let motion: MotionEvidence[];
   try {
-    shots = await sampleCut(cut);
+    ({ shots, motion } = await sampleCut(cut, file, decodeTimeout));
   } catch {
     return {
       ...identity,
@@ -99,12 +155,40 @@ export async function inspectPicture(cut: Cut): Promise<VisualReview> {
         "Technical check failed. Could not decode the selected frames. Check the exported MP4 and FFmpeg.",
     };
   }
+  const unavailable = (frame: number): VisualCheck => ({
+    verdict: "inconclusive",
+    status: "uncertain",
+    frame,
+    observation: "No validated observation available.",
+  });
+  const missing = (frames: VisualFrame[], i: number) => ({
+    shot: unavailable(frames[0].frame),
+    join: i ? unavailable(frames[0].frame) : undefined,
+  });
   try {
-    return { ...identity, shots, ...(await assessPicture(cut, shots)) };
+    const result = await assessPicture(cut, shots, motion);
+    const assessments = shots.map(
+      (frames, i) => result.assessments[i] ?? missing(frames, i),
+    );
+    const checks = visualChecks(assessments);
+    return {
+      cutId: cut.id,
+      shots,
+      ...result,
+      motion,
+      assessments,
+      ...reviewScore(
+        `${visualVersion}/${result.model}/${result.digest}`,
+        checks,
+        !result.issue && checks.length === 2 * shots.length - 1,
+      ),
+    };
   } catch (error) {
     return {
       ...identity,
       shots,
+      motion,
+      assessments: shots.map(missing),
       issue: `Visual evaluation unavailable. ${(error as Error).message} Check the frames and play the cut.`,
     };
   }

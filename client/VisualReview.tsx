@@ -1,11 +1,14 @@
-import { useState, type RefObject } from "react";
+import type { RefObject } from "react";
 import type { Cut } from "../shared/film.ts";
 import { checkContinuity } from "../shared/continuity.ts";
-import type {
-  VisualReview as Report,
-  VisualCheck,
+import { verdictLabels as labels } from "../shared/review-score.ts";
+import {
+  visualChecks,
+  visualVersion,
+  type VisualReview as Report,
+  type VisualCheck,
 } from "../shared/visual-review.ts";
-import { api } from "./api.ts";
+import type { CutChecks } from "./useCutChecks.ts";
 import "./visual-review.css";
 
 function timecode(frame: number, fps: number) {
@@ -15,7 +18,43 @@ function timecode(frame: number, fps: number) {
     .join(":");
 }
 
-function reportLink(cut: Cut, { shots, assessments, ...details }: Report) {
+function expectations(cut: Cut) {
+  const states = checkContinuity(cut.board.shots);
+  return cut.board.shots.map((shot, i) => ({
+    expected: [
+      shot.action || shot.prompt,
+      shot.startState && `Opening · ${shot.startState}`,
+      shot.endState && `Closing · ${shot.endState}`,
+      states[i].text,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    continuity: [shot.continuity, ...states[i].conditions.map((f) => f.reason)]
+      .filter(Boolean)
+      .join(" · "),
+  }));
+}
+
+function summary(report: Report) {
+  const checks = visualChecks(report.assessments);
+  const count = (verdict: VisualCheck["verdict"]) =>
+    checks.filter((item) => item.verdict === verdict).length;
+  return [
+    report.status === "needs-attention" && "Needs attention",
+    labels[report.score.verdict],
+    checks.length > 0 &&
+      `${count("pass")} passed, ${count("fail")} failed, ${count("inconclusive")} inconclusive`,
+    report.issue,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function reportLink(
+  cut: Cut,
+  { shots, assessments, ...details }: Report,
+  plans: ReturnType<typeof expectations>,
+) {
   const log = {
     ...details,
     revision: cut.board.revision,
@@ -24,6 +63,7 @@ function reportLink(cut: Cut, { shots, assessments, ...details }: Report) {
     pass: cut.pass ?? "film",
     shots: shots.map((frames, i) => ({
       shot: i + 1,
+      ...plans[i],
       id: cut.board.shots[i].id,
       frames: frames.map((image) => image.frame),
       assessment: assessments?.[i],
@@ -38,64 +78,59 @@ function reportLink(cut: Cut, { shots, assessments, ...details }: Report) {
 export function VisualReview({
   cut,
   player,
+  checks,
 }: {
   cut: Cut;
   player: RefObject<HTMLVideoElement | null>;
+  checks: CutChecks;
 }) {
-  const [report, setReport] = useState<Report>();
-  const [busy, setBusy] = useState(false);
-  const states = report && checkContinuity(cut.board.shots);
+  const { picture, audio } = checks;
+  const { report, pending: busy } = picture;
+  const plans = report ? expectations(cut) : [];
   function observed(check: VisualCheck | undefined) {
     if (!check) return;
-    const label = {
-      consistent: "Consistent",
-      issue: "Discrepancy",
-      uncertain: "Uncertain",
-    };
     return (
       <p data-finding={check.status}>
         <b>
-          {label[check.status]} · {timecode(check.frame, cut.settings.fps)}
+          {labels[check.verdict]} · {timecode(check.frame, cut.settings.fps)}
         </b>{" "}
         · {check.observation}
       </p>
     );
   }
-  async function inspect() {
-    setBusy(true);
-    setReport(undefined);
-    try {
-      setReport(
-        await api<Report>(`/api/projects/${cut.projectId}/visual-review`, {
-          cutId: cut.id,
-        }),
-      );
-    } catch (error) {
-      setReport({
-        cutId: cut.id,
-        status: "needs-attention",
-        shots: [],
-        issue: String(error),
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <section className="visual-review" aria-label="Visual review">
-      <button type="button" disabled={busy} onClick={inspect}>
+      <button
+        type="button"
+        disabled={busy || audio.pending}
+        onClick={() => {
+          void picture.run();
+          void audio.run();
+        }}
+      >
+        Score picture and sound
+      </button>{" "}
+      <button type="button" disabled={busy} onClick={picture.run}>
         {busy ? "Inspecting picture…" : "Inspect picture"}
       </button>
+      {picture.error && (
+        <p role="alert">Picture · Inconclusive · {picture.error}</p>
+      )}
+      {report && audio.report && (
+        <p>
+          Picture · {labels[report.score.verdict]} / Sound ·{" "}
+          {labels[audio.report.score.verdict]}
+        </p>
+      )}
       {report && (
         <>
-          <p role="status">
-            Needs attention ·{" "}
-            {report.issue ??
-              `${report.model} is uncalibrated. Confirm the observations manually.`}
+          <p role="status" data-verdict={report.score.verdict}>
+            {summary(report)}
           </p>
+          <p>Advisory picture score · {report.model ?? visualVersion}</p>
           <a
             download={`visual-cut-${cut.id}.json`}
-            href={reportLink(cut, report)}
+            href={reportLink(cut, report, plans)}
           >
             Download visual report
           </a>
@@ -108,20 +143,7 @@ export function VisualReview({
           {report.shots.map((frames, i) => {
             const shot = cut.board.shots[i];
             const assessment = report.assessments?.[i];
-            const expected = [
-              shot.action || shot.prompt,
-              shot.startState && `Opening · ${shot.startState}`,
-              shot.endState && `Closing · ${shot.endState}`,
-              states?.[i].text,
-            ]
-              .filter(Boolean)
-              .join(" · ");
-            const intent = [
-              shot.continuity,
-              ...(states?.[i].conditions.map((f) => f.reason) ?? []),
-            ]
-              .filter(Boolean)
-              .join(" · ");
+            const { expected, continuity: intent } = plans[i];
             return (
               <article key={shot.id}>
                 {i > 0 && (
@@ -130,11 +152,20 @@ export function VisualReview({
                       Join {i} → {i + 1}
                     </strong>
                     <p>{intent || "Compare the closing and opening states."}</p>
+                    {report.motion?.[i].unchangedJoin && (
+                      <p>Almost no brightness change across this cut.</p>
+                    )}
                     {observed(assessment?.join)}
                   </>
                 )}
                 <strong>Shot {i + 1}</strong>
                 <p>Expected · {expected}</p>
+                {report.motion?.[i].still && (
+                  <p>
+                    Almost no brightness change during this shot. Small
+                    movements may be missed.
+                  </p>
+                )}
                 {observed(assessment?.shot)}
                 <div className="evidence-frames">
                   {frames.map(({ frame, jpeg }) => {

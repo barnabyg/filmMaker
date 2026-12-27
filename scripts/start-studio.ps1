@@ -1,8 +1,9 @@
 #Requires -Version 7.0
-param([switch]$WithComfyUI, [switch]$NoBrowser)
+param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
+if ($WithReview -or $CalibrateReview) { $WithComfyUI = $true }
 if ($WithComfyUI) {
     $studioPort = [int]($env:FILMMAKER_PORT ?? '4173')
     if ($studioPort -lt 1 -or $studioPort -gt 65535 -or $studioPort -eq 8189) {
@@ -25,12 +26,16 @@ if ([version](& $nodePath -p 'process.versions.node') -lt [version]'24.24.0') {
     $nodePath = ($nodePath | Select-Object -Last 1).Trim()
 }
 $env:Path = (Split-Path $nodePath -Parent) + [IO.Path]::PathSeparator + $env:Path
+if ($CalibrateReview) {
+    & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -WithReview -CalibrateReview
+    exit 0
+}
 & npm.cmd ci
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & npm.cmd run build
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($WithComfyUI) {
-    & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -NoBrowser:$NoBrowser
+    & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -NoBrowser:$NoBrowser -WithReview:$WithReview
     exit 0
 }
 & $nodePath server/main.ts
