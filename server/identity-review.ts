@@ -141,7 +141,10 @@ export function countConflict(
   const object = expectOne ? `${noun}(?:s|es)|copies|duplicates` : noun;
   const evidence = observation
     .toLowerCase()
-    .replace(/\b(?:no|not|without) (?:multiple|two|several)\b/g, "");
+    .replace(
+      /\b(?:no|not|without|never shown (?:in|with)) (?:multiple|two|several)\b/g,
+      "",
+    );
   return new RegExp(
     `\\b(?:${count}) (?:[\\p{L}-]+ ){0,3}(?:${object})\\b`,
     "u",

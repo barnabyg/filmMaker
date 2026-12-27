@@ -197,6 +197,9 @@ test("quantity labels cannot overrule an explicit count of the named object", ()
   );
   expect(check("A single red box sits on oak.", false)).toBe("inconclusive");
   expect(check("Two identical boxes stand together.", false)).toBe("fail");
+  expect(
+    check("One box, never shown with multiple copies together.", true),
+  ).toBe("pass");
   expect(check("One box with two dark bands on its lid.", true)).toBe("pass");
 });
 
