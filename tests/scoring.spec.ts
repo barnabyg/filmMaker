@@ -115,3 +115,64 @@ test("a matching exclusion does not excuse an incorrect setting", () => {
     ).toBe("inconclusive");
   }
 });
+
+test("a second unrelated line does not mask unique speech or excuse unplanned repetitions", () => {
+  const line = (text: string, start: number): SpeechCheck => ({
+    line: {
+      text,
+      start,
+      end: start + 1,
+      shotId: "a",
+      language: "English",
+      voice: 1,
+      speaker: "Visitor",
+      offScreen: false,
+    },
+    start: 0,
+    end: 6,
+    finding: {
+      kind: "uncertain",
+      check: "line",
+      start,
+      end: start + 1,
+      shot: 1,
+      observed: "",
+      expected: text,
+      activity: "pass",
+    },
+  });
+  const hear = (checks: SpeechCheck[], ...parts: [string, number][]) => {
+    compareTranscript(
+      checks,
+      JSON.stringify({
+        result: { language: "en" },
+        transcription: parts.map(([text, t]) => ({
+          text,
+          offsets: { from: t * 1000, to: t * 1000 + 750 },
+        })),
+      }),
+    );
+    return checks.map((c) => c.finding);
+  };
+  expect(
+    hear([line("Hello", 1)], ["Hello", 1], ["Goodbye", 4])[0],
+  ).toMatchObject({ words: "pass", timing: "pass" });
+  expect(
+    hear(
+      [line("Hello", 1), line("Goodbye", 3)],
+      ["Hello", 1],
+      ["Goodbye", 5],
+    )[1],
+  ).toMatchObject({ words: "pass", timing: "fail", kind: "problem" });
+  expect(
+    hear(
+      [line("Hello", 1), line("Goodbye", 3)],
+      ["Hello", 1],
+      ["Goodbye", 3],
+      ["Hello", 5],
+    )[0].words,
+  ).toBeUndefined();
+  expect(
+    hear([line("Hello", 1), line("Goodbye", 3)], ["Hello", 3])[0].words,
+  ).toBeUndefined();
+});

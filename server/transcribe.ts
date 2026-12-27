@@ -52,6 +52,7 @@ export function compareTranscript(checks: SpeechCheck[], output: string) {
         !Number.isSafeInteger(offsets.to) ||
         offsets.from < 0 ||
         offsets.from >= offsets.to ||
+        offsets.from >= (end - start) * 1000 ||
         offsets.to > (end - start) * 1000 + 50
       )
         throw Error();
@@ -68,13 +69,35 @@ export function compareTranscript(checks: SpeechCheck[], output: string) {
     b: { start: number; end: number },
   ) => a.start < b.end && b.start < a.end;
   for (const { line, finding } of checks) {
-    const candidates =
-      checks.length === 1
-        ? segments
-        : segments.filter((s) => s.located && overlaps(s.located, finding));
-    const [match] = candidates;
+    const phrase = normalize(line.text);
+    const planned = checks.filter((c) => normalize(c.line.text) === phrase);
+    const exact = segments.filter((s) => normalize(s.text) === phrase);
+    const nearby = segments.filter(
+      (s) => s.located && overlaps(s.located, finding),
+    );
+    // A repeated phrase needs a unique planned window for each utterance.
+    // An unmatched extra repetition makes attribution unsafe across the shot.
+    const duplicate =
+      exact.length > planned.length ||
+      (exact.length > 1 &&
+        exact.some(
+          (s) =>
+            !s.located ||
+            planned.filter((c) => s.located && overlaps(s.located, c.finding))
+              .length !== 1,
+        ));
+    // A unique phrase can be located outside its window unless it belongs
+    // to a neighbour. Otherwise report the single utterance in this window.
+    const match =
+      exact.length === 1 && planned.length === 1
+        ? exact[0]
+        : nearby.length === 1
+          ? nearby[0]
+          : checks.length === 1 && segments.length === 1
+            ? segments[0]
+            : undefined;
     if (
-      candidates.length !== 1 ||
+      duplicate ||
       !match ||
       (checks.length > 1 &&
         (!match.located ||
