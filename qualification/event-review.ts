@@ -18,6 +18,8 @@ const questions = {
   burner:
     "Is the wick or burner at the bottom of the foreground lamp's glass chimney clearly in frame? If only the top of the lamp can be seen answer no.",
   lamp: "Is there a visible flame or a strong warm glow inside the glass of the foreground lamp? A reflection alone is not a flame. If the burner is hidden, answer uncertain.",
+  visibleFace:
+    "Can you see the eyes and nose of a person in this single photograph? Answer no for a cropped head or a view showing only a torso or hands.",
   traits:
     "Compare the person in photograph 2 with the portrait in photograph 1. Are the visible hair, facial hair and distinctive facial features consistent? Describe visible traits. If either face is obscured or too small to compare, answer unknown.",
   appearance:

@@ -95,7 +95,7 @@ async function loadDraft(dir: string) {
   const digest = createHash("sha256").update(raw).digest("hex");
   if (
     score.pass !== "draft" ||
-    score.version !== "pirate@1" ||
+    score.version !== "pirate@2" ||
     score.sha256 !== draft.sha256 ||
     score.cutId !== draft.cut.id ||
     draft.scoreSha256 !== digest

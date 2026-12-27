@@ -179,6 +179,7 @@ const scored = test.extend<{
     early: boolean;
     incomplete?: boolean;
     wrongPeople?: boolean;
+    cropped?: boolean;
     uncertain: boolean;
   };
 }>({
@@ -189,6 +190,7 @@ const scored = test.extend<{
       early: false,
       incomplete: false,
       wrongPeople: false,
+      cropped: false,
       uncertain: false,
     };
     const vision = createServer(async (req, res) => {
@@ -231,6 +233,7 @@ const scored = test.extend<{
         ship: observer.early ? 216 : 300,
         appearance: observer.wrongPeople ? 500 : 0,
         traits: 0,
+        visibleFace: observer.cropped ? 999 : 0,
       };
       const answer =
         observer.uncertain && question === "ship"
@@ -617,3 +620,30 @@ test("failed scoring preserves the error and evaluation cost without overwriting
   expect(await readFile(file, "utf8")).toBe("older result");
   expect(generator.submissions).toHaveLength(4);
 });
+scored(
+  "cropped faces cannot support a portrait match even if the comparison claims a match",
+  async ({ services, observer }, info) => {
+    test.setTimeout(900000);
+    services.reply = scoredPlan;
+    const { generator, planner } = services;
+    generator.faults.freeVram = 8 * 1024 ** 3;
+    generator.faults.unavailableQueue = true;
+    const env = {
+      backend: generator.url,
+      planner,
+      vision: observer,
+      filmTimeoutMs: 45000,
+    };
+    await mockDraft(generator);
+    const dir = info.outputPath("run");
+    observer.cropped = true;
+    await pirateDraft(dir, env);
+    const score = JSON.parse(
+      await readFile(info.outputPath("run", "draft-score.json"), "utf8"),
+    );
+    expect(score.events.traits.verdict).toBe("inconclusive");
+    expect(score.events.appearance.verdict).toBe("inconclusive");
+    expect(score.verdict).toBe("inconclusive");
+    expect(generator.submissions).toHaveLength(4);
+  },
+);

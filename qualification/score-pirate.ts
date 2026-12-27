@@ -40,6 +40,7 @@ for (const { startFrame, endFrame, portrait } of shots) {
   const middle = Math.floor((startFrame + endFrame) / 2);
   if (portrait) {
     probes.push(
+      { frame: middle, question: "visibleFace" },
       { frame: middle, question: "appearance", reference },
       { frame: middle, question: "traits", reference },
     );
@@ -98,6 +99,22 @@ if (!backend || !/^http:\/\/127\.0\.0\.1:\d+$/.test(backend))
 const sampling = sample(backend, stats, controller.signal);
 try {
   const picture = await observe(file, probes);
+  const visible = new Set(
+    picture.evidence
+      .filter((f) => f.question === "visibleFace" && f.value)
+      .map((f) => f.frame),
+  );
+  for (const sample of picture.evidence) {
+    if (sample.question !== "appearance" && sample.question !== "traits")
+      continue;
+    if (
+      !visible.has(sample.frame) ||
+      (typeof sample.comparedTo === "number" && !visible.has(sample.comparedTo))
+    ) {
+      sample.flag ??= "Missing a clear face in the comparison";
+      sample.value = null;
+    }
+  }
   const { assessVisual } = await import("../server/visual-review.ts");
   const { shots: framesByShot, ...plan } = await assessVisual(cut, file);
   const audio = await soundEvents(cut, file, false);
@@ -130,7 +147,7 @@ try {
       ? "inconclusive"
       : "pass";
   const report = {
-    version: "pirate@1",
+    version: "pirate@2",
     picture: visualVersion,
     eventsVersion: "events@3",
     evidenceRules: "evidence@2",
