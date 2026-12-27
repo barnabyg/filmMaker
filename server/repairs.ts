@@ -13,7 +13,7 @@ import { findTake, newTake, takePath } from "./takes.ts";
 import { randomInt } from "node:crypto";
 import { inventory, checkTake } from "./capabilities.ts";
 import type { Take } from "../shared/types.ts";
-import { checkSound } from "./sound-plan.ts";
+import { checkTiming } from "./sound-plan.ts";
 import { continuationImpacts } from "./continuations.ts";
 import { isDeepStrictEqual } from "node:util";
 import { existsSync } from "node:fs";
@@ -233,7 +233,7 @@ async function prepareRepair(
     candidate.takeIds[index] = repair.job.id;
     change = repair.change;
   }
-  checkSound(candidate.board, candidate.settings.fps, candidate);
+  checkTiming(candidate.board, candidate.settings.fps, candidate);
   // One changed source. continuationImpacts returns its children before descendants.
   for (const impact of impacts) {
     const original = findTake(cut.takeIds[impact.shot - 1]);

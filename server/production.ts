@@ -12,13 +12,14 @@ import {
   type ProductionSettings,
   type ReferenceCard,
 } from "../shared/production.ts";
-import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
+import { takeTiming } from "../shared/storyboard.ts";
+import { h3Profile } from "../shared/h3.ts";
 import {
   openingProfile,
   type ImageAsset,
   type TakeLora,
 } from "../shared/opening.ts";
-import { textProfile, type Project, type Take } from "../shared/types.ts";
+import type { Project, Take } from "../shared/types.ts";
 import {
   type CheckTarget,
   shotValidation,
@@ -189,15 +190,7 @@ export function shotTake(
         },
       );
   }
-  const timing =
-    profile === h3Profile.id
-      ? h3SettingsForDuration(shot.duration)
-      : profile === openingProfile.id
-        ? openingProfile.settings
-        : {
-            ...textProfile.settings,
-            frames: shot.duration <= 17 / 16 ? 17 : 81,
-          };
+  const timing = takeTiming(profile, shot.duration);
   const take: Take = {
     id: randomUUID(),
     shotId: shot.id,

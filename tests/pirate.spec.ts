@@ -14,6 +14,7 @@ import {
   test,
   mockDraft,
   piratePlan,
+  pirateClips,
   plan,
   beats,
 } from "./planning-fixture.ts";
@@ -29,17 +30,17 @@ test("retry failed prompt writing with the original outline and stills only", as
     request.stage === "expand" ? { shots: [] } : piratePlan(request);
   await expect(pirateDraft(dir, env)).rejects.toThrow();
   expect(generator.submissions).toHaveLength(2);
-  await mockDraft(generator);
+  await pirateClips(generator);
   services.reply = (request) =>
     request.stage === "outline" ? {} : piratePlan(request);
   await pirateDraft(dir, env, true);
-  expect(generator.submissions).toHaveLength(4);
+  expect(generator.submissions).toHaveLength(6);
   const report = JSON.parse(
     await readFile(info.outputPath("run", "draft.json"), "utf8"),
   );
   expect(report).toMatchObject({
     status: "awaiting review",
-    videoRenders: 2,
+    videoRenders: 4,
     interventions: 1,
   });
   expect(
@@ -60,7 +61,7 @@ test("retry failed prompt writing with the original outline and stills only", as
     },
     audio: { critical: "pass" },
   });
-  expect(score.shots).toHaveLength(2);
+  expect(score.shots).toHaveLength(4);
   expect(score.evaluationMs).toBeGreaterThan(0);
   await expect(pirateFinal(dir, env, report.sha256)).rejects.toThrow(
     /unresolved/,
@@ -68,7 +69,7 @@ test("retry failed prompt writing with the original outline and stills only", as
   await expect(pirateDraft(dir, env, true)).rejects.toThrow(
     /failed prompt writing/,
   );
-  expect(generator.submissions).toHaveLength(4);
+  expect(generator.submissions).toHaveLength(6);
 });
 
 test("pirate qualification records reference failure without approving a final", async ({
@@ -105,7 +106,7 @@ test("pirate qualification rejects scaled draft sources before approval", async 
   services.reply = piratePlan;
   const { generator, planner } = services;
   const small = await h3Clip(info.outputPath("wrong.mp4"), "256x144", "blue");
-  for (const n of [3, 4]) generator.outputOverrides.set(n, small);
+  for (const n of [3, 4, 5, 6]) generator.outputOverrides.set(n, small);
   await expect(
     pirateDraft(info.outputPath("run"), {
       backend: generator.url,
@@ -113,7 +114,7 @@ test("pirate qualification rejects scaled draft sources before approval", async 
       filmTimeoutMs: 45000,
     }),
   ).rejects.toThrow(/Shot 1.*512 × 288.*256 × 144/);
-  expect(generator.submissions).toHaveLength(4);
+  expect(generator.submissions).toHaveLength(6);
 });
 
 test("pirate timeout retains the last accepted render and measured seconds", async ({
@@ -162,7 +163,7 @@ test("pirate qualification flags a silent soundtrack before approval", async ({
     "blue",
     true,
   );
-  for (const n of [3, 4]) generator.outputOverrides.set(n, silent);
+  for (const n of [3, 4, 5, 6]) generator.outputOverrides.set(n, silent);
   await expect(
     pirateDraft(info.outputPath("run"), {
       backend: generator.url,
@@ -170,7 +171,7 @@ test("pirate qualification flags a silent soundtrack before approval", async ({
       filmTimeoutMs: 45000,
     }),
   ).rejects.toThrow(/silent soundtrack/);
-  expect(generator.submissions).toHaveLength(4);
+  expect(generator.submissions).toHaveLength(6);
 });
 
 const scored = test.extend<{
@@ -575,7 +576,7 @@ test("failed scoring preserves the error and evaluation cost without overwriting
     if (request.stage === "outline") writeFileSync(file, "older result");
     return piratePlan(request);
   };
-  await mockDraft(generator);
+  await pirateClips(generator);
   await expect(
     pirateDraft(info.outputPath("run"), {
       backend: generator.url,
@@ -590,7 +591,7 @@ test("failed scoring preserves the error and evaluation cost without overwriting
   expect(report.evaluationMs).toBeGreaterThan(0);
   expect(report.decision).toBe("unscored");
   expect(await readFile(file, "utf8")).toBe("older result");
-  expect(generator.submissions).toHaveLength(4);
+  expect(generator.submissions).toHaveLength(6);
 });
 scored(
   "cropped faces cannot support a portrait match even if the comparison claims a match",

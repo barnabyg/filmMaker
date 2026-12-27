@@ -30,6 +30,14 @@ Offline Qwen3-VL 4B reviewed the saved 960 × 544 deck stills from #88 against t
 
 In a separate text-only probe, local Qwen4 planned four five-second shots from the original scenario with simulated image services. Earlier attempts exposed invalid H3 assignments, a conflicting start state, an extra adjacent shot and false alarms about H3 shot numbering. The last plan staged the captain turning toward the sail, extending the telescope below his face and looking before the ship appeared. The continuity text also began extension during the sighting and the last shot still combined looking and revealing. Use these cases when testing [#97](https://github.com/barnabyg/filmMaker/issues/97). No video was submitted.
 
+### Check physical changes before generation
+
+Use the same **Plan timed beats** command and automatic reference option above. [#97](https://github.com/barnabyg/filmMaker/issues/97) also runs in **Make first cut**. Expect the captain to spot the clue, a steady view of the compact telescope lengthening below the face, a separate look through it, then a view of the ship. In the courier example check that the handover precedes departure, opening and discovery. In “A 40-second film. At dusk a cyclist parks outside a signal box, enters, lights a lamp and looks back at the bicycle.” check that the lamp stays lit and the bicycle stays outside.
+
+The planner first proposes an ordered sequence. Each moment needs one feasible shot. A visible change gets at least two seconds, with half a second on either side for the initial and final states. Other actions need at least one second. Profile minima can be longer. The studio checks the state change, preserves locks and verifies the actual prompts against the original sequence, camera, sightline, dialogue and visible intervals. It allows one correction per structured stage and one round of prompt repairs. An unresolved plan stops before video. Later trims or offsets that cut into a planned change require replanning. Existing boards without planned intervals remain editable. Manually assigned reference workflows keep their earlier planning path.
+
+The proposal shows the estimated source duration for one complete pass using each workflow’s generated frame count. Four five-second H3 shots estimate 40.5 s of footage, the same as the four measured takes in #88. Five four-second shots estimate 50.625 s. Neither estimate includes retries, reuse, stills or evaluation. Extra cuts can improve readability at a real cost. The planner and verifier use the same model and can share a mistake. A proposed motion still needs checking on the exported frames.
+
 ## Run the study
 
 Use this command in the repository root. It creates an isolated library, starts real generation and scores the draft. Allow the command to finish.

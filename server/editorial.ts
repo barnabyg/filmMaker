@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { effectiveInputs } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import type { Cut } from "../shared/film.ts";
-import { checkSound } from "./sound-plan.ts";
+import { checkTiming } from "./sound-plan.ts";
 import { requireContinuity, StoryboardError } from "./storyboard.ts";
 
 export function editorialSettings(cut?: Cut) {
@@ -57,7 +57,7 @@ export function editorialDraft(
     return;
   try {
     requireContinuity(board.shots);
-    checkSound(board, current.settings.fps, current);
+    checkTiming(board, current.settings.fps, current);
   } catch (error) {
     if (mode === "automatic" && error instanceof StoryboardError) return;
     throw error;

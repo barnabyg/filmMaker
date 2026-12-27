@@ -33,8 +33,8 @@ test("long film qualification checks both exports and withholds a verdict until 
 }, info) => {
   test.setTimeout(300000);
   const { generator, planner } = services;
-  services.reply = (request) =>
-    plan(
+  services.reply = (request) => {
+    const result = plan(
       request,
       [
         "parks the bike outside",
@@ -43,6 +43,28 @@ test("long film qualification checks both exports and withholds a verdict until 
         "looks back at the bicycle",
       ].map((action) => ({ ...beats[1], action })),
     );
+    if (result.moments) result.moments[2].kind = "change";
+    if (result.beats)
+      return {
+        ...result,
+        beats: result.beats.map((b, i) => ({
+          ...b,
+          state:
+            i >= 2
+              ? [
+                  {
+                    subject: "Lamp",
+                    attribute: "power",
+                    start: i === 2 ? "off" : "",
+                    change: i === 2 ? "ignites" : "",
+                    end: i === 2 ? "lit" : "",
+                  },
+                ]
+              : [],
+        })),
+      };
+    return result;
+  };
   const draft = await h3Clip(info.outputPath("d.mp4"), "512x288", "blue");
   const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "red");
   for (let n = 2; n <= 9; n++)
@@ -68,6 +90,12 @@ test("long film qualification checks both exports and withholds a verdict until 
     final: { media: { width: 1024, height: 576, frames: 960 } },
   });
   expect(generator.submissions).toHaveLength(9);
+  expect(generator.submissions[3]["136"].inputs.prompt).toMatch(
+    /off.*ignites.*lit/,
+  );
+  expect(generator.submissions[4]["136"].inputs.prompt).toContain(
+    "Lamp power is lit",
+  );
   const review = JSON.parse(
     await readFile(info.outputPath("study", "review.json"), "utf8"),
   );
@@ -134,9 +162,38 @@ async function courier(services: Services, info: TestInfo) {
         "discovers the ticking watch",
       ].map((action) => ({ ...beats[1], action })),
     );
+    if (result.moments)
+      for (const i of [1, 4]) result.moments[i].kind = "change";
     return request.stage === "outline"
       ? {
           ...result,
+          beats: result.beats?.map((b, i) => ({
+            ...b,
+            state: [
+              ...(i === 1 || i === 4
+                ? [
+                    {
+                      subject: "Box",
+                      attribute: "owner",
+                      start: i === 1 ? "courier" : "",
+                      change: i === 1 ? "passes to watchmaker" : "",
+                      end: i === 1 ? "watchmaker" : "",
+                    },
+                  ]
+                : []),
+              ...(i === 4
+                ? [
+                    {
+                      subject: "Box",
+                      attribute: "lid",
+                      start: "closed",
+                      change: "lifts",
+                      end: "open",
+                    },
+                  ]
+                : []),
+            ],
+          })),
           deliveries: [
             {
               line: 1,
@@ -175,6 +232,14 @@ test("long film qualification records a paused 60-second delivery without promot
     attempt: "first-pass",
   });
   expect(generator.submissions).toHaveLength(7);
+  const prompts = generator.submissions
+    .slice(1)
+    .map((g) => g["136"].inputs.prompt);
+  expect(prompts[1]).toContain("passes to watchmaker");
+  expect(prompts[2]).toContain("leaves");
+  expect(prompts[4]).toMatch(
+    /opens the box.*Box owner is watchmaker.*closed.*lifts.*open/s,
+  );
   expect(generator.submissions[1]["136"].inputs.prompt).toContain(
     "This is yours,",
   );

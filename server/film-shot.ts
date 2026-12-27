@@ -18,7 +18,7 @@ import {
 import { projectImages } from "./assets.ts";
 import { findTake, takePath } from "./takes.ts";
 import { shotTake } from "./production.ts";
-import { checkSound } from "./sound-plan.ts";
+import { checkTiming } from "./sound-plan.ts";
 import { inventory, checkTake } from "./capabilities.ts";
 import { InputError } from "./http.ts";
 import { randomInt } from "node:crypto";
@@ -119,7 +119,7 @@ export async function prepareShots(
   target?: typeof settings,
 ) {
   if (!board.shots.length) throw new InputError("Add a shot to the storyboard");
-  checkSound(board, settings.fps, sourceCut);
+  checkTiming(board, settings.fps, sourceCut);
   const required = new Set<string>();
   if (focus) {
     let source = board.shots.find((s) => s.id === focus);

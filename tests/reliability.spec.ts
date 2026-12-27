@@ -3,7 +3,7 @@ import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { test, mockDraft, piratePlan } from "./planning-fixture.ts";
+import { test, pirateClips, piratePlan } from "./planning-fixture.ts";
 import { pirateDraft } from "../qualification/pirate.ts";
 import { runQualification } from "./run-qualification.ts";
 import {
@@ -144,7 +144,7 @@ test("saved draft analysis verifies its bytes and leaves approval and the queue 
   test.setTimeout(900000);
   const { generator, planner } = services;
   services.reply = piratePlan;
-  await mockDraft(generator);
+  await pirateClips(generator);
   const dir = info.outputPath("study");
   await pirateDraft(dir, {
     backend: generator.url,
@@ -284,7 +284,7 @@ test("saved draft analysis verifies its bytes and leaves approval and the queue 
     expect(request).not.toMatch(
       /expected|premature|draft|pirate|before looking|answer key|\.mp4/i,
     );
-  expect(generator.submissions).toHaveLength(4);
+  expect(generator.submissions).toHaveLength(6);
   expect(await readFile(review, "utf8")).toBe(before);
 });
 
@@ -298,7 +298,7 @@ test("full qualification separates twelve sources from eight controls and blocks
   await mkdir(path.dirname(first), { recursive: true });
   const { generator, planner } = services;
   services.reply = piratePlan;
-  await mockDraft(generator);
+  await pirateClips(generator);
   await pirateDraft(first, {
     backend: generator.url,
     planner,
@@ -357,5 +357,5 @@ test("full qualification separates twelve sources from eight controls and blocks
   expect(
     report.controls.evaluators.map((e: { source: string }) => e.source),
   ).toEqual([4, 8, 0, 1].map((i) => report.development[i].sha256));
-  expect(generator.submissions).toHaveLength(4);
+  expect(generator.submissions).toHaveLength(6);
 });
