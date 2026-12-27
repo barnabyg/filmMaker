@@ -1,3 +1,4 @@
+import { referenceVerdict } from "../server/reference-evidence.ts";
 import { test, expect } from "@playwright/test";
 import { scoringControls } from "../qualification/scoring-controls.ts";
 import { compareTranscript, type SpeechCheck } from "../server/transcribe.ts";
@@ -95,4 +96,22 @@ test("one missing arm in a new angle cannot prove a bad handover or hide a visib
   expect(assessment.original?.join).toEqual(angle);
   expect(reconcileJoin(change, change, change).join?.verdict).toBe("fail");
   expect(reconcileJoin(match, match).join?.verdict).toBe("inconclusive");
+});
+test("a matching exclusion does not excuse an incorrect setting", () => {
+  const wrong: VisualCheck = {
+    status: "consistent",
+    verdict: "pass",
+    frame: 0,
+    observation: "Wooden floor instead of a counter, no objects.",
+  };
+  for (const observation of [
+    wrong.observation,
+    "Wooden floor, no objects.",
+    "Wooden counter is missing, no objects.",
+  ]) {
+    const answer = { ...wrong, observation };
+    expect(
+      referenceVerdict("wooden counter, no objects", true, answer, answer),
+    ).toBe("inconclusive");
+  }
 });

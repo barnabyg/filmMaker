@@ -12,13 +12,31 @@ function description(text: string, required: string) {
   )
     return text;
   const subject = text.replace(exclusion, "");
-  const terms = required
-    .replace(exclusion, "")
-    .toLowerCase()
-    .match(/[a-z]{4,}/g);
-  return terms?.some((word) =>
-    subject.toLowerCase().split(/\W+/).includes(word),
-  )
+  if (/\b(?:instead|rather|not|unlike|except|but|replaced)\b/i.test(subject))
+    return text;
+  const words = (s: string) =>
+    s
+      .toLowerCase()
+      .split(/\W+/)
+      .filter(
+        (word) =>
+          word &&
+          ![
+            "a",
+            "an",
+            "the",
+            "bare",
+            "empty",
+            "against",
+            "on",
+            "in",
+            "with",
+            "and",
+          ].includes(word),
+      );
+  const terms = words(required.replace(exclusion, ""));
+  const actual = new Set(words(subject));
+  return terms.length && terms.every((word) => actual.has(word))
     ? subject
     : text;
 }
