@@ -201,11 +201,10 @@ export async function pirateFinal(
     throw Error("Explicit approval must identify the exact draft.");
   if (score.verdict === "fail" || score.failed.length)
     throw Error("Failed evidence blocks approval.");
+  if (score.complete !== true)
+    throw Error("Evaluator coverage is unresolved. Pause for review.");
   const exceptions =
-    score.verdict === "inconclusive" &&
-    !score.issue &&
-    score.digest &&
-    score.unresolved.length
+    score.verdict === "inconclusive" && score.unresolved.length
       ? await reviewedExceptions(dir, draft, score.unresolved)
       : undefined;
   if (!exceptions && (score.verdict !== "pass" || score.unresolved.length))

@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { Verdict } from "../shared/review-score.ts";
 import { cutTimeline } from "../shared/film.ts";
 import { visualVersion } from "../shared/visual-review.ts";
 import { savedPirate } from "./saved-footage.ts";
@@ -105,7 +106,14 @@ try {
     traits: matchAll(picture.evidence.filter((f) => f.question === "traits")),
     clue: clue(picture.evidence),
   };
-  const checks: Record<string, string> = {
+  const complete = Boolean(
+    picture.digest &&
+      !picture.issue &&
+      !plan.issue &&
+      picture.digest === plan.digest,
+  );
+  const checks: Record<string, Verdict> = {
+    coverage: complete ? "pass" : "inconclusive",
     ...Object.fromEntries(
       Object.entries(events).map(([k, e]) => [k, e.verdict]),
     ),
@@ -114,7 +122,7 @@ try {
   };
   const failed = Object.keys(checks).filter((k) => checks[k] === "fail");
   const unresolved = Object.keys(checks).filter(
-    (k) => checks[k] === "inconclusive",
+    (k) => checks[k] !== "pass" && checks[k] !== "fail",
   );
   const verdict = failed.length
     ? "fail"
@@ -132,6 +140,7 @@ try {
     portraitHashes,
     shots,
     ...picture,
+    complete,
     plan: {
       ...plan,
       sampledFrames: framesByShot.map((frames) => frames.map((f) => f.frame)),
@@ -149,12 +158,7 @@ try {
     JSON.stringify(report, null, 2),
     { flag: "wx" },
   );
-  if (
-    verdict === "inconclusive" &&
-    !picture.issue &&
-    !plan.issue &&
-    picture.digest
-  ) {
+  if (verdict === "inconclusive" && complete) {
     const review = {
       cutId: cut.id,
       sha256,

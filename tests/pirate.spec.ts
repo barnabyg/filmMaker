@@ -172,13 +172,20 @@ test("pirate qualification flags a silent soundtrack before approval", async ({
 });
 
 const scored = test.extend<{
-  observer: { port: number; model: string; early: boolean; uncertain: boolean };
+  observer: {
+    port: number;
+    model: string;
+    early: boolean;
+    incomplete?: boolean;
+    uncertain: boolean;
+  };
 }>({
   observer: async ({ browserName }, use) => {
     const observer = {
       port: 0,
       model: `fixture:${browserName}`,
       early: false,
+      incomplete: false,
       uncertain: false,
     };
     const vision = createServer(async (req, res) => {
@@ -210,6 +217,8 @@ const scored = test.extend<{
         );
       }
       const question: string = data.format.required[0];
+      if (observer.incomplete && frame === 468 && question === "looking")
+        return res.end('{"done":true,"done_reason":"length"}');
       const first: Record<string, number> = {
         wheel: 0,
         sail: 48,
@@ -511,5 +520,34 @@ scored(
       generatedPerDeliveredSecond: 2.025,
     });
     expect(cost.usableFilmMs).toBeGreaterThan(0);
+  },
+);
+scored(
+  "an incomplete answer after a valid reveal still blocks approval",
+  async ({ services, observer }, info) => {
+    test.setTimeout(900000);
+    services.reply = scoredPlan;
+    const { generator, planner } = services;
+    generator.faults.freeVram = 8 * 1024 ** 3;
+    generator.faults.unavailableQueue = true;
+    const env = {
+      backend: generator.url,
+      planner,
+      vision: observer,
+      filmTimeoutMs: 45000,
+    };
+    await mockDraft(generator);
+    const dir = info.outputPath("run");
+    observer.incomplete = true;
+    await pirateDraft(dir, env);
+    const score = JSON.parse(
+      await readFile(info.outputPath("run", "draft-score.json"), "utf8"),
+    );
+    expect(score.verdict).toBe("inconclusive");
+    expect(score.unresolved).toContain("coverage");
+    await expect(pirateFinal(dir, env, score.sha256)).rejects.toThrow(
+      /unresolved/,
+    );
+    expect(generator.submissions).toHaveLength(4);
   },
 );
