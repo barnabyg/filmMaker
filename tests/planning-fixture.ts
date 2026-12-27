@@ -28,6 +28,7 @@ export const beats = [
 
 type Request = {
   stage: string;
+  protectDiscovery?: boolean;
   prompts?: { shot: number; prompt?: string }[];
   beats: ((typeof beats)[number] & {
     references?: { imageId: string; role: string }[];
@@ -36,9 +37,18 @@ type Request = {
 };
 
 export function plan(
-  { stage, beats: group, references, prompts }: Request,
+  { stage, beats: group, references, prompts, protectDiscovery }: Request,
   outline = beats,
 ) {
+  if (stage === "staging")
+    return {
+      moments: outline.map((b, i) => ({
+        action: b.action,
+        kind:
+          protectDiscovery && i === outline.length - 1 ? "reveal" : "action",
+        view: "scene",
+      })),
+    };
   if (stage === "outline")
     return {
       facts: "Cyclist at dusk",
@@ -60,6 +70,7 @@ export function plan(
   if (stage === "verify")
     return {
       issues: [],
+      staging: prompts?.map(({ shot }) => ({ shot, status: "pass" })),
       visibility: prompts?.map(({ shot }) => ({
         shot,
         eyeline: "pass",
@@ -221,6 +232,14 @@ export async function mockDraft(
     );
 }
 
+export async function pirateClips(generator: Services["generator"]) {
+  await mockDraft(generator);
+  for (const n of [3, 4])
+    generator.outputOverrides.set(
+      n + 2,
+      generator.outputOverrides.get(n) as Buffer,
+    );
+}
 export function piratePlan(request: Request) {
   const captain = {
     subject: "Captain",
@@ -233,18 +252,44 @@ export function piratePlan(request: Request) {
     details: "Ship on the horizon",
   };
   const outline = [
-    {
-      ...beats[0],
-      scene: "Wheel",
-      action: "spots a sail and extends a brass telescope",
-      pictures: [captain],
-    },
-    {
-      ...beats[1],
-      scene: "Horizon",
-      action: "sees another ship",
-      pictures: [sea],
-    },
-  ];
-  return plan(request, outline);
+    "spots a sail from the wheel",
+    "extends a brass telescope below his face",
+    "looks through the extended telescope",
+    "sees another ship",
+  ].map((action, i) => ({
+    ...beats[0],
+    duration: 5,
+    action,
+    scene: i === 3 ? "Horizon" : "Wheel",
+    pictures: i === 3 ? [sea] : [captain],
+  }));
+  const reply = plan(request, outline);
+  if (reply.moments)
+    return {
+      moments: reply.moments.map((m, i) => ({
+        ...m,
+        kind: ["action", "prepare", "use", "reveal"][i],
+        view: ["person", "detail", "person", "scene"][i],
+      })),
+    };
+  if (reply.beats)
+    return {
+      ...reply,
+      beats: reply.beats.map((b, i) => ({
+        ...b,
+        state:
+          i === 1 || i === 2
+            ? [
+                {
+                  subject: "Telescope",
+                  attribute: "length",
+                  start: i === 1 ? "short" : "",
+                  change: i === 1 ? "sections slide apart" : "",
+                  end: i === 1 ? "long" : "",
+                },
+              ]
+            : [],
+      })),
+    };
+  return reply;
 }

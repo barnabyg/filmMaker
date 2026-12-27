@@ -88,12 +88,15 @@ export async function reportPirate(dir: string) {
   const decision =
     latest?.outcome === "pass" && latest.pass === "draft"
       ? "awaiting approval"
-      : latest?.outcome;
+      : latest?.outcome === "pass" &&
+          attempts.some((a) => a.exceptionSeconds !== undefined)
+        ? "reviewed exception"
+        : latest?.outcome;
   const seconds = [...sources.values()];
   const costIncomplete = incomplete || seconds.includes(0);
   const generatedSeconds = seconds.reduce((a, b) => a + b, 0);
   const study = {
-    version: "pirate-cost@1",
+    version: "pirate-cost@2",
     attempts,
     decision,
     activeMs,

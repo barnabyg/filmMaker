@@ -39,7 +39,9 @@ export async function h3Clip(
       "-f",
       "lavfi",
       "-i",
-      `color=c=${color}:s=${size}:r=24:d=10.125`,
+      color === "motion"
+        ? `testsrc2=s=${size}:r=24:d=10.125`
+        : `color=c=${color}:s=${size}:r=24:d=10.125`,
       "-f",
       "lavfi",
       "-i",

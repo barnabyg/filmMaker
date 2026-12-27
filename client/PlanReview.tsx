@@ -12,6 +12,7 @@ import { resolveRuntime } from "../shared/timing.ts";
 import { h3Profile } from "../shared/h3.ts";
 import { CheckField } from "./CheckField.tsx";
 import {
+  takeTiming,
   shotIssue,
   type Brief,
   type Shot,
@@ -264,6 +265,21 @@ export function PlanReview({
         {shots.length} shots ·{" "}
         {Number(shots.reduce((n, s) => n + s.duration, 0).toFixed(3))} s
         proposed · target {brief.runtime} s
+        {shots.length > 0 && proposals.every((p) => !shotIssue(p.s)) && (
+          <>
+            {" "}
+            · Estimated source per pass{" "}
+            {Number(
+              proposals
+                .reduce((seconds, p) => {
+                  const timing = takeTiming(p.s.profile, p.s.duration);
+                  return seconds + timing.frames / timing.fps;
+                }, 0)
+                .toFixed(3),
+            )}{" "}
+            s
+          </>
+        )}
       </p>
       <div className="board-actions">
         {promptIds.length > 0 && (

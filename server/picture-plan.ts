@@ -236,11 +236,12 @@ export async function preparePictures(
     .get(projectId, revisionKey);
   const saved: Outline | undefined =
     pending && JSON.parse(String(pending.outline));
-  // Re-plan a pre-visibility batch, keeping its library available for reuse.
-  const outline =
-    saved && (!protect || saved.beats.every((b) => b.visibility))
-      ? saved
-      : await plan();
+  // Re-plan an older batch without staging or visibility, keeping its library available for reuse.
+  const outline = saved?.beats.every(
+    (b) => b.moment && (!protect || b.visibility),
+  )
+    ? saved
+    : await plan();
   const existing = projectImages(projectId);
   if (outline !== saved && !board.shots.length && !existing.length)
     reusePortraits(outline.beats);

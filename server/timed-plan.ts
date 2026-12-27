@@ -14,9 +14,12 @@ import type { Speech } from "./sound-plan.ts";
 import type { Picture } from "./references.ts";
 import type { Binding } from "../shared/production.ts";
 import { readPictures } from "./picture-plan.ts";
+import { minimum, type Moment } from "./staging.ts";
 import type { Visibility } from "./visibility.ts";
 
 export interface Beat {
+  moment?: Moment;
+  window?: { start: number; end: number };
   visibility?: Visibility;
   pictures?: Picture[];
   references?: Binding[];
@@ -55,6 +58,7 @@ export function allocateBeats(
   fps: number,
   outline: unknown,
   prepareReferences = false,
+  moments?: Moment[],
 ) {
   if (
     !outline ||
@@ -88,7 +92,11 @@ export function allocateBeats(
       );
     const seconds = locked
       ? duration
-      : Math.max(p.min, Math.min(p.max, Math.round(duration * p.fps) / p.fps));
+      : Math.max(
+          p.min,
+          minimum(moments?.[i]),
+          Math.min(p.max, Math.round(duration * p.fps) / p.fps),
+        );
     return {
       ...(prepareReferences &&
         !locked &&
@@ -134,6 +142,7 @@ export function allocateBeats(
     const desired = beat.duration + target / fps - seconds;
     const adjusted = Math.max(
       profile.min,
+      minimum(moments?.[i]),
       Math.min(profile.max, Math.round(desired * profile.fps) / profile.fps),
     );
     seconds += adjusted - beat.duration;

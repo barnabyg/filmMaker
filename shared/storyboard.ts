@@ -1,7 +1,7 @@
 import type { FilmPreset, H3Resolution } from "./native.ts";
 import type { Fact } from "./continuity.ts";
 import type { ProductionSettings, ReferenceCard } from "./production.ts";
-import { h3Profile } from "./h3.ts";
+import { h3Profile, h3SettingsForDuration } from "./h3.ts";
 import { openingProfile } from "./opening.ts";
 import { textProfile } from "./types.ts";
 export const shotFields = {
@@ -15,7 +15,20 @@ export const shotFields = {
   continuity: "Continuity intent",
   dialogue: "Shot dialogue",
 } as const;
+export const views = ["person", "detail", "scene"] as const;
+export interface Staging {
+  view: (typeof views)[number];
+  window?: { start: number; end: number };
+}
+export function takeTiming(profile: string, duration: number) {
+  return profile === h3Profile.id
+    ? h3SettingsForDuration(duration)
+    : profile === openingProfile.id
+      ? openingProfile.settings
+      : { ...textProfile.settings, frames: duration <= 17 / 16 ? 17 : 81 };
+}
 export type Shot = Record<keyof typeof shotFields, string> & {
+  staging?: Staging;
   state?: { facts: Fact[]; applied: string; preserve?: boolean };
   id: string;
   profile: string;

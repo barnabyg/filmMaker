@@ -11,6 +11,8 @@ import { parseSettings, dictionary, parseCard } from "./production.ts";
 import { effectiveInputs } from "../shared/production.ts";
 import { db } from "./store.ts";
 import {
+  views,
+  type Staging,
   blankStoryboard,
   shotFields,
   shotIssue,
@@ -151,6 +153,24 @@ export function parseShot(value: unknown): Shot {
   const fields = Object.fromEntries(
     Object.keys(shotFields).map((key) => [key, textField(s[key], key)]),
   ) as Pick<Shot, keyof typeof shotFields>;
+  let staging: Staging | undefined;
+  if (s.staging !== undefined) {
+    const data = record(s.staging);
+    const view = views.find((v) => v === data.view);
+    if (!view) throw new StoryboardError("Choose a valid shot view.");
+    staging = { view };
+    if (data.window !== undefined) {
+      const { start, end } = record(data.window);
+      if (
+        typeof start !== "number" ||
+        typeof end !== "number" ||
+        !Number.isFinite(end) ||
+        !(start >= 0 && end > start)
+      )
+        throw new StoryboardError("Invalid action interval.");
+      staging.window = { start, end };
+    }
+  }
   const state = s.state === undefined ? undefined : record(s.state);
   const input: Pick<Shot, "openingImageId" | "loraStrength" | "continuation"> =
     {};
@@ -193,6 +213,7 @@ export function parseShot(value: unknown): Shot {
   return {
     ...input,
     ...fields,
+    ...(staging && { staging }),
     ...(state && {
       state: {
         facts: parseFacts(state.facts),

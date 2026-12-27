@@ -1,3 +1,4 @@
+import { checkMotion } from "./staging.ts";
 import type { Brief, Performance, Storyboard } from "../shared/storyboard.ts";
 import { h3Profile } from "../shared/h3.ts";
 import { cutTimeline, defaultExport, type Cut } from "../shared/film.ts";
@@ -188,7 +189,14 @@ function cue(line: Speech) {
   return `${line.speaker} (S${line.voice})${line.offScreen ? " off-screen" : ""} speaks from ${line.start} to ${line.end} seconds: <d>[${line.language}] ${line.text}</d>`;
 }
 
-export function checkSound(board: Storyboard, fps: number, cut?: Cut) {
+export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
+  const timeline = cutTimeline({
+    board,
+    settings: { ...defaultExport, fps },
+    trims: cut?.trims,
+    sourceOffsets: cut?.sourceOffsets,
+  });
+  checkMotion(board, fps, timeline);
   const plan = board.brief.performances;
   if (!plan) return;
   const lines = suppliedLines(board.brief);
@@ -209,12 +217,7 @@ export function checkSound(board: Storyboard, fps: number, cut?: Cut) {
     throw new StoryboardError(
       "The dialogue or shot order changed. Plan timed beats again to assign every line.",
     );
-  const timeline = cutTimeline({
-    board,
-    settings: { ...defaultExport, fps },
-    trims: cut?.trims,
-    sourceOffsets: cut?.sourceOffsets,
-  });
+
   for (const [i, shot] of board.shots.entries()) {
     const assigned = plan.filter((line) => line.shotId === shot.id);
     const fail = (problem: string) => {

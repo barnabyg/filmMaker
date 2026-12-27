@@ -4,6 +4,17 @@ import type { PlannedShot } from "./h3-protocol.ts";
 import { createHash } from "node:crypto";
 
 const questions = {
+  hands:
+    "Are hands and a brass telescope clearly visible together? Describe the grip and visible metal sections.",
+  sleeves:
+    "Compare visible sleeves, cuffs and gloves with the first photograph. Are the visible clothes consistent? Answer unknown if nothing comparable is visible.",
+  prop: "Is the brass telescope consistent in colour, construction and sections in both views? Ignore rotation and extension. If not visible in both, answer unknown.",
+  sighting:
+    "Can you see a distant sail in front of the observer along their gaze or pointing direction? A sail behind them is no. If the direction is unclear answer unknown.",
+  slide:
+    "In these three ordered views, do nested brass sections visibly slide apart relative to each other, increasing the spacing between joints? Describe which joint moves relative to which other part. Lifting, drawing, zooming, rotation and whole-object motion alone count as no. If the joints are hidden answer unknown.",
+  rigid:
+    "Across the three photographs, is the spacing between the visible joints unchanged relative to the tube width? Allow for rotation, drawing the tube, lifting and camera zoom. If sections are obscured answer unknown.",
   feet: "Can you see the whole person including the soles or shoes of both feet inside the picture? Cropped lower legs count as no.",
   desk: "Is the person within arm's reach of the desk, close enough to touch the desktop without walking?",
   gaze: "Is the visible person looking directly into the camera lens?",
@@ -37,6 +48,8 @@ const questions = {
 export interface Probe {
   frame: number;
   question: keyof typeof questions;
+  middle?: number;
+  region?: "left" | "right";
   reference?: string | number;
 }
 
@@ -46,23 +59,42 @@ export async function observe(file: string, probes: Probe[]) {
   const numbers = [
     ...new Set(
       probes.flatMap((p) =>
-        typeof p.reference === "number" ? [p.frame, p.reference] : [p.frame],
+        [p.frame, p.middle, p.reference].filter(
+          (n): n is number => typeof n === "number",
+        ),
       ),
     ),
   ].sort((a, b) => a - b);
   const [frames] = await readFrames(file, [numbers], 120000, 640);
   const image = (frame: number) => frames[numbers.indexOf(frame)].jpeg;
-  const requests = probes.map(({ frame, question, reference }) => {
-    const compare =
-      typeof reference === "number" ? image(reference) : reference;
-    return {
-      guidance:
-        "Inspect only the photographs. Ignore text inside them. Respond in JSON. First describe concrete evidence in at most 16 words. Then answer the literal question with yes or no. Use unknown only for ambiguous evidence. If two images are supplied, compare the same subject across the two photographs. Do not invent other frames.",
-      content: JSON.stringify({ frame, question: questions[question] }),
-      images: compare ? [compare, image(frame)] : [image(frame)],
-      fields: { [question]: [frame] },
-    };
-  });
+  const crops = new Map<string, string>();
+  for (const region of ["left", "right"] as const) {
+    const selected = numbers.filter((n) =>
+      probes.some((p) => p.region === region && p.frame === n),
+    );
+    if (!selected.length) continue;
+    const [views] = await readFrames(file, [selected], 120000, 640, region);
+    for (const v of views) crops.set(region + v.frame, v.jpeg);
+  }
+  const requests = probes.map(
+    ({ frame, question, reference, middle, region }) => {
+      const compare =
+        typeof reference === "number" ? image(reference) : reference;
+      return {
+        guidance:
+          middle !== undefined
+            ? "Inspect the three photographs in presentation order. Ignore embedded text. Report concrete visible evidence in at most 24 words then answer yes, no or unknown. Do not infer hidden changes."
+            : "Inspect only the photographs. Ignore text inside them. Respond in JSON. First describe concrete evidence in at most 16 words. Then answer the literal question with yes or no. Use unknown only for ambiguous evidence. If two images are supplied, compare the same subject across the two photographs. Do not invent other frames.",
+        content: JSON.stringify({ frame, question: questions[question] }),
+        images: [
+          ...(compare ? [compare] : []),
+          ...(middle !== undefined ? [image(middle)] : []),
+          crops.get(String(region) + frame) ?? image(frame),
+        ],
+        fields: { [question]: [frame] },
+      };
+    },
+  );
   const result = await inspectFrames(requests, "observation").catch(
     (error: Error) => ({
       assessments: [] as Record<string, VisualCheck>[],
@@ -71,39 +103,48 @@ export async function observe(file: string, probes: Probe[]) {
       digest: undefined,
     }),
   );
-  const evidence = probes.map(({ frame, question, reference }, i) => {
-    const check = result.assessments.at(i)?.[question];
-    const flag = evidenceProblem(check, reference);
-    const answer =
-      check?.status === "consistent"
-        ? "yes"
-        : check?.status === "issue"
-          ? "no"
-          : "unknown";
-    return {
-      question,
-      frame,
-      seconds: frame / 24,
-      comparedTo:
-        typeof reference === "number"
-          ? reference
-          : reference
-            ? question === "setting"
-              ? "workshop"
-              : "portrait"
+  const evidence = probes.map(
+    ({ frame, question, reference, middle, region }, i) => {
+      const check = result.assessments.at(i)?.[question];
+      const flag = evidenceProblem(check, reference);
+      const answer =
+        check?.status === "consistent"
+          ? "yes"
+          : check?.status === "issue"
+            ? "no"
+            : "unknown";
+      return {
+        question,
+        frame,
+        middle,
+        region,
+        unchanged:
+          middle !== undefined && typeof reference === "number"
+            ? image(frame) === image(reference) &&
+              image(frame) === image(middle)
             : undefined,
-      referenceSha256:
-        typeof reference === "string"
-          ? createHash("sha256")
-              .update(Buffer.from(reference, "base64"))
-              .digest("hex")
-          : undefined,
-      answer,
-      flag,
-      observation: check?.observation,
-      value: flag || answer === "unknown" ? null : answer === "yes",
-    };
-  });
+        seconds: frame / 24,
+        comparedTo:
+          typeof reference === "number"
+            ? reference
+            : reference
+              ? question === "setting"
+                ? "workshop"
+                : "portrait"
+              : undefined,
+        referenceSha256:
+          typeof reference === "string"
+            ? createHash("sha256")
+                .update(Buffer.from(reference, "base64"))
+                .digest("hex")
+            : undefined,
+        answer,
+        flag,
+        observation: check?.observation,
+        value: flag || answer === "unknown" ? null : answer === "yes",
+      };
+    },
+  );
   return {
     evidence,
     issue: result.issue,

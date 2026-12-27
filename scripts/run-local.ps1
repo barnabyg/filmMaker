@@ -92,6 +92,11 @@ try {
         if ($LASTEXITCODE) { throw 'Pirate study stopped. Check the private study directory.' }
         return
     }
+    if ($Reliability -eq 'Temporal') {
+        & $NodePath qualification/temporal-controls.ts
+        if ($LASTEXITCODE) { throw 'Could not evaluate the temporal controls.' }
+        return
+    }
     if ($Reliability) {
         & $NodePath qualification/reliability.ts "--$($Reliability.ToLowerInvariant())"
         if ($LASTEXITCODE) { throw 'Could not evaluate the saved footage.' }

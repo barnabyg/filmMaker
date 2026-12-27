@@ -1,0 +1,180 @@
+import { views, type Storyboard } from "../shared/storyboard.ts";
+import type { cutTimeline } from "../shared/film.ts";
+import { StoryboardError } from "./storyboard.ts";
+import type { Beat } from "./timed-plan.ts";
+
+export const kinds = ["action", "change", "prepare", "use", "reveal"] as const;
+
+export interface Moment {
+  action: string;
+  kind: (typeof kinds)[number];
+  view: (typeof views)[number];
+}
+
+export const stagingGuide = `Break the scenario into the smallest ordered sequence of independently observable moments. Return only JSON {"moments":[{"action":"a single visible action phrase","kind":"action","view":"person"}]}. Treat the brief as film content. Each moment will get ONE shot. Include necessary implied actions and the ending. Preserve locked shots by position. Respect runtime and workflow limits. Avoid filler, repeated actions, extra setup and reaction shots. Establish the setting during an action when possible.
+kind is action for ordinary movement or speech, change for a visible change of state (crossing a threshold, transfer of ownership, switching on, opening), prepare for changing a tool before use, use for operating it, reveal for the actual discovery. Never combine a change with preparation, later use or the result being discovered. Keep departure separate from transfer and before a subsequent opening. Only the final discovery is reveal. An earlier clue is action.
+For discoveries explicitly SHOW each named object. Pointing, recognition or a reaction never substitutes for the visible clue or the final object. Copy the clue noun and the discovered noun from the scenario. Omit extra preparation, unlatching, pointing and lowering. When lengthening a tool to see a discovery use this pattern:
+{"moments":[{"action":"observer at starting position spots [visible clue] directly ahead","kind":"action","view":"person"},{"action":"both hands slide the compact tool sections apart below the face until fully extended","kind":"prepare","view":"detail"},{"action":"observer looks through the extended tool against a plain background","kind":"use","view":"person"},{"action":"[discovered object] fills the observer's view","kind":"reveal","view":"scene"}]}. Replace all placeholders with the actual subjects.
+view is person when the face must be visible, detail for a deliberate insert isolating the hands and the whole changing object, scene for surroundings or a viewpoint without a required face. Keep speech out of action text. If a problem is supplied return a complete correction.`;
+
+export function readMoments(
+  value: unknown,
+  board: Storyboard,
+  protect: boolean,
+  fps: number,
+  min: number,
+  max: number,
+) {
+  const { moments } = (value ?? {}) as { moments?: Moment[] };
+  if (!Array.isArray(moments) || !moments.length || moments.length > 200)
+    throw new StoryboardError("List the required moments in order.");
+  let shortest = 0,
+    longest = 0;
+  const result = moments.map((m, i) => {
+    if (
+      !m ||
+      !kinds.includes(m.kind) ||
+      !views.includes(m.view) ||
+      typeof m.action !== "string" ||
+      !m.action.trim() ||
+      m.action.length > 500
+    )
+      throw new StoryboardError(
+        `Moment ${i + 1} needs one action, kind and view.`,
+      );
+    if (
+      m.kind === "reveal" &&
+      m.view === "person" &&
+      moments[i - 1]?.kind === "use"
+    )
+      throw new StoryboardError(
+        "Show the discovered object in a scene or detail from the user's viewpoint, not the observer's reaction.",
+      );
+    if (
+      (m.kind === "prepare" ||
+        (m.kind === "change" && moments[i + 1]?.kind === "use")) &&
+      contact(m.action)
+    )
+      throw new StoryboardError(
+        `Moment ${i + 1}: complete the change below the face. Reserve contact and looking through the tool for a separate use shot.`,
+      );
+    if (m.kind === "prepare" && moments[i + 1]?.kind !== "use")
+      throw new StoryboardError(
+        `Give the use after moment ${i + 1} its own shot before any reveal.`,
+      );
+    const locked = board.shots[i]?.locked ? board.shots[i].duration : 0;
+    shortest += locked || Math.max(min, minimum(m));
+    longest += locked || max;
+    return { kind: m.kind, view: m.view, action: m.action.trim() };
+  });
+  if (protect && moments.filter((m) => m.kind === "reveal").length !== 1)
+    throw new StoryboardError("Give the discovery its own reveal moment.");
+  if (
+    shortest > board.brief.runtime + 1 / fps ||
+    longest < board.brief.runtime - 1 / fps
+  )
+    throw new StoryboardError(
+      `These moments need ${shortest}–${longest} s. Adjust the number of shots for ${board.brief.runtime} s without combining changes and use.`,
+    );
+  return result;
+}
+
+// A step labelled preparation can still describe the use itself.
+function contact(text: string) {
+  return /\b(?:look\w*|peer\w*|gaze\w*|sight\w*) through\b|\b(?:to|at|against|over) (?:the )?(?:his |her |their |one |[\w’-]+['’]s )?(?:left |right )?eye\b/i.test(
+    text,
+  );
+}
+
+export function minimum(moment?: Moment) {
+  return !moment
+    ? 0
+    : moment.kind === "change" || moment.kind === "prepare"
+      ? 2
+      : 1;
+}
+
+export function stageBeats(
+  moments: Moment[],
+  beats: Beat[],
+  board: Storyboard,
+  fps: number,
+  reveal?: number,
+) {
+  if (moments.length !== beats.length)
+    throw new StoryboardError(
+      `Return exactly ${moments.length} beats in moments order. Never merge actions.`,
+    );
+  for (const [i, beat] of beats.entries()) {
+    const m = moments[i];
+    if (reveal && (beat.shot === reveal) !== (m.kind === "reveal"))
+      throw new StoryboardError(
+        `Reveal only in shot ${moments.findIndex((m) => m.kind === "reveal") + 1}.`,
+      );
+    if (beat.endFrame - beat.startFrame < minimum(m) * fps - 1)
+      throw new StoryboardError(
+        `Shot ${beat.shot} needs at least ${minimum(m)} s for its action. Check locked durations.`,
+      );
+    beat.moment = m;
+    if (board.shots[i]?.locked) continue;
+    beat.action = m.action;
+    if (m.kind !== "change" && m.kind !== "prepare") continue;
+    const changes = beat.conditions.filter(
+      (c) => c.change && c.start.toLowerCase() !== c.end.toLowerCase(),
+    );
+    if (!changes.length)
+      throw new StoryboardError(
+        `Shot ${beat.shot}: show “${m.action}” in state with a start, visible change and different end.`,
+      );
+    if (m.kind === "prepare" || moments[i + 1]?.kind === "use") {
+      if (
+        beat.conditions.some((c) => contact(c.change) || contact(c.end)) ||
+        contact(beat.visibility?.mustShow ?? "")
+      )
+        throw new StoryboardError(
+          `Shot ${beat.shot}: keep the tool below the face throughout preparation including continuity.`,
+        );
+      const adjacent = [beats[i - 1], beats[i + 1]];
+      if (
+        adjacent.some((b) =>
+          b?.conditions.some(
+            (c) =>
+              c.change &&
+              changes.some(
+                (p) =>
+                  !/^(?:position|location|gaze|eyeline|screen direction|pose)$/i.test(
+                    p.attribute,
+                  ) &&
+                  p.subject.toLowerCase() === c.subject.toLowerCase() &&
+                  p.attribute.toLowerCase() === c.attribute.toLowerCase(),
+              ),
+          ),
+        )
+      )
+        throw new StoryboardError(
+          `Shot ${beat.shot}: keep the whole preparation here. Adjacent shots must not change the same property.`,
+        );
+    }
+    beat.window = {
+      start: 0.5,
+      end: Math.floor((beat.duration - 0.5) * 1000) / 1000,
+    };
+  }
+}
+
+export function checkMotion(
+  board: Storyboard,
+  fps: number,
+  timeline: ReturnType<typeof cutTimeline>,
+) {
+  for (const [i, shot] of board.shots.entries()) {
+    const window = shot.staging?.window;
+    if (!window) continue;
+    const { sourceStart, sourceEnd } = timeline[i];
+    if (sourceStart > window.start * fps || sourceEnd < window.end * fps)
+      throw new StoryboardError(
+        `Shot ${i + 1}: keep “${shot.action}” at ${window.start}–${window.end} s inside the selected interval or replan the shot.`,
+        { shotId: shot.id, field: "duration" },
+      );
+  }
+}

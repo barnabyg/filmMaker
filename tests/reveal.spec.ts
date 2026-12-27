@@ -194,7 +194,10 @@ test("missing visibility rules stop a discovery before preparing images", async 
   studio,
 }) => {
   await begin(page, studio);
-  studio.reply = () => ({ facts: "A discovery", beats: outline });
+  studio.reply = (req) =>
+    req.stage === "staging"
+      ? watch(req)
+      : { facts: "A discovery", beats: outline };
   await propose(page);
   await expect(
     page.getByRole("alert").filter({ hasText: /identify the discovery/i }),
@@ -296,6 +299,7 @@ test("an incompatible eyeline stops the cut even with literal action coverage an
     if (request.stage === "verify") {
       seen.push(request.prompts?.[0].prompt ?? "");
       return {
+        staging: reply.staging,
         issues: [{ shot: 1, action: "faces the box in front of her" }],
         visibility: [
           { shot: 1, eyeline: "issue", disclosure: "pass" },
@@ -375,6 +379,7 @@ for (const premature of [false, true]) {
           reviews.push(first);
           if (first?.prompt?.includes("Vessel hull is visible above the waves"))
             return {
+              staging: reply.staging,
               issues: [{ shot: 1, action: "spots a white sail above fog" }],
               visibility: [
                 { shot: 1, eyeline: "pass", disclosure: "issue" },

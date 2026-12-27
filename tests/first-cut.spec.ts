@@ -12,6 +12,7 @@ import {
   plan,
   mockDraft,
   piratePlan,
+  pirateClips,
 } from "./planning-fixture.ts";
 
 test("Make first cut renders the pirate draft after the filmmaker closes the browser", async ({
@@ -21,7 +22,7 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
   studio.reply = piratePlan;
   const { generator } = studio;
   generator.faults.holdFirst = true;
-  await mockDraft(generator);
+  await pirateClips(generator);
   const scenario =
     "A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.";
   await page.getByRole("button", { name: "Brief", exact: true }).click();
@@ -48,7 +49,7 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
   }
   await expect
     .poll(() => generator.submissions.length, { timeout: 60000 })
-    .toBe(4);
+    .toBe(6);
   const reopened = await context.newPage();
   await reopened.goto(url);
   await expect(
@@ -66,15 +67,29 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
   expect(
     Math.abs(frameNumbers(await mp4.body()).length - 480),
   ).toBeLessThanOrEqual(1);
-  expect(generator.submissions).toHaveLength(4);
+  expect(generator.submissions).toHaveLength(6);
   await expect(
     reopened.getByRole("button", { name: "Render final" }),
   ).toBeEnabled();
   const shots = generator.submissions.slice(2).map((g) => g["136"].inputs);
-  expect(shots[0].prompt).toContain("extends a brass telescope");
-  expect(shots[1].prompt).toContain("sees another ship");
+  expect(shots[0].prompt).toContain("spots a sail");
+  expect(shots[1].prompt).toContain("extends a brass telescope");
+  expect(shots[2].prompt).toContain("looks through the extended telescope");
+  expect(shots[2].prompt).toContain("Telescope length is long");
+  expect(shots[3].prompt).toContain("sees another ship");
   for (const shot of shots)
     expect(shot).toMatchObject({ width: 512, height: 288 });
+  await reopened.getByLabel("Review shot").selectOption({ index: 1 });
+  await reopened.getByLabel("Trim end (frames)").fill("24");
+  await reopened.getByRole("button", { name: "Apply trims" }).click();
+  await expect(
+    reopened
+      .getByText(
+        /keep .*extends a brass telescope.*inside the selected interval/i,
+      )
+      .first(),
+  ).toBeVisible();
+  expect(generator.submissions).toHaveLength(6);
 });
 
 test("Make first cut waits for review and promotes the saved draft after restart", async ({

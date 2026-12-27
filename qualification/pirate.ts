@@ -7,8 +7,9 @@ import type { Cut, FilmState } from "../shared/film.ts";
 import { reportPirate } from "./pirate-report.ts";
 import { runQualification } from "../tests/run-qualification.ts";
 import { startStudio, fixtureVision } from "../tests/studio.ts";
-import { visualChecks } from "../shared/visual-review.ts";
-import type { Fact } from "./event-review.ts";
+import { pirateVersion } from "./temporal.ts";
+import type { VisualAssessment } from "../shared/visual-review.ts";
+
 import type { Take } from "../shared/types.ts";
 import { sample } from "./h3-pairs.ts";
 import { prepareLocalLibrary, requireManagedPlanner } from "./local-studio.ts";
@@ -95,7 +96,7 @@ async function loadDraft(dir: string) {
   const digest = createHash("sha256").update(raw).digest("hex");
   if (
     score.pass !== "draft" ||
-    score.version !== "pirate@2" ||
+    score.version !== pirateVersion ||
     score.sha256 !== draft.sha256 ||
     score.cutId !== draft.cut.id ||
     draft.scoreSha256 !== digest
@@ -116,9 +117,9 @@ export async function repairPirate(dir: string, environment: Environment) {
     existsSync(path.join(dir, "approval.json"))
   )
     throw Error("Already approved or already attempted a repair.");
-  if (score.verdict !== "fail" || score.unresolved.length)
+  if (score.verdict !== "fail" || !score.failed.length || !score.complete)
     throw Error(
-      "Only a clear failure without unresolved evidence permits a selective retake.",
+      "Only a proven failure with complete evaluator coverage permits a selective retake.",
     );
   const positions = new Set<number>();
   function mark(frame: number) {
@@ -131,24 +132,39 @@ export async function repairPirate(dir: string, environment: Environment) {
   }
   for (const key of score.failed) {
     if (key === "plan") {
-      const failed = visualChecks(score.plan.assessments).filter(
-        (c) => c.verdict === "fail",
-      );
+      const checks: VisualAssessment[] = score.plan.assessments;
+      if (checks.some((c) => c.join?.verdict === "fail"))
+        throw Error("A failed join cannot identify one affected shot.");
+      const failed = checks.filter((c) => c.shot.verdict === "fail");
       if (!failed.length) throw Error("Missing failure location.");
-      for (const check of failed) mark(check.frame);
-    } else mark(score.events[key]?.frame);
-  }
-  // A single event verdict cites its first mismatch. Include every other
-  // failing comparison before concluding that one replacement can fix it.
-  for (const sample of score.evidence as Fact[]) {
-    if (
-      (sample.question === "appearance" || sample.question === "traits") &&
-      sample.value === false
-    )
-      mark(sample.frame);
+      for (const c of failed) mark(c.shot.frame);
+    } else if (key === "reveal" && score.earlyFrames?.length) {
+      for (const frame of score.earlyFrames) mark(frame);
+    } else if (
+      key === "appearance" ||
+      key === "traits" ||
+      key === "continuity"
+    ) {
+      if (!score.failedFrames?.length)
+        throw Error("Missing comparison locations.");
+      for (const frame of score.failedFrames) mark(frame);
+    } else
+      throw Error("The failure cannot be attributed to one affected shot.");
   }
   const [position] = positions;
   if (positions.size !== 1) throw Error("Repair requires one affected shot.");
+  const target = first.cut.board.shots[position - 1];
+  if (
+    !target ||
+    target.locked ||
+    target.continuation?.takeId ||
+    first.cut.board.shots.some(
+      (s) => s.continuation?.shotId === target.id && !s.continuation.takeId,
+    )
+  )
+    throw Error(
+      "A locked shot or dependent continuation cannot be changed in one selective retake.",
+    );
   const repair = path.join(dir, "repair");
   await mkdir(repair);
   // Preserve the first selection, its exports and its score. The studio is stopped.
