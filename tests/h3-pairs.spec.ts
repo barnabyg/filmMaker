@@ -34,7 +34,9 @@ test("a stalled H3 fixture releases its studio library on the fixture deadline",
 test("H3 study retains a failed draft, renders every final and saves matched inputs and playable takes", async ({
   page,
 }, info) => {
-  test.setTimeout(900000);
+  // Allow ten studio submissions and teardown in addition to the bounded
+  // media fixtures, validation subprocesses and offline scoring phase.
+  test.setTimeout(25 * 60 * 1000);
   const generator = await startGenerator(info.outputPath("backend"));
   try {
     generator.outputOverrides.set(1, Buffer.from("bad draft"));
