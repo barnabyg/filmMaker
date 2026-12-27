@@ -4,13 +4,13 @@ import {
   type VisualCheck,
 } from "../shared/visual-review.ts";
 
-const limited =
+export const limited =
   /\b(?:occlu\w*|obscured|unclear|hidden|cropped|out of (?:the )?(?:frame|view)|not (?:visible|present|in (?:the )?frame)|cannot (?:see|be identified|tell|determine)|no visible|no longer visible|arm (?:gone|disappears)|angle alone)\b/i;
 
 // These checks can veto agreement, never infer a match on their own.
 // Compare simple explicit claims only. An unrecognised construction
 // cannot be used to assign an owner.
-function conflicts(first: string, second: string) {
+export function conflicts(first: string, second: string) {
   const holders = (s: string) =>
     [
       ...s.matchAll(

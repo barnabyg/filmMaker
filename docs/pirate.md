@@ -2,6 +2,8 @@
 
 [Issue #88](https://github.com/barnabyg/filmMaker/issues/88) checks one prompt, automated evidence and one explicit decision to produce the final. It does not enable unattended promotion. The [paired study](h3-pairs-3090.md) did not establish that a successful draft predicts the final.
 
+See the [persistent identity study](persistent-identities.md) for the separate replay of the telescope and courier evidence.
+
 ## Prepare the workstation
 
 Use PowerShell 7 from the repository root on Windows 11. Install Node 24.24 or later, Chrome, FFmpeg and FFprobe. Install project dependencies once with `npm.cmd ci`. Reserve the RTX 3090 with 24 GiB of VRAM. Use the configured dedicated installation with ComfyUI 0.48.0 and the [Wan text and H3 weights](dedicated-comfyui.md#copy-the-weights). Leave the queue idle on loopback port 8189. This trial used the operator-selected `C:/ai/ComfyUI_windows_portable` because the D drive installation was absent.

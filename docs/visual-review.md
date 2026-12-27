@@ -1,5 +1,7 @@
 # Inspect a cut locally
 
+For boards with [persistent identities](persistent-identities.md), inspection also reports planned and observed details for recurring people, settings and props, plus any protected discovery.
+
 From the repository root in PowerShell 7, with the [Windows prerequisites](../README.md#check-the-studio-prerequisites), the dedicated filmMaker generator configured and a project containing a playable draft or finished film, launch with one command.
 
 ```powershell

@@ -167,6 +167,29 @@ export function VisualReview({
                   </p>
                 )}
                 {observed(assessment?.shot)}
+                {assessment?.identities?.map((item) => (
+                  <div
+                    key={JSON.stringify([
+                      item.subject,
+                      item.kind,
+                      item.attribute,
+                      item.expected,
+                    ])}
+                  >
+                    <strong>
+                      {item.subject} ·{" "}
+                      {item.kind === "identity" ? "identity" : item.attribute}
+                    </strong>
+                    <p>Planned · {item.expected}</p>
+                    <p>
+                      Observed across{" "}
+                      {item.frames
+                        .map((f) => timecode(f, cut.settings.fps))
+                        .join(", ")}
+                    </p>
+                    {observed(item)}
+                  </div>
+                ))}
                 <div className="evidence-frames">
                   {frames.map(({ frame, jpeg }) => {
                     const time = timecode(frame, cut.settings.fps);

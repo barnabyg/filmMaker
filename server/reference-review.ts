@@ -1,3 +1,10 @@
+import type { Identity } from "../shared/identity.ts";
+import {
+  countConflict,
+  identityFinding,
+  identityQuestions,
+  type IdentityProbe,
+} from "./identity-review.ts";
 import type { VisualCheck } from "../shared/visual-review.ts";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -20,6 +27,7 @@ export interface StillCheck {
   shot: number;
   visibility: Visibility;
   portrait: boolean;
+  props?: Identity[];
 }
 
 export class ReferenceUncertain extends StoryboardError {}
@@ -29,19 +37,29 @@ export async function inspectReferences(
   checks: StillCheck[],
   revision?: string,
 ) {
-  const questions = checks.flatMap(({ image, shot, visibility, portrait }) => {
-    const result = [];
-    if (visibility.conceal)
-      result.push({
-        image,
-        shot,
-        feature: visibility.conceal,
-        required: false,
-      });
-    if (!portrait && visibility.still)
-      result.push({ image, shot, feature: visibility.still, required: true });
-    return result;
-  });
+  const questions = checks.flatMap(
+    ({ image, shot, visibility, portrait, props }) => {
+      const result = [];
+      if (visibility.conceal)
+        result.push({
+          image,
+          shot,
+          feature: visibility.conceal,
+          required: false,
+        });
+      for (const prop of props ?? [])
+        result.push({
+          image,
+          shot,
+          feature: `multiple copies of ${prop.subject} together`,
+          counted: prop.subject,
+          required: false,
+        });
+      if (!portrait && visibility.still)
+        result.push({ image, shot, feature: visibility.still, required: true });
+      return result;
+    },
+  );
   if (!questions.length) return [];
   const images = new Map<string, string>();
   for (const { image } of questions) {
@@ -75,6 +93,35 @@ export async function inspectReferences(
       fields: { finding: [0] },
     }));
   });
+  // A later state needs its own still, but not a different object. Compare
+  // the new file to the first view even across intervening cutaways.
+  const anchors = new Map<string, string>();
+  const compared = new Set<string>();
+  const pairs = [];
+  for (const { shot, image, props } of checks) {
+    for (const { subject, id, appearance } of props ?? []) {
+      const anchor = anchors.get(id);
+      if (!anchor) anchors.set(id, image.id);
+      const key = JSON.stringify([id, image.id]);
+      if (!anchor || anchor === image.id || compared.has(key)) continue;
+      compared.add(key);
+      const probe: IdentityProbe = {
+        subject,
+        shot,
+        kind: "identity",
+        attribute: "appearance",
+        expected: appearance,
+        anchor: 0,
+        views: [anchor, image.id].map((ref, frame) => ({
+          frame,
+          jpeg: images.get(ref) ?? "",
+        })),
+      };
+      const offset = requests.length;
+      requests.push(...identityQuestions(probe));
+      pairs.push({ offset, probe, anchor, imageId: image.id });
+    }
+  }
   const report = await inspectFrames(requests, "observation").catch(
     (error: Error) => ({
       assessments: [] as Record<string, VisualCheck>[],
@@ -83,19 +130,21 @@ export async function inspectReferences(
       digest: undefined,
     }),
   );
-  const results = questions.map(({ image, shot, feature, required }) => {
+  const results = questions.map((entry) => {
+    const { image, shot, feature, required } = entry;
     const i = unique.get(JSON.stringify([image.id, feature]));
     if (i === undefined)
       throw new StoryboardError("Missing reference question.");
     const present = report.assessments[2 * i]?.finding;
     const located = report.assessments[2 * i + 1]?.finding;
-    const verdict = referenceVerdict(
-      feature,
-      required,
-      present,
-      located,
-      report.issue,
-    );
+    const counted = "counted" in entry ? entry.counted : undefined;
+    const verdict =
+      counted &&
+      [present, located].some(
+        (a) => a && countConflict(counted, a.observation, a.verdict === "fail"),
+      )
+        ? "inconclusive"
+        : referenceVerdict(feature, required, present, located, report.issue);
     return {
       imageId: image.id,
       sha256: image.sha256,
@@ -107,6 +156,15 @@ export async function inspectReferences(
       verdict,
     };
   });
+  const comparisons = pairs.map(({ offset, probe, anchor, imageId }) => ({
+    anchor,
+    imageId,
+    finding: identityFinding(
+      probe,
+      report.assessments[offset]?.finding,
+      report.assessments[offset + 1]?.finding,
+    ),
+  }));
   db.prepare("INSERT INTO reference_checks VALUES(?,?,?)").run(
     projectId,
     Date.now(),
@@ -117,6 +175,7 @@ export async function inspectReferences(
       digest: report.digest,
       issue: report.issue,
       results,
+      comparisons,
     }),
   );
   const unknown = results.find((r) => r.verdict === "inconclusive");
@@ -124,5 +183,12 @@ export async function inspectReferences(
     throw new ReferenceUncertain(
       `Shot ${unknown.shot}: reference visibility uncertain for “${unknown.feature}”. ${report.issue ?? "Check the still or clarify the composition."}`,
     );
-  return results.filter((r) => r.verdict === "fail");
+  const failed = results.filter((r) => r.verdict === "fail");
+  if (!failed.length)
+    for (const { finding } of comparisons)
+      if (finding.verdict !== "pass")
+        throw new ReferenceUncertain(
+          `Shot ${finding.shot}: ${finding.subject} identity ${finding.verdict === "fail" ? "differs between references" : "is uncertain across references"}. ${finding.observation}`,
+        );
+  return failed;
 }
