@@ -174,6 +174,7 @@ test("pirate qualification flags a silent soundtrack before approval", async ({
 });
 
 const scored = test.extend<{
+  env: Parameters<typeof pirateDraft>[1];
   observer: {
     port: number;
     model: string;
@@ -184,6 +185,18 @@ const scored = test.extend<{
     uncertain: boolean;
   };
 }>({
+  env: async ({ services, observer }, use) => {
+    services.reply = scoredPlan;
+    const { generator, planner } = services;
+    generator.faults.freeVram = 8 * 1024 ** 3;
+    generator.faults.unavailableQueue = true;
+    await use({
+      backend: generator.url,
+      planner,
+      vision: observer,
+      filmTimeoutMs: 45000,
+    });
+  },
   observer: async ({ browserName }, use) => {
     const observer = {
       port: 0,
@@ -288,21 +301,12 @@ function scoredPlan(request: Parameters<typeof plan>[0]) {
 
 scored(
   "pirate qualification requires explicit approval and independently catches a premature final reveal",
-  async ({ services, observer }, info) => {
+  async ({ services, observer, env: environment }, info) => {
     test.setTimeout(900000);
-    services.reply = scoredPlan;
-    const { generator, planner } = services;
-    generator.faults.freeVram = 8 * 1024 ** 3;
-    generator.faults.unavailableQueue = true;
+    const { generator } = services;
     const draft = await h3Clip(info.outputPath("d.mp4"), "512x288", "blue");
     for (const n of [3, 4]) generator.outputOverrides.set(n, draft);
     const dir = info.outputPath("run");
-    const environment = {
-      backend: generator.url,
-      planner,
-      vision: observer,
-      filmTimeoutMs: 45000,
-    };
     await pirateDraft(dir, environment);
     expect(generator.submissions).toHaveLength(4);
     const load = async (file: string) =>
@@ -416,18 +420,9 @@ scored(
 );
 scored(
   "a failed draft blocks approval and a selective retake keeps the other shot and first evidence",
-  async ({ services, observer }, info) => {
+  async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
-    services.reply = scoredPlan;
-    const { generator, planner } = services;
-    generator.faults.freeVram = 8 * 1024 ** 3;
-    generator.faults.unavailableQueue = true;
-    const env = {
-      backend: generator.url,
-      planner,
-      vision: observer,
-      filmTimeoutMs: 45000,
-    };
+    const { generator } = services;
     await mockDraft(generator);
     const dir = info.outputPath("run");
     const load = async (...files: string[]) =>
@@ -477,18 +472,9 @@ scored(
 );
 scored(
   "only an ambiguous event can receive a separate timecoded review before explicit approval",
-  async ({ services, observer }, info) => {
+  async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
-    services.reply = scoredPlan;
-    const { generator, planner } = services;
-    generator.faults.freeVram = 8 * 1024 ** 3;
-    generator.faults.unavailableQueue = true;
-    const env = {
-      backend: generator.url,
-      planner,
-      vision: observer,
-      filmTimeoutMs: 45000,
-    };
+    const { generator } = services;
     await mockDraft(generator);
     const dir = info.outputPath("run");
     const load = async (file: string) =>
@@ -548,18 +534,9 @@ scored(
 );
 scored(
   "an incomplete answer after a valid reveal still blocks approval",
-  async ({ services, observer }, info) => {
+  async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
-    services.reply = scoredPlan;
-    const { generator, planner } = services;
-    generator.faults.freeVram = 8 * 1024 ** 3;
-    generator.faults.unavailableQueue = true;
-    const env = {
-      backend: generator.url,
-      planner,
-      vision: observer,
-      filmTimeoutMs: 45000,
-    };
+    const { generator } = services;
     await mockDraft(generator);
     const dir = info.outputPath("run");
     observer.incomplete = true;
@@ -577,18 +554,9 @@ scored(
 );
 scored(
   "multiple portrait mismatches cannot be repaired as a single failed shot",
-  async ({ services, observer }, info) => {
+  async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
-    services.reply = scoredPlan;
-    const { generator, planner } = services;
-    generator.faults.freeVram = 8 * 1024 ** 3;
-    generator.faults.unavailableQueue = true;
-    const env = {
-      backend: generator.url,
-      planner,
-      vision: observer,
-      filmTimeoutMs: 45000,
-    };
+    const { generator } = services;
     await mockDraft(generator);
     const dir = info.outputPath("run");
     observer.wrongPeople = true;
@@ -626,18 +594,9 @@ test("failed scoring preserves the error and evaluation cost without overwriting
 });
 scored(
   "cropped faces cannot support a portrait match even if the comparison claims a match",
-  async ({ services, observer }, info) => {
+  async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
-    services.reply = scoredPlan;
-    const { generator, planner } = services;
-    generator.faults.freeVram = 8 * 1024 ** 3;
-    generator.faults.unavailableQueue = true;
-    const env = {
-      backend: generator.url,
-      planner,
-      vision: observer,
-      filmTimeoutMs: 45000,
-    };
+    const { generator } = services;
     await mockDraft(generator);
     const dir = info.outputPath("run");
     observer.cropped = true;
