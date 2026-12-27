@@ -1,61 +1,61 @@
-# Review a 20-second pirate film
+# Qualify a 20-second pirate film
 
-This is the existing hardware driver for [#88](https://github.com/barnabyg/filmMaker/issues/88). It still uses a manual review sheet between passes. [#93 evaluates the existing drafts](evaluator-reliability.md) separately without submitting jobs or changing approval. Integrating that evidence with a fresh prompt-only draft, one explicit approval and independent final scoring remains part of #88.
+[Issue #88](https://github.com/barnabyg/filmMaker/issues/88) checks one prompt, automated evidence and one explicit decision to produce the final. It does not enable unattended promotion. The [paired study](h3-pairs-3090.md) did not establish that a successful draft predicts the final.
 
 ## Prepare the workstation
 
-Reserve the RTX 3090 (24 GiB) for this study. Use Windows 11, PowerShell 7, Node 24.24 or later, Chrome, FFmpeg and FFprobe on PATH. Install dependencies once with `npm.cmd ci` at the repository root. Run the dedicated `C:/ai/ComfyUI_windows_portable` installation with embedded Python and ComfyUI 0.48.0 on loopback port 8189. Install the [Wan text and H3 weights](dedicated-comfyui.md#copy-the-weights) for reference stills and video. Leave the queue empty.
+Use PowerShell 7 from the repository root on Windows 11. Install Node 24.24 or later, Chrome, FFmpeg and FFprobe. Install project dependencies once with `npm.cmd ci`. Reserve the RTX 3090 with 24 GiB of VRAM. Use the dedicated `C:/ai/ComfyUI_windows_portable` installation with ComfyUI 0.48.0 and the [Wan text and H3 weights](dedicated-comfyui.md#copy-the-weights). Leave the queue idle on loopback port 8189.
 
-Install KoboldCpp, the Qwen4-35B-A3B-Uncensored-Q4_K_M GGUF and `qwen4-35b-a3b.kcpps` under `C:/ai/kobold`. The preset must select that local model and port 5001. Leave that port free. The isolated studio starts and unloads Qwen4 as needed. Keep all footage, reviews and project data local.
+Install KoboldCpp, the Qwen4-35B-A3B-Uncensored-Q4_K_M GGUF and `qwen4-35b-a3b.kcpps` under `C:/ai/kobold`. The preset must select that local model and port 5001. Install the [offline evaluators](calibration.md). Leave ports 5001 and 11435 free. The launcher starts the local services and shuts down the ones it owns.
 
-## Start the draft
+## Run the study
 
-After GPU clearance, run this command from the repository root in PowerShell 7. It creates a fresh library and submits live reference and draft jobs.
+Use this command in the repository root. It creates an isolated library, starts real generation and scores the draft. Allow the command to finish.
 
 ```powershell
-$env:FILMMAKER_PIRATE_RETRY_DRAFT = $null; $env:FILMMAKER_PIRATE_RUN = $null; $env:COMFYUI_URL = 'http://127.0.0.1:8189'; $env:FILMMAKER_MANAGE_QWEN = '1'; $env:PLAYWRIGHT_CHANNEL = 'chrome'; npm.cmd run qualify:pirate
+pwsh -File ./scripts/start-studio.ps1 -Pirate
 ```
 
-Save the printed study directory under `projects/pirate`. The driver creates an empty project, chooses **Draft and review** and enters only this scenario.
+The studio receives only the following scenario with **Draft and review** selected.
 
 > A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.
 
-It closes Chrome after **Make first cut** starts. When the studio finishes, it reopens Chrome, checks playback and downloads `draft.mp4`. Expect a 512 × 288 draft at 24 fps with sound, within one frame of 480 frames. Both passes require a decoded audio peak above −50 dBFS. The driver checks the project has only the selected draft takes and verifies submitted dimensions, seeds, prompts and ordered reference hashes against ComfyUI history. It exits before any final render.
+Chrome closes after **Make first cut** starts. The studio continues working. A new browser opens the saved cut, plays it and downloads the export. Expect a 512 × 288 draft at 24 fps with sound, within one frame of 480 frames. The driver checks all project takes before approval. No final job is allowed during this phase.
 
-If **Writing prompts** failed after the stills were saved and no video was submitted, reuse the same study after checking the queue and reserving the GPU. From the same session use the following command. It archives the old report as `draft-attempt-<cut ID>.json` and retries through Brief. Include the earlier attempt when counting elapsed time and interventions.
+The command prints a private study directory under `projects/pirate`. Keep the evidence and footage there. Use that directory for any subsequent action.
 
-```powershell
-$env:FILMMAKER_PIRATE_RETRY_DRAFT = Read-Host 'Failed draft directory'; if ($env:FILMMAKER_PIRATE_RETRY_DRAFT) { try { npm.cmd run qualify:pirate } finally { $env:FILMMAKER_PIRATE_RETRY_DRAFT = $null } }
-```
+## Read the result
 
-## Review and approve
+- `draft.json` and `final.json` record the saved selection, generator submissions, seeds, ordered image hashes, times, sampled peak VRAM, media and failures. A successful export awaits an independent score. Both exports must play in Chrome and have a decoded audio peak above −50 dBFS.
+- `draft-score.json` and `final-score.json` contain separate evaluations of the actual exports. Check the overall verdict and the lists of failed and unresolved checks. The shot plan and join assessments use [picture review](evaluator-reliability.md). A positive plan assessment cannot overrule a failing event. Critical audio includes track and join problems. Background ambience is incidental. Levels alone cannot verify the identity of a sound.
+- The event checks use the [saved-footage evidence rules](evaluator-reliability.md) with a fresh sampling schedule from each cut. They compare the captain’s clothes and features with the portrait at the midpoint of shots that use it, and compare clothing across those shots. They sample the wheel and distant sail in the first half. Every half second from each shot boundary they check the eyepiece and a distinct ship with a hull and sail. They check for sliding sections within the same shot before looking. These samples can miss brief events. A gesture or an ambiguous order cannot establish success.
+- `study.json` separates attempts and records measured time including evaluation, interventions, peak sampled device memory and unique generated video seconds. Reused takes count once. The draft has its own export length. Only an exported final contributes delivered seconds. Time to a usable film remains unknown until the final passes with complete costs. Active time excludes waiting for approval, service setup, debugging and idle time. Keep separate failed study directories when totalling a campaign.
 
-Watch the whole draft locally with sound. In `draft-review.json`, record `pass`, `fail` or `inconclusive` for each criterion.
+## Continue only on the evidence
 
-- The captain is recognisable across views and spots a sail at the wheel.
-- The brass telescope visibly lengthens before he looks through it. Raising it alone fails.
-- The second ship is clearly revealed after that action.
-- Sound is audible and coherent across cuts.
-
-Record timecoded observations, positive `reviewSeconds` including replay and scoring, and set `watchedWithSound` to true. Keep the cut ID and file hash unchanged. Stop for any failure or uncertainty. **Only the human reviewer** can set `approveFinal` to true after every criterion passes.
-
-When authorised to use the GPU for the final, run this from the same PowerShell session at the repository root. Enter the exact study directory at the prompt.
+**Pass.** Once the filmmaker explicitly approves this selection, use the following command. Supplying the study directory here is the approval action. It can start expensive final renders.
 
 ```powershell
-$env:FILMMAKER_PIRATE_RUN = Read-Host 'Reviewed study directory'; if ($env:FILMMAKER_PIRATE_RUN) { npm.cmd run qualify:pirate }
+pwsh -File ./scripts/start-studio.ps1 -ApprovePirate (Read-Host 'Approved study directory')
 ```
 
-The driver restarts the isolated studio, checks that the reviewed bytes, cut and takes still match, then saves `approval.json` once before choosing **Render final**. If startup or preflight fails, correct the problem and rerun the same final command. With the same approval, it monitors an existing final job or submits once if the library still contains only the reviewed draft. It leaves existing final reviews intact.
+The driver checks the score and film digests, the cut and the selected takes against the isolated studio. It records the approval and submits through **Render final**. It verifies the final retains the selected seeds, prompts, references and draft links, and scores the 1024 × 576 export independently at the same frame rate and duration. If interrupted during rendering, the same command can rejoin an existing approved final without sending the jobs twice. Stop if the final fails or remains unresolved.
 
-The driver verifies the selected seeds, references, prompts, timing and draft links. Expect the draft to remain playable alongside a 1024 × 576 final at the same frame rate and duration. Watch `final.mp4` independently and complete `final-review.json` using the same criteria. A technical pass alone stays **awaiting review**.
+**Inconclusive.** Pause. For genuine ambiguities only, a local `draft-exceptions.json` can record optional review of the listed events. Watch the relevant intervals with sound. For each supported event set `seconds` to its timestamp, add a concrete `observation` and set `confirmed` to true. Record total `reviewSeconds`. Leave the file unchanged if uncertain. This counts as an intervention and preserves the original automated verdict. Explicit approval is still required. Missing evaluator services, failed checks and changed evidence cannot be cleared this way. An inconclusive final remains unqualified.
 
-## Report the result
+**Failure.** A failed draft cannot be approved. If all failures point to one shot with no unresolved evidence, the following command makes one fresh-seed retake in a copy of the stopped library. It checks that the other selections did not change. It exports and scores the repaired draft separately. Use the printed `repair` subdirectory for any subsequent approval. No automatic retry loop runs.
 
-Record first-pass outcomes for draft and final separately. Count a pass only with a verified export and passing human scores. Record failures and pauses with their reason. No automated repair is requested. Mark repairs as unattempted unless separately performed, then log their changed inputs, time, extra renders, interventions and scores separately. A fresh launch starts a new study.
+```powershell
+pwsh -File ./scripts/start-studio.ps1 -RepairPirate (Read-Host 'Failed study directory')
+```
 
-Each pass JSON records the environment, storyboard, take IDs, submitted graphs, generated reference metadata, video render count, elapsed milliseconds, samples and peak device VRAM in bytes. Timing includes browser startup, planning where applicable, rendering, transfer, assembly and polling until completion. Add human review time for total active time. Count approval as one intervention. Divide summed decoded source seconds across both passes by the final delivered seconds only when a usable final exists. On interruption the driver records the latest available job and takes. If `costIncomplete` is true, counts and seconds are known minimums. A null total means no snapshot was available. Failed media without a measured duration contributes no known seconds. Peaks use device total less free memory roughly once per second and can miss spikes.
+If prompt writing failed before any video submission, reuse the saved outline and stills with `-RetryPirate` and the failed study directory. The driver archives the previous attempt. Earlier manual review sheets are retained for historical studies and cannot authorize a new final.
 
-If a pass fails, times out or has an uncertain submission, inspect its JSON, the saved library and generator queue before taking further action. The driver never retries an approved final automatically. Retain the study directory outside Playwright's disposable output. Report aggregate findings without publishing footage.
+## Development replay for #88
+
+Before the fresh run, `-Reliability Development` replayed all twelve saved clips in 151.15 s. The original pirate draft failed appearance and continuity at 14 s. The portrait-reuse draft failed reveal order at 14 s, before the first sampled look at 16 s. Extension remained inconclusive in both. This replay submitted no renders and is excluded from the fresh qualification cost.
+
+The earlier plan combined physical extension, looking and discovering the vessel in a single ending. Guided planning now asks for distinct stages, early completion within the visible interval and a separate reveal with no premature background disclosure.
 
 ## RTX 3090 draft study, 26 December 2026
 

@@ -1,9 +1,11 @@
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import type { Cut, FilmState } from "../shared/film.ts";
+import { reportPirate } from "./pirate-report.ts";
+import { runQualification } from "../tests/run-qualification.ts";
 import { startStudio } from "../tests/studio.ts";
 import type { Take } from "../shared/types.ts";
 import { sample } from "./h3-pairs.ts";
@@ -28,20 +30,16 @@ interface Draft {
   sha256: string;
   takes: Take[];
   status: string;
+  scoreSha256: string;
+  repairedShot?: number;
+  submissions: Awaited<ReturnType<typeof h3Submission>>[];
 }
-
-const criteria = {
-  recognisableCaptain: "",
-  spotsSailAtWheel: "",
-  extendsBeforeLooking: "",
-  secondShipReveal: "",
-  sound: "",
-};
 
 type Environment = {
   backend: string;
   planner?: string;
   filmTimeoutMs?: number;
+  vision?: { model: string; port: number };
 };
 
 export async function pirateDraft(
@@ -79,32 +77,157 @@ export async function pirateDraft(
   return run(dir, environment);
 }
 
-export async function pirateFinal(dir: string, environment: Environment) {
+async function loadDraft(dir: string) {
   const load = async (file: string) =>
     JSON.parse(await readFile(path.join(dir, file), "utf8"));
   const draft: Draft = await load("draft.json");
-  const review = await load("draft-review.json");
   if (
     draft.status !== "awaiting review" ||
-    review.approveFinal !== true ||
-    review.watchedWithSound !== true ||
-    review.cutId !== draft.cut.id ||
-    review.sha256 !== draft.sha256 ||
-    Object.keys(criteria).some((k) => review[k] !== "pass") ||
-    !Number.isFinite(review.reviewSeconds) ||
-    review.reviewSeconds <= 0 ||
-    typeof review.observations !== "string" ||
-    !review.observations.trim() ||
     createHash("sha256")
       .update(await readFile(path.join(dir, "draft.mp4")))
       .digest("hex") !== draft.sha256
   )
+    throw Error("Explicit approval must identify the exact draft.");
+  const raw = await readFile(path.join(dir, "draft-score.json"));
+  const score = JSON.parse(raw.toString());
+  const digest = createHash("sha256").update(raw).digest("hex");
+  if (
+    score.pass !== "draft" ||
+    score.version !== "pirate@1" ||
+    score.sha256 !== draft.sha256 ||
+    score.cutId !== draft.cut.id ||
+    draft.scoreSha256 !== digest
+  )
     throw Error(
-      "Explicit approval requires a complete passing review of this draft with sound.",
+      "Draft evidence has changed. Check the saved score before approval.",
     );
+  return { draft, score, digest };
+}
+
+type Repair = { first: Draft; position: number };
+
+export async function repairPirate(dir: string, environment: Environment) {
+  const { draft: first, score } = await loadDraft(dir);
+  if (
+    first.repairedShot ||
+    existsSync(path.join(dir, "repair")) ||
+    existsSync(path.join(dir, "approval.json"))
+  )
+    throw Error("Already approved or already attempted a repair.");
+  if (score.verdict !== "fail" || score.unresolved.length)
+    throw Error(
+      "Only a clear failure without unresolved evidence permits a selective retake.",
+    );
+  const positions = new Set<number>();
+  for (const key of score.failed) {
+    const frame = score.events[key]?.frame;
+    const position = score.shots.find(
+      (s: { startFrame: number; endFrame: number }) =>
+        s.startFrame <= frame && frame < s.endFrame,
+    )?.shot;
+    if (!position) throw Error("No single shot identified for repair.");
+    positions.add(position);
+  }
+  const [position] = positions;
+  if (positions.size !== 1) throw Error("Repair requires one affected shot.");
+  const repair = path.join(dir, "repair");
+  await mkdir(repair);
+  // Preserve the first selection, its exports and its score. The studio is stopped.
+  await cp(path.join(dir, "library"), path.join(repair, "library"), {
+    recursive: true,
+    errorOnExist: true,
+    force: false,
+  });
+  await run(repair, environment, undefined, undefined, { first, position });
+  return repair;
+}
+
+async function retake(
+  url: string,
+  { first, position }: Repair,
+  timeout?: number,
+) {
+  const state = await get<FilmState>(
+    `${url}/api/projects/${first.cut.projectId}/films`,
+  );
+  expect(state.latest).toEqual(first.cut);
+  return withBrowser(async (page) => {
+    await reviewPage(page, url, first.cut.projectId);
+    await page.getByLabel(`Retake shot ${position}`, { exact: true }).check();
+    await page.getByLabel("Retake seed").selectOption("fresh");
+    await page.getByLabel("After batch succeeds").selectOption("automatic");
+    return submitFilm(page, "Render 1 marked shot", timeout);
+  });
+}
+
+async function reviewedExceptions(
+  dir: string,
+  draft: Draft,
+  unresolved: string[],
+) {
+  const file = path.join(dir, "draft-exceptions.json");
+  if (!existsSync(file)) return;
+  const review = JSON.parse(await readFile(file, "utf8"));
+  if (
+    review?.sha256 !== draft.sha256 ||
+    review.cutId !== draft.cut.id ||
+    !Number.isFinite(review.reviewSeconds) ||
+    review.reviewSeconds <= 0 ||
+    Object.keys(review.events ?? {}).length !== unresolved.length
+  )
+    return;
+  for (const key of unresolved) {
+    const check = review.events[key];
+    if (
+      check?.confirmed !== true ||
+      !Number.isFinite(check.seconds) ||
+      check.seconds < 0 ||
+      check.seconds >= 20 ||
+      typeof check.observation !== "string" ||
+      !check.observation.trim()
+    )
+      return;
+  }
+  return review;
+}
+
+export async function pirateFinal(
+  dir: string,
+  environment: Environment,
+  approvedSha256?: string,
+) {
+  const { draft, score, digest } = await loadDraft(dir);
+  if (!approvedSha256 || approvedSha256 !== draft.sha256)
+    throw Error("Explicit approval must identify the exact draft.");
+  if (score.verdict === "fail" || score.failed.length)
+    throw Error("Failed evidence blocks approval.");
+  const exceptions =
+    score.verdict === "inconclusive" &&
+    !score.issue &&
+    score.digest &&
+    score.unresolved.length
+      ? await reviewedExceptions(dir, draft, score.unresolved)
+      : undefined;
+  if (!exceptions && (score.verdict !== "pass" || score.unresolved.length))
+    throw Error("There is unresolved evidence. Pause for review.");
+  const review = {
+    cutId: draft.cut.id,
+    sha256: approvedSha256,
+    ...(exceptions && { exceptions }),
+    scoreSha256: digest,
+  };
   await access(path.join(dir, "library", "library.sqlite"));
-  if (existsSync(path.join(dir, "final-review.json")))
+  if (existsSync(path.join(dir, "final-score.json")))
     throw Error("Final already exported. Check saved evidence.");
+  const prior = path.join(dir, "final.json");
+  if (existsSync(prior)) {
+    const raw = await readFile(prior);
+    const previous = JSON.parse(raw.toString());
+    if (previous.sha256)
+      throw Error("Final already exported. Check saved evidence.");
+    const archive = path.join(dir, `final-attempt-${previous.startedAt}.json`);
+    if (!existsSync(archive)) await writeFile(archive, raw, { flag: "wx" });
+  }
   return run(dir, environment, { ...draft, review });
 }
 
@@ -113,7 +236,14 @@ async function reviewPage(page: Page, url: string, projectId: string) {
   await page.getByRole("button", { name: "Review & export" }).click();
 }
 
-type Approved = Draft & { review: object };
+type Approved = Draft & {
+  review: {
+    exceptions?: { reviewSeconds: number };
+    cutId: number;
+    sha256: string;
+    scoreSha256: string;
+  };
+};
 
 async function promote(
   url: string,
@@ -187,6 +317,7 @@ async function run(
   environment: Environment,
   draft?: Approved,
   retry?: Cut,
+  repair?: Repair,
 ) {
   const { backend, planner } = environment;
   const pass = draft ? "final" : "draft";
@@ -200,7 +331,13 @@ async function run(
   const stats = {
     startedAt: Date.now(),
     samples: 0,
-    interventions: draft || retry ? 1 : 0,
+    interventions: draft?.review.exceptions
+      ? 2
+      : draft || retry || repair
+        ? 1
+        : 0,
+    exceptionSeconds: draft?.review.exceptions?.reviewSeconds,
+    repairedShot: repair?.position,
     previousAttempt: retry?.id,
   };
   const sampling = sample(backend, stats, stop.signal);
@@ -211,9 +348,11 @@ async function run(
   async function snapshot(latest: Cut) {
     cut = latest;
     const all = await get<Take[]>(`${projectUrl}/takes`);
-    takes = all.filter((t) => !draft?.cut.takeIds.includes(t.id));
+    takes = all.filter((t) => !draft?.takes.some((prior) => prior.id === t.id));
     measured = true;
   }
+  const generated = () =>
+    takes.filter((t) => !repair?.first.cut.takeIds.includes(t.id));
   const report = () => ({
     ...stats,
     elapsedMs: Date.now() - stats.startedAt,
@@ -223,16 +362,16 @@ async function run(
     takes,
     costIncomplete:
       !measured ||
-      takes.some(
+      generated().some(
         (t) =>
           t.submission?.sentAt &&
           (!t.submission.promptId || !t.media?.frames || !t.media.fps),
       ),
     videoRenders: measured
-      ? takes.filter((t) => t.submission?.promptId).length
+      ? generated().filter((t) => t.submission?.promptId).length
       : null,
     generatedSeconds: measured
-      ? takes.reduce(
+      ? generated().reduce(
           (sum, t) =>
             sum +
             (t.media?.frames && t.media.fps ? t.media.frames / t.media.fps : 0),
@@ -243,17 +382,19 @@ async function run(
   });
   try {
     if (!planner) await requireManagedPlanner(app.url);
-    const job = draft
-      ? await promote(app.url, dir, draft, environment.filmTimeoutMs)
-      : retry
-        ? await retryPrompts(app.url, retry, environment.filmTimeoutMs)
-        : await firstCut(
-            app.url,
-            "Pirate captain",
-            scenario,
-            "Draft and review",
-            environment.filmTimeoutMs,
-          );
+    const job = repair
+      ? await retake(app.url, repair, environment.filmTimeoutMs)
+      : draft
+        ? await promote(app.url, dir, draft, environment.filmTimeoutMs)
+        : retry
+          ? await retryPrompts(app.url, retry, environment.filmTimeoutMs)
+          : await firstCut(
+              app.url,
+              "Pirate captain",
+              scenario,
+              "Draft and review",
+              environment.filmTimeoutMs,
+            );
     projectUrl = `${app.url}/api/projects/${job.projectId}`;
     cut = job;
     cut = await waitForFilm(
@@ -273,8 +414,30 @@ async function run(
         reviewDraft: true,
         target: { width: 1024, height: 576, fps: 24 },
       });
-    expect(takes).toHaveLength(cut.takeIds.length);
-    for (const take of takes) {
+    expect(takes).toHaveLength(cut.takeIds.length + (repair ? 1 : 0));
+    if (repair) {
+      expect(generated()).toHaveLength(1);
+      const i = repair.position - 1;
+      const old = repair.first.takes.find(
+        (t) => t.id === repair.first.cut.takeIds[i],
+      );
+      if (!old) throw Error("Missing original take.");
+      const [replacement] = generated();
+      expect(replacement).toMatchObject({
+        prompt: old.prompt,
+        shotId: old.shotId,
+        references: old.references,
+        settings: old.settings,
+      });
+      expect(replacement.seed).not.toBe(old.seed);
+      expect(cut.takeIds).toEqual(
+        repair.first.cut.takeIds.with(i, replacement.id),
+      );
+    }
+    const { takeIds } = cut;
+    const selected = takes.filter((t) => takeIds.includes(t.id));
+    expect(selected).toHaveLength(cut.takeIds.length);
+    for (const take of selected) {
       const index = cut.takeIds.indexOf(take.id);
       expect(index).toBeGreaterThanOrEqual(0);
       expect(take.settings).toMatchObject({ width, height });
@@ -317,7 +480,11 @@ async function run(
         24,
       );
       const submissions = await Promise.all(
-        takes.map((t) => h3Submission(page, backend, t)),
+        selected.map(
+          (t) =>
+            repair?.first.submissions.find((s) => s.id === t.id) ??
+            h3Submission(page, backend, t),
+        ),
       );
       return { ...exported, submissions };
     });
@@ -326,15 +493,6 @@ async function run(
       ...report(),
       elapsedMs,
       ...media,
-    });
-    await save(dir, `${pass}-review.json`, {
-      cutId: cut.id,
-      sha256: media.sha256,
-      ...criteria,
-      watchedWithSound: false,
-      observations: "",
-      reviewSeconds: null,
-      approveFinal: draft ? undefined : false,
     });
   } catch (error) {
     if (retry && !cut) throw error;
@@ -356,10 +514,43 @@ async function run(
         cut?.pauseRequested || cut?.status === "review" ? "paused" : "failed",
       error: error instanceof Error ? error.message : String(error),
     });
+    await reportPirate(dir);
     throw error;
   } finally {
     stop.abort();
     await sampling;
     await app.stop();
+  }
+  const evaluator = environment.vision;
+  try {
+    await runQualification(
+      ["qualification/score-pirate.ts", dir, pass],
+      3 * 3600000,
+      {
+        COMFYUI_URL: backend,
+        FILMMAKER_LIBRARY: path.join(dir, "evaluation"),
+        FILMMAKER_VISION_MODEL: planner
+          ? evaluator?.model
+          : process.env.FILMMAKER_VISION_MODEL,
+        FILMMAKER_VISION_PORT: planner
+          ? String(evaluator?.port)
+          : process.env.FILMMAKER_VISION_PORT,
+        FILMMAKER_WHISPER_CLI: planner ? "" : process.env.FILMMAKER_WHISPER_CLI,
+        FILMMAKER_WHISPER_MODEL: planner
+          ? ""
+          : process.env.FILMMAKER_WHISPER_MODEL,
+      },
+    );
+    const score = await readFile(path.join(dir, `${pass}-score.json`));
+    const evidence = JSON.parse(
+      await readFile(path.join(dir, `${pass}.json`), "utf8"),
+    );
+    await save(dir, `${pass}.json`, {
+      ...evidence,
+      scoreSha256: createHash("sha256").update(score).digest("hex"),
+      wallMs: Date.now() - stats.startedAt,
+    });
+  } finally {
+    await reportPirate(dir);
   }
 }

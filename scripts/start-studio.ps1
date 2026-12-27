@@ -1,10 +1,13 @@
 #Requires -Version 7.0
-param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [ValidateSet('Development','Full')][string]$Reliability)
+param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [ValidateSet('Development','Full')][string]$Reliability, [switch]$Pirate, [string]$ApprovePirate, [string]$RetryPirate, [string]$RepairPirate)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
+$actions = @($Pirate, $ApprovePirate, $RetryPirate, $RepairPirate) | Where-Object { $_ }
+$pirateMode = [bool]$actions
+if ($pirateMode -and ($ScoreH3Pairs -or $CalibrateReview -or $Reliability -or @($actions).Count -gt 1)) { throw 'Choose one pirate action.' }
 if (($ScoreH3Pairs -and $CalibrateReview) -or ($Reliability -and ($ScoreH3Pairs -or $CalibrateReview))) { throw 'Choose a single evaluation mode.' }
-if ($WithReview -or $CalibrateReview -or $ScoreH3Pairs -or $Reliability) { $WithComfyUI = $true }
+if ($pirateMode -or $WithReview -or $CalibrateReview -or $ScoreH3Pairs -or $Reliability) { $WithComfyUI = $true }
 if ($WithComfyUI) {
     $studioPort = [int]($env:FILMMAKER_PORT ?? '4173')
     if ($studioPort -lt 1 -or $studioPort -gt 65535 -or $studioPort -eq 8189) {
@@ -27,6 +30,16 @@ if ([version](& $nodePath -p 'process.versions.node') -lt [version]'24.24.0') {
     $nodePath = ($nodePath | Select-Object -Last 1).Trim()
 }
 $env:Path = (Split-Path $nodePath -Parent) + [IO.Path]::PathSeparator + $env:Path
+if ($pirateMode) {
+    $env:FILMMAKER_MANAGE_QWEN = '1'
+    $env:PLAYWRIGHT_CHANNEL = 'chrome'
+    $env:FILMMAKER_PIRATE_APPROVE = $ApprovePirate
+    $env:FILMMAKER_PIRATE_REPAIR = $RepairPirate
+    $env:FILMMAKER_PIRATE_RUN = $null
+    $env:FILMMAKER_PIRATE_RETRY_DRAFT = $RetryPirate
+    & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -WithReview -Pirate
+    exit 0
+}
 if ($CalibrateReview -or $ScoreH3Pairs -or $Reliability) {
     & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -WithReview -CalibrateReview:$CalibrateReview -ScoreH3Pairs $ScoreH3Pairs -Reliability $Reliability
     exit 0

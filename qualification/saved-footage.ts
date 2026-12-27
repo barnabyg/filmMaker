@@ -11,8 +11,11 @@ import { inspectMedia } from "../server/media.ts";
 const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 
-export async function savedPirate(dir: string) {
-  const file = path.resolve(dir, "draft.mp4");
+export async function savedPirate(
+  dir: string,
+  pass: "draft" | "final" = "draft",
+) {
+  const file = path.resolve(dir, `${pass}.mp4`);
   const {
     cut,
     takes,
@@ -23,13 +26,15 @@ export async function savedPirate(dir: string) {
     takes: Take[];
     submissions: { id: string; referenceHashes: string[] }[];
     sha256: string;
-  } = JSON.parse(await readFile(path.join(dir, "draft.json"), "utf8"));
+  } = JSON.parse(await readFile(path.join(dir, `${pass}.json`), "utf8"));
   if (hash(await readFile(file)) !== sha256)
     throw Error("Draft digest mismatch.");
   if (
     !uuid.test(cut.projectId) ||
     !Number.isSafeInteger(cut.id) ||
-    cut.pass !== "draft" ||
+    (pass === "draft"
+      ? cut.pass !== "draft"
+      : cut.pass === "draft" || !cut.approvedDraftId) ||
     cut.status !== "ready" ||
     cut.takeIds.length !== cut.board.shots.length ||
     cut.board.brief.scenario !==
@@ -44,7 +49,8 @@ export async function savedPirate(dir: string) {
     throw Error("Draft differs from its saved export.");
   const media = await inspectMedia(file);
   if (
-    media.frames !== 480 ||
+    Math.abs((media.frames ?? 0) - 480) > 1 ||
+    Math.abs(media.duration - 20) > 1 / 24 ||
     media.fps !== 24 ||
     cut.settings.fps !== 24 ||
     media.width !== cut.settings.width ||
@@ -85,6 +91,8 @@ export async function savedPirate(dir: string) {
     sha256,
     cut,
     reference,
+    takes,
+    frames: media.frames ?? 0,
     portraitHashes: [...portraits.keys()],
   };
 }

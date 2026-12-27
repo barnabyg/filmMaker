@@ -1,8 +1,20 @@
 import { expect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { frameNumbers, h3Clip } from "./footage.ts";
-import { pirateDraft, pirateFinal } from "../qualification/pirate.ts";
-import { test, mockDraft, piratePlan } from "./planning-fixture.ts";
+import {
+  pirateDraft,
+  pirateFinal,
+  repairPirate,
+} from "../qualification/pirate.ts";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import {
+  test,
+  mockDraft,
+  piratePlan,
+  plan,
+  beats,
+} from "./planning-fixture.ts";
 
 test("retry failed prompt writing with the original outline and stills only", async ({
   services,
@@ -33,6 +45,24 @@ test("retry failed prompt writing with the original outline and stills only", as
       await readFile(info.outputPath("run", "draft-attempt-1.json"), "utf8"),
     ),
   ).toMatchObject({ status: "failed", videoRenders: 0 });
+  const score = JSON.parse(
+    await readFile(info.outputPath("run", "draft-score.json"), "utf8"),
+  );
+  expect(score).toMatchObject({
+    pass: "draft",
+    sha256: report.sha256,
+    verdict: "inconclusive",
+    events: {
+      extension: { verdict: "inconclusive" },
+      reveal: { verdict: "inconclusive" },
+    },
+    audio: { critical: "pass" },
+  });
+  expect(score.shots).toHaveLength(2);
+  expect(score.evaluationMs).toBeGreaterThan(0);
+  await expect(pirateFinal(dir, env, report.sha256)).rejects.toThrow(
+    /unresolved/,
+  );
   await expect(pirateDraft(dir, env, true)).rejects.toThrow(
     /failed prompt writing/,
   );
@@ -141,104 +171,345 @@ test("pirate qualification flags a silent soundtrack before approval", async ({
   expect(generator.submissions).toHaveLength(4);
 });
 
-test("pirate qualification stops with local evidence for human review", async ({
-  services,
-}, info) => {
-  test.setTimeout(300000);
-  services.reply = piratePlan;
-  const { generator, planner } = services;
-  const draft = await h3Clip(info.outputPath("d.mp4"), "512x288", "blue");
-  for (const n of [3, 4]) generator.outputOverrides.set(n, draft);
-  const dir = info.outputPath("run");
-  const environment = { backend: generator.url, planner, filmTimeoutMs: 45000 };
-  await pirateDraft(dir, environment);
-  expect(generator.submissions).toHaveLength(4);
-  const load = async (file: string) =>
-    JSON.parse(await readFile(info.outputPath("run", file), "utf8"));
-  const run = await load("draft.json");
-  expect(run).toMatchObject({
-    status: "awaiting review",
-    generatedSeconds: 20.25,
-    deliveredSeconds: 20,
-    interventions: 0,
-    peakVramBytes: 6144,
-    media: {
-      width: 512,
-      height: 288,
-      frames: 480,
-      fps: 24,
-      streams: ["video", "audio"],
-    },
-  });
-  expect(frameNumbers(info.outputPath("run", "draft.mp4"))).toHaveLength(480);
-  const review = await load("draft-review.json");
-  expect(review).toMatchObject({
-    approveFinal: false,
-    cutId: run.cut.id,
-    sha256: run.sha256,
-  });
-  const promote = () => pirateFinal(dir, environment);
-  await expect(promote()).rejects.toThrow(/approval/);
-  const saveReview = (sha256: string) =>
-    writeFile(
-      info.outputPath("run", "draft-review.json"),
-      JSON.stringify({
-        ...review,
-        sha256,
-        approveFinal: true,
-        watchedWithSound: true,
-        recognisableCaptain: "pass",
-        spotsSailAtWheel: "pass",
-        extendsBeforeLooking: "pass",
-        secondShipReveal: "pass",
-        sound: "pass",
-        observations: "Fixture approval at 12 s",
-        reviewSeconds: 24,
-      }),
-    );
-  await saveReview("different movie");
-  await expect(promote()).rejects.toThrow(/approval/);
-  expect(generator.submissions).toHaveLength(4);
-  const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "red");
-  for (const n of [5, 6]) generator.outputOverrides.set(n, final);
-  await saveReview(run.sha256);
-  await expect(
-    pirateFinal(dir, { backend: generator.url, filmTimeoutMs: 45000 }),
-  ).rejects.toThrow(/managed Qwen4/);
-  expect(generator.submissions).toHaveLength(4);
-  generator.faults.holdHistory = 6;
-  try {
-    await expect(
-      pirateFinal(dir, { ...environment, filmTimeoutMs: 8000 }),
-    ).rejects.toThrow(/timed out/);
-    expect(await load("final.json")).toMatchObject({
-      status: "failed",
-      videoRenders: 2,
-      generatedSeconds: 10.125,
-      costIncomplete: true,
+const scored = test.extend<{
+  observer: { port: number; model: string; early: boolean; uncertain: boolean };
+}>({
+  observer: async ({ browserName }, use) => {
+    const observer = {
+      port: 0,
+      model: `fixture:${browserName}`,
+      early: false,
+      uncertain: false,
+    };
+    const vision = createServer(async (req, res) => {
+      if (req.url === "/api/show")
+        return res.end('{"model_info":{},"capabilities":["vision"]}');
+      if (req.url === "/api/tags")
+        return res.end(
+          JSON.stringify({
+            models: [{ name: observer.model, digest: "test", size: 1024 }],
+          }),
+        );
+      if (req.url === "/api/ps") return res.end('{"models":[]}');
+      if (req.url === "/api/generate") return res.end('{"done":true}');
+      let bytes = "";
+      for await (const chunk of req) bytes += chunk;
+      const data = JSON.parse(bytes);
+      const { frame, currentFrames } = JSON.parse(data.messages.at(-1).content);
+      if (currentFrames) {
+        const check = {
+          frame: currentFrames[0],
+          status: "consistent",
+          observation: "Recorded movement matches the planned action.",
+        };
+        return res.end(
+          JSON.stringify({
+            done: true,
+            message: { content: JSON.stringify({ shot: check, join: check }) },
+          }),
+        );
+      }
+      const question: string = data.format.required[0];
+      const first: Record<string, number> = {
+        wheel: 0,
+        sail: 48,
+        extension: 120,
+        looking: 240,
+        ship: observer.early ? 216 : 300,
+        appearance: 0,
+        traits: 0,
+      };
+      const answer =
+        observer.uncertain && question === "ship"
+          ? "unknown"
+          : frame >= first[question]
+            ? "yes"
+            : "no";
+      const evidence = {
+        answer,
+        observation: `Recorded fixture for ${question}`,
+      };
+      res.end(
+        JSON.stringify({
+          done: true,
+          message: { content: JSON.stringify({ [question]: evidence }) },
+        }),
+      );
     });
-  } finally {
-    generator.release();
-  }
-  await promote();
-  const finished = await load("final.json");
-  expect(finished).toMatchObject({
-    status: "awaiting review",
-    interventions: 1,
-    generatedSeconds: 20.25,
-    deliveredSeconds: 20,
-    cut: { approvedDraftId: run.cut.id },
-    media: { width: 1024, height: 576, frames: 480 },
-  });
-  expect(frameNumbers(info.outputPath("run", "final.mp4"))).toHaveLength(480);
-  for (const entry of finished.submissions) {
-    const approved = run.submissions.find(
-      (s: { id: string }) => s.id === entry.draftTakeId,
-    );
-    expect(entry.seed).toBe(approved.seed);
-    expect(entry.referenceHashes).toEqual(approved.referenceHashes);
-    expect(entry.referenceHashes).toHaveLength(1);
-  }
-  await expect(promote()).rejects.toThrow(/already/);
-  expect(generator.submissions).toHaveLength(6);
+    vision.listen(0, "127.0.0.1");
+    await once(vision, "listening");
+    try {
+      const address = vision.address();
+      if (!address || typeof address === "string") throw Error("No service");
+      observer.port = address.port;
+      await use(observer);
+    } finally {
+      vision.close();
+    }
+  },
 });
+function scoredPlan(request: Parameters<typeof plan>[0]) {
+  const pictures = [
+    { subject: "Captain", role: "Character", details: "Pirate in blue" },
+    { subject: "Sea", role: "Setting", details: "Blue sea" },
+  ];
+  return plan(
+    request,
+    beats.map((b, i) => ({
+      ...b,
+      scene: "Wheel",
+      pictures,
+      action: i
+        ? "sees another ship"
+        : "spots a sail and extends a brass telescope",
+    })),
+  );
+}
+
+scored(
+  "pirate qualification requires explicit approval and independently catches a premature final reveal",
+  async ({ services, observer }, info) => {
+    test.setTimeout(900000);
+    services.reply = scoredPlan;
+    const { generator, planner } = services;
+    generator.faults.freeVram = 8 * 1024 ** 3;
+    generator.faults.unavailableQueue = true;
+    const draft = await h3Clip(info.outputPath("d.mp4"), "512x288", "blue");
+    for (const n of [3, 4]) generator.outputOverrides.set(n, draft);
+    const dir = info.outputPath("run");
+    const environment = {
+      backend: generator.url,
+      planner,
+      vision: observer,
+      filmTimeoutMs: 45000,
+    };
+    await pirateDraft(dir, environment);
+    expect(generator.submissions).toHaveLength(4);
+    const load = async (file: string) =>
+      JSON.parse(await readFile(info.outputPath("run", file), "utf8"));
+    const run = await load("draft.json");
+    expect(run).toMatchObject({
+      status: "awaiting review",
+      generatedSeconds: 20.25,
+      deliveredSeconds: 20,
+      interventions: 0,
+
+      media: {
+        width: 512,
+        height: 288,
+        frames: 480,
+        fps: 24,
+        streams: ["video", "audio"],
+      },
+    });
+    expect(frameNumbers(info.outputPath("run", "draft.mp4"))).toHaveLength(480);
+    const review = await load("draft-score.json");
+    expect(review).toMatchObject({
+      plan: {
+        score: { verdict: "pass" },
+        assessments: [
+          { shot: { frame: 0 } },
+          { shot: { frame: 240 }, join: { frame: 240 } },
+        ],
+      },
+      verdict: "pass",
+      cutId: run.cut.id,
+      sha256: run.sha256,
+      events: {
+        traits: { verdict: "pass" },
+        extension: { seconds: 5 },
+        reveal: { seconds: 12.5 },
+      },
+    });
+    const promote = () => pirateFinal(dir, environment, run.sha256);
+    await expect(pirateFinal(dir, environment)).rejects.toThrow(/approval/);
+    await expect(
+      pirateFinal(dir, environment, "different movie"),
+    ).rejects.toThrow(/approval/);
+    const file = info.outputPath("run", "draft-score.json");
+    const original = await readFile(file);
+    await writeFile(file, JSON.stringify({ ...review, cutId: 99 }));
+    await expect(promote()).rejects.toThrow(/evidence/);
+    await writeFile(file, original);
+    expect(generator.submissions).toHaveLength(4);
+    const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "red");
+    for (const n of [5, 6]) generator.outputOverrides.set(n, final);
+    observer.early = true;
+    await expect(
+      pirateFinal(
+        dir,
+        { backend: generator.url, filmTimeoutMs: 45000 },
+        run.sha256,
+      ),
+    ).rejects.toThrow(/managed Qwen4/);
+    expect(generator.submissions).toHaveLength(4);
+    generator.faults.holdHistory = 6;
+    try {
+      await expect(
+        pirateFinal(dir, { ...environment, filmTimeoutMs: 8000 }, run.sha256),
+      ).rejects.toThrow(/timed out/);
+      expect(await load("final.json")).toMatchObject({
+        status: "failed",
+        videoRenders: 2,
+        generatedSeconds: 10.125,
+        costIncomplete: true,
+      });
+    } finally {
+      generator.release();
+    }
+    await promote();
+    const finished = await load("final.json");
+    expect(finished).toMatchObject({
+      status: "awaiting review",
+      interventions: 1,
+      generatedSeconds: 20.25,
+      deliveredSeconds: 20,
+      cut: { approvedDraftId: run.cut.id },
+      media: { width: 1024, height: 576, frames: 480 },
+    });
+    expect(frameNumbers(info.outputPath("run", "final.mp4"))).toHaveLength(480);
+    for (const entry of finished.submissions) {
+      const approved = run.submissions.find(
+        (s: { id: string }) => s.id === entry.draftTakeId,
+      );
+      expect(entry.seed).toBe(approved.seed);
+      expect(entry.referenceHashes).toEqual(approved.referenceHashes);
+      expect(entry.referenceHashes).toHaveLength(2);
+    }
+    expect(await load("final-score.json")).toMatchObject({
+      verdict: "fail",
+      failed: ["reveal"],
+      sha256: finished.sha256,
+      events: { reveal: { seconds: 9 } },
+    });
+    expect(await load("study.json")).toMatchObject({
+      generatedSeconds: 40.5,
+      videoRenders: 4,
+      deliveredSeconds: 20,
+      usableFilmMs: null,
+      decision: "fail",
+      interventions: 3,
+    });
+    await expect(promote()).rejects.toThrow(/already/);
+    expect(generator.submissions).toHaveLength(6);
+  },
+);
+scored(
+  "a failed draft blocks approval and a selective retake keeps the other shot and first evidence",
+  async ({ services, observer }, info) => {
+    test.setTimeout(900000);
+    services.reply = scoredPlan;
+    const { generator, planner } = services;
+    generator.faults.freeVram = 8 * 1024 ** 3;
+    generator.faults.unavailableQueue = true;
+    const env = {
+      backend: generator.url,
+      planner,
+      vision: observer,
+      filmTimeoutMs: 45000,
+    };
+    await mockDraft(generator);
+    const dir = info.outputPath("run");
+    const load = async (...files: string[]) =>
+      JSON.parse(await readFile(info.outputPath("run", ...files), "utf8"));
+    observer.early = true;
+    await pirateDraft(dir, env);
+    const first = await load("draft.json");
+    const score = await load("draft-score.json");
+    expect(score.failed).toEqual(["reveal"]);
+    await expect(pirateFinal(dir, env, first.sha256)).rejects.toThrow(
+      /Failed evidence/,
+    );
+    expect(generator.submissions).toHaveLength(4);
+    generator.outputOverrides.set(
+      5,
+      await h3Clip(info.outputPath("repair.mp4"), "512x288", "green"),
+    );
+    observer.early = false;
+    await repairPirate(dir, env);
+    expect(generator.submissions).toHaveLength(5);
+    const repair = await load("repair", "draft.json");
+    expect(repair.cut.takeIds[0]).not.toBe(first.cut.takeIds[0]);
+    expect(repair.cut.takeIds[1]).toBe(first.cut.takeIds[1]);
+    expect(repair.videoRenders).toBe(1);
+    expect(repair.generatedSeconds).toBe(10.125);
+    const cost = await load("repair", "study.json");
+    expect(cost).toMatchObject({
+      generatedSeconds: 30.375,
+      videoRenders: 3,
+      interventions: 1,
+      deliveredSeconds: 0,
+      usableFilmMs: null,
+      decision: "awaiting approval",
+    });
+    expect(cost.attempts.map((a: { outcome: string }) => a.outcome)).toEqual([
+      "fail",
+      "pass",
+    ]);
+    expect(cost.evaluationMs).toBeGreaterThan(0);
+    expect(await load("draft-score.json")).toEqual(score);
+    expect(await load("repair", "draft-score.json")).toMatchObject({
+      verdict: "pass",
+    });
+    await expect(repairPirate(dir, env)).rejects.toThrow(/already/);
+    expect(generator.submissions).toHaveLength(5);
+  },
+);
+scored(
+  "only an ambiguous event can receive a separate timecoded review before explicit approval",
+  async ({ services, observer }, info) => {
+    test.setTimeout(900000);
+    services.reply = scoredPlan;
+    const { generator, planner } = services;
+    generator.faults.freeVram = 8 * 1024 ** 3;
+    generator.faults.unavailableQueue = true;
+    const env = {
+      backend: generator.url,
+      planner,
+      vision: observer,
+      filmTimeoutMs: 45000,
+    };
+    await mockDraft(generator);
+    const dir = info.outputPath("run");
+    const load = async (file: string) =>
+      JSON.parse(await readFile(info.outputPath("run", file), "utf8"));
+    observer.uncertain = true;
+    await pirateDraft(dir, env);
+    const first = await load("draft.json");
+    const score = await load("draft-score.json");
+    expect(score.unresolved).toEqual(["reveal"]);
+    const review = await load("draft-exceptions.json");
+    expect(Object.keys(review.events)).toEqual(["reveal"]);
+    const approve = () => pirateFinal(dir, env, first.sha256);
+    await expect(approve()).rejects.toThrow(/unresolved/);
+    const file = info.outputPath("run", "draft-exceptions.json");
+    review.reviewSeconds = 23;
+    review.events.reveal = {
+      seconds: 12.5,
+      observation: "Hull and sail first appear after the look.",
+      confirmed: true,
+    };
+    await writeFile(file, JSON.stringify({ ...review, sha256: "other" }));
+    await expect(approve()).rejects.toThrow(/unresolved/);
+    await writeFile(file, JSON.stringify(review));
+    await expect(pirateFinal(dir, env)).rejects.toThrow(/approval/);
+    expect(generator.submissions).toHaveLength(4);
+    const final = await h3Clip(
+      info.outputPath("final.mp4"),
+      "1024x576",
+      "blue",
+    );
+    for (const n of [5, 6]) generator.outputOverrides.set(n, final);
+    observer.uncertain = false;
+    await approve();
+    expect(await load("draft-score.json")).toEqual(score);
+    expect(await load("approval.json")).toMatchObject({ exceptions: review });
+    const cost = await load("study.json");
+    expect(cost).toMatchObject({
+      interventions: 2,
+      decision: "pass",
+      generatedPerDeliveredSecond: 2.025,
+    });
+    expect(cost.usableFilmMs).toBeGreaterThan(0);
+  },
+);
