@@ -244,7 +244,10 @@ const scored = test.extend<{
             : "no";
       const evidence = {
         answer,
-        observation: `Recorded fixture for ${question}`,
+        observation:
+          question === "ship" && frame === 300
+            ? "Distant sail visible, hull indistinct."
+            : `Recorded fixture for ${question}`,
       };
       res.end(
         JSON.stringify({
@@ -335,7 +338,7 @@ scored(
       events: {
         traits: { verdict: "pass" },
         extension: { seconds: 5 },
-        reveal: { seconds: 12.5 },
+        reveal: { seconds: 13 },
       },
     });
     const promote = () => pirateFinal(dir, environment, run.sha256);

@@ -107,6 +107,16 @@ try {
       .map((f) => f.frame),
   );
   for (const sample of picture.evidence) {
+    if (
+      sample.question === "ship" &&
+      sample.value &&
+      /\b(?:hull (?:is )?(?:indistinct|obscured|hidden|unclear|not (?:visible|distinguishable))|no (?:visible )?hull|sail only)\b/i.test(
+        sample.observation ?? "",
+      )
+    ) {
+      sample.flag = "Observation does not establish a distinguishable hull";
+      sample.value = null;
+    }
     if (sample.question !== "appearance" && sample.question !== "traits")
       continue;
     if (
@@ -153,6 +163,7 @@ try {
     picture: visualVersion,
     eventsVersion: "events@3",
     evidenceRules: "evidence@2",
+    hullRule: "hull@2",
     pass,
     cutId: cut.id,
     sha256,
