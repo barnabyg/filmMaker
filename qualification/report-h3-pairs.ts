@@ -201,10 +201,7 @@ const pairs = shots.map(({ id }) => {
     (c) => draft.scores?.[c] === "pass" && final.scores?.[c] === "fail",
   );
   const unresolved = criteria.filter(
-    (c) =>
-      !draft.scores ||
-      !final.scores ||
-      [draft.scores[c], final.scores[c]].includes("inconclusive"),
+    (c) => combination(draft.scores?.[c], final.scores?.[c]) === "inconclusive",
   );
   return {
     shot: id,
