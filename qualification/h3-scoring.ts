@@ -211,6 +211,58 @@ async function score(
   }
 }
 
+// Keep model outputs intact. A valid schema and checkpoint do not guarantee
+// that the explanation actually supports the claimed result.
+export function auditClip(clip: Awaited<ReturnType<typeof score>>) {
+  const { visual, audio, shot } = clip;
+  const scores = { ...clip.scores };
+  const flags: string[] = [];
+  for (const key of dimensions) {
+    const check = visual.checks?.[key];
+    if (check?.verdict !== "pass") continue;
+    const flag = (reason: string) => {
+      scores[key] = "inconclusive";
+      flags.push(`${key} ${(check.frame / 24).toFixed(2)} s · ${reason}`);
+    };
+    const citations = check.observation.matchAll(
+      /\bframes?\s+(\d+)(?:\s*(?:and|to|through|[-–])\s*(\d+))?/gi,
+    );
+    for (const [, first, last] of citations) {
+      if (
+        !visual.frames.includes(Number(first)) ||
+        (last && !visual.frames.includes(Number(last)))
+      ) {
+        flag("The explanation cites an unsampled frame.");
+        break;
+      }
+    }
+    if (
+      shot === "entrance" &&
+      /\b(?:exit(?:s|ed|ing)?|leaves?|leaving)\b[^.]{0,30}\b(?:door|doorway|room|workshop|building)\b/i.test(
+        check.observation,
+      )
+    )
+      flag("An exit is described where an entrance is required.");
+    if (
+      shot === "line" &&
+      key === "timing" &&
+      !audio.findings.some(
+        (f) =>
+          f.check === "line" && f.words === "pass" && f.activity === "pass",
+      )
+    )
+      flag("Speech timing lacks corroboration in the planned audio interval.");
+  }
+  if (flags.length && scores.usability === "pass")
+    scores.usability = "inconclusive";
+  return {
+    ...clip,
+    scores,
+    flags,
+    observations: [clip.observations, ...flags].join("\n"),
+  };
+}
+
 export async function scoreStudy(dir: string, { inputs, references }: Study) {
   const backend = process.env.COMFYUI_URL ?? "http://127.0.0.1:8189";
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(backend))
@@ -235,5 +287,5 @@ export async function scoreStudy(dir: string, { inputs, references }: Study) {
     JSON.stringify({ clips }, null, 2),
     { flag: "wx" },
   );
-  return { output, clips };
+  return { output, clips: clips.map(auditClip) };
 }

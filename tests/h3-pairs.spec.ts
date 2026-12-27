@@ -245,6 +245,11 @@ test("H3 study retains a failed draft, renders every final and saves matched inp
       const prompt = data.messages.at(-1);
       prompts.push(prompt);
       const issue = prompt.content.includes("threshold");
+      const timingEvidence = issue
+        ? "The rider exits the workshop through the doorway."
+        : prompt.content.includes("lamp")
+          ? "The lamp lights between frames 999 and 1001."
+          : "The planned state is visible.";
       const finding = {
         status: "consistent",
         frame: 24,
@@ -260,6 +265,7 @@ test("H3 study retains a failed draft, renders every final and saves matched inp
               motion: { ...finding, frame: 239 },
               timing: {
                 ...finding,
+                observation: timingEvidence,
                 frame: data.format.properties.timing.properties.frame.enum[0],
               },
               direction: issue
@@ -329,6 +335,7 @@ test("H3 study retains a failed draft, renders every final and saves matched inp
     for (const clip of blind.clips) {
       expect(clip).not.toHaveProperty("pass");
       expect(clip.scores.identity).toBe("pass");
+      expect(clip.scores.timing).toBe("pass");
       expect(clip.scores.sound).toBe("inconclusive");
       expect(clip.observations).toContain("1.00 s");
       const seconds = new Map([
@@ -347,6 +354,11 @@ test("H3 study retains a failed draft, renders every final and saves matched inp
     );
     expect(auto.counts).toMatchObject({ "fail/fail": 1, inconclusive: 4 });
     expect(auto.pairs[2].draft.scores.direction).toBe("fail");
+    expect(auto.pairs[2].draft.scores.timing).toBe("inconclusive");
+    expect(auto.pairs[2].draft.visual.checks.timing.verdict).toBe("pass");
+    expect(auto.pairs[3].final.scores.timing).toBe("inconclusive");
+    expect(auto.pairs[3].final.observations).toContain("unsampled frame");
+    expect(auto.pairs[4].draft.scores.timing).toBe("pass");
     expect(auto.pairs[4].draft.audio.findings).toContainEqual(
       expect.objectContaining({
         check: "line",

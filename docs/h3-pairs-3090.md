@@ -32,7 +32,11 @@ The line was “The last train has gone.” Neither Whisper transcript matched i
 
 ### Why the visual passes are unreliable
 
-The evaluator passed all 50 picture checks. Each of identity, framing, motion, direction and timing had five pass/pass pairs. It reported no harmful changes. The sound and usability checks each had one fail/fail and four unresolved pairs. After pairing, we checked selected source frames without changing the scores.
+The raw evaluator passed all 50 picture checks. It reported no harmful changes. The sound and usability checks each had one fail/fail and four unresolved pairs.
+
+After spotting contradictions, we applied the new evidence checks to the same ten independent records, keeping the original model output. Three timing passes became inconclusive. The entrance final describes an exit at 7 s. Neither line take has matching speech in the 2–7 s window, and the final cites unsampled frames 2 and 7. Timing therefore has three pass/pass pairs and two unresolved pairs. Identity, framing, motion and direction still have five pass/pass pairs each. These checks were developed on this sample and require independent validation. No usability verdict changed.
+
+We also checked selected source frames after pairing. These observations are separate from the automated scores.
 
 - **Wide** at 8 s shows different positions and framing. The rider is still approaching the desk and the feet are cropped. The model claimed a full-body view and timely arrival.
 - **Close** at 6 s has a plain background in the draft and the workshop in the final. The tighter final crops the helmet. A retained seed did not preserve composition.
@@ -56,7 +60,7 @@ With the [saved study and offline tools](h3-pairs.md#score-existing-renders-with
 pwsh -File ./scripts/start-studio.ps1 -ScoreH3Pairs projects/h3-studies/h3-1798303133384
 ```
 
-Expect ten scores and a new path under `scoring`. Compare `blind.json` with `report.json` there. The original scores and media stay in place. Repeated model judgements can vary. The recorded run is `a2d5fb01-9307-48c5-84e2-f48d281bb9cd`.
+Expect ten scores and a new path under `scoring`. Compare `blind.json` with `report.json` there. The original scores and media stay in place. Repeated model judgements can vary. In recorded run `a2d5fb01-9307-48c5-84e2-f48d281bb9cd`, the later evidence checks are in a separate `evidence.json` to preserve the original report. New reports include them directly.
 
 ## Environment
 
