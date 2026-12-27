@@ -382,6 +382,10 @@ test("fit a 40 s film across H3 groups and repair an action present only in the 
     [2],
   ]);
   expect(groups[1].facts).toBe("Yellow coat");
+  for (const request of requests)
+    expect(request.instructions).not.toMatch(
+      /separate beat for the reveal|frame the observer|premature reveal/i,
+    );
   expect(groups[1].beats[0]).toMatchObject({
     duration: 13,
     startFrame: 648,
