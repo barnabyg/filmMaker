@@ -1,7 +1,12 @@
 import { readFrames } from "./visual-review.ts";
 import { inspectFrames } from "./local-vision.ts";
 import { evidenceProblem, type VisualCheck } from "../shared/visual-review.ts";
-import type { ActionGoal, Phase, IntervalScan } from "../shared/intervals.ts";
+import {
+  validScan,
+  type ActionGoal,
+  type Phase,
+  type IntervalScan,
+} from "../shared/intervals.ts";
 import type { Shot } from "../shared/storyboard.ts";
 
 export function actionGoals(shot: Shot): ActionGoal[] {
@@ -93,16 +98,7 @@ export async function scanActions(
   conceal?: string,
   origin = 0,
 ) {
-  if (
-    !Number.isSafeInteger(fps) ||
-    fps < 1 ||
-    fps > 120 ||
-    !Number.isSafeInteger(frames) ||
-    frames <= 0 ||
-    frames > fps * 60 ||
-    !actions.length ||
-    actions.length > 4
-  )
+  if (!validScan({ fps, frames, actions }))
     throw Error("Cannot locate a complete action in this source.");
   const numbers = [0];
   for (let k = 1; Math.round((k * fps) / 2) < frames - 1; k++)

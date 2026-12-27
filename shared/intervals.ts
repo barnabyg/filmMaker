@@ -32,6 +32,23 @@ export interface Selection {
   coverage: number;
 }
 
+export function validScan({
+  fps,
+  frames,
+  actions,
+}: Pick<IntervalScan, "fps" | "frames" | "actions">) {
+  return (
+    Number.isSafeInteger(fps) &&
+    fps >= 1 &&
+    fps <= 120 &&
+    Number.isSafeInteger(frames) &&
+    frames > 0 &&
+    frames <= fps * 60 &&
+    actions.length > 0 &&
+    actions.length <= 4
+  );
+}
+
 // Source and cut intervals are both half-open, in export frames. A change
 // needs the start, the motion itself and its outcome, in that order.
 export function selectInterval(
@@ -41,16 +58,11 @@ export function selectInterval(
   fixed = false,
 ): Selection | undefined {
   if (
-    !Number.isSafeInteger(scan.fps) ||
-    scan.fps < 1 ||
-    scan.fps > 120 ||
+    !validScan(scan) ||
     !Number.isSafeInteger(length) ||
     length < 1 ||
-    !scan.actions.length ||
     !Number.isSafeInteger(preferred) ||
-    preferred < 0 ||
-    !Number.isSafeInteger(scan.frames) ||
-    scan.frames > scan.fps * 60
+    preferred < 0
   )
     return;
   let best: Selection | undefined;
