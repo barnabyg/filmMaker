@@ -254,9 +254,9 @@ export function repeated(facts: Fact[], label: string) {
   const no = facts.filter((f) => f.value === false);
   if (no.length && yes.length)
     return event("inconclusive", no[0], `${label} samples disagree.`);
-  if (no.length >= 2)
+  if (new Set(no.map((f) => f.frame)).size >= 2)
     return event("fail", no[0], `${label} differs in multiple samples.`);
-  if (yes.length >= 2)
+  if (new Set(yes.map((f) => f.frame)).size >= 2)
     return event("pass", yes[0], `${label} confirmed in multiple samples.`);
   return event(
     "inconclusive",
@@ -398,7 +398,11 @@ export function orderedReveal(views: { eye: Fact; ship?: Fact }[]) {
   };
 }
 
-export function assessTimeline(shots: Shot[], evidence: Evidence[]) {
+export function assessTimeline(
+  shots: Shot[],
+  evidence: Evidence[],
+  measure?: (triple: Evidence[]) => ReturnType<typeof event>,
+) {
   screen(evidence);
   const select = (question: Fact["question"]) =>
     evidence.filter((e) => e.question === question);
@@ -447,7 +451,15 @@ export function assessTimeline(shots: Shot[], evidence: Evidence[]) {
       start >= (shot.motionStart ?? shot.startFrame) &&
       e.frame < (shot.motionEnd ?? shot.endFrame);
     return {
-      ...movement([e, ...select("rigid").filter((r) => r.frame === e.frame)]),
+      ...(measure ?? movement)(
+        evidence.filter(
+          (r) =>
+            ["slide", "rigid", "sections"].includes(r.question) &&
+            r.frame === e.frame &&
+            r.middle === e.middle &&
+            r.comparedTo === e.comparedTo,
+        ),
+      ),
       start,
       eligible,
     };
@@ -469,6 +481,7 @@ export function assessTimeline(shots: Shot[], evidence: Evidence[]) {
     wheel.frame <= sail.frame &&
     look &&
     sail.frame < look.frame &&
+    (!measure || change) &&
     (!change || sail.frame < (change.start ?? 0))
       ? event("pass", sail, "Visible sail along the sightline before use.")
       : event(

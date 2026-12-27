@@ -2,6 +2,8 @@
 
 **Keep unattended qualification blocked.** Offline Qwen3-VL 4B missed the difference between the apparent extension and a fixed telescope. It could not consistently establish whether the captain looked through the telescope before the ship appeared. No fresh footage or independent controls were used.
 
+For the later diagnostic that measures joint separation and revisits the disputed frames, see [relative motion](relative-motion.md).
+
 ## Repeat the review
 
 From the repository root in PowerShell 7 use the [workstation and offline evaluator setup](pirate.md#prepare-the-workstation). Install dependencies, close the studio, reserve the GPU and retain all three original study directories listed below under `projects/pirate`, including each library and export. Use the dedicated installation on port 8189 for queue and memory checks.

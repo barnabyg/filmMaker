@@ -4,6 +4,14 @@ import type { PlannedShot } from "./h3-protocol.ts";
 import { createHash } from "node:crypto";
 
 const questions = {
+  instrument:
+    "Does this view clearly show a single elongated metallic tube with two distinct dark transverse bands and both ends visible? Give its colour, shape and band count. Use unknown if an end or a band is obscured. A small highlight alone does not count.",
+  sections:
+    "Is a single brass telescope with two distinct, visible metal rings or section boundaries identifiable across all three views? If either joint is occluded, unclear or changes identity, answer unknown.",
+  separation:
+    "Can you positively see a gap between the telescope eyepiece and the eye? Describe both landmarks. Answer unknown if the eye or the eyepiece is hidden, cropped or ambiguous.",
+  cuffs:
+    "Can you clearly see comparable cuffs in BOTH images? State the cuff colour in each photograph. Do not count gloves or the sleeve alone as a cuff.",
   hands:
     "Are hands and a brass telescope clearly visible together? Describe the grip and visible metal sections.",
   sleeves:
@@ -55,7 +63,6 @@ export interface Probe {
 
 export async function observe(file: string, probes: Probe[]) {
   const { readFrames } = await import("../server/visual-review.ts");
-  const { inspectFrames } = await import("../server/local-vision.ts");
   const numbers = [
     ...new Set(
       probes.flatMap((p) =>
@@ -76,6 +83,15 @@ export async function observe(file: string, probes: Probe[]) {
     const [views] = await readFrames(file, [selected], 120000, 640, region);
     for (const v of views) crops.set(region + v.frame, v.jpeg);
   }
+  return observeImages(probes, image, crops);
+}
+
+export async function observeImages(
+  probes: Probe[],
+  image: (n: number) => string,
+  crops = new Map<string, string>(),
+) {
+  const { inspectFrames } = await import("../server/local-vision.ts");
   const requests = probes.map(
     ({ frame, question, reference, middle, region }) => {
       const compare =

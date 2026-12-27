@@ -92,6 +92,12 @@ try {
         if ($LASTEXITCODE) { throw 'Pirate study stopped. Check the private study directory.' }
         return
     }
+    if ($Reliability -eq 'Motion') {
+        $env:FILMMAKER_MOTION_DEVICE = 'nvidia:0'
+        & $NodePath qualification/motion-replay.ts
+        if ($LASTEXITCODE) { throw 'Could not replay motion evidence.' }
+        return
+    }
     if ($Reliability -eq 'Temporal') {
         & $NodePath qualification/temporal-controls.ts
         if ($LASTEXITCODE) { throw 'Could not evaluate the temporal controls.' }

@@ -82,6 +82,7 @@ export async function startGenerator(
   > = [];
   const faults = {
     freeVram: 2048,
+    totalVram: 8192,
     busyQueue: false,
     rejectSetting: false,
     rejectSubmission: 0,
@@ -128,7 +129,7 @@ export async function startGenerator(
           devices: [
             {
               torch_vram_total: 0,
-              vram_total: 8192,
+              vram_total: faults.totalVram,
               vram_free: faults.freeVram,
             },
           ],
