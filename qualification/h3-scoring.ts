@@ -28,7 +28,7 @@ const deadlines: Record<PlannedShot["id"], number> = {
 const rubric = "h3-study@2";
 
 // The H3 source has three extra frames. The frozen plan judges [0,10).
-function plan({ action, sound, line }: PlannedShot): Cut {
+export function studyCut({ action, sound, line }: PlannedShot): Cut {
   const board = blankStoryboard();
   const shot = { ...blankShot(), action, sound, duration: 10 };
   board.shots = [shot];
@@ -159,7 +159,7 @@ async function score(
   references: string[],
 ) {
   const { assessAudio } = await import("../server/audio-evaluation.ts");
-  const cut = plan(shot);
+  const cut = studyCut(shot);
   // Whisper extracts clips in a temporary working directory.
   const source = path.resolve(dir, file);
   const started = performance.now();

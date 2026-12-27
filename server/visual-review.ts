@@ -123,13 +123,32 @@ export async function sampleCut(
       ? nearlyUnchanged(luma, startFrame - 1, startFrame + 1)
       : undefined,
   }));
+  return { shots: await readFrames(file, shots, timeout, 416), motion };
+}
+
+// Each list must be strictly chronological, including across shot boundaries.
+export async function readFrames(
+  file: string,
+  shots: number[][],
+  timeout: number,
+  size: number,
+) {
+  const numbers = shots.flat();
+  if (
+    !numbers.length ||
+    numbers.some(
+      (n, i) =>
+        !Number.isSafeInteger(n) || n < 0 || (i > 0 && n <= numbers[i - 1]),
+    )
+  )
+    throw Error("Invalid frame selection.");
   const selection = shots
     .flat()
     .map((n) => `eq(n\\,${n})`)
     .join("+");
   const images = await decode(
     file,
-    `select=${selection},scale=416:416:force_original_aspect_ratio=decrease:force_divisible_by=2`,
+    `select=${selection},scale=${size}:${size}:force_original_aspect_ratio=decrease:force_divisible_by=2`,
     ["-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe"],
     timeout,
   );
@@ -144,7 +163,7 @@ export async function sampleCut(
       return { frame, jpeg };
     }),
   );
-  return { shots: sampled, motion };
+  return sampled;
 }
 
 export async function inspectPicture(cut: Cut): Promise<VisualReview> {

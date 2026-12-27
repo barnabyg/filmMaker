@@ -148,7 +148,11 @@ function schema(numbers: number[]) {
   };
 }
 
-function check(value: VisualCheck | undefined, numbers: number[]): VisualCheck {
+class InvalidEvidence extends Error {}
+function check(
+  value: Omit<VisualCheck, "verdict"> | undefined,
+  numbers: number[],
+): VisualCheck {
   if (
     !value ||
     !["consistent", "uncertain", "issue"].includes(value.status) ||
@@ -157,7 +161,7 @@ function check(value: VisualCheck | undefined, numbers: number[]): VisualCheck {
     !value.observation.trim() ||
     value.observation.length > 1200
   )
-    throw Error("The model did not cite valid evidence.");
+    throw new InvalidEvidence("The model did not cite valid evidence.");
   return {
     verdict:
       value.status === "consistent"
@@ -237,9 +241,36 @@ interface FrameReview {
   fields: Record<string, number[]>;
 }
 
+const observationSchema = {
+  type: "object",
+  properties: {
+    observation: { type: "string", maxLength: 180 },
+    answer: { type: "string", enum: ["yes", "no", "unknown"] },
+  },
+  required: ["observation", "answer"],
+};
+
+// Each observation request supplies one specific target frame. Bind it here
+// instead of asking the model to infer when the pictured event took place.
+function observation(value: unknown, numbers: number[]): VisualCheck {
+  const result = value as { answer: string; observation: string };
+  const answer = result?.answer;
+  if (numbers.length !== 1 || !["yes", "no", "unknown"].includes(answer))
+    throw new InvalidEvidence("Missing visual answer.");
+  const status =
+    answer === "yes" ? "consistent" : answer === "no" ? "issue" : "uncertain";
+  return check(
+    { status, observation: result.observation, frame: numbers[0] },
+    numbers,
+  );
+}
+
 // The studio and offline studies share the same GPU gate, structured checks,
 // validation of frame citations and model release, with different rubrics.
-export async function inspectFrames(requests: FrameReview[]) {
+export async function inspectFrames(
+  requests: FrameReview[],
+  mode: "review" | "observation" = "review",
+) {
   const model = process.env.FILMMAKER_VISION_MODEL;
   const port = Number(process.env.FILMMAKER_VISION_PORT ?? 11434);
   if (!model) throw Error("No local vision model configured.");
@@ -269,7 +300,10 @@ export async function inspectFrames(requests: FrameReview[]) {
           const format = {
             type: "object",
             properties: Object.fromEntries(
-              keys.map((k) => [k, schema(fields[k])]),
+              keys.map((k) => [
+                k,
+                mode === "observation" ? observationSchema : schema(fields[k]),
+              ]),
             ),
             required: keys,
           };
@@ -293,20 +327,38 @@ export async function inspectFrames(requests: FrameReview[]) {
             done: boolean;
             done_reason?: string;
           };
-          if (result?.done !== true || result.done_reason === "length")
-            throw Error("The model returned an incomplete review.");
-          let report: Record<string, VisualCheck>;
           try {
-            report = JSON.parse(result.message.content);
-          } catch {
-            throw Error("The model returned unreadable evidence.");
-          }
+            if (result?.done !== true || result.done_reason === "length")
+              throw new InvalidEvidence(
+                "The model returned an incomplete review.",
+              );
+            let report: Record<string, VisualCheck>;
+            try {
+              report = JSON.parse(result.message.content);
+            } catch {
+              throw new InvalidEvidence(
+                "The model returned unreadable evidence.",
+              );
+            }
 
-          assessments.push(
-            Object.fromEntries(
-              keys.map((k) => [k, check(report?.[k], fields[k])]),
-            ),
-          );
+            assessments.push(
+              Object.fromEntries(
+                keys.map((k) => [
+                  k,
+                  mode === "observation"
+                    ? observation(report?.[k], fields[k])
+                    : check(report?.[k], fields[k]),
+                ]),
+              ),
+            );
+          } catch (error) {
+            if (mode !== "observation" || !(error instanceof InvalidEvidence))
+              throw error;
+            // Preserve request indices. Only independent questions can
+            // continue past a malformed answer. Service errors still stop.
+            assessments.push({});
+            issues.push(`Question ${i + 1}: ${error.message}`);
+          }
         }
       } catch (error) {
         issues.push(
