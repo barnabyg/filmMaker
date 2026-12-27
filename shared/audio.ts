@@ -55,6 +55,9 @@ export type AudioFinding = {
   expected: string;
   observed: string;
   activity?: Verdict;
+  timing?: Verdict;
+  located?: { start: number; end: number };
+  rhythm?: { verdict: Verdict; seconds: number[]; period?: number };
   words?: Verdict;
   language?: Verdict;
   kind: "problem" | "uncertain" | "info" | "pass";

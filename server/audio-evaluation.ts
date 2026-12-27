@@ -8,6 +8,7 @@ import {
   perspectiveChange,
 } from "../shared/audio.ts";
 import { cutTimeline, type Cut } from "../shared/film.ts";
+import { ticking } from "./ticking.ts";
 import { transcribe, type SpeechCheck } from "./transcribe.ts";
 import { reviewScore } from "../shared/review-score.ts";
 
@@ -103,7 +104,7 @@ export async function assessAudio(
     }));
     return {
       cutId: cut.id,
-      ...reviewScore("audio@1", findings),
+      ...reviewScore("audio@2", findings),
       findings,
       transcriber,
     };
@@ -222,7 +223,7 @@ export async function assessAudio(
       );
     else {
       const required = shot.sound.trim() && shot.sound !== "Silent Wan";
-      record(
+      const cue = record(
         "cue",
         required ? (whole.quiet ? "problem" : "uncertain") : "info",
         shot.sound || "Soundtrack",
@@ -232,6 +233,18 @@ export async function assessAudio(
             : "Silent interval."
           : `${whole.db} dBFS. Verify ambience and sound cues by ear.`,
       );
+      if (/\btick(?:s|ing)?\b/i.test(shot.sound)) {
+        const rhythm = ticking(pcm, rate, start, end);
+        cue.rhythm = rhythm;
+        if (
+          rhythm.seconds.length ||
+          !whole.quiet ||
+          rhythm.verdict === "inconclusive"
+        ) {
+          cue.kind = "uncertain";
+          cue.observed = `${whole.db} dBFS. ${rhythm.seconds.length} short transients. ${rhythm.period ? `Regular spacing of ${rhythm.period} s.` : "Regular ticking unconfirmed."} Source unverified.`;
+        }
+      }
     }
     if (!lines.length && hasSpeech(board, shot))
       record(
@@ -271,8 +284,8 @@ export async function assessAudio(
         to,
       );
       finding.activity = problem ? "fail" : "pass";
-      if (!window.quiet) {
-        checks.push({ line, finding });
+      checks.push({ line, finding, start, end });
+      if (!whole.quiet) {
         const hz = pitch(pcm, from, to);
         const previous = voices.get(line.voice);
         const changed =

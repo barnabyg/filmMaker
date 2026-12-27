@@ -31,7 +31,9 @@ If extension cannot be established, repeat its seed once with only the proposed 
 
 Inspect each `*-score.json` for timecoded observations and measured intervals. `scores.json` gives the result and costs by stage. `report.json` summarises the study. An absent stage was never attempted. A successful command only indicates a completed study. No result counts towards a fresh #88 film.
 
-## Additional diagnostic
+The [#104 scoring replay](scoring-replay.md) uses `isolated@2` on these same development shots. It compares dark-band spacing and overall span against the original observations. The historical measurements below use `isolated@1`. Neither version clears the gate for a fresh film.
+
+## Additional diagnostic for the original run
 
 A black joint can split an otherwise continuous brass surface. After the first extension render, a separate diagnostic was added for a nearly horizontal insert. It seeks three aligned metal sections, two narrow dark gaps, similar end widths and growth of the overall span. It rejects missing tips, unstable tracks, clutter and many occlusions. Its thresholds were developed using this footage. Inspect `*-diagnostic.json` alongside the frozen results. This experiment has no authority to change them, select a take or release more renders.
 

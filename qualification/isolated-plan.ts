@@ -1,5 +1,5 @@
 // The playback interval is [0, 144) at 24 fps. H3 actually produces 243 frames.
-export const isolatedVersion = "isolated@1";
+export const isolatedVersion = "isolated@2";
 export const references = {
   Character: "25559de1287ceff861ddf9b552bca683424ef08b5d44d90432d187b1f55b0955",
   Setting: "6832792ebc5f3063eac0d17c33d14ff4a75c20b777b2dfe4d7d104ae15cb7858",

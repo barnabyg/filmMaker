@@ -15,7 +15,7 @@ import {
 } from "./isolated-plan.ts";
 import { monitor, source } from "./motion-memory.ts";
 import { hash } from "./isolated-render.ts";
-import { diagnose } from "./broadside.ts";
+import { broadside, diagnose } from "./broadside.ts";
 
 // Place the sail or subtle hull between extension and contact, followed by
 // the clear ship after contact. Unknown answers cannot establish order.
@@ -116,6 +116,7 @@ export function jointChecks(
   images: ReturnType<typeof readRasters>,
 ) {
   const readings = images.map((image, i) => ({
+    bands: broadside(image),
     mark: landmarks(image),
     aspect: aspect(image),
     frame: observations.motion[i],
@@ -131,13 +132,26 @@ export function jointChecks(
             subset.some((s) => s.frame === e.frame),
         )
         .sort((a, b) => a.frame - b.frame);
-      const marks = subset.map((s) => s.mark);
-      const measured = measureMotion(marks);
-      const decision = corroborate(
-        samples,
-        marks,
-        subset.map((s) => s.aspect),
+      // Do not switch trackers midway through a trajectory or discard a
+      // measurement that contradicts extension. The insert method has its
+      // own span estimate, independent of the two band positions.
+      const insert = subset.every((s) => !s.mark && s.bands);
+      const marks = subset.map((s) =>
+        insert ? (s.bands?.mark ?? null) : s.mark,
       );
+      const spans = subset.map((s) =>
+        insert ? (s.bands?.span ?? null) : s.aspect,
+      );
+      const measured = measureMotion(marks);
+      const decision = corroborate(samples, marks, spans);
+      const conflict =
+        insert &&
+        subset.every((s) => s.aspect !== null) &&
+        corroborate(
+          samples,
+          marks,
+          subset.map((s) => s.aspect),
+        ).reason.startsWith("Silhouette does not");
       const low = subset.every((s) =>
         evidence.some(
           (e) =>
@@ -149,6 +163,8 @@ export function jointChecks(
       );
       triples.push({
         frames: subset.map((s) => s.frame),
+        tracker: insert ? "dark bands" : "connected brass",
+        conflict,
         measured,
         decision,
         low,
@@ -184,7 +200,9 @@ export function decide(
     ),
   );
   const triples = joints?.triples ?? [];
-  const extended = triples.find((t) => t.decision.verdict === "pass" && t.low);
+  const extended = triples.find(
+    (t) => !t.conflict && t.decision.verdict === "pass" && t.low,
+  );
   const rigid = triples.find(
     (t) =>
       t.decision.verdict === "fail" &&
@@ -194,6 +212,7 @@ export function decide(
   );
   const conflict = triples.some(
     (t) =>
+      t.conflict ||
       t.decision.reason.startsWith("Silhouette does not") ||
       (t.decision.verdict === "fail" && !t.measured.rigid),
   );
@@ -308,7 +327,7 @@ export async function evaluate(
         images &&
         (shot.phase === "development" || shot.phase === "framing")
       ) {
-        // Record the follow-up separately. It cannot influence this study.
+        // Keep the raw pixel candidates separate from corroborated decisions.
         await writeFile(
           `${file}-diagnostic.json`,
           JSON.stringify(

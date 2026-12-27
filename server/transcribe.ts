@@ -15,6 +15,8 @@ async function sha256(file: string) {
 }
 export type SpeechCheck = {
   line: Performance;
+  start: number;
+  end: number;
   finding: Omit<AudioFinding, "verdict">;
 };
 const normalize = (value: string) =>
@@ -24,31 +26,111 @@ const normalize = (value: string) =>
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 
-function compare({ line, finding }: SpeechCheck, output: string) {
-  const { result, transcription } = JSON.parse(output);
+type Segment = { text: string; offsets?: { from: number; to: number } };
+export function compareTranscript(checks: SpeechCheck[], output: string) {
+  const {
+    result,
+    transcription,
+  }: { result: { language: string }; transcription: Segment[] } =
+    JSON.parse(output);
   if (
     !Array.isArray(transcription) ||
     !transcription.every((s) => typeof s?.text === "string") ||
     typeof result?.language !== "string"
   )
     throw Error();
-  const text = transcription
-    .map((s) => s.text)
-    .join(" ")
-    .trim();
-  if (!normalize(text)) return "No words recognised. Check for missing speech.";
   const language =
     new Intl.DisplayNames("en", { type: "language" }).of(result.language) ??
     result.language;
-  const mismatch = normalize(text) !== normalize(line.text);
-  const changed = ![language, result.language].some(
-    (value) => normalize(value) === normalize(line.language),
-  );
-  finding.words = mismatch ? "fail" : "pass";
-  finding.language = changed ? "fail" : "pass";
-  if (mismatch || changed) finding.kind = "problem";
-  else if (finding.kind !== "problem") finding.kind = "pass";
-  return `${mismatch ? "Words differ" : "Words match"} · “${text}”. ${changed ? "Possible language change. " : ""}Detected ${language}.`;
+  const { start, end } = checks[0];
+  const segments = transcription
+    .filter((s) => normalize(s.text))
+    .map(({ text, offsets }) => {
+      if (!offsets) return { text };
+      if (
+        !Number.isSafeInteger(offsets.from) ||
+        !Number.isSafeInteger(offsets.to) ||
+        offsets.from < 0 ||
+        offsets.from >= offsets.to ||
+        offsets.to > (end - start) * 1000 + 50
+      )
+        throw Error();
+      return {
+        text,
+        located: {
+          start: start + offsets.from / 1000,
+          end: Math.min(end, start + offsets.to / 1000),
+        },
+      };
+    });
+  const overlaps = (
+    a: { start: number; end: number },
+    b: { start: number; end: number },
+  ) => a.start < b.end && b.start < a.end;
+  for (const { line, finding } of checks) {
+    const candidates =
+      checks.length === 1
+        ? segments
+        : segments.filter((s) => s.located && overlaps(s.located, finding));
+    const [match] = candidates;
+    if (
+      candidates.length !== 1 ||
+      !match ||
+      (checks.length > 1 &&
+        (!match.located ||
+          checks.some(
+            (c) =>
+              c.finding !== finding &&
+              match.located &&
+              overlaps(match.located, c.finding),
+          )))
+    ) {
+      finding.observed += " No unique transcript segment for this line.";
+      continue;
+    }
+    const { text, located } = match;
+    const mismatch = normalize(text) !== normalize(line.text);
+    const changed = ![language, result.language].some(
+      (v) => normalize(v) === normalize(line.language),
+    );
+    finding.words = mismatch ? "fail" : "pass";
+    finding.language = changed ? "fail" : "pass";
+    finding.located = located;
+    // Segment bounds are coarse. Overlap alone never proves timing.
+    finding.timing = !located
+      ? "inconclusive"
+      : !overlaps(located, finding)
+        ? "fail"
+        : located.start >= finding.start - 0.05 &&
+            located.end <= finding.end + 0.05 &&
+            finding.activity === "pass"
+          ? "pass"
+          : "inconclusive";
+    if (mismatch || changed || finding.timing === "fail")
+      finding.kind = "problem";
+    else if (finding.kind !== "problem" && finding.timing === "pass")
+      finding.kind = "pass";
+    finding.observed +=
+      " " +
+      (mismatch ? "Words differ" : "Words match") +
+      " · “" +
+      text.trim() +
+      "”. " +
+      (changed ? "Possible language change. " : "") +
+      "Detected " +
+      language +
+      ". " +
+      (located
+        ? "Segment " +
+          located.start.toFixed(2) +
+          "–" +
+          located.end.toFixed(2) +
+          " s. "
+        : "") +
+      "Timing " +
+      finding.timing +
+      ".";
+  }
 }
 
 // The administrator chooses a trusted local whisper.cpp CLI and a preinstalled
@@ -61,7 +143,15 @@ export async function transcribe(file: string, checks: SpeechCheck[]) {
     !cli && !model
       ? "Local transcription is off."
       : "Local transcription unavailable.";
-  const results: string[] = [];
+  const groups = new Map<number, SpeechCheck[]>();
+  for (const check of checks) {
+    const id = check.finding.shot;
+    const group = groups.get(id) ?? [];
+    group.push(check);
+    groups.set(id, group);
+  }
+  const shots = [...groups.values()];
+  const completed = new Set<number>();
   let cwd: string | undefined;
   try {
     if (!cli || !model || checks.length > 100) return;
@@ -78,12 +168,7 @@ export async function transcribe(file: string, checks: SpeechCheck[]) {
     ]);
     cwd = await mkdtemp(path.join(path.dirname(file), "listen-"));
     const inputs: string[] = [];
-    for (const [
-      i,
-      {
-        finding: { start, end },
-      },
-    ] of checks.entries()) {
+    for (const [i, [{ start, end }]] of shots.entries()) {
       const name = `line-${i}.wav`;
       await run(
         "ffmpeg",
@@ -95,7 +180,7 @@ export async function transcribe(file: string, checks: SpeechCheck[]) {
           "-ss",
           String(Math.max(0, start)),
           "-i",
-          file,
+          path.resolve(file),
           "-t",
           String(end - start),
           "-map",
@@ -134,14 +219,13 @@ export async function transcribe(file: string, checks: SpeechCheck[]) {
     );
     for (const [i, name] of inputs.entries()) {
       try {
-        results.push(
-          compare(
-            checks[i],
-            await readFile(path.join(cwd, `${name}.json`), "utf8"),
-          ),
+        compareTranscript(
+          shots[i],
+          await readFile(path.join(cwd, `${name}.json`), "utf8"),
         );
+        completed.add(i);
       } catch {
-        results.push(unavailable);
+        // Preserve the other shots even when one transcript is malformed.
       }
     }
     return { cliSha256, modelSha256, scripted: wrapper };
@@ -149,7 +233,8 @@ export async function transcribe(file: string, checks: SpeechCheck[]) {
     // Failed or unsupported transcription must leave the level evidence usable.
   } finally {
     if (cwd) await rm(cwd, { recursive: true, force: true, maxRetries: 5 });
-    for (const [i, { finding }] of checks.entries())
-      finding.observed += ` ${results[i] ?? unavailable}`;
+    for (const [i, group] of shots.entries())
+      if (!completed.has(i))
+        for (const { finding } of group) finding.observed += ` ${unavailable}`;
   }
 }

@@ -1,5 +1,5 @@
 import type { Score, Verdict } from "./review-score.ts";
-export const visualVersion = "picture@4";
+export const visualVersion = "picture@5";
 export interface MotionEvidence {
   still: boolean;
   unchangedJoin?: boolean;
@@ -52,6 +52,8 @@ export function evidenceProblem(
 export interface VisualAssessment {
   shot: VisualCheck;
   join?: VisualCheck;
+  comparison?: VisualCheck;
+  original?: { shot: VisualCheck; join: VisualCheck };
 }
 
 export function visualChecks(assessments: VisualAssessment[] = []) {

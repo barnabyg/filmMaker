@@ -135,6 +135,19 @@ test("dark bands separate brass sections in the diagnostic without promoting a h
     return { width: 512, height: 288, rgb };
   }
   const frames = [12, 48, 84];
+  const evidence = controlled("extend");
+  const inserts = observations.motion.map((_, i) => insert(70 + i * 11));
+  const check = (images: typeof inserts) =>
+    decide("extend", evidence, jointChecks(evidence, images));
+  expect(check(inserts).verdict).toBe("pass");
+  expect(
+    check(observations.motion.map((_, i) => insert(70, false, i * 4))).verdict,
+  ).toBe("inconclusive");
+  expect(
+    check(observations.motion.map((_, i) => insert(70 + i * 11, true))).verdict,
+  ).toBe("inconclusive");
+  for (const e of evidence) if (e.question === "instrument") e.value = null;
+  expect(check(inserts).verdict).toBe("inconclusive");
   expect(
     diagnose([insert(70), insert(130), insert(180)], frames).candidates,
   ).toEqual([frames]);

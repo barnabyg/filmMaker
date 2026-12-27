@@ -62,6 +62,31 @@ test("ordinary words for tools and markings do not trigger discovery screening",
   expect(inspections).toBe(0);
 });
 
+test("an explicitly empty background can be confirmed without excusing a missing feature", async ({
+  page,
+  studio,
+}) => {
+  await begin(page, studio);
+  studio.reply = (req) =>
+    req.stage === "outline"
+      ? plan(req, [
+          {
+            ...outline[0],
+            pictures: [{ ...box, details: "wooden counter, no objects" }],
+          },
+          outline[1],
+        ])
+      : watch(req);
+  studio.inspect = (q) =>
+    q.includes("pocket watch")
+      ? hidden
+      : { answer: "yes", observation: "Wooden counter, no objects visible." };
+  await propose(page);
+  await expect(
+    page.getByRole("button", { name: "Apply proposal" }),
+  ).toBeVisible({ timeout: 30000 });
+});
+
 test("a clear early reveal regenerates only the offending setting and binds the checked replacement", async ({
   page,
   studio,
