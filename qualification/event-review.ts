@@ -4,6 +4,10 @@ import type { PlannedShot } from "./h3-protocol.ts";
 import { createHash } from "node:crypto";
 
 const questions = {
+  low: "Can you see the entire telescope held below the face, with no part near an eye? A hands-only insert needs both ends visible and the tool held at chest height or lower. Do not infer a hidden end.",
+  lift: "Do the three ordered views show a long telescope rising as one object from waist towards chest? Describe the actual displacement of the hands and the tube. A moving viewpoint alone is insufficient.",
+  draw: "Does a short telescope move bodily across the picture with the hand between these ordered views? Describe the visible start and end positions.",
+
   instrument:
     "Does this view clearly show a single elongated metallic tube with two distinct dark transverse bands and both ends visible? Give its colour, shape and band count. Use unknown if an end or a band is obscured. A small highlight alone does not count.",
   sections:

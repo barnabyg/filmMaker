@@ -92,6 +92,12 @@ try {
         if ($LASTEXITCODE) { throw 'Pirate study stopped. Check the private study directory.' }
         return
     }
+    if ($Reliability -eq 'Isolated') {
+        $env:FILMMAKER_MOTION_DEVICE = 'nvidia:0'
+        & $NodePath qualification/isolated.ts
+        if ($LASTEXITCODE) { throw 'Isolated shot study stopped. Check the private report before resubmitting.' }
+        return
+    }
     if ($Reliability -eq 'Motion') {
         $env:FILMMAKER_MOTION_DEVICE = 'nvidia:0'
         & $NodePath qualification/motion-replay.ts

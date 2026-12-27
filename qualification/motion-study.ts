@@ -21,7 +21,7 @@ import {
   silhouetteLimits,
 } from "./motion-pair.ts";
 
-function encode({ width, height, rgb }: Raster) {
+export function encode({ width, height, rgb }: Raster) {
   return execFileSync(
     "ffmpeg",
     [
@@ -66,6 +66,20 @@ function track(
       ),
     ),
   ].sort((a, b) => a - b);
+  return new Map(
+    readRasters(file, frames, width, height).map((frame, i) => [
+      frames[i],
+      landmarks(frame),
+    ]),
+  );
+}
+
+export function readRasters(
+  file: string,
+  frames: number[],
+  width: number,
+  height: number,
+): Raster[] {
   const size = width * height * 3;
   const filter = `select=${frames.map((n) => `eq(n\\,${n})`).join("+")}`;
   const pixels = execFileSync(
@@ -97,16 +111,11 @@ function track(
   );
   if (pixels.length !== frames.length * size)
     throw Error("Missing tracking frames.");
-  return new Map(
-    frames.map((frame, i) => [
-      frame,
-      landmarks({
-        width,
-        height,
-        rgb: pixels.subarray(i * size, (i + 1) * size),
-      }),
-    ]),
-  );
+  return frames.map((_, i) => ({
+    width,
+    height,
+    rgb: pixels.subarray(i * size, (i + 1) * size),
+  }));
 }
 
 async function controls(group: Group, digest: string, paired = false) {

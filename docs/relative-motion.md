@@ -49,4 +49,4 @@ The second protocol uses new inputs with different proportions, placement, rotat
 | 2 development  |             9/9 |                3/3 |      0 |            0 |                 0 |                    0 | 19.7 s |    9.51 GiB |
 | 2 holdout      |             9/9 |                3/3 |      0 |            0 |                 0 |                    0 | 20.7 s |    9.52 GiB |
 
-The second result supports trying isolated development shots for #103. Both sets of artificial controls use simple cylinders. They leave skin, similarly coloured scenery, reflections, changed perspective and obscured joints unqualified. A successful timestamp comparison is no evidence that an eye, sail or early hull will be found in genuine footage.
+The second result supports trying [isolated development shots for #103](isolated-shots.md). Both sets of artificial controls use simple cylinders. They leave skin, similarly coloured scenery, reflections, changed perspective and obscured joints unqualified. A successful timestamp comparison is no evidence that an eye, sail or early hull will be found in genuine footage.
