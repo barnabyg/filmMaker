@@ -8,6 +8,28 @@ Use PowerShell 7 from the repository root on Windows 11. Install Node 24.24 or l
 
 Install KoboldCpp, the Qwen4-35B-A3B-Uncensored-Q4_K_M GGUF and `qwen4-35b-a3b.kcpps` under `C:/ai/kobold`. The preset must select that local model and port 5001. Install the [offline evaluators](calibration.md). Leave ports 5001 and 11435 free. The launcher starts the local services and shuts down the ones it owns.
 
+## Check a reveal without making video
+
+Use the workstation prerequisites above. From the repository root in PowerShell 7, launch the studio with local review.
+
+```powershell
+./run.bat -WithReview
+```
+
+In a new project choose **Plan from a brief**, enter the 20-second scenario below, check **Create missing references with Wan** and choose **Plan timed beats**. This makes stills only. Expect a proposal with the clue before the reveal, or a specific blocking reason. Check the proposed pictures and the direction the captain is facing. A second example is “A courier hands a watchmaker a red box and leaves. The watchmaker opens it and finds a pocket watch.” The watch should stay out of earlier backgrounds.
+
+[Issue #96](https://github.com/barnabyg/filmMaker/issues/96) covers **Make first cut** and timed proposals with automatic references. The planner recognises common English discovery verbs such as “spots”, “sees” and “finds”. It names one protected discovery and its first permitted shot, then specifies the required action, optional details and viewpoint per shot. The prompt check covers camera direction, subject descriptions, action, background and appended continuity. It allows one correction of affected prompts. Implicit discoveries, multiple independent reveals, other languages and manually edited shots can escape these checks.
+
+The local vision model checks the actual setting and opening images against their descriptions. Before the reveal it also checks for the protected subject in each assigned still, including portraits and reused images. Two differently worded questions must agree and cite concrete evidence. The library records the image ID, hash, model digest, observations and verdict in `reference_checks` under `visibility@1`. Images keep their original seeds and prompts. These are correlated checks from one model. They can miss small details or repeated model mistakes. They cannot establish what the generated video will show.
+
+For a clear violation the studio can spend one new seed per affected generated reference in the saved plan. It keeps the other assignments, screens the replacement, and stops if that fails. It never silently replaces imported, manually catalogued or assigned storyboard images. For a first cut, conflicting or missing evidence pauses preparation. **Resume film** rechecks the saved images. If the evidence stays unclear, cancel preparation and revise the brief. For timed proposals the studio reports the blocker directly. An unavailable local vision service cannot grant clearance.
+
+### Development evidence for #96
+
+Offline Qwen3-VL 4B reviewed the saved 960 × 544 deck stills from #88 against the same protected feature, “a distinct hull beneath a distant sail”. It accepted the clear deck and identified the sail in the problematic still. It could not establish hull absence there. The gate therefore withheld clearance without spending a replacement. Earlier experiments with negated questions, bare answers and enlarged quadrants were unreliable. This replay used familiar images and an isolated test queue. It demonstrates a pause, not a confirmed detection or an independent qualification. Controlled studio tests exercise the clear failure, fresh-seed replacement, restart and exhaustion paths. The original #88 result below remains unchanged.
+
+In a separate text-only probe, local Qwen4 planned four five-second shots from the original scenario with simulated image services. Earlier attempts exposed invalid H3 assignments, a conflicting start state, an extra adjacent shot and false alarms about H3 shot numbering. The last plan staged the captain turning toward the sail, extending the telescope below his face and looking before the ship appeared. The continuity text also began extension during the sighting and the last shot still combined looking and revealing. Use these cases when testing [#97](https://github.com/barnabyg/filmMaker/issues/97). No video was submitted.
+
 ## Run the study
 
 Use this command in the repository root. It creates an isolated library, starts real generation and scores the draft. Allow the command to finish.

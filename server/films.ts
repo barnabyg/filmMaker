@@ -20,6 +20,7 @@ import type { Project, Take } from "../shared/types.ts";
 import { InputError } from "./http.ts";
 import { prepareShots } from "./film-shot.ts";
 import { proposeTimed } from "./planner.ts";
+import { ReferenceUncertain } from "./reference-review.ts";
 import {
   collectReference,
   guidedReference,
@@ -336,6 +337,10 @@ async function prepareFirstCut(project: Project, cut: Cut) {
     if (cut.cancelRequested) {
       if (cut.firstCut?.reference) cut.error = String(error);
       return finishCancellation(cut);
+    }
+    if (error instanceof ReferenceUncertain && cut.firstCut) {
+      cut.pauseRequested = true;
+      cut.error = error.message;
     }
     if (cut.pauseRequested && cut.firstCut && !cut.firstCut.reference) {
       cut.firstCut.paused = true;
@@ -753,7 +758,10 @@ export function pauseFilm(project: Project, cutId: unknown, paused: boolean) {
     if (!paused && !cut.firstCut.paused)
       throw new FilmError("Wait for the active task to finish.");
     cut.pauseRequested = paused;
-    if (!paused) delete cut.firstCut.paused;
+    if (!paused) {
+      delete cut.firstCut.paused;
+      delete cut.error;
+    }
     save(cut);
     if (!paused) void prepareFirstCut(project, cut);
     return films(projectId);

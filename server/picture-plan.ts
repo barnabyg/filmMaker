@@ -7,7 +7,11 @@ import {
 import type { Storyboard } from "../shared/storyboard.ts";
 import { projectImages } from "./assets.ts";
 import { generatePictures, type Picture } from "./references.ts";
-import type { SaveReference } from "./reference-submission.ts";
+import {
+  saveGuidedReference,
+  type SaveReference,
+} from "./reference-submission.ts";
+import { inspectReferences, type StillCheck } from "./reference-review.ts";
 import { StoryboardError } from "./storyboard.ts";
 import { h3Profile } from "../shared/h3.ts";
 import type { Beat } from "./timed-plan.ts";
@@ -117,7 +121,75 @@ function pictureKey({ role, subject, details }: Picture) {
   );
 }
 
-type Outline = { facts: string; beats: Beat[] };
+type Replacements = Record<
+  string,
+  { original: string; id?: string; problem: string }
+>;
+type Outline = { facts: string; beats: Beat[]; replacements?: Replacements };
+
+function replacementKey(image: ImageAsset) {
+  return (
+    image.generated && pictureKey({ ...image.generated, subject: image.name })
+  );
+}
+
+function requestReplacement(
+  board: Storyboard,
+  image: ImageAsset,
+  problem: string,
+  replacements: Replacements,
+) {
+  const key = replacementKey(image);
+  if (
+    !key ||
+    board.library?.[image.id] ||
+    board.shots.some((s) =>
+      effectiveInputs(board, s).references.some((r) => r.imageId === image.id),
+    )
+  )
+    throw new StoryboardError(
+      `${problem} Replace the assigned image or change the plan.`,
+    );
+  if (replacements[key]?.id)
+    throw new StoryboardError(
+      `${problem} Reference retry limit reached. Revise the composition.`,
+    );
+  replacements[key] = { original: image.id, problem };
+}
+
+// Commit the replacement identity and the recoverable job together before
+// submission. A pause or a conflicting edit must not consume a retry.
+function trackReplacements(
+  replacements: Replacements,
+  persist: SaveReference,
+  remember: () => void,
+): SaveReference {
+  return (job, rejected) => {
+    const request = typeof job === "string" ? rejected : job;
+    if (!request) return persist(job);
+    const replacement =
+      replacements[
+        pictureKey({ ...request.generated, subject: request.subject })
+      ];
+    if (
+      !replacement ||
+      (rejected ? replacement.id !== request.id : replacement.id)
+    )
+      return persist(job);
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      persist(job);
+      // Only a definite rejection before acceptance releases this slot.
+      // An accepted job that fails execution has already spent the attempt.
+      replacement.id = rejected ? undefined : request.id;
+      remember();
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  };
+}
 
 // Only a fresh outline for an empty library can establish a portrait this
 // way. A saved batch, existing image assignment or manual card takes priority.
@@ -152,6 +224,7 @@ export async function preparePictures(
   plan: () => Promise<Outline>,
   onGenerating?: (count: number) => void,
   save?: SaveReference,
+  protect = false,
 ) {
   const revisionKey = createHash("sha256")
     .update(JSON.stringify([board, fps]))
@@ -161,11 +234,15 @@ export async function preparePictures(
       "SELECT outline FROM reference_batches WHERE project_id=? AND revision_key=?",
     )
     .get(projectId, revisionKey);
-  const outline: Outline = pending
-    ? JSON.parse(String(pending.outline))
-    : await plan();
+  const saved: Outline | undefined =
+    pending && JSON.parse(String(pending.outline));
+  // Re-plan a pre-visibility batch, keeping its library available for reuse.
+  const outline =
+    saved && (!protect || saved.beats.every((b) => b.visibility))
+      ? saved
+      : await plan();
   const existing = projectImages(projectId);
-  if (!pending && !board.shots.length && !existing.length)
+  if (outline !== saved && !board.shots.length && !existing.length)
     reusePortraits(outline.beats);
   function rememberOutline() {
     db.prepare(
@@ -174,17 +251,36 @@ export async function preparePictures(
   }
   // A pause can land between the outline and the first image, or after
   // the last image while the planner is writing the shot prompts.
-  if (save && !pending) rememberOutline();
+  if ((save || protect) && outline !== saved) rememberOutline();
   const { beats } = outline;
+  outline.replacements ??= {};
+  const { replacements } = outline;
   const missing = new Map<string, Picture>();
+  const checks: StillCheck[] = [];
   function assign(images: ImageAsset[]) {
+    checks.length = 0;
     const catalog = referenceCatalog(board, images);
+    const byId = new Map(images.map((im) => [im.id, im]));
     for (const [i, beat] of beats.entries()) {
-      if (!beat.pictures) continue;
+      const visibility = beat.visibility;
+      function check(id: string, portrait: boolean) {
+        if (!visibility) return;
+        const image = byId.get(id);
+        if (!image)
+          throw new StoryboardError(
+            `Shot ${beat.shot}: missing reference image.`,
+          );
+        checks.push({ shot: beat.shot, image, visibility, portrait });
+      }
       const original = board.shots[i];
       const preferred = original
         ? effectiveInputs(board, original).references
         : [];
+      if (!beat.pictures) {
+        for (const ref of preferred)
+          check(ref.imageId, ref.role === "Character");
+        continue;
+      }
       beat.references = beat.pictures.flatMap((picture) => {
         const key = pictureKey(picture);
         const matches = catalog.filter((card) => {
@@ -196,38 +292,66 @@ export async function preparePictures(
             pictureKey({ role: card.role, subject: card.name, details }) === key
           );
         });
-        const selected =
-          matches.find((c) =>
-            preferred.some(
-              (r) => r.role === picture.role && r.imageId === c.assetId,
-            ),
-          ) ?? matches[0];
+        const replacement = replacements[key];
+        const selected = replacement
+          ? matches.find((c) => c.assetId === replacement.id)
+          : (matches.find((c) =>
+              preferred.some(
+                (r) => r.role === picture.role && r.imageId === c.assetId,
+              ),
+            ) ?? matches[0]);
         if (!selected) {
+          if (replacement?.id)
+            throw new StoryboardError(
+              `Shot ${beat.shot}: missing replacement for ${picture.subject}. Check filmMaker/${replacement.id}-reference in ComfyUI. Restore its image or revise the brief.`,
+            );
           missing.set(key, picture);
           return [];
         }
+        check(selected.assetId, picture.role === "Character");
         return [{ role: picture.role, imageId: selected.id }];
       });
     }
     return images;
   }
   let images = assign(existing);
-  if (missing.size) {
-    onGenerating?.(missing.size);
-    await generatePictures(
-      projectId,
-      [...missing.values()],
-      save ? undefined : rememberOutline,
-      save,
-    );
-    missing.clear();
-    images = assign(projectImages(projectId));
-    if (missing.size)
+  while (true) {
+    if (missing.size) {
+      onGenerating?.(missing.size);
+      await generatePictures(
+        projectId,
+        [...missing.values()],
+        save ? undefined : rememberOutline,
+        trackReplacements(
+          replacements,
+          save ?? saveGuidedReference(projectId),
+          rememberOutline,
+        ),
+      );
+      missing.clear();
+      images = assign(projectImages(projectId));
+      if (missing.size)
+        throw new StoryboardError(
+          "Missing generated references. Check the project library.",
+        );
+    }
+    if (!protect) break;
+    const failures = await inspectReferences(projectId, checks, revisionKey);
+    if (!failures.length) break;
+    for (const failure of failures) {
+      const image = images.find((im) => im.id === failure.imageId);
+      if (!image) throw new StoryboardError("Missing checked reference.");
+      const problem = `Shot ${failure.shot}: reference ${image.name} ${failure.required ? "does not show" : "reveals"} “${failure.feature}”.`;
+      requestReplacement(board, image, problem, replacements);
+    }
+    rememberOutline();
+    assign(images);
+    if (!missing.size)
       throw new StoryboardError(
-        "Missing generated references. Check the project library.",
+        "Check the assigned references before retrying.",
       );
   }
-  if (!save)
+  if (!save && !protect)
     db.prepare(
       "DELETE FROM reference_batches WHERE project_id=? AND revision_key=?",
     ).run(projectId, revisionKey);

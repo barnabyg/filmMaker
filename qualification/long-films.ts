@@ -2,7 +2,7 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { startStudio } from "../tests/studio.ts";
+import { startStudio, fixtureVision } from "../tests/studio.ts";
 import { scenario as controlled } from "../tests/cyclist.ts";
 import { expect } from "@playwright/test";
 import {
@@ -186,7 +186,7 @@ export async function qualifyLongFilm(
     REVIEWS: JSON.stringify(fixture?.reviews),
     ...(fixture && {
       FILMMAKER_MANAGE_QWEN: "0",
-      FILMMAKER_VISION_MODEL: undefined,
+      ...fixtureVision(fixture.planner),
       FILMMAKER_WHISPER_CLI: undefined,
       FILMMAKER_WHISPER_MODEL: undefined,
     }),
