@@ -158,7 +158,7 @@ For a synthetic mixed-film check from the repository root with dependencies inst
 $env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- first-cut.spec.ts -g "mixed cyclist" --headed --output=dist/t
 ```
 
-The [RTX 3090 study](docs/h3-pairs-3090.md) verified all ten videos across five pairs. Independent scoring of each take is pending. A shared seed can still produce different framing, motion, timing and sound. Compare the result in **Review shot**. Pause the take, then switch between **Show approved draft** and **Show final** at the same time. Use **Preview corrections** to replace one shot independently.
+The [RTX 3090 study](docs/h3-pairs-3090.md) scored all ten videos independently. No draft passed every check, so the chance of a usable final after a successful draft remains unknown. A shared seed can still produce different framing, motion, timing and sound. Compare the result in **Review shot**. Pause the take, then switch between **Show approved draft** and **Show final** at the same time. Use **Preview corrections** to replace one shot independently.
 
 For a guided check with synthetic media, run this command in PowerShell 7 from the repository root with dependencies installed, Chrome, FFmpeg and FFprobe available. Watch a fresh-seed retake start one second into the footage, then compare blue draft and red final at 2.75 seconds after restart. The failure scenario should keep both earlier players and retry only the rejected or wrong-size shot.
 
@@ -350,7 +350,7 @@ The qualified five-second shot uses 81 generated frames at 640 × 368 and 16 fps
 
 ## Render with H3 character and setting references
 
-The [five-shot H3 study](docs/h3-pairs.md) compares 512 × 288 drafts with 1024 × 576 finals using the same seeds and references. Human review is required before drawing conclusions.
+The [five-shot H3 study](docs/h3-pairs.md) compares 512 × 288 drafts with 1024 × 576 finals using the same seeds and references. You can [score saved takes offline](docs/h3-pairs.md#score-existing-renders-without-generating-video) without rendering again or filling in a score sheet. Keep direct rendering available and check the final before accepting it.
 
 Start ComfyUI with the four model files below. From the filmMaker repository root in PowerShell 7, run `npm.cmd ci && npm.cmd start`. Open [the local studio](http://127.0.0.1:4173), open **Standalone test render** in a project and select **MiniMax H3 · Ref2VA**. Import the cyclist portrait as **Character** and the green-door workshop interior as **Setting**. Both files can be named `reference.png`. The inspector shows each picture, its numbered label and its content hash.
 

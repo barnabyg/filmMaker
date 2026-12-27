@@ -176,10 +176,6 @@ export async function assessPicture(
   shots: VisualFrame[][],
   motion: MotionEvidence[],
 ) {
-  const model = process.env.FILMMAKER_VISION_MODEL;
-  const port = Number(process.env.FILMMAKER_VISION_PORT ?? 11434);
-  if (!model) throw Error("No local vision model configured.");
-  const weights = await localModel(port, model);
   const states = checkContinuity(cut.board.shots);
   const plans = cut.board.shots.map((s, i) => ({
     shot: i + 1,
@@ -192,6 +188,62 @@ export async function assessPicture(
     continuity: s.continuity,
     facts: states[i].conditions,
   }));
+
+  const result = await inspectFrames(
+    shots.map((frames, i): FrameReview => {
+      const previous = shots[i - 1]?.at(-1);
+      const numbers = frames.map((f) => f.frame);
+      const join = previous ? [previous.frame, numbers[0]] : [];
+      const content = JSON.stringify({
+        fps: cut.settings.fps,
+        previous: plans[i - 1],
+        previousClosingFrame: previous?.frame,
+        current: plans[i],
+        currentFrames: numbers,
+      });
+      const images = (previous ? [previous, ...frames] : frames).map(
+        (f) => f.jpeg,
+      );
+      const guidance = [
+        instructions,
+        previous &&
+          "For join, status means agreement with the continuity plan. A planned discontinuity that actually occurs is consistent. A required transition that does not happen is an issue.",
+        motion[i].still &&
+          "Measurement: the whole current shot is virtually frozen. Every frame has the same coarse brightness pattern. Mark an issue if substantial visible movement or a state change is required but absent. A planned hold is allowed. Tiny details may be uncertain.",
+        motion[i].unchangedJoin &&
+          "Measurement: the frames on either side of this cut have practically identical brightness patterns. Check whether the intended transition is visible.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      return {
+        content,
+        images,
+        guidance,
+        fields: previous ? { shot: numbers, join } : { shot: numbers },
+      };
+    }),
+  );
+  const assessments: VisualAssessment[] = result.assessments.map(
+    ({ shot, join }) => ({ shot, join }),
+  );
+  return { ...result, assessments };
+}
+
+interface FrameReview {
+  guidance: string;
+  content: string;
+  images: string[];
+  fields: Record<string, number[]>;
+}
+
+// The studio and offline studies share the same GPU gate, structured checks,
+// validation of frame citations and model release, with different rubrics.
+export async function inspectFrames(requests: FrameReview[]) {
+  const model = process.env.FILMMAKER_VISION_MODEL;
+  const port = Number(process.env.FILMMAKER_VISION_PORT ?? 11434);
+  if (!model) throw Error("No local vision model configured.");
+  const weights = await localModel(port, model);
   return withGpuSlot(async () => {
     const task = beginTask("Preparing visual review", model);
     try {
@@ -204,50 +256,33 @@ export async function assessPicture(
         "inspecting the picture",
         weights.size + 2 * 1024 ** 3,
       );
-      const assessments: VisualAssessment[] = [];
+      const assessments: Record<string, VisualCheck>[] = [];
       const issues: string[] = [];
       try {
-        for (const [i, frames] of shots.entries()) {
-          task.update(`Inspecting shot ${i + 1} of ${shots.length}`, model);
-          const previous = shots[i - 1]?.at(-1);
-          const numbers = frames.map((f) => f.frame);
-          const join = previous ? [previous.frame, numbers[0]] : [];
-          const content = JSON.stringify({
-            fps: cut.settings.fps,
-            previous: plans[i - 1],
-            previousClosingFrame: previous?.frame,
-            current: plans[i],
-            currentFrames: numbers,
-          });
-          const images = (previous ? [previous, ...frames] : frames).map(
-            (f) => f.jpeg,
-          );
+        for (const [
+          i,
+          { guidance, content, images, fields },
+        ] of requests.entries()) {
+          task.update(`Inspecting shot ${i + 1} of ${requests.length}`, model);
+
+          const keys = Object.keys(fields);
           const format = {
             type: "object",
-            properties: {
-              shot: schema(numbers),
-              ...(previous ? { join: schema(join) } : {}),
-            },
-            required: previous ? ["shot", "join"] : ["shot"],
+            properties: Object.fromEntries(
+              keys.map((k) => [k, schema(fields[k])]),
+            ),
+            required: keys,
           };
-          const guidance = [
-            instructions,
-            previous &&
-              "For join, status means agreement with the continuity plan. A planned discontinuity that actually occurs is consistent. A required transition that does not happen is an issue.",
-            motion[i].still &&
-              "Measurement: the whole current shot is virtually frozen. Every frame has the same coarse brightness pattern. Mark an issue if substantial visible movement or a state change is required but absent. A planned hold is allowed. Tiny details may be uncertain.",
-            motion[i].unchangedJoin &&
-              "Measurement: the frames on either side of this cut have practically identical brightness patterns. Check whether the intended transition is visible.",
-          ]
-            .filter(Boolean)
-            .join("\n");
           const result = (await ollama(port, "chat", {
             model,
             stream: false,
             // Reserve the bounded response for the two structured findings.
             think: false,
             format,
-            options: { temperature: 0, num_predict: 512 },
+            options: {
+              temperature: 0,
+              num_predict: Math.max(512, keys.length * 128),
+            },
             messages: [
               { role: "system", content: guidance },
               { role: "user", content, images },
@@ -260,16 +295,18 @@ export async function assessPicture(
           };
           if (result?.done !== true || result.done_reason === "length")
             throw Error("The model returned an incomplete review.");
-          let report: VisualAssessment;
+          let report: Record<string, VisualCheck>;
           try {
             report = JSON.parse(result.message.content);
           } catch {
             throw Error("The model returned unreadable evidence.");
           }
-          assessments.push({
-            shot: check(report?.shot, numbers),
-            join: previous ? check(report?.join, join) : undefined,
-          });
+
+          assessments.push(
+            Object.fromEntries(
+              keys.map((k) => [k, check(report?.[k], fields[k])]),
+            ),
+          );
         }
       } catch (error) {
         issues.push(

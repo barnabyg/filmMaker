@@ -86,7 +86,12 @@ function samples(luma: Buffer, start: number, end: number) {
   return [...frames].sort((a, b) => a - b);
 }
 
-async function sampleCut(cut: Cut, file: string, timeout: number) {
+export async function sampleCut(
+  cut: Cut,
+  file: string,
+  timeout: number,
+  source?: { frames: number; checkpoints: number[] },
+) {
   const timeline = cutTimeline(cut);
   if (!timeline.length || timeline.some((s) => s.endFrame <= s.startFrame))
     throw Error("Empty visual interval.");
@@ -96,9 +101,22 @@ async function sampleCut(cut: Cut, file: string, timeout: number) {
     ["-f", "rawvideo"],
     timeout,
   );
-  if (luma.length !== pixels * (timeline.at(-1)?.endFrame ?? 0))
+  const end = timeline.at(-1)?.endFrame ?? 0;
+  if (
+    luma.length !== pixels * (source?.frames ?? end) ||
+    (source && (source.frames < end || timeline.length !== 1))
+  )
     throw Error("Frame count differs from the selected cut.");
   const shots = timeline.map((s) => samples(luma, s.startFrame, s.endFrame));
+  if (source) {
+    if (
+      source.checkpoints.some((n) => !Number.isInteger(n) || n < 0 || n >= end)
+    )
+      throw Error("Invalid evidence checkpoint.");
+    shots[0] = [...new Set([...shots[0], ...source.checkpoints])].sort(
+      (a, b) => a - b,
+    );
+  }
   const motion = timeline.map(({ startFrame, endFrame }, i) => ({
     still: nearlyUnchanged(luma, startFrame, endFrame),
     unchangedJoin: i

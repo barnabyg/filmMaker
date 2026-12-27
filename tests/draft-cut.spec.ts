@@ -118,6 +118,9 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
     );
     generator.releaseFirst();
     await button("Review cut").click({ timeout: 60000 });
+    await expect(page.getByLabel("Draft approval")).toContainText(
+      "The five-pair H3 study could not establish",
+    );
     expect(generator.submissions).toHaveLength(2);
     await page.getByLabel("Retake shot 1").check();
     await page.getByLabel("Retake seed").selectOption("fresh");
