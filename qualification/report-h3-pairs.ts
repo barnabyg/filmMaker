@@ -1,7 +1,12 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { PlannedShot, StudyRun } from "./h3-protocol.ts";
+import {
+  criteria,
+  type Criterion,
+  type PlannedShot,
+  type StudyRun,
+} from "./h3-protocol.ts";
 import { verifyStudy } from "./h3-inputs.ts";
 import { scoreStudy } from "./h3-scoring.ts";
 import type { Verdict as Score } from "../shared/review-score.ts";
@@ -17,19 +22,10 @@ const load = async (name: string) =>
 const study: StudyRun = await load("run.json");
 const { profile, template, environment, backend, shots, passes, attempts } =
   study;
-const criteria = [
-  "identity",
-  "framing",
-  "motion",
-  "direction",
-  "timing",
-  "sound",
-  "usability",
-];
 interface Clip {
   file: string;
   shot: string;
-  scores: Record<string, Score>;
+  scores: Record<Criterion, Score>;
   reviewSeconds: number;
   observations: string;
 }
@@ -101,7 +97,7 @@ function combination(draft?: Score, final?: Score) {
     return "inconclusive";
   return `${draft}/${final}` as const;
 }
-function countOutcomes(key: string) {
+function countOutcomes(key: Criterion) {
   const counts = {
     "pass/pass": 0,
     "pass/fail": 0,

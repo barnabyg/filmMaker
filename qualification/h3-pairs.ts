@@ -7,6 +7,7 @@ import type { Take } from "../shared/types.ts";
 import { openStandaloneTestRender, startStudio } from "../tests/studio.ts";
 
 import {
+  criteria,
   planned,
   passes,
   profile,
@@ -216,15 +217,7 @@ export async function capturePairs(
         action: brief?.action,
         sound: brief?.sound,
         line: brief?.line,
-        scores: {
-          identity: "",
-          framing: "",
-          motion: "",
-          direction: "",
-          timing: "",
-          sound: "",
-          usability: "",
-        },
+        scores: Object.fromEntries(criteria.map((key) => [key, ""])),
         reviewSeconds: null,
         observations: "",
       };

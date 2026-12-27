@@ -69,6 +69,15 @@ non_diegetic_music: None.`;
 
 export const planned = shots.map((s) => ({ ...s, prompt: prompt(s) }));
 export type PlannedShot = (typeof planned)[number];
+export const dimensions = [
+  "identity",
+  "framing",
+  "motion",
+  "direction",
+  "timing",
+] as const;
+export const criteria = [...dimensions, "sound", "usability"] as const;
+export type Criterion = (typeof criteria)[number];
 
 export interface StudyRun {
   profile: string;
