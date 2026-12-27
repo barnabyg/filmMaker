@@ -1,8 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { WorkflowGraph } from "../server/generator.ts";
-import type { Attempt } from "./h3-protocol.ts";
+import type { PlannedShot, StudyRun } from "./h3-protocol.ts";
 import { verifyStudy } from "./h3-inputs.ts";
 import { scoreStudy } from "./h3-scoring.ts";
 import type { Verdict as Score } from "../shared/review-score.ts";
@@ -15,28 +14,9 @@ if (!dir)
   throw Error("Provide the directory containing run.json and review.json.");
 const load = async (name: string) =>
   JSON.parse(await readFile(path.join(dir, name), "utf8"));
-interface Shot {
-  id: string;
-  seed: number;
-  prompt: string;
-}
-const {
-  profile,
-  template,
-  environment,
-  backend,
-  shots,
-  passes,
-  attempts,
-}: {
-  profile: string;
-  template: WorkflowGraph;
-  environment: unknown;
-  backend: string;
-  shots: Shot[];
-  passes: unknown;
-  attempts: Attempt[];
-} = await load("run.json");
+const study: StudyRun = await load("run.json");
+const { profile, template, environment, backend, shots, passes, attempts } =
+  study;
 const criteria = [
   "identity",
   "framing",
@@ -135,7 +115,7 @@ function countOutcomes(key: string) {
 }
 let avoidedSeconds = 0;
 let confirmedWasteSeconds = 0;
-function checkInputs(shot: Shot) {
+function checkInputs(shot: PlannedShot) {
   const pair = attempts.filter((a) => a.shot === shot.id);
   for (const { pass, graph, take, referenceHashes, failure } of pair) {
     if (failure && !graph) continue;
@@ -203,13 +183,7 @@ const started = performance.now();
 for (const shot of shots) checkInputs(shot);
 let output = dir;
 if (automated) {
-  const checked = await verifyStudy(dir, {
-    profile,
-    template,
-    shots,
-    passes,
-    attempts,
-  });
+  const checked = await verifyStudy(dir, study);
   ({ output, clips } = await scoreStudy(dir, checked));
 }
 const pairs = shots.map(({ id }) => {

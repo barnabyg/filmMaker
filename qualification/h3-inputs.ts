@@ -4,7 +4,7 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import graph from "../profiles/h3-ref2va-v1.json" with { type: "json" };
 import { inspectMedia, nativeMediaProblem } from "../server/media.ts";
-import { planned, profile, passes, type Attempt } from "./h3-protocol.ts";
+import { planned, profile, passes, type StudyRun } from "./h3-protocol.ts";
 
 const hash = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
@@ -12,16 +12,7 @@ const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 
 // Only pass the opaque file, the frozen shot and its source digest to
 // the scoring loop. Never use a previous review as the scoring plan.
-export async function verifyStudy(
-  dir: string,
-  study: {
-    profile: string;
-    template: unknown;
-    shots: unknown;
-    passes: unknown;
-    attempts: Attempt[];
-  },
-) {
+export async function verifyStudy(dir: string, study: StudyRun) {
   if (
     study.profile !== profile ||
     !isDeepStrictEqual(study.template, graph) ||

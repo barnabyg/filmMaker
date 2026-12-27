@@ -70,6 +70,16 @@ non_diegetic_music: None.`;
 export const planned = shots.map((s) => ({ ...s, prompt: prompt(s) }));
 export type PlannedShot = (typeof planned)[number];
 
+export interface StudyRun {
+  profile: string;
+  template: WorkflowGraph;
+  shots: PlannedShot[];
+  passes: unknown;
+  attempts: Attempt[];
+  environment: unknown;
+  backend: string;
+}
+
 export interface Attempt {
   shot: string;
   pass: "draft" | "final";
