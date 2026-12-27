@@ -1,3 +1,4 @@
+import { identityVersion } from "../shared/identity.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { cutTimeline, type Cut } from "../shared/film.ts";
@@ -213,6 +214,10 @@ export async function assessVisual(
       (frames, i) => result.assessments[i] ?? missing(frames, i),
     );
     const checks = visualChecks(assessments);
+    const extra = assessments.reduce(
+      (n, a) => n + (a.identities?.length ?? 0),
+      0,
+    );
     return {
       cutId: cut.id,
       shots,
@@ -220,9 +225,9 @@ export async function assessVisual(
       motion,
       assessments,
       ...reviewScore(
-        `${visualVersion}/${result.model}/${result.digest}`,
+        `${visualVersion}${extra ? `+${identityVersion}` : ""}/${result.model}/${result.digest}`,
         checks,
-        !result.issue && checks.length === 2 * shots.length - 1,
+        !result.issue && checks.length === 2 * shots.length - 1 + extra,
       ),
     };
   } catch (error) {

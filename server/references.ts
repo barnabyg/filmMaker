@@ -69,6 +69,7 @@ export function createReferences(
 }
 
 export interface Picture {
+  stillLife?: boolean;
   role: Binding["role"];
   subject: string;
   details: string;
@@ -161,7 +162,9 @@ export async function generatePictures(
   };
   const jobs = pictures.map((p) => ({
     ...p,
-    prompt: `${framing[p.role]}: ${p.subject}. ${p.details}`,
+    prompt: p.stillLife
+      ? `Still life photograph, no people, show each object once. ${p.details}`
+      : `${framing[p.role]}: ${p.subject}. ${p.details}`,
   }));
   const preset = referencePresets.find(
     (p) => p.quality === defaultReferenceQuality,

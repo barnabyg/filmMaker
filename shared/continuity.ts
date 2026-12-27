@@ -1,3 +1,4 @@
+import { canonical as key, identityKind, identityProblem } from "./identity.ts";
 import type { Shot } from "./storyboard.ts";
 
 export interface Fact {
@@ -9,11 +10,11 @@ export interface Fact {
   reason: string;
 }
 
-const key = (text: string) => text.trim().toLowerCase();
 type Previous = { value: string; shot: number };
 
 // A cutaway hides a subject but leaves its last known conditions intact.
 export function continuity(sequence: Fact[][]) {
+  const knownProps = new Map<string, string>();
   const known = new Map<string, Map<string, Previous>>();
   return sequence.map((state, i) => {
     let issue = "";
@@ -48,6 +49,13 @@ export function continuity(sequence: Fact[][]) {
         else if (!start)
           issue ||= `Specify the opening ${label} on its first appearance.`;
         else if (
+          identityKind(attribute) &&
+          (fact?.change.trim() ||
+            key(start) !== key(end) ||
+            (previous && key(previous.value) !== key(start)))
+        )
+          issue ||= `Keep ${label} fixed. Track visible changes separately.`;
+        else if (
           previous &&
           key(previous.value) !== key(start) &&
           !fact?.reason.trim()
@@ -68,6 +76,7 @@ export function continuity(sequence: Fact[][]) {
         prior.set(attribute, { value: end, shot: i + 1 });
       }
     }
+    issue ||= identityProblem(conditions, knownProps);
     if (conditions.length > 64)
       issue ||= "Limit the visible subjects to 64 continuity facts per shot.";
     return { conditions, issue, entries };
@@ -96,7 +105,15 @@ export function checkContinuity(shots: Shot[]) {
         (stale
           ? "Render prompt is stale. Update continuity in this shot."
           : "");
-      return { conditions, text, issue, stale, message, entries };
+      return {
+        conditions,
+        text,
+        issue,
+        stale,
+        message,
+        entries,
+        conceal: shot.state?.conceal,
+      };
     },
   );
 }

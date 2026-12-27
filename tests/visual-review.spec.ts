@@ -7,7 +7,7 @@ import { frameNumbers, numberedTake, wanClip, h3Shot } from "./footage.ts";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
 
-async function draft(page: Page, url: string) {
+async function draft(page: Page, url: string, identity = false) {
   const { id } = await (
     await page.request.post(`${url}/api/projects`, {
       data: { name: "Signal box" },
@@ -29,6 +29,20 @@ async function draft(page: Page, url: string) {
         prompt: action,
         ...(!i && first),
         action,
+        ...(identity &&
+          i === 1 && {
+            state: {
+              facts: [
+                {
+                  subject: "Lamp",
+                  attribute: "prop identity",
+                  start: "brass body",
+                },
+              ],
+              applied: "Lamp prop identity is brass body.",
+            },
+            prompt: `${action} Lamp prop identity is brass body.`,
+          }),
         continuity: i ? "Intentional jump to dusk." : "",
         startState: i ? "Lamp off" : "Cyclist outside",
         endState: i ? "Lamp lit" : "Cyclist inside",
@@ -168,6 +182,25 @@ async function localVision() {
       return res.end(JSON.stringify({ done: true, done_reason: "length" }));
     const prompt = data.messages.at(-1);
     prompts.push(prompt);
+    const question = JSON.parse(prompt.content).question;
+    if (question) {
+      const duplicate = question.includes("multiple copies");
+      const count = question.includes("quantity");
+      const answer = count ? duplicate : question.includes("support");
+      const observation = count
+        ? "Two matching brass lamps are visible side by side."
+        : "The brass body is unchanged in all views.";
+      return res.end(
+        JSON.stringify({
+          done: true,
+          message: {
+            content: JSON.stringify({
+              finding: { answer: answer ? "yes" : "no", observation },
+            }),
+          },
+        }),
+      );
+    }
     const assessment =
       JSON.parse(prompt.content).current.shot === 1
         ? {
@@ -381,6 +414,46 @@ test("unsafe or unavailable evaluation sends no frames and invalid evidence cann
     evaluator.settings.unloadFailed = false;
     evaluator.settings.invalidDone = true;
     await inspect(/Inconclusive.*incomplete review/);
+    expect(generator.submissions).toHaveLength(2);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+    await evaluator.stop();
+  }
+});
+
+test("a visible second lamp blocks a passing general assessment and cites the observations", async ({
+  page,
+}, info) => {
+  test.setTimeout(300000);
+  const evaluator = await localVision();
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(
+    info.outputPath("library"),
+    generator.url,
+    evaluator.env,
+  );
+  try {
+    generator.outputOverrides.set(
+      1,
+      await numberedTake(info.outputPath("count.mp4"), false, true),
+    );
+    generator.outputOverrides.set(
+      2,
+      await wanClip(info.outputPath("lamp.mp4"), "512:288", 17),
+    );
+    const { button } = await draft(page, studio.url, true);
+    generator.faults.unavailableQueue = true;
+    generator.faults.freeVram = 12 * 1024 ** 3;
+    evaluator.settings.outcome = "pass";
+    await button("Inspect picture").click();
+    const review = page.getByRole("region", { name: "Visual review" });
+    await expect(review.getByRole("status")).toContainText(/Fail.*1 failed/, {
+      timeout: 15000,
+    });
+    await expect(review).toContainText(
+      /Lamp · quantity.*Exactly one.*Two matching brass lamps/,
+    );
     expect(generator.submissions).toHaveLength(2);
   } finally {
     await studio.stop();

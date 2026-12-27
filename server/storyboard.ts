@@ -217,6 +217,9 @@ export function parseShot(value: unknown): Shot {
     ...(state && {
       state: {
         facts: parseFacts(state.facts),
+        ...(state.conceal !== undefined && {
+          conceal: textField(state.conceal, "protected discovery"),
+        }),
         applied: textField(state.applied, "continuity"),
         ...(state.preserve === true && { preserve: true }),
       },

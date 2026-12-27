@@ -1,3 +1,9 @@
+import {
+  identityFinding,
+  identityQuestions,
+  identityProbes,
+  type IdentityProbe,
+} from "./identity-review.ts";
 import { reconcileJoin } from "./join-evidence.ts";
 import { request } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -260,24 +266,53 @@ export async function assessPicture(
           )
         : { shot },
     );
+  const probes = identityProbes(states, shots);
+  if (!result.issue && probes.length) {
+    const review = await inspectIdentities(probes);
+    if (review.digest !== result.digest)
+      throw Error("Vision weights changed during identity checks.");
+    for (const finding of review.findings) {
+      const a = assessments[finding.shot - 1];
+      a.identities ??= [];
+      a.identities.push(finding);
+    }
+    if (review.issue) result.issue = review.issue;
+  }
   return { ...result, assessments };
 }
 
+export async function inspectIdentities(probes: IdentityProbe[]) {
+  const result = await inspectFrames(
+    probes.flatMap(identityQuestions),
+    "observation",
+  );
+  const { model, digest, issue } = result;
+  const findings = probes.map((probe, i) =>
+    identityFinding(
+      probe,
+      result.assessments[i * 2]?.finding,
+      result.assessments[i * 2 + 1]?.finding,
+    ),
+  );
+  return { model, digest, issue, findings };
+}
+
 interface FrameReview {
+  observationLimit?: number;
   guidance: string;
   content: string;
   images: string[];
   fields: Record<string, number[]>;
 }
 
-const observationSchema = {
+const observationSchema = (maxLength = 180) => ({
   type: "object",
   properties: {
-    observation: { type: "string", maxLength: 180 },
+    observation: { type: "string", maxLength },
     answer: { type: "string", enum: ["yes", "no", "unknown"] },
   },
   required: ["observation", "answer"],
-};
+});
 
 // Each observation request supplies one specific target frame. Bind it here
 // instead of asking the model to infer when the pictured event took place.
@@ -321,7 +356,7 @@ export async function inspectFrames(
       try {
         for (const [
           i,
-          { guidance, content, images, fields },
+          { guidance, content, images, fields, observationLimit },
         ] of requests.entries()) {
           task.update(`Inspecting shot ${i + 1} of ${requests.length}`, model);
 
@@ -331,7 +366,9 @@ export async function inspectFrames(
             properties: Object.fromEntries(
               keys.map((k) => [
                 k,
-                mode === "observation" ? observationSchema : schema(fields[k]),
+                mode === "observation"
+                  ? observationSchema(observationLimit)
+                  : schema(fields[k]),
               ]),
             ),
             required: keys,

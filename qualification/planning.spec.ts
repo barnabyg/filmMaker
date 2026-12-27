@@ -107,7 +107,9 @@ test("local planning from a single brief without live generation", async ({
     if (!addr || typeof addr === "string") throw Error("Missing planner relay");
     services.generator.faults.freeVram = 8 * 1024 ** 3;
     services.inspect = (q) =>
-      conceal && q.includes(`: ${conceal}?`)
+      (conceal && q.includes(`: ${conceal}?`)) ||
+      q.includes("multiple copies of") ||
+      q.includes("clearly visible contradiction")
         ? { answer: "no", observation: "Only the foreground is visible." }
         : {
             answer: "yes",

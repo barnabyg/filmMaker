@@ -29,7 +29,12 @@ export function takeTiming(profile: string, duration: number) {
 }
 export type Shot = Record<keyof typeof shotFields, string> & {
   staging?: Staging;
-  state?: { facts: Fact[]; applied: string; preserve?: boolean };
+  state?: {
+    facts: Fact[];
+    applied: string;
+    preserve?: boolean;
+    conceal?: string;
+  };
   id: string;
   profile: string;
   openingImageId?: string;

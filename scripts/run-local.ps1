@@ -97,6 +97,13 @@ try {
         if ($LASTEXITCODE) { throw 'Pirate study stopped. Check the private study directory.' }
         return
     }
+    if ($Reliability -in 'Identity','IdentityReplay') {
+        $env:FILMMAKER_LIBRARY = Join-Path $PWD "projects/identity/$([guid]::NewGuid())/library"
+        $env:FILMMAKER_MOTION_DEVICE = 'nvidia:0'
+        & $NodePath qualification/identity-study.ts $Reliability
+        if ($LASTEXITCODE) { throw 'Identity study stopped. Inspect saved jobs before starting a new run.' }
+        return
+    }
     if ($Reliability -eq 'Scoring') {
         $env:FILMMAKER_MOTION_DEVICE = 'nvidia:0'
         & $NodePath qualification/scoring-replay.ts

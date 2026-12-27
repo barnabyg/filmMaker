@@ -113,8 +113,7 @@ function discoveryPhrase(scenario: string) {
 
 export function disclosed(scenario: string, beat: Beat, visual?: string) {
   if (!beat.visibility?.conceal) return;
-  const phrase = discoveryPhrase(scenario);
-  if (!phrase) return;
+  const phrases = [discoveryPhrase(scenario), beat.visibility.conceal];
   const fields =
     visual === undefined
       ? [
@@ -132,9 +131,9 @@ export function disclosed(scenario: string, beat: Beat, visual?: string) {
           ]),
         ]
       : [visual];
-  return fields.some((text) => includesPhrase(text, phrase))
-    ? phrase
-    : undefined;
+  return phrases.find(
+    (phrase) => phrase && fields.some((text) => includesPhrase(text, phrase)),
+  );
 }
 
 export function checkConcealment(

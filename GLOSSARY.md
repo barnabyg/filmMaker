@@ -4,6 +4,7 @@
 - **Story beat** — an action or reveal that needs a visible interval in the cut. Guided planning assigns one beat to each shot.
 - **Visibility constraint** — what a shot must show, what may appear and what the audience must not see until a later reveal. A prop can be present in the story while remaining hidden from the camera.
 - **Continuity fact** — a named subject's attribute, such as a lamp's power or a prop's owner. Its closing value carries forward until a visible change or an explained discontinuity.
+- **Persistent identity** — a [continuity fact](docs/persistent-identities.md) describing the stable visible features of one named person, setting or prop. State, location and ownership can change independently.
 - **Storyboard** — an ordered, editable plan of shots. A saved revision can be rendered after the planner disconnects.
 - **Shot** — one planned action or camera view, with a duration in the cut and instructions for generating its footage.
 - **Take** — one render of a shot, with its media and the settings and reference inputs used to produce it. A shot can have several takes.

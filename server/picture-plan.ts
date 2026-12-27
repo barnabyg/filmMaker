@@ -1,3 +1,4 @@
+import { visibleIdentities } from "../shared/identity.ts";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import {
   effectiveInputs,
@@ -25,7 +26,7 @@ db.exec(
 
 export const pictureGuide = `Also include scene (a short name) and pictures on each beat. Example: "scene":"Quay","pictures":[{"subject":"Captain","role":"Character","details":"Blue coat, brass buttons and red scarf, photographic"}]. Select only subjects visible on screen. Use stable subject names from state. Reuse each recurring portrait or location by copying its subject, role and details word for word across shots. Only change details when the story explicitly changes appearance or setting. The studio reuses a character portrait across cuts. For a new look, record a state change with attribute "appearance" or "costume" using the same subject name. Use the original portrait during a visible transformation and the new portrait afterwards. Put gestures, expressions, camera angles and changing prop positions in action and state. A Character portrait shows the face and costume against a plain background without props. Copy relevant library names and details exactly, adding any scene changes separated by a space. For new images supply concise still-image descriptions including visual style, clothing, distinctive features and relevant scene details. H3 needs one or two pictures, at most one Character (portrait) and one Setting (empty location); select the main character when several appear. Wan text uses []. Use continuePrevious:false for cuts. Wan opening uses one Opening image showing the exact starting composition or, for an unbroken move from the previous shot, continuePrevious:true and pictures:[]. Locked shots keep their own pictures.\n`;
 
-export const portraitGuide = `Each beat has scene, portrait and setting. Use one object {"subject":"stable name","details":"visual description"} per slot, or null when absent. Never use arrays. Include at least one. For two people select ONE principal portrait. Keep the other person's appearance in state and action. A portrait is a single person against a plain background. Use a consistent name and identical details across beats unless costume or appearance changes. Settings show only the empty location or visible still life. Use just the portrait for hands in a detail view. Reuse catalog names and details when possible. Use cuts, never continuations.\n`;
+export const portraitGuide = `Each beat has scene, portrait and setting. Use one object {"subject":"stable name","details":"visual description"} per slot, or null when absent. Never use arrays. Include at least one. For two people select ONE principal portrait. Keep the other person's appearance in state and action. A portrait is a single person against a plain background. Use a consistent name and identical details across beats unless costume or appearance changes. Settings show only the empty location or visible still life. For hands in a detail view give a portrait and track any handled object separately. Reuse catalog names and details when possible. Use cuts, never continuations.\n`;
 
 export function readPictures(
   board: Storyboard,
@@ -280,7 +281,9 @@ export async function preparePictures(
   }
   // A pause can land between the outline and the first image, or after
   // the last image while the planner is writing the shot prompts.
-  if ((save || protect) && outline !== saved) rememberOutline();
+  const screen =
+    protect || outline.beats.some((b) => b.pictures?.some((p) => p.stillLife));
+  if ((save || screen) && outline !== saved) rememberOutline();
   const { beats } = outline;
   outline.replacements ??= {};
   const { replacements } = outline;
@@ -291,15 +294,32 @@ export async function preparePictures(
     const catalog = referenceCatalog(board, images);
     const byId = new Map(images.map((im) => [im.id, im]));
     for (const [i, beat] of beats.entries()) {
-      const visibility = beat.visibility;
+      const still = beat.pictures?.find((p) => p.stillLife);
       function check(id: string, portrait: boolean) {
+        const visibility =
+          beat.visibility ??
+          (still && !portrait
+            ? {
+                mustShow: "",
+                mayShow: "",
+                view: "",
+                still: still.details,
+                conceal: "",
+              }
+            : undefined);
         if (!visibility) return;
         const image = byId.get(id);
         if (!image)
           throw new StoryboardError(
             `Shot ${beat.shot}: missing reference image.`,
           );
-        checks.push({ shot: beat.shot, image, visibility, portrait });
+        const props =
+          still && !portrait
+            ? visibleIdentities(beat.conditions).filter(
+                (x) => x.kind === "prop",
+              )
+            : undefined;
+        checks.push({ shot: beat.shot, image, visibility, portrait, props });
       }
       const original = board.shots[i];
       const preferred = original
@@ -364,7 +384,7 @@ export async function preparePictures(
           "Missing generated references. Check the project library.",
         );
     }
-    if (!protect) break;
+    if (!screen) break;
     const failures = await inspectReferences(projectId, checks, revisionKey);
     if (!failures.length) break;
     for (const failure of failures) {
@@ -380,7 +400,7 @@ export async function preparePictures(
         "Check the assigned references before retrying.",
       );
   }
-  if (!save && !protect)
+  if (!save && !screen)
     db.prepare(
       "DELETE FROM reference_batches WHERE project_id=? AND revision_key=?",
     ).run(projectId, revisionKey);

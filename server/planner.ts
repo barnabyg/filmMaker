@@ -5,6 +5,8 @@ import {
   readMoments,
   stageBeats,
 } from "./staging.ts";
+import { identityKind } from "../shared/identity.ts";
+import { planIdentities, identityGuide } from "./identity-pictures.ts";
 import { trackGuide } from "./outline-tracks.ts";
 import { beginTask } from "./activity.ts";
 import {
@@ -328,8 +330,8 @@ async function outlineBeats(
   return structured(
     target,
     "outline",
-    `${soundGuide}${outlineGuide}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],${tracks ? '"tracks":[],' : ""}${protect ? `"reveal":{"subject":"specific final discovery","shot":${revealShot}},` : ""}"beats":[{${prepareReferences ? `"scene":"location",${picturesExample}` : ""}${protect ? '"visibility":{"mustShow":"required visible action","mayShow":"","view":"observer and camera position"},' : ""}"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false${stateExample}}]}. Include every required action, supplied dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
-${moments ? `Write exactly ${moments.length} beats, one per supplied moment in order. Copy each action. Stage the requested view. Use only the Character reference for a close detail on a person’s hands with a blurred background. Make any specified clue a required part of mustShow. Never move any part of a change to another beat, even in state. For each change and prepare record a changing state fact with a different end. Keep the result stable during use. Reserve at least two seconds for a change or preparation and at least one second for other beats. Keep gaze and screen direction in visibility.view or action unless persistent. Do not invent additional beats.` : ""}
+    `${soundGuide}${outlineGuide}${prepareReferences ? identityGuide : ""}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],${tracks ? '"tracks":[],' : ""}${protect ? `"reveal":{"subject":"specific final discovery","shot":${revealShot}},` : ""}"beats":[{${prepareReferences ? `"scene":"location",${picturesExample}` : ""}${protect ? '"visibility":{"mustShow":"required visible action","mayShow":"","view":"observer and camera position"},' : ""}"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false${stateExample}}]}. Include every required action, supplied dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
+${moments ? `Write exactly ${moments.length} beats, one per supplied moment in order. Copy each action. Stage the requested view. For hands against a blurred background supply the Character portrait. Include any handled object in continuity. Make any specified clue a required part of mustShow. Never move any part of a change to another beat, even in state. For each change and prepare record a changing state fact with a different end. Keep the result stable during use. Reserve at least two seconds for a change or preparation and at least one second for other beats. Keep gaze and screen direction in visibility.view or action unless persistent. Do not invent additional beats.` : ""}
 ${
   hasDiscovery(board)
     ? `${protect ? visibilityGuide(revealShot) : ""}Give a physical transformation its own beat before use. For a lengthening tool, begin with it compact in both hands, show the sections sliding apart in full view and hold it extended below the face. Then show the observer using it against a simple background. If a discovery follows, reserve a separate beat for the reveal from the observer’s point of view. Distinguish an earlier partial clue from the whole object. Keep shared setting pictures free of the discovery. Spend time on requested actions instead of extra preparation.
@@ -444,6 +446,8 @@ For a reveal at a cut, show the discovery clearly in its first visible state. De
             ? (value as { reveal: { shot: number } }).reveal.shot
             : undefined,
         );
+      if (prepareReferences)
+        planIdentities(board.brief.scenario, result.beats, Boolean(tracks));
       planSound(board, result.beats, fps, value);
       return result;
     },
@@ -999,6 +1003,9 @@ async function requestPlan(
           throw new StoryboardError(
             `Return exactly ${expansion.beats.length} shots, one per beat.`,
           );
+        const trackReveal = expansion.beats.some((b) =>
+          b.conditions.some((f) => identityKind(f.attribute)),
+        );
         proposed = proposed.map((shot, i) => {
           const beat = expansion.beats[i];
           if (shot?.profile !== beat.profile)
@@ -1014,6 +1021,10 @@ async function requestPlan(
               : undefined,
             state: {
               facts: beat.state,
+              ...(trackReveal &&
+                beat.visibility?.conceal && {
+                  conceal: beat.visibility.conceal,
+                }),
               applied: continuityText(beat.conditions),
             },
             action: beat.action,

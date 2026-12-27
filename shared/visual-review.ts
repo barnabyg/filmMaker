@@ -54,7 +54,19 @@ export function evidenceProblem(
       return "Unsupplied frame";
   }
 }
+export interface IdentityFinding extends VisualCheck {
+  subject: string;
+  shot: number;
+  attribute: string;
+  expected: string;
+  anchor?: number;
+  frames: number[];
+  version: string;
+  support?: VisualCheck;
+  contradiction?: VisualCheck;
+}
 export interface VisualAssessment {
+  identities?: IdentityFinding[];
   shot: VisualCheck;
   join?: VisualCheck;
   comparison?: VisualCheck;
@@ -62,7 +74,7 @@ export interface VisualAssessment {
 }
 
 export function visualChecks(assessments: VisualAssessment[] = []) {
-  return assessments.flatMap(({ shot, join }) =>
-    join ? [join, shot] : [shot],
+  return assessments.flatMap(({ shot, join, identities = [] }) =>
+    join ? [join, shot, ...identities] : [shot, ...identities],
   );
 }
