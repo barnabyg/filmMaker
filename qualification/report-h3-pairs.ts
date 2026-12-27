@@ -56,10 +56,12 @@ interface Clip {
 const {
   clips: original,
   retries,
-  exceptionSeconds = 0,
+  exceptionSeconds: draftExceptionSeconds = 0,
+  exceptionReviews = [],
 }: {
   clips: Clip[];
   exceptionSeconds?: number;
+  exceptionReviews?: { shot: string; pass: string; seconds: number }[];
   retries: {
     shot: string;
     pass: string;
@@ -169,20 +171,34 @@ function checkInputs(shot: Shot) {
   }
 }
 let retrySeconds = 0;
+const finalExtras = new Map<string, number>();
+function recordExtra(shot: string, pass: string, cost: number) {
+  if (!["draft", "final"].includes(pass) || !shots.some((s) => s.id === shot))
+    throw Error("Unknown shot or pass for extra costs.");
+  if (pass === "final")
+    finalExtras.set(shot, (finalExtras.get(shot) ?? 0) + cost);
+}
 for (const retry of retries) {
   if (
     !seconds(retry.renderSeconds) ||
-    !seconds(retry.reviewSeconds) ||
-    !["draft", "final"].includes(retry.pass) ||
-    !shots.some((s) => s.id === retry.shot)
+    !Number.isFinite(retry.reviewSeconds) ||
+    retry.reviewSeconds < 0
   )
     throw Error(
       "Record the shot, pass and measured render and review seconds for each retry.",
     );
-  retrySeconds += retry.renderSeconds + retry.reviewSeconds;
+  const cost = retry.renderSeconds + retry.reviewSeconds;
+  recordExtra(retry.shot, retry.pass, cost);
+  retrySeconds += cost;
 }
-if (!Number.isFinite(exceptionSeconds) || exceptionSeconds < 0)
+let exceptionSeconds = draftExceptionSeconds;
+if (!Number.isFinite(draftExceptionSeconds) || draftExceptionSeconds < 0)
   throw Error("Invalid exception review time.");
+for (const review of exceptionReviews) {
+  if (!seconds(review.seconds)) throw Error("Invalid exception review time.");
+  recordExtra(review.shot, review.pass, review.seconds);
+  exceptionSeconds += review.seconds;
+}
 const started = performance.now();
 for (const shot of shots) checkInputs(shot);
 let output = dir;
@@ -200,10 +216,10 @@ const pairs = shots.map(({ id }) => {
   const draft = result(id, "draft"),
     final = result(id, "final");
   const outcome = combination(draft.scores?.usability, final.scores?.usability);
-  if (draft.outcome === "fail")
-    avoidedSeconds += final.renderSeconds + final.reviewSeconds;
-  if (outcome === "fail/fail")
-    confirmedWasteSeconds += final.renderSeconds + final.reviewSeconds;
+  const finalCostSeconds =
+    final.renderSeconds + final.reviewSeconds + (finalExtras.get(id) ?? 0);
+  if (draft.outcome === "fail") avoidedSeconds += finalCostSeconds;
+  if (outcome === "fail/fail") confirmedWasteSeconds += finalCostSeconds;
   const changed = criteria.filter(
     (c) => draft.scores && final.scores && draft.scores[c] !== final.scores[c],
   );
@@ -218,6 +234,7 @@ const pairs = shots.map(({ id }) => {
   );
   return {
     shot: id,
+    finalCostSeconds,
     draft,
     final,
     combination: outcome,
@@ -233,10 +250,7 @@ const counts = byCriterion.usability;
 const passedDrafts = pairs.filter((p) => p.draft.outcome === "pass").length;
 const renderSeconds = attempts.reduce((s, a) => s + a.elapsedMs / 1000, 0);
 const reviewSeconds = clips.reduce((s, c) => s + c.reviewSeconds, 0);
-const directSeconds = pairs.reduce(
-  (s, p) => s + p.final.renderSeconds + p.final.reviewSeconds,
-  0,
-);
+const directSeconds = pairs.reduce((s, p) => s + p.finalCostSeconds, 0);
 const evaluationSeconds = automated ? (performance.now() - started) / 1000 : 0;
 const totalSeconds =
   renderSeconds +
@@ -264,6 +278,7 @@ const report = {
     reviewSeconds: automated ? 0 : reviewSeconds,
     evaluationSeconds,
     exceptionSeconds,
+    exceptionReviews,
     retries,
     retrySeconds,
     totalSeconds,

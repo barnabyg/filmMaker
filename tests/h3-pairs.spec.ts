@@ -171,6 +171,27 @@ test("H3 study retains a failed draft, renders every final and saves matched inp
     expect(costs.estimated.extraSecondsBeforeSkipping).toBe(119);
     expect(costs.estimated.netSavingSeconds).toBe(103);
     expect(costs.estimated.netSavingWithoutLostFinalsSeconds).toBe(-8);
+    const extra = structuredClone(review);
+    extra.retries.push(
+      { shot: "close", pass: "final", renderSeconds: 7, reviewSeconds: 0 },
+      { shot: "prop", pass: "final", renderSeconds: 11, reviewSeconds: 3 },
+    );
+    extra.exceptionReviews = [
+      { shot: "close", pass: "final", seconds: 6 },
+      { shot: "close", pass: "draft", seconds: 2 },
+    ];
+    await writeFile(reviewPath, JSON.stringify(extra));
+    report();
+    const withExtras = JSON.parse(
+      await readFile(path.join(dir, "report.json"), "utf8"),
+    );
+    expect(withExtras.measured.totalSeconds).toBe(703);
+    expect(withExtras.estimated.directSeconds).toBe(582);
+    expect(withExtras.estimated.extraSecondsBeforeSkipping).toBe(121);
+    expect(withExtras.estimated.netSavingSeconds).toBe(115);
+    expect(withExtras.estimated.netSavingWithoutLostFinalsSeconds).toBe(4);
+    await writeFile(reviewPath, JSON.stringify(review));
+    report();
     expect(summary.recommendation).toContain("manual review");
     const changed = structuredClone(run);
     changed.attempts[3].graph["124"].inputs.steps = 5;
