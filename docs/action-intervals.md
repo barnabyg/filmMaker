@@ -43,4 +43,13 @@ Each source has 243 frames. Each assembly has 480 frames at 24 fps, with four 12
 
 The frame comparisons explain the edit. They are not inputs to the automated score. The original and recut have different mixes, so the sound difference cannot be attributed to timing alone. The studio does not reproduce the recut's custom filters or gain boosts.
 
+### Recorded result
+
+The `interval-study@3` replay (`f5de1d40-6058-4743-87b4-da2363ef77b9`, Qwen3-VL 4B Instruct) used 319.67 s and peaked at 10.21 GiB sampled device memory. It submitted zero image or video jobs. The four source checks used 28.86, 35.59, 21.97 and 16.17 s. The first assembly took 106.09 s to check and the edited version took 110.99 s.
+
+- Both cuts had three inconclusive picture joins, three passing sound joins and an overall audio failure. Whisper located the expected words at 0–3.00 s and 0–1.90 s respectively. Low activity in the planned interval triggered a possible truncation warning. The two endings produced 5 and 19 transients respectively. Neither established regular ticking.
+- Only shot 4 had an accepted action interval in both cuts. The evaluator repeated the question for the offer. Its transfer and exit labels conflicted. The opening scan reported the watch at source frame 96 and never verified the fully open result. An unknown frame does not establish a missing event.
+- Both watch intervals received full sampled visibility. The model missed the difference in obstruction, so its tie cannot justify preferring the earlier view. The box comparison left appearance, ownership and lining unresolved. The study compares both assemblies but adopts neither.
+- After review, the saved observations were checked again using the shared studio comparison. A separate test deliberately changed the last evaluator identifier and confirmed that the study reports an incomplete run.
+
 Neither assembly establishes the complete ordered sequence. The result leaves [#88](https://github.com/barnabyg/filmMaker/issues/88) and [#89](https://github.com/barnabyg/filmMaker/issues/89) blocked. This development replay cannot qualify Automatic or same-seed promotion. The next useful footage would separate the handover and departure and keep the watch hidden until the reveal, with the same exterior and lining throughout.
