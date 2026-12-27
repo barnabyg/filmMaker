@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [ValidateSet('Development','Full','Temporal')][string]$Reliability, [switch]$Pirate, [string]$ApprovePirate, [string]$RetryPirate, [string]$RepairPirate, [string]$ReplayPirate)
+param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [ValidateSet('Development','Full','Temporal','Motion','Isolated','Scoring','RecordedScoring')][string]$Reliability, [switch]$Pirate, [string]$ApprovePirate, [string]$RetryPirate, [string]$RepairPirate, [string]$ReplayPirate)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
@@ -7,7 +7,7 @@ $actions = @($Pirate, $ApprovePirate, $RetryPirate, $RepairPirate, $ReplayPirate
 $pirateMode = [bool]$actions
 if ($pirateMode -and ($ScoreH3Pairs -or $CalibrateReview -or $Reliability -or @($actions).Count -gt 1)) { throw 'Choose one pirate action.' }
 if (($ScoreH3Pairs -and $CalibrateReview) -or ($Reliability -and ($ScoreH3Pairs -or $CalibrateReview))) { throw 'Choose a single evaluation mode.' }
-if ($pirateMode -or $WithReview -or $CalibrateReview -or $ScoreH3Pairs -or $Reliability) { $WithComfyUI = $true }
+if ($Reliability -ne 'RecordedScoring' -and ($pirateMode -or $WithReview -or $CalibrateReview -or $ScoreH3Pairs -or $Reliability)) { $WithComfyUI = $true }
 if ($WithComfyUI) {
     $studioPort = [int]($env:FILMMAKER_PORT ?? '4173')
     if ($studioPort -lt 1 -or $studioPort -gt 65535 -or $studioPort -eq 8189) {

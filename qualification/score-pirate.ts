@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Verdict } from "../shared/review-score.ts";
-import { cutTimeline } from "../shared/film.ts";
+import { pirateShots } from "./pirate-shots.ts";
 import { visualVersion } from "../shared/visual-review.ts";
 import { savedPirate } from "./saved-footage.ts";
 import { soundEvents } from "./event-sound.ts";
@@ -15,35 +15,9 @@ if (!dir || (pass !== "draft" && pass !== "final"))
 const start = Date.now();
 const output = replay ?? dir;
 if (replay) await mkdir(replay);
-const { cut, file, reference, sha256, takes, frames, portraitHashes } =
-  await savedPirate(dir, pass);
-const shots = cutTimeline(cut).map(
-  ({ startFrame, endFrame, sourceStart }, i) => {
-    const window = cut.board.shots[i].staging?.window;
-    const take = takes.find((t) => t.id === cut.takeIds[i]);
-    return {
-      shot: i + 1,
-      action: cut.board.shots[i].action,
-      view:
-        cut.board.shots[i].staging?.view ??
-        (/\b(?:detail|insert|hands and torso)\b/i.test(
-          cut.board.shots[i].framing,
-        )
-          ? "detail"
-          : "legacy"),
-      startFrame,
-      ...(window && {
-        motionStart: startFrame + Math.floor(window.start * 24) - sourceStart,
-        motionEnd: startFrame + Math.ceil(window.end * 24) - sourceStart,
-      }),
-      endFrame: Math.min(frames, endFrame),
-      takeId: take?.id,
-      seed: take?.seed,
-      portrait: take?.references?.find((r) => r.role === "Character")?.image
-        .sha256,
-    };
-  },
-);
+const source = await savedPirate(dir, pass);
+const { cut, file, reference, sha256, portraitHashes } = source;
+const shots = pirateShots(source);
 const probes = timelineProbes(shots, reference);
 const stats = { samples: 0, peakVramBytes: 0 };
 const controller = new AbortController();

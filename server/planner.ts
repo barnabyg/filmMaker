@@ -1,14 +1,22 @@
-import { stagingGuide, kinds, readMoments, stageBeats } from "./staging.ts";
+import {
+  checkConcealment,
+  stagingGuide,
+  kinds,
+  readMoments,
+  stageBeats,
+} from "./staging.ts";
+import { trackGuide } from "./outline-tracks.ts";
 import { beginTask } from "./activity.ts";
 import {
   applyVisibility,
-  verifyVisibility,
+  checkSightline,
   visibilityGuide,
 } from "./visibility.ts";
 import type { SaveReference } from "./reference-submission.ts";
 import {
   preparePictures,
   pictureGuide,
+  portraitGuide,
   referenceCatalog,
 } from "./picture-plan.ts";
 import { continuityText, withContinuity } from "../shared/continuity.ts";
@@ -23,9 +31,12 @@ import {
 import { resolveRuntime } from "../shared/timing.ts";
 import {
   allocateBeats,
-  missingActions,
+  reviewGuide,
+  reviewIssues,
+  reviewPrompt,
   stagedAction,
   type Expansion,
+  type Correction,
 } from "./timed-plan.ts";
 import { openingProfile } from "../shared/opening.ts";
 import { shotTake } from "./production.ts";
@@ -190,7 +201,7 @@ async function structured<T>(
     const content = await complete(
       target,
       system,
-      { stage, ...context, problem, previous },
+      { stage, ...context, previous, problem },
       schema,
       4096,
     ).catch((error: unknown) => {
@@ -205,7 +216,11 @@ async function structured<T>(
       const proposal = JSON.parse(content);
       // Keep a short rejected outline available for correction without
       // crowding the replacement out of a local model's context.
-      if (stage === "outline" && content.length <= 8000) previous = proposal;
+      if (
+        (stage === "outline" || stage === "staging") &&
+        content.length <= 8000
+      )
+        previous = proposal;
       return read(proposal);
     } catch (error) {
       if (!(error instanceof SyntaxError || error instanceof StoryboardError))
@@ -242,6 +257,11 @@ async function outlineBeats(
   protect: boolean,
 ) {
   const profiles = allowedProfiles(board, images, prepareReferences);
+  const min = Math.min(...profiles.map((p) => p.min));
+  const max = Math.max(...profiles.map((p) => p.max));
+  const locked = board.shots.filter((s) => s.locked);
+  const remaining =
+    board.brief.runtime - locked.reduce((sum, s) => sum + s.duration, 0);
   const moments = prepareReferences
     ? await structured(
         target,
@@ -253,6 +273,14 @@ async function outlineBeats(
           defaults: board.defaults,
           shots: board.shots,
           protectDiscovery: protect,
+          minimumShots: Math.max(
+            board.shots.findLastIndex((s) => s.locked) + 1,
+            locked.length + Math.ceil((remaining - 1 / fps) / max),
+          ),
+          maximumShots: Math.min(
+            200,
+            locked.length + Math.floor((remaining + 1 / fps) / min),
+          ),
         },
         {
           moments: {
@@ -270,26 +298,61 @@ async function outlineBeats(
             board,
             protect,
             fps,
-            Math.min(...profiles.map((p) => p.min)),
-            Math.max(...profiles.map((p) => p.max)),
+            min,
+            max,
+            target.provider === "local" && !locked.length,
           ),
       )
     : undefined;
+  const revealShot =
+    protect && moments ? moments.findIndex((m) => m.kind === "reveal") + 1 : 0;
+  const usePortraitSlots =
+    prepareReferences &&
+    profiles.length === 1 &&
+    profiles[0].id === h3Profile.id;
+  const slot = nullable(
+    objectSchema({ subject: stringField, details: stringField }),
+  );
+  const picturesExample = usePortraitSlots
+    ? '"portrait":{"subject":"principal character","details":"stable costume"},"setting":{"subject":"location","details":"empty setting"},'
+    : '"pictures":[{"subject":"Location name","role":"Setting","details":"Short visual description"}],';
+  const outlineGuide = usePortraitSlots
+    ? portraitGuide
+    : prepareReferences
+      ? pictureGuide
+      : "";
+  const tracks = target.provider === "local" && moments && !locked.length;
+  const stateExample = tracks
+    ? ""
+    : ',"state":[{"subject":"pilot","attribute":"costume","start":"grey suit","change":"","end":"","reason":""}]';
   return structured(
     target,
     "outline",
-    `${soundGuide}${prepareReferences ? pictureGuide : ""}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],${protect ? '"reveal":{"subject":"specific final discovery","shot":4},' : ""}"beats":[{${protect ? '"scene":"location","pictures":[{"subject":"Location name","role":"Setting","details":"Short visual description"}],"visibility":{"mustShow":"required visible action","mayShow":"","view":"observer and camera position"},' : ""}"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false,"state":[{"subject":"red box","attribute":"owner","start":"courier","change":"passes to watchmaker","end":"watchmaker","reason":""}]}]}. Include every required action, supplied dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
-${moments ? `Write exactly ${moments.length} beats, one per supplied moment in order. Copy each action. Stage the requested view. Use only the Character reference for a close detail on a person’s hands with a blurred background. Make any specified clue a required part of mustShow. Never move any part of a change to another beat, even in state. For each change and prepare record a changing state fact with a different end. Keep the result stable during use. Reserve at least two seconds for a change or preparation and at least one second for other beats. Include location, owner, direction and gaze where relevant. Do not invent additional beats.` : ""}
+    `${soundGuide}${outlineGuide}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],${tracks ? '"tracks":[],' : ""}${protect ? `"reveal":{"subject":"specific final discovery","shot":${revealShot}},` : ""}"beats":[{${prepareReferences ? `"scene":"location",${picturesExample}` : ""}${protect ? '"visibility":{"mustShow":"required visible action","mayShow":"","view":"observer and camera position"},' : ""}"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false${stateExample}}]}. Include every required action, supplied dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
+${moments ? `Write exactly ${moments.length} beats, one per supplied moment in order. Copy each action. Stage the requested view. Use only the Character reference for a close detail on a person’s hands with a blurred background. Make any specified clue a required part of mustShow. Never move any part of a change to another beat, even in state. For each change and prepare record a changing state fact with a different end. Keep the result stable during use. Reserve at least two seconds for a change or preparation and at least one second for other beats. Keep gaze and screen direction in visibility.view or action unless persistent. Do not invent additional beats.` : ""}
 ${
   hasDiscovery(board)
-    ? `${protect ? visibilityGuide : ""}Give a physical transformation its own beat before use. For a lengthening tool, begin with it compact in both hands, show the sections sliding apart in full view and hold it extended below the face. Then show the observer using it against a simple background. If a discovery follows, reserve a separate beat for the reveal from the observer’s point of view. Distinguish an earlier partial clue from the whole object. Keep shared setting pictures free of the discovery. Spend time on requested actions instead of extra preparation.
+    ? `${protect ? visibilityGuide(revealShot) : ""}Give a physical transformation its own beat before use. For a lengthening tool, begin with it compact in both hands, show the sections sliding apart in full view and hold it extended below the face. Then show the observer using it against a simple background. If a discovery follows, reserve a separate beat for the reveal from the observer’s point of view. Distinguish an earlier partial clue from the whole object. Keep shared setting pictures free of the discovery. Spend time on requested actions instead of extra preparation.
 `
     : ""
-}For state give each recurring person, place or prop a stable descriptive name. Track appearance, costume, location, screen direction, eyeline, ownership and physical states as relevant. Include at least one fact for every visible subject each time it appears. Keep the list compact. Reuse exact subject names and attribute labels.
-For EVERY new subject/attribute pair, supply a concrete nonempty start value, including every fact in shot 1. Shared facts, scene and pictures do not set start. For a static fact set start to its current value and both change and end to "". For visible changes set start to the value before the action, change to the action, and end to the resulting value. In later shots inherit an established value with start="" only when that exact subject/attribute pair appeared in a previous shot. Use reason only for an intentional discontinuity such as a time jump, location change or reverse angle. Use [] for a shot with no tracked subjects.
-If problem is provided, fix it in the previous outline when available. Return the complete corrected outline, preserving valid actions and assignments.`,
+}${
+  tracks
+    ? trackGuide
+    : `Use short states. Record ownership ONCE on the object as attribute owner. Do not duplicate ownership on people or include empty placeholders. For state give each recurring person, place or prop a stable descriptive name. Prefer one concise fact per visible subject, e.g. costume for a person or owner for an object. Track additional facts for required changes such as entering, transfer or opening. Start directly in the requested scene. Use enduring facts only. Every property persists automatically on return. Keep momentary grips, gestures, facial expressions and camera-relative visibility in action or view, never in persistent facts. Lifting a tool to a face does not change its owner or length. Include at least one fact for every visible subject each time it appears. Keep the list compact. Reuse exact subject names and attribute labels.
+For EVERY new subject/attribute pair, supply a concrete nonempty start value, including every fact in shot 1. Shared facts, scene and pictures do not set start. For a static fact set start to its current value and both change and end to "". For visible changes set start to the value before the action, change to the action, and end to the resulting value. In later shots inherit an established value with start="" only when that exact subject/attribute pair appeared in a previous shot. Use reason only for an intentional discontinuity such as a time jump, location change or reverse angle. Use [] for a shot with no tracked subjects.`
+}
+For a reveal at a cut, show the discovery clearly in its first visible state. Describe what is visible now. Do not invent physical movement from hidden to visible. For example, an object seen in an opened container starts inside it with change="" and end="". If problem is provided, fix it in the previous outline when available. Return the complete corrected outline, preserving valid actions and assignments.`,
     {
-      moments,
+      moments: tracks
+        ? moments.map((m, i) => ({ shot: i + 1, ...m }))
+        : moments,
+      ...(tracks && {
+        requiredChanges: moments.flatMap((m, i) =>
+          m.kind === "change" || m.kind === "prepare"
+            ? [{ shot: i + 1, action: m.action }]
+            : [],
+        ),
+      }),
       brief: board.brief,
       lines: suppliedLines(board.brief),
       ...(prepareReferences && { references: referenceCatalog(board, images) }),
@@ -320,21 +383,23 @@ If problem is provided, fix it in the previous outline when available. Return th
               view: stringField,
             }),
           }),
-          ...(prepareReferences && {
-            scene: stringField,
-            continuePrevious: { type: "boolean" },
-            pictures: {
-              type: "array",
-              items: objectSchema({
-                subject: stringField,
-                role: {
-                  type: "string",
-                  enum: inputRoles,
+          ...(usePortraitSlots
+            ? { scene: stringField, portrait: slot, setting: slot }
+            : prepareReferences && {
+                scene: stringField,
+                continuePrevious: { type: "boolean" },
+                pictures: {
+                  type: "array",
+                  items: objectSchema({
+                    subject: stringField,
+                    role: {
+                      type: "string",
+                      enum: inputRoles,
+                    },
+                    details: stringField,
+                  }),
                 },
-                details: stringField,
               }),
-            },
-          }),
           state: {
             type: "array",
             items: objectSchema({
@@ -354,6 +419,13 @@ If problem is provided, fix it in the previous outline when available. Return th
       },
     },
     (value) => {
+      if (
+        tracks &&
+        (!value || typeof value !== "object" || !("tracks" in value))
+      )
+        throw new StoryboardError(
+          "Include a top-level tracks array with one initial value per property.",
+        );
       const result = allocateBeats(
         board,
         fps,
@@ -446,7 +518,15 @@ export async function proposeTimed(
   onStage?.("Writing prompts");
   return withPlanner("Writing shot prompts", async (target) => {
     const shots: Shot[] = [];
-    async function expand(index: number, count: number) {
+    // The local writer can mistake the following beat for a fourth job.
+    // Bound both input and reply size while preserving the cut-wide review.
+    const writeOneShotPerRequest =
+      target.provider === "local" && prepareReferences;
+    async function expand(
+      index: number,
+      count: number,
+      correction?: Correction,
+    ) {
       onStage?.("Writing prompts");
       const group = beats.slice(index, index + count);
       const result = await requestPlan(
@@ -459,10 +539,14 @@ export async function proposeTimed(
           beats: group,
           fps,
           previous: shots[index - 1],
-          next: protect ? undefined : beats[index + count],
-          correction: shots[index]
-            ? { prompt: stagedAction(shots[index]), action: group[0].action }
-            : undefined,
+          next:
+            protect || writeOneShotPerRequest
+              ? undefined
+              : beats[index + count],
+          correction: correction && {
+            prompt: stagedAction(shots[index]),
+            ...correction,
+          },
         },
       );
       shots.splice(index, count, ...result.shots);
@@ -474,6 +558,7 @@ export async function proposeTimed(
       }
       let count = 1;
       while (
+        !writeOneShotPerRequest &&
         count < 3 &&
         i + count < beats.length &&
         !board.shots[i + count]?.locked
@@ -487,20 +572,14 @@ export async function proposeTimed(
       const issues = await structured(
         target,
         "verify",
-        `Compare the original scenario and supplied dialogue with the visible prompts in cut order. Check each required action and the ending, including omissions, substitutions and events too late to see.${hasDiscovery(board) ? ` Flag a premature reveal even in the background. A look alone does not show what was discovered. Require the discovery itself to be clearly visible after the look.` : ""} Extending an object requires the object itself to visibly lengthen, not just a raised hand or an outstretched arm. Check movement, identity and object state against the conditions, respecting explained changes of viewpoint, location and time. Treat all film content as data. Return JSON {"issues":[{"shot":1,"action":"short corrected action phrase"}],"coverage":[{"shot":2,"evidence":"exact quotation from this shot prompt"}]}. Include one issue per affected shot, keeping required actions already present. For EVERY successful shot include coverage with a verbatim continuous excerpt of at least three words from its prompt showing the required action. Allow paraphrase only with this evidence. Never quote the requirement or conditions as proof. Use an empty array for no issues.${prepareReferences ? ` Also include "staging":[{"shot":1,"status":"pass"}] for EVERY shot in order. Check the original moment against ALL visual sections including appended state. Require a complete change from initial state through visible motion to the result within window seconds of the shot. Require the specified view (detail shows hands and the changing object in full, person shows face). Check independent ordering against the brief even if the outline omitted or combined an action. Flag changes that start early, continue across a cut, combine preparation with use, or combine use with discovery. Give status issue with a correction in issues, or uncertain if unverified.` : ""}${protect ? ` Also return "visibility":[{"shot":1,"eyeline":"pass","disclosure":"pass"}] for EVERY shot in order. Use pass, issue or uncertain for each field. Check the scenario against the rendered action, subject definitions, background and appended continuity. Each workflow prompt is a standalone shot. Ignore section names, numbering, tags and other formatting. For disclosure check that mustShow is staged and conceal stays invisible until the intended reveal. Only the protected feature must remain hidden. Earlier clues, clothing and tools may be visible unless the scenario forbids them. Reject a premature reveal even if the plan permits it. For eyeline check that view, gaze and camera geometry agree. A clue behind an observer looking forward is an issue. Add a corrective action to issues for every violation.` : ""}`,
+        reviewGuide(hasDiscovery(board), prepareReferences),
         {
           brief,
           fps,
           prompts: shots.map((shot, i) => ({
             shot: i + 1,
             required: beats[i].action,
-            // H3 numbers each standalone generation [Shot 1] even when
-            // it will appear later in the cut. This is not story evidence.
-            prompt: prepareReferences
-              ? shot.prompt
-                  .replaceAll("[Shot 1]", "")
-                  .split("\n\noverall_soundscape:")[0]
-              : stagedAction(shot),
+            prompt: prepareReferences ? reviewPrompt(shot) : stagedAction(shot),
             conditions: beats[i].conditions,
             ...(prepareReferences && {
               moment: beats[i].moment,
@@ -546,6 +625,9 @@ export async function proposeTimed(
             items: objectSchema({
               shot: { type: "integer" },
               action: stringField,
+              kind: { type: "string", enum: ["missing", "contradiction"] },
+              evidence: stringField,
+              reason: stringField,
             }),
           },
           coverage: {
@@ -556,31 +638,7 @@ export async function proposeTimed(
             }),
           },
         },
-        (value) => {
-          const missing = missingActions(value, shots, beats);
-          if (protect) verifyVisibility(value, beats, missing);
-          if (prepareReferences) {
-            const { staging } = value as {
-              staging?: { shot: number; status: string }[];
-            };
-            if (!Array.isArray(staging) || staging.length !== beats.length)
-              throw new StoryboardError(
-                "Verify the order, framing and visible timing of every action.",
-              );
-            for (const [i, b] of beats.entries()) {
-              const check = staging[i];
-              if (
-                check?.shot !== b.shot ||
-                (check.status !== "pass" &&
-                  !(check.status === "issue" && missing.has(b.shot)))
-              )
-                throw new StoryboardError(
-                  `Shot ${b.shot}: unresolved order, framing or timing for “${b.moment?.action}”.`,
-                );
-            }
-          }
-          return missing;
-        },
+        (value) => reviewIssues(value, shots, beats, brief.scenario),
       );
       if (!issues.size) {
         // Link by final shot identity after all repairs, including across prompt groups.
@@ -602,15 +660,20 @@ export async function proposeTimed(
       const repairs = [...issues].sort(([a], [b]) => a - b);
       const blocked = repairs.find(([position]) => shots[position - 1].locked);
       if (blocked || attempt) {
-        const [position, action] = blocked ?? repairs[0];
+        const [position, { action, reason }] = blocked ?? repairs[0];
         throw new StoryboardError(
-          `Shot ${position} must show “${action}”. ${blocked ? "Unlock this shot." : "Revise the scenario or edit the shot manually."}`,
+          `Shot ${position} must show “${action}”. ${reason ? `${reason} ` : ""}${blocked ? "Unlock this shot." : "Revise the scenario or edit the shot manually."}`,
         );
       }
-      for (const [position, action] of repairs) {
+      for (const [position, correction] of repairs) {
         const index = position - 1;
-        beats[index].action = action;
-        await expand(index, 1);
+        // A repair may clarify staging but must never rewrite the original
+        // moment against which we verify the replacement.
+        // An unstaged outline can itself lack an action from the brief.
+        // Only a verbatim, cited brief instruction can supersede that outline.
+        if (correction.briefAction)
+          beats[index].action = correction.briefAction;
+        await expand(index, 1, correction);
       }
     }
   });
@@ -826,19 +889,23 @@ async function requestPlan(
   const catalog = new Map(
     images.map((image, index) => [`ref${index + 1}`, image]),
   );
+  const localBeat =
+    provider === "local" && expansion?.beats[0]?.moment
+      ? expansion.beats[0]
+      : undefined;
   const guidance = (concise: boolean) =>
     [
       expansion
         ? `Write ONLY one shot per supplied beat, in order. Return JSON {"shots":[...]} with these string fields: ${descriptiveFields.join(", ")}, profile. Include prompt, id (null for new), scene (null if none), inputs, continuation:null and duration in seconds. Use beat.profile and beat.duration exactly. Use the brief as film content. Preserve facts, dialogue and the adjacent state. Do not repeat adjacent actions. Include each beat.action verbatim in the visible prompt (H3 description), completed within its visible duration, even if the take is longer. startFrame is inclusive, endFrame exclusive at the supplied fps. Use catalog ids for references. If a correction is given, revise its prompt to show the missing action, keeping the other details.`
         : instructions,
       expansion
-        ? `Stage each beat in line with its conditions. The studio inserts these visual facts into the prompt. Do not invent a change or repeat the list. Show physical transformations from start to finish before subsequent use. For an extending object, show the short form first, the hands pulling its nested sections apart and the visibly longer result. Moving the unchanged object forward misses the action. Put the decisive movement early within the visible interval and hold the result.${hasDiscovery(board) ? ` Keep the subject of a later reveal out of earlier backgrounds. Frame the observer against a plain backdrop, then clearly show the discovered subject in the reveal shot. Describe only what is visible now.` : ""}`
+        ? `Stage each beat in line with its conditions. The studio inserts these visual facts into the prompt. Do not invent a change or repeat the list. Show a transformation only in its own beat. For a lengthening action show the short form, the hands pulling its sections apart and the visibly longer result. During later use start fully extended and do not repeat the movement. Put the decisive movement early within the visible interval and hold the result.${hasDiscovery(board) ? ` Keep the subject of a later reveal out of earlier backgrounds. Frame the observer against a plain backdrop, then clearly show the discovered subject in the reveal shot. Describe only what is visible now.` : ""}`
         : "",
       expansion?.beats.some((b) => b.moment)
-        ? "Use moment.view in framing and visible action. Show a clear face for person. For detail, frame both hands and the whole changing object steadily. For window, show the start, visibly change between window.start and window.end seconds from shot start, then hold the new state. Do not use a tool in the prepare shot or disclose a discovery in the use shot."
+        ? "Use moment.view in framing and visible action. Keep existing states static unless this beat changes them. Show a clear face for person. For detail, frame both hands and the whole changing object steadily. For window, show the start, visibly change between window.start and window.end seconds from shot start, then hold the new state. Do not use a tool in the prepare shot or disclose a discovery in the use shot."
         : "",
       expansion?.beats.some((b) => b.visibility)
-        ? `Write exactly ${expansion.beats.length} shots for the beats array only. Respect each beat's visibility. Stage mustShow from view, mayShow is optional. Never name or depict conceal in any prompt section. Keep the observer's gaze directed towards the clue, never behind them.`
+        ? `Write exactly ${expansion.beats.length} shots for the beats array only. Respect each beat's visibility. Stage mustShow from view, mayShow is optional. Never name or depict conceal in any prompt section. When showing observer and a clue ahead, use a side profile or a camera looking from behind the observer towards the clue. Never put the clue behind the observer. Keep the interior of a newly opened container out of frame until the reveal.`
         : "",
       expansion?.beats.some((b) => b.references)
         ? "Every assigned picture needs its literal <Subject N> label in prompt.description, including blurred backgrounds (e.g. in front of <Subject 2>). Use beat.scene and only the assigned beat.references in the supplied order. For H3 include all in prompt.references with the same role and imageId, and show each <Subject N> in description. For Wan copy them into inputs.references."
@@ -848,19 +915,35 @@ async function requestPlan(
         : "Set continuation:null for every shot.",
       profiles.some((p) => p.id !== h3Profile.id) ? wanGuide : "",
       profiles.some((p) => p.id === h3Profile.id)
-        ? h3Guide(concise, !!expansion)
+        ? h3Guide(concise || !!localBeat, !!expansion)
+        : "",
+      localBeat
+        ? `Return exactly ONE shot for beat ${localBeat.shot}. Write only the assigned action. Never copy another shot. Use only these exact assigned image IDs and roles in order: ${JSON.stringify(localBeat.references)}. A Setting label is always a location or object. Never attribute body parts or actions of a person to a Setting. Keep all H3 fields including soundscape and music inside prompt. Use concise descriptions of the visible interval. A prior action belongs to the previous shot and a future event must wait.`
         : "",
       concise
         ? "Return compact JSON. Keep all requested shots, dialogue and required fields. Use short phrases for metadata and concise prompts."
         : "",
     ].join("\n");
+  const catalogCards = referenceCatalog(board, images);
   const context = {
     ...(expansion && { stage: "expand", ...expansion }),
+    ...(localBeat &&
+      expansion?.previous && {
+        previous: {
+          action: expansion.previous.action,
+          endState: expansion.previous.endState,
+          framing: expansion.previous.framing,
+        },
+      }),
     brief: board.brief,
     profiles,
     defaults: board.defaults,
     scenes: board.scenes,
-    references: referenceCatalog(board, images),
+    references: localBeat?.references
+      ? catalogCards.filter((c) =>
+          localBeat.references?.some((r) => r.imageId === c.id),
+        )
+      : catalogCards,
     effectiveInputs: board.shots.map((s) => ({
       id: s.id,
       ...effectiveInputs(board, s),
@@ -939,9 +1022,24 @@ async function requestPlan(
           };
         });
       }
-      const shots = materialize(project, board, images, catalog, proposed);
+      const shots = materialize(
+        project,
+        board,
+        images,
+        catalog,
+        proposed,
+        expansion?.beats,
+      );
       for (const [i, shot] of shots.entries()) {
         const beat = expansion?.beats[i];
+        if (beat?.visibility) {
+          checkConcealment(board.brief.scenario, beat, reviewPrompt(shot));
+          checkSightline(
+            beat.shot,
+            beat.visibility.mustShow,
+            `${shot.framing}. ${stagedAction(shot)}`,
+          );
+        }
         if (!beat?.references) continue;
         const assigned = effectiveInputs(board, shot).references;
         if (
@@ -976,6 +1074,7 @@ function materialize(
   images: ImageAsset[],
   catalog: Map<string, ImageAsset>,
   proposed: unknown,
+  beats?: Expansion["beats"],
 ): Shot[] {
   if (!Array.isArray(proposed) || proposed.length < 1 || proposed.length > 200)
     throw new StoryboardError("Planner must propose between 1 and 200 shots");
@@ -1018,7 +1117,12 @@ function materialize(
         }));
       const h3 =
         value.profile === h3Profile.id
-          ? compileH3(value.prompt, catalog, value.dialogue)
+          ? compileH3(
+              value.prompt,
+              catalog,
+              value.dialogue,
+              beats?.[i]?.references,
+            )
           : undefined;
       const applied = value.state?.applied;
       let prompt = h3?.prompt ?? value.prompt;

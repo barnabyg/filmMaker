@@ -41,11 +41,16 @@ $studio = $null
 $vision = $null
 try {
     if ($WithReview) {
-        if (!$portable) { throw 'Configure the dedicated ComfyUI installation first.' }
-        if (Get-ListenerProcess 11435) { throw 'The private review port 11435 is already in use.' }
         $root = Join-Path $env:LOCALAPPDATA 'filmMaker/evaluators'
         $env:FILMMAKER_WHISPER_CLI = (Get-Item -LiteralPath "$root/whisper-b5907/Release/whisper-cli.exe").FullName
         $env:FILMMAKER_WHISPER_MODEL = (Get-Item -LiteralPath "$root/ggml-base.bin").FullName
+        if ($Reliability -eq 'RecordedScoring') {
+            & $NodePath qualification/scoring-replay.ts --recorded
+            if ($LASTEXITCODE) { throw 'Recorded scoring replay stopped. Check the private report.' }
+            return
+        }
+        if (!$portable) { throw 'Configure the dedicated ComfyUI installation first.' }
+        if (Get-ListenerProcess 11435) { throw 'The private review port 11435 is already in use.' }
         $env:FILMMAKER_VISION_MODEL = 'qwen3-vl:4b-instruct'
         $env:FILMMAKER_VISION_PORT = '11435'
         $env:OLLAMA_HOST = '127.0.0.1:11435'
@@ -90,6 +95,24 @@ try {
     if ($Pirate) {
         & npm.cmd run qualify:pirate
         if ($LASTEXITCODE) { throw 'Pirate study stopped. Check the private study directory.' }
+        return
+    }
+    if ($Reliability -eq 'Scoring') {
+        $env:FILMMAKER_MOTION_DEVICE = 'nvidia:0'
+        & $NodePath qualification/scoring-replay.ts
+        if ($LASTEXITCODE) { throw 'Scoring replay stopped. Check the private report.' }
+        return
+    }
+    if ($Reliability -eq 'Isolated') {
+        $env:FILMMAKER_MOTION_DEVICE = 'nvidia:0'
+        & $NodePath qualification/isolated.ts
+        if ($LASTEXITCODE) { throw 'Isolated shot study stopped. Check the private report before resubmitting.' }
+        return
+    }
+    if ($Reliability -eq 'Motion') {
+        $env:FILMMAKER_MOTION_DEVICE = 'nvidia:0'
+        & $NodePath qualification/motion-replay.ts
+        if ($LASTEXITCODE) { throw 'Could not replay motion evidence.' }
         return
     }
     if ($Reliability -eq 'Temporal') {

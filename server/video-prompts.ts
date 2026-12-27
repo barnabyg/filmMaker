@@ -3,6 +3,7 @@ import {
   pictureLabel,
   type PictureAssignment,
 } from "../shared/h3.ts";
+import type { Binding } from "../shared/production.ts";
 import type { ImageAsset } from "../shared/opening.ts";
 
 const markers = [
@@ -33,6 +34,7 @@ export function compileH3(
   draft: unknown,
   catalog: Map<string, ImageAsset>,
   dialogue: string,
+  assigned?: Binding[],
 ) {
   if (
     !draft ||
@@ -79,6 +81,21 @@ export function compileH3(
     )
   )
     description = `${summary} ${description}`;
+  // A timed plan can explicitly bind a setting which the writer describes
+  // without its label. Never invent a subject or fix up a different assignment.
+  if (
+    assigned?.length === 2 &&
+    subjects.length === 2 &&
+    assigned[0].role === "Character" &&
+    assigned[1].role === "Setting" &&
+    assigned.every(
+      (ref, i) =>
+        ref.imageId === subjects[i]?.imageId && ref.role === subjects[i]?.role,
+    ) &&
+    description.includes(labels[0]) &&
+    !description.includes(labels[1])
+  )
+    description = `${description} The setting is ${labels[1]}.`;
   for (const [i, s] of subjects.entries()) {
     const original = labels[i];
     if (!description.includes(original)) continue;

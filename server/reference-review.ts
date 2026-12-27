@@ -1,3 +1,4 @@
+import type { VisualCheck } from "../shared/visual-review.ts";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { ImageAsset } from "../shared/opening.ts";
@@ -5,7 +6,7 @@ import { imagePath } from "./assets.ts";
 import { inspectFrames } from "./local-vision.ts";
 import { db } from "./store.ts";
 import { StoryboardError } from "./storyboard.ts";
-import { evidenceProblem, type VisualCheck } from "../shared/visual-review.ts";
+import { referenceVerdict, visibilityVersion } from "./reference-evidence.ts";
 import type { Visibility } from "./visibility.ts";
 
 // Retain evidence after the pending outline has been consumed. Each image
@@ -22,28 +23,6 @@ export interface StillCheck {
 }
 
 export class ReferenceUncertain extends StoryboardError {}
-
-function supported(check?: VisualCheck) {
-  if (!check || evidenceProblem(check)) return false;
-  const absence =
-    /\b(?:no|none|absent|missing|without|not visible|not present|not seen|cannot see)\b/i.test(
-      check.observation,
-    );
-  // Two negative labels alone cannot clear a still when the descriptions
-  // affirm a visible object. Require a negative observation or an explicit
-  // account of what alone occupies the scene.
-  if (check.verdict === "pass" && absence) return false;
-  if (
-    check.verdict === "fail" &&
-    (/^yes\b/i.test(check.observation) ||
-      (!absence && !/^only\b/i.test(check.observation)))
-  )
-    return false;
-  // A "no" based on resolution or occlusion cannot establish absence.
-  return !/\b(?:indistinct|obscured|unclear|uncertain|ambiguous|too (?:distant|small|far)|cannot (?:tell|determine|distinguish)|not (?:clearly|discernible|distinguishable)|no .{0,60}clearly|due to (?:distance|resolution))\b/i.test(
-    check.observation,
-  );
-}
 
 export async function inspectReferences(
   projectId: string,
@@ -110,21 +89,13 @@ export async function inspectReferences(
       throw new StoryboardError("Missing reference question.");
     const present = report.assessments[2 * i]?.finding;
     const located = report.assessments[2 * i + 1]?.finding;
-    const visible =
-      present?.verdict === "pass" && located?.verdict === "pass"
-        ? true
-        : present?.verdict === "fail" && located?.verdict === "fail"
-          ? false
-          : null;
-    const verdict =
-      visible === null ||
-      report.issue ||
-      !supported(present) ||
-      !supported(located)
-        ? "inconclusive"
-        : visible === required
-          ? "pass"
-          : "fail";
+    const verdict = referenceVerdict(
+      feature,
+      required,
+      present,
+      located,
+      report.issue,
+    );
     return {
       imageId: image.id,
       sha256: image.sha256,
@@ -140,7 +111,7 @@ export async function inspectReferences(
     projectId,
     Date.now(),
     JSON.stringify({
-      version: "visibility@1",
+      version: visibilityVersion,
       revision,
       model: report.model,
       digest: report.digest,

@@ -107,7 +107,7 @@ test("carry adjacent unused ambience into an otherwise empty shot and restore th
   await expect(page.getByLabel("Audio review")).toContainText("Level jump");
   const review = page.getByLabel("Audio review");
   await expect(review.getByRole("status")).toContainText("Audio · Fail");
-  await expect(review.getByRole("status")).toContainText("audio@1");
+  await expect(review.getByRole("status")).toContainText("audio@2");
   await expect(
     review.getByRole("listitem").filter({ hasText: "Level jump" }),
   ).toContainText("Fail");

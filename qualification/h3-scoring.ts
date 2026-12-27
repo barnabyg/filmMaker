@@ -248,7 +248,10 @@ export function auditClip(clip: Awaited<ReturnType<typeof score>>) {
       key === "timing" &&
       !audio.findings.some(
         (f) =>
-          f.check === "line" && f.words === "pass" && f.activity === "pass",
+          f.check === "line" &&
+          f.words === "pass" &&
+          f.activity === "pass" &&
+          f.timing === "pass",
       )
     )
       flag("Speech timing lacks corroboration in the planned audio interval.");

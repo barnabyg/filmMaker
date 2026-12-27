@@ -466,7 +466,7 @@ test.describe("local transcription", () => {
     await (await download).saveAs(file);
     const report = JSON.parse(await readFile(file, "utf8"));
     expect(report.takeIds).toHaveLength(4);
-    expect(report.score).toEqual({ verdict: "fail", evaluator: "audio@1" });
+    expect(report.score).toEqual({ verdict: "fail", evaluator: "audio@2" });
     expect(report.transcriber).toMatchObject({
       modelSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
       cliSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
@@ -478,6 +478,8 @@ test.describe("local transcription", () => {
           shot: 2,
           start: 5.25,
           end: 6.45,
+          timing: "pass",
+          located: { start: 5.25, end: 6.45 },
           check: "line",
           verdict: "pass",
         }),

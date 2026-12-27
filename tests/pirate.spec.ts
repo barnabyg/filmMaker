@@ -256,6 +256,7 @@ const scored = test.extend<{
         wheel: 0,
         sail: 48,
         sighting: observer.missingSight ? 108 : 48,
+        sections: 0,
         slide: 120,
         rigid: observer.conflict ? 0 : 500,
         hands: 0,
@@ -300,6 +301,7 @@ const scored = test.extend<{
           "Sail behind the captain.",
           "Sail directly along the captain's gaze.",
         ],
+        sections: ["No tool.", "Brass telescope with two visible rings."],
         rigid: [
           "Joints move relative to the barrel.",
           "Rigid sections stay fixed.",
@@ -402,6 +404,40 @@ scored(
     );
     const [folder] = await readdir(output);
     const report = path.join(output, folder);
+    generator.faults.totalVram = 24 * 1024 ** 3;
+    const motionOutput = info.outputPath("motion-study");
+    await runQualification(
+      [path.resolve("qualification/motion-replay.ts")],
+      900000,
+      {
+        COMFYUI_URL: generator.url,
+        FILMMAKER_QUALIFICATION_DIR: motionOutput,
+        FILMMAKER_VISION_MODEL: observer.model,
+        FILMMAKER_VISION_PORT: String(observer.port),
+      },
+      info.outputPath("workspace"),
+    );
+    const [motionFolder] = await readdir(motionOutput);
+    const motion = JSON.parse(
+      await readFile(
+        path.join(motionOutput, motionFolder, "motion.json"),
+        "utf8",
+      ),
+    );
+    expect(motion).toMatchObject({
+      version: "relative-motion@1",
+      qualified: false,
+      controlsPassed: false,
+      results: [
+        { group: "development", totals: { cases: 12 } },
+        { group: "holdout", totals: { cases: 12 } },
+      ],
+    });
+    expect(motion.reports).toHaveLength(3);
+    for (const replay of motion.reports) {
+      // The fixture claims extension on generic moving footage.
+      expect(replay.events.extension.verdict).toBe("inconclusive");
+    }
     expect(
       JSON.parse(await readFile(path.join(report, "controls.json"), "utf8")),
     ).toMatchObject({

@@ -274,7 +274,7 @@ test("visual findings cite real evidence and distinguish a permitted jump from a
     );
     expect(report).toMatchObject({
       status: "needs-attention",
-      score: { verdict: "fail", evaluator: "picture@4/test:local/fixture" },
+      score: { verdict: "fail", evaluator: "picture@5/test:local/fixture" },
       cutId: original.id,
       takeIds: original.takeIds,
       model: "test:local",
@@ -289,6 +289,11 @@ test("visual findings cite real evidence and distinguish a permitted jump from a
     });
     expect(report.shots[1].assessment.shot.verdict).toBe("inconclusive");
     expect(report.shots[1].assessment.join.verdict).toBe("pass");
+    expect(report.shots[1].assessment.comparison).toMatchObject({
+      frame: 80,
+      verdict: "pass",
+    });
+    expect(evaluator.prompts[2].images.length).toBeGreaterThanOrEqual(4);
     expect(report.shots[1].expected).toContain(
       "Lamp changes from dark to glowing.",
     );

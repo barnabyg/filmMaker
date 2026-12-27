@@ -289,7 +289,7 @@ test("H3 study retains a failed draft, renders every final and saves matched inp
         `
         import {writeFileSync} from "node:fs";
         writeFileSync("line-0.wav.json", JSON.stringify({
-          result:{language:"en"},transcription:[{text:"The last train has gone."}]}));
+          result:{language:"en"},transcription:[{text:"The last train has gone.",offsets:{from:2000,to:7000}}]}));
       `,
       );
       await runQualification(

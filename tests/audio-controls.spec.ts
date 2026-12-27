@@ -7,6 +7,54 @@ import { assessAudio } from "../server/audio-evaluation.ts";
 import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
 import { defaultExport, type Cut } from "../shared/film.ts";
 
+for (const [name, times, verdict] of [
+  ["regular", [0.4, 0.9, 1.4, 1.9, 2.4, 2.9, 3.4], "pass"],
+  ["irregular", [0.4, 0.9, 1.6, 1.8, 2.3, 3.3], "fail"],
+  ["one", [0.8], "fail"],
+  ["silent", [], "fail"],
+] as const) {
+  test(`quiet watch cue detects the rhythm of the ${name} sample`, async () => {
+    test.setTimeout(180000);
+    const info = test.info();
+    const board = blankStoryboard();
+    const shot = { ...blankShot(), duration: 4, sound: "Faint watch ticking" };
+    board.shots = [shot];
+    const cut: Cut = {
+      board,
+      id: 1,
+      projectId: "ticks",
+      takeIds: ["1"],
+      status: "ready",
+      settings: defaultExport,
+    };
+    const pcm = Buffer.alloc(4 * 16000 * 2);
+    for (const t of times) pcm.writeInt16LE(100, 2 * Math.round(t * 16000));
+    const file = info.outputPath(`${name}.wav`);
+    execFileSync(
+      "ffmpeg",
+      [
+        "-v",
+        "error",
+        "-f",
+        "s16le",
+        "-ar",
+        "16000",
+        "-ac",
+        "1",
+        "-i",
+        "pipe:0",
+        file,
+      ],
+      { input: pcm, timeout: 60000 },
+    );
+    const [cue] = (
+      await assessAudio(cut, file, { waveformOnly: true, decodeTimeout: 30000 })
+    ).findings;
+    expect(cue.rhythm?.verdict).toBe(verdict);
+    expect(cue.verdict).toBe(times.length ? "inconclusive" : "fail");
+  });
+}
+
 test("a silent export passes planned silence only when no dialogue is required", async () => {
   test.setTimeout(180000);
   const inspect = () =>
