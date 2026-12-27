@@ -253,6 +253,10 @@ export async function assessPicture(
             shot,
             join,
             result.assessments[shots.length + i - 1]?.join,
+            {
+              primary: primary[i].fields.join,
+              comparison: comparisons[i - 1].fields.join,
+            },
           )
         : { shot },
     );

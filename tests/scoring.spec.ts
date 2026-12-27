@@ -176,3 +176,46 @@ test("a second unrelated line does not mask unique speech or excuse unplanned re
     hear([line("Hello", 1), line("Goodbye", 3)], ["Hello", 3])[0].words,
   ).toBeUndefined();
 });
+
+test("matching labels cannot conceal incompatible owners or states", () => {
+  function looks(observation: string): VisualCheck {
+    return { status: "consistent", verdict: "pass", frame: 20, observation };
+  }
+  for (const [first, second] of [
+    [
+      "The parcel remains with the courier.",
+      "The parcel remains with the guard.",
+    ],
+    [
+      "The courier holds the parcel throughout.",
+      "The same parcel is held by the guard.",
+    ],
+    ["The red case stays closed.", "The case remains open."],
+    ["The box stays red.", "The box remains green."],
+    ["The bag stays with the guard.", "The owner cannot be identified."],
+  ]) {
+    const a = looks(first);
+    expect(reconcileJoin(a, a, looks(second)).join?.verdict).toBe(
+      "inconclusive",
+    );
+  }
+});
+
+test("both supplied views can be cited but ordinals cannot replace them", () => {
+  const shown: VisualCheck = {
+    status: "issue",
+    verdict: "fail",
+    frame: 120,
+    observation: "A closed case in frame 119 changes to a pouch in frame 120.",
+  };
+  const valid = { primary: [119, 120], comparison: [90, 119, 120, 150] };
+  expect(reconcileJoin(shown, shown, shown, valid).join?.verdict).toBe("fail");
+  expect(
+    reconcileJoin(
+      shown,
+      shown,
+      { ...shown, observation: "The case becomes a pouch in frame 2." },
+      valid,
+    ).join?.verdict,
+  ).toBe("inconclusive");
+});

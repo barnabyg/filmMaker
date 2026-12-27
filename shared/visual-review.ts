@@ -27,7 +27,7 @@ export interface VisualCheck {
 }
 export function evidenceProblem(
   check: VisualCheck | undefined,
-  reference?: number | string,
+  reference?: number | string | number[],
 ) {
   if (!check) return "No valid answer";
   const text = check.observation.trim();
@@ -45,7 +45,12 @@ export function evidenceProblem(
   )
     return "Missing comparison";
   for (const [, number] of text.matchAll(/\bframe\s*(\d+)/gi)) {
-    if (Number(number) !== check.frame && Number(number) !== reference)
+    if (
+      Number(number) !== check.frame &&
+      !(Array.isArray(reference)
+        ? reference.includes(Number(number))
+        : Number(number) === reference)
+    )
       return "Unsupplied frame";
   }
 }
