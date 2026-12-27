@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { checkContinuity, type Fact } from "../shared/continuity.ts";
-import { identityVersion, visibleIdentities } from "../shared/identity.ts";
+import {
+  identityKind,
+  identityVersion,
+  visibleIdentities,
+} from "../shared/identity.ts";
 import { identityProbes } from "../server/identity-review.ts";
 import { savedPirate, savedStudy } from "./saved-footage.ts";
 import { monitor } from "./motion-memory.ts";
@@ -52,7 +56,15 @@ function fact(
   change = "",
   end = "",
 ): Fact {
-  return { subject, attribute, start, change, end: end || start, reason: "" };
+  return {
+    subject,
+    attribute,
+    start,
+    change,
+    end: end || start,
+    reason: "",
+    ...(identityKind(attribute) && { identity: true }),
+  };
 }
 // Historical plans have no identity tracks. State the proposed design in
 // advance as a comparison target, never as a label for what was generated.

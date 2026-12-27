@@ -36,6 +36,7 @@ async function draft(page: Page, url: string, identity = false) {
                 {
                   subject: "Lamp",
                   attribute: "prop identity",
+                  identity: true,
                   start: "brass body",
                 },
               ],

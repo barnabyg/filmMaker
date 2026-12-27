@@ -1,6 +1,6 @@
 # Keep a subject recognisable across cuts
 
-[Issue #105](https://github.com/barnabyg/filmMaker/issues/105) extends the studio's continuity facts. The subject name identifies one person, place or object within the storyboard. Use the same spelling throughout. Case and extra spaces are ignored. Give distinct props distinct names and distinguishing details.
+[Issue #105](https://github.com/barnabyg/filmMaker/issues/105) extends the studio's continuity facts. The subject name identifies one person, place or object within the storyboard. Use the same spelling throughout. Case and leading or trailing spaces are ignored. Keep internal spacing consistent. Give distinct props distinct names and distinguishing details.
 
 | Subject    | Fixed attribute  | Example                                           | Track separately                |
 | ---------- | ---------------- | ------------------------------------------------- | ------------------------------- |
@@ -8,7 +8,7 @@
 | Watchmaker | person identity  | white beard, angular face                         | costume, position               |
 | Counter    | setting identity | oak worktop against a cream wall                  | objects on the worktop          |
 
-The planner can inherit earlier facts when a subject returns. Leave all its facts out of an unrelated cutaway. An edit to the identity must agree across all appearances. A new angle never changes the identifying details. A handover changes the owner on the object. An unexplained new owner, duplicate count or conflicting identity blocks the plan. Legacy boards can still use ordinary facts without identities. Replan to generate new references.
+The planner can inherit earlier facts when a subject returns. Leave all its facts out of an unrelated cutaway. An edit to the identity must agree across all appearances. A new angle never changes the identifying details. A handover changes the owner on the object. An unexplained new owner, duplicate count or conflicting identity blocks the plan. Only marked facts in new plans use identity rules. Legacy boards keep free-form facts, even if their names happen to match. Replan to generate new references.
 
 ## Try it in the studio
 

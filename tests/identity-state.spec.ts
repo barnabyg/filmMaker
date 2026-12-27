@@ -12,7 +12,15 @@ function fact(
   end = "",
   reason = "",
 ): Fact {
-  return { subject, attribute, start, change, end, reason };
+  return {
+    subject,
+    attribute,
+    start,
+    change,
+    end,
+    reason,
+    identity: attribute.endsWith(" identity"),
+  };
 }
 function shot(...facts: Fact[]) {
   return { ...blankShot(), state: { facts, applied: "" } };
@@ -145,4 +153,18 @@ test("failure needs affirmative evidence, including for a premature reveal", () 
   expect(identityFinding(early, conflict, conflict).verdict).toBe(
     "inconclusive",
   );
+});
+
+test("old libraries retain free-form identity names and significant internal spaces", () => {
+  const old = shot(
+    {
+      ...fact("Red box", "prop identity", "tin", "changes", "case"),
+      identity: undefined,
+    },
+    { ...fact("Red  box", "prop identity", "parcel"), identity: undefined },
+  );
+  const [state] = checkContinuity([old]);
+  expect(state.issue).toBe("");
+  expect(state.entries).toHaveLength(2);
+  expect(identityProbes([state], [[{ frame: 0, jpeg: "old" }]])).toEqual([]);
 });

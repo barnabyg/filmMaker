@@ -1,3 +1,4 @@
+import { identityKind } from "../shared/identity.ts";
 import { trackStates } from "./outline-tracks.ts";
 import { cutTimeline, defaultExport } from "../shared/film.ts";
 import { h3Profile } from "../shared/h3.ts";
@@ -127,7 +128,9 @@ export function allocateBeats(
         readPictures(board, profile, i + 1, item)),
       state: locked
         ? (original.state?.facts ?? [])
-        : parseFacts(states?.[i] ?? item.state),
+        : parseFacts(states?.[i] ?? item.state).map((f) =>
+            identityKind(f.attribute) ? { ...f, identity: true } : f,
+          ),
       conditions: [],
       shot: i + 1,
       ambience: typeof item.ambience === "string" ? item.ambience.trim() : "",

@@ -1,8 +1,7 @@
 import type { Fact } from "./continuity.ts";
 
 export const identityVersion = "identity@3";
-export const canonical = (name: string) =>
-  name.trim().replace(/\s+/g, " ").toLowerCase();
+export const canonical = (name: string) => name.trim().toLowerCase();
 export function identityKind(attribute: string) {
   switch (canonical(attribute)) {
     case "person identity":
@@ -17,12 +16,13 @@ export function identityKind(attribute: string) {
 // Each subject has one durable identity. Its owner, position, costume and
 // physical state remain ordinary editable facts with their own timelines.
 export function visibleIdentities(conditions: Fact[]) {
-  return conditions.flatMap(({ subject, attribute, start }) => {
+  return conditions.flatMap(({ subject, attribute, start, identity }) => {
+    if (!identity) return [];
     const kind = identityKind(attribute);
     if (!kind) return [];
     const id = canonical(subject);
     const properties = conditions.filter(
-      (f) => canonical(f.subject) === id && !identityKind(f.attribute),
+      (f) => canonical(f.subject) === id && !f.identity,
     );
     return [{ id, kind, subject, appearance: start, properties }];
   });

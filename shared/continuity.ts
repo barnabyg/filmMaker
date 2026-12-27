@@ -2,6 +2,7 @@ import { canonical as key, identityKind, identityProblem } from "./identity.ts";
 import type { Shot } from "./storyboard.ts";
 
 export interface Fact {
+  identity?: boolean;
   subject: string;
   attribute: string;
   start: string;
@@ -10,7 +11,7 @@ export interface Fact {
   reason: string;
 }
 
-type Previous = { value: string; shot: number };
+type Previous = { value: string; shot: number; identity: boolean };
 
 // A cutaway hides a subject but leaves its last known conditions intact.
 export function continuity(sequence: Fact[][]) {
@@ -42,6 +43,10 @@ export function continuity(sequence: Fact[][]) {
           },
         );
         const previous = prior.get(attribute);
+        // Legacy free-form facts may have the same attribute name.
+        const identity = Boolean(
+          (previous?.identity || fact?.identity) && identityKind(attribute),
+        );
         const start = fact?.start.trim() || previous?.value || "";
         const end = fact?.end.trim() || start;
         const label = `${facts[0].subject} ${attribute}`;
@@ -49,7 +54,7 @@ export function continuity(sequence: Fact[][]) {
         else if (!start)
           issue ||= `Specify the opening ${label} on its first appearance.`;
         else if (
-          identityKind(attribute) &&
+          identity &&
           (fact?.change.trim() ||
             key(start) !== key(end) ||
             (previous && key(previous.value) !== key(start)))
@@ -66,6 +71,7 @@ export function continuity(sequence: Fact[][]) {
         else if (fact?.change.trim() && !fact.end.trim())
           issue ||= `Specify the closing ${label} after the change.`;
         conditions.push({
+          ...(identity && { identity }),
           subject: facts[0].subject,
           attribute,
           start,
@@ -73,7 +79,7 @@ export function continuity(sequence: Fact[][]) {
           change: fact?.change.trim() ?? "",
           reason: fact?.reason.trim() ?? "",
         });
-        prior.set(attribute, { value: end, shot: i + 1 });
+        prior.set(attribute, { value: end, shot: i + 1, identity });
       }
     }
     issue ||= identityProblem(conditions, knownProps);

@@ -61,6 +61,7 @@ export function parseFacts(raw: unknown) {
     return {
       subject,
       attribute,
+      ...(fact.identity === true && { identity: true }),
       start: field("start", true),
       change: field("change", true),
       end: field("end", true),
