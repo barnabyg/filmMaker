@@ -1,5 +1,6 @@
 import {
   canonical,
+  quantityAttribute,
   visibleIdentities,
   type Identity,
 } from "../shared/identity.ts";
@@ -14,9 +15,7 @@ export const identityGuide = `For each recurring person, place and important phy
 function objectText(prop: Identity) {
   const properties = prop.properties.filter(
     (p) =>
-      !["owner", "count", "quantity", "number"].includes(
-        canonical(p.attribute),
-      ),
+      canonical(p.attribute) !== "owner" && !quantityAttribute(p.attribute),
   );
   const state = properties.map((p) => `${p.attribute} ${p.start}`).join(", ");
   return [`One ${prop.subject}`, prop.appearance, state]

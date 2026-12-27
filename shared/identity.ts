@@ -2,6 +2,9 @@ import type { Fact } from "./continuity.ts";
 
 export const identityVersion = "identity@3";
 export const canonical = (name: string) => name.trim().toLowerCase();
+export const quantityAttribute = (name: string) =>
+  /^(?:count|quantity|number)$/i.test(name.trim());
+
 export function identityKind(attribute: string) {
   switch (canonical(attribute)) {
     case "person identity":
@@ -47,7 +50,7 @@ export function identityProblem(
     if (
       properties.some(
         (p) =>
-          /^(?:count|quantity|number)$/i.test(p.attribute) &&
+          quantityAttribute(p.attribute) &&
           [p.start, p.end].some((v) => !/^(?:one|1|single)$/i.test(v)),
       )
     )

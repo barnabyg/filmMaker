@@ -1,4 +1,8 @@
-import { visibleIdentities, identityVersion } from "../shared/identity.ts";
+import {
+  quantityAttribute,
+  visibleIdentities,
+  identityVersion,
+} from "../shared/identity.ts";
 import type { Fact } from "../shared/continuity.ts";
 import {
   evidenceProblem,
@@ -69,7 +73,7 @@ export function identityProbes(
           views: current,
         });
       for (const p of properties) {
-        if (/^(?:quantity|number|count)$/i.test(p.attribute)) continue;
+        if (quantityAttribute(p.attribute)) continue;
         probes.push({
           subject,
           shot,
