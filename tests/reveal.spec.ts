@@ -38,6 +38,30 @@ async function propose(page: Page) {
   await page.getByRole("button", { name: "Plan timed beats" }).click();
 }
 
+test("ordinary words for tools and markings do not trigger discovery screening", async ({
+  page,
+  studio,
+}) => {
+  let inspections = 0;
+  studio.inspect = () => {
+    inspections++;
+    return hidden;
+  };
+  studio.reply = (req) =>
+    req.stage === "outline" ? { facts: "Workroom", beats } : plan(req);
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page
+    .getByLabel("Scenario")
+    .fill(
+      "A carpenter uses a saw to cut wood. A hidden camera films his shirt with red spots.",
+    );
+  await propose(page);
+  await expect(
+    page.getByRole("button", { name: "Apply proposal" }),
+  ).toBeVisible({ timeout: 30000 });
+  expect(inspections).toBe(0);
+});
+
 test("a clear early reveal regenerates only the offending setting and binds the checked replacement", async ({
   page,
   studio,

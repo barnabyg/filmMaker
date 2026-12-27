@@ -221,8 +221,14 @@ async function structured<T>(
 // Extra staging is useful for a discovery, but can contradict the setting
 // of an unrelated scene (for example, looking back at a parked bicycle).
 function hasDiscovery(board: Storyboard) {
-  return /\b(?:sees?|spots?|discovers?|finds?|reveals?|notices?|uncovers?|unveils?|conceals?|hidden|discovery|revealed|found|saw|spotted|discovered)\b/i.test(
-    board.brief.scenario,
+  // A saw, spots on a coat and a hidden camera need no staged reveal.
+  // For ambiguous past forms require an object, and ignore noun phrases.
+  const scenario = board.brief.scenario.replace(
+    /\b(?:a|the|his|her|their|with)\s+(?:saw|spots?|notices?)\b/gi,
+    "",
+  );
+  return /\b(?:sees?|spots?|discovers?|finds?|reveals?|notices?|uncovers?|unveils?|revealed|discovered)\b(?=\s+\w)|\b(?:saw|spotted|found)\s+(?:an?|the|his|her|their|another)\b/i.test(
+    scenario,
   );
 }
 async function outlineBeats(
@@ -231,9 +237,9 @@ async function outlineBeats(
   images: ImageAsset[],
   fps: number,
   prepareReferences: boolean,
+  protect: boolean,
 ) {
   const profiles = allowedProfiles(board, images, prepareReferences);
-  const protect = prepareReferences && hasDiscovery(board);
   return structured(
     target,
     "outline",
@@ -366,11 +372,11 @@ export async function proposeTimed(
       `Locked shots need ${Number(lockedTime.toFixed(3))} s, beyond the ${runtime.seconds} s target. Unlock shots or increase the target.`,
     );
   // Release the local planner before handing the GPU to Wan.
+  const protect = prepareReferences && hasDiscovery(board);
   const outline = () =>
     withPlanner("Planning timed beats", (target) =>
-      outlineBeats(target, board, images, fps, prepareReferences),
+      outlineBeats(target, board, images, fps, prepareReferences, protect),
     );
-  const protect = prepareReferences && hasDiscovery(board);
   const prepared = prepareReferences
     ? await preparePictures(
         project.id,
