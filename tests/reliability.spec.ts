@@ -108,6 +108,9 @@ test("a visible action needs the right order and a held closing state", () => {
   expect(wide.framing?.verdict).toBe("fail");
   expect(wide.arrival.verdict).toBe("inconclusive");
   expect(wide.proximity.verdict).toBe("pass");
+  expect(
+    studyEvents("close", [sample("gaze", 144, true)]).framing?.verdict,
+  ).toBe("inconclusive");
   expect(wide.appearance.verdict).toBe("inconclusive");
   expect(
     studyEvents("entrance", [

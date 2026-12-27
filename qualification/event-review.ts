@@ -227,6 +227,11 @@ export function studyEvents(id: ShotId, facts: Fact[]) {
     );
   } else if (id === "close") {
     events.gaze = matchAll([...samples("down"), ...samples("gaze")]);
+    events.framing = event(
+      "inconclusive",
+      undefined,
+      "Helmet cropping was not tested by the gaze or clothing checks.",
+    );
   } else if (id === "entrance") {
     const first = samples("outside").find((s) => s.frame === 0);
     const last = samples("inside").find((s) => s.frame === 168);
