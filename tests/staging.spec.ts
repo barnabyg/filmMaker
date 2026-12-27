@@ -9,6 +9,369 @@ async function propose(page: Page, scenario = brief) {
   await page.getByRole("button", { name: "Plan timed beats" }).click();
 }
 
+test("a verifier restating an established state must clarify before rewriting a use shot", async ({
+  page,
+  studio,
+}) => {
+  let checks = 0,
+    expansions = 0;
+  studio.reply = (req) => {
+    const reply = piratePlan(req);
+    if (req.stage === "expand") expansions++;
+    if (req.stage === "verify") {
+      checks++;
+      if (!("problem" in req))
+        return {
+          ...reply,
+          issues: [
+            { shot: 3, action: "looks through the already extended telescope" },
+          ],
+          coverage: [
+            { shot: 3, evidence: "looks through the extended telescope" },
+          ],
+        };
+    }
+    return reply;
+  };
+  await propose(page);
+  await expect(page.getByLabel("Proposed changes")).toContainText("4 shots", {
+    timeout: 12000,
+  });
+  expect(checks).toBe(2);
+  expect(expansions).toBe(2);
+  expect(studio.generator.submissions).toHaveLength(2);
+});
+
+test("request a real citation for a paraphrase before rewriting a supported action", async ({
+  page,
+  studio,
+}) => {
+  let checks = 0,
+    expansions = 0;
+  studio.reply = (req) => {
+    const reply = piratePlan(req);
+    if (req.stage === "expand" && "shots" in reply && reply.shots) {
+      expansions++;
+      if (reply.shots.length === 3)
+        reply.shots[2].prompt.description =
+          "<Subject 1> peers through the long brass tube.";
+    }
+    if (req.stage === "verify") {
+      checks++;
+      return {
+        ...reply,
+        coverage: [
+          {
+            shot: 3,
+            evidence:
+              "problem" in req
+                ? "peers through the long brass tube"
+                : "raises the scope",
+          },
+        ],
+      };
+    }
+    return reply;
+  };
+  await propose(page);
+  await expect(page.getByLabel("Proposed changes")).toContainText("4 shots", {
+    timeout: 12000,
+  });
+  expect(checks).toBe(2);
+  expect(expansions).toBe(2);
+});
+
+test("repair a repeated change once and recheck the use against the original requirement", async ({
+  page,
+  studio,
+}) => {
+  const checked: string[] = [];
+  const rewrites: unknown[] = [];
+  studio.reply = (req) => {
+    const result = piratePlan(req);
+    if (req.stage === "expand" && "shots" in result && result.shots) {
+      if ("correction" in req)
+        rewrites.push({ count: req.beats.length, correction: req.correction });
+      else if (result.shots.length === 3)
+        result.shots[2].prompt.description =
+          "<Subject 1> pulls the tube apart again and looks through the extended telescope.";
+    }
+    if (req.stage === "verify" && "staging" in result && result.staging) {
+      checked.push(req.prompts?.[2].required ?? "");
+      if (req.prompts?.[2].prompt?.includes("pulls the tube apart again")) {
+        result.staging[2].status = "issue";
+        return {
+          ...result,
+          issues: [
+            {
+              shot: 3,
+              action: "start with the tool already extended at the eye",
+              kind: "contradiction",
+              evidence: "pulls the tube apart again",
+              reason: "The tool changes length again during use.",
+            },
+          ],
+        };
+      }
+    }
+    return result;
+  };
+  await propose(page);
+  await expect(page.getByLabel("Proposed changes")).toContainText("4 shots", {
+    timeout: 12000,
+  });
+  expect(checked).toEqual([
+    "looks through the extended telescope",
+    "looks through the extended telescope",
+  ]);
+  expect(rewrites).toMatchObject([
+    {
+      count: 1,
+      correction: {
+        evidence: "pulls the tube apart again",
+        reason: "The tool changes length again during use.",
+      },
+    },
+  ]);
+  expect(studio.generator.submissions).toHaveLength(2);
+});
+
+test("the verifier cannot treat a restated requirement as proof of omission", async ({
+  page,
+  studio,
+}) => {
+  const corrections: unknown[] = [];
+  let checks = 0;
+  studio.reply = (req) => {
+    const reply = piratePlan(req);
+    if ("correction" in req) corrections.push(req.correction);
+    if (req.stage === "verify" && "staging" in reply && reply.staging) {
+      checks++;
+      reply.staging[2].status = "issue";
+      return {
+        ...reply,
+        coverage: [
+          { shot: 3, evidence: "looks through the extended telescope" },
+        ],
+        issues: [
+          {
+            shot: 3,
+            kind: "missing",
+            action: "bring the eyepiece to the eye",
+            evidence: "looks through the extended telescope",
+            reason: "looks through the extended telescope",
+          },
+        ],
+      };
+    }
+    return reply;
+  };
+  await propose(page);
+  await expect(
+    page.getByRole("alert").filter({ hasText: /Shot 3: cite/ }),
+  ).toBeVisible({ timeout: 12000 });
+  expect(checks).toBe(2);
+  expect(corrections).toHaveLength(0);
+});
+
+test("a fabricated contradiction cannot trigger a rewrite or clear the original evidence", async ({
+  page,
+  studio,
+}) => {
+  let expansions = 0;
+  studio.reply = (req) => {
+    const reply = piratePlan(req);
+    if (req.stage === "expand") expansions++;
+    if (req.stage === "verify" && "staging" in reply && reply.staging) {
+      reply.staging[2].status = "issue";
+      return {
+        ...reply,
+        issues: [
+          {
+            shot: 3,
+            action: "looks through the extended telescope",
+            kind: "contradiction",
+            reason: "The use shot repeats the extension",
+            evidence: "pulls the tube apart again",
+          },
+        ],
+      };
+    }
+    return reply;
+  };
+  await propose(page);
+  await expect(
+    page.getByRole("alert").filter({ hasText: /Shot 3: cite/ }),
+  ).toBeVisible({ timeout: 12000 });
+  expect(expansions).toBe(2);
+  expect(studio.generator.submissions).toHaveLength(2);
+});
+
+test("a staging issue needs its own evidence even when action coverage is missing", async ({
+  page,
+  studio,
+}) => {
+  let attempts = 0;
+  studio.reply = (req) => {
+    const reply = piratePlan(req);
+    if (req.stage === "expand" && "shots" in reply && reply.shots) {
+      attempts++;
+      reply.shots[0].prompt.description = "<Subject 1> stands still.";
+    }
+    if (req.stage === "verify" && "staging" in reply && reply.staging)
+      reply.staging[0].status = "issue";
+    return reply;
+  };
+  await propose(page);
+  await expect(
+    page.getByRole("alert").filter({ hasText: /Shot 1: unresolved order/ }),
+  ).toBeVisible({ timeout: 12000 });
+  expect(attempts).toBe(2);
+  expect(studio.generator.submissions).toHaveLength(2);
+});
+
+test("a missing change before eye contact is corrected within the workflow shot limits", async ({
+  page,
+  studio,
+}) => {
+  const requests: unknown[] = [];
+  studio.reply = (req) => {
+    const reply = piratePlan(req);
+    if (req.stage === "staging" && "moments" in reply && reply.moments) {
+      requests.push(req);
+      if (requests.length === 1)
+        return {
+          moments: reply.moments
+            .filter((m) => m.kind !== "prepare")
+            .map((m) =>
+              m.kind === "use"
+                ? {
+                    ...m,
+                    kind: "action",
+                    action: "raises the telescope to his eye",
+                  }
+                : m,
+            ),
+        };
+    }
+    return reply;
+  };
+  await propose(page);
+  await expect(page.getByLabel("Proposed changes")).toContainText("4 shots", {
+    timeout: 10000,
+  });
+  expect(requests[1]).toMatchObject({
+    minimumShots: 2,
+    maximumShots: 5,
+    previous: { moments: expect.any(Array) },
+    problem: expect.stringMatching(/change/i),
+  });
+  expect(studio.generator.submissions).toHaveLength(2);
+});
+
+test("extending an arm does not require extending an already prepared object", async ({
+  page,
+  studio,
+}) => {
+  studio.reply = (req) => {
+    const actions = [
+      "extends an arm",
+      "looks through the already extended telescope",
+      "sees a ship",
+    ];
+    const reply = plan(
+      req,
+      actions.map((action) => ({
+        ...beats[0],
+        pictures: [beats[0].pictures[0]],
+        duration: 7,
+        action,
+      })),
+    );
+    if (reply.moments) reply.moments[1].kind = "use";
+    return reply;
+  };
+  await propose(
+    page,
+    "A sailor extends an arm, looks through an already extended telescope and sees a ship.",
+  );
+  await expect(page.getByLabel("Proposed changes")).toContainText("3 shots", {
+    timeout: 10000,
+  });
+});
+
+for (const conflict of ["outline", "expand"]) {
+  test(`a frontal shot with a forward clue behind the observer fails at ${conflict} even with positive checks`, async ({
+    page,
+    studio,
+  }) => {
+    studio.reply = (req) => {
+      const result = plan(
+        req,
+        ["spots a light directly ahead", "discovers a lighthouse"].map(
+          (action) => ({ ...beats[1], action }),
+        ),
+      );
+      const frontal =
+        "Close-up on face from front, horizon visible over his shoulder";
+      if ("beats" in result && result.beats) {
+        const v = result.beats[0].visibility;
+        v.mustShow = "observer spots a light directly ahead";
+        v.view =
+          conflict === "outline"
+            ? frontal
+            : "wide profile with light directly ahead";
+      }
+      if (
+        conflict === "expand" &&
+        "shots" in result &&
+        result.shots &&
+        req.beats[0].shot === 1
+      ) {
+        result.shots[0].framing = frontal;
+        result.shots[0].prompt.description =
+          "<Subject 1> spots a light directly ahead. From the front a light is visible over his shoulder.";
+      }
+      return result;
+    };
+    await propose(
+      page,
+      "A walker spots a light directly ahead and discovers a lighthouse.",
+    );
+    await expect(
+      page.getByRole("alert").filter({ hasText: /Shot 1:.*ahead/i }),
+    ).toBeVisible({ timeout: 10000 });
+    expect(studio.generator.submissions).toHaveLength(
+      conflict === "outline" ? 0 : 1,
+    );
+  });
+}
+test("showing the discovery before its designated reveal must be fixed before stills", async ({
+  page,
+  studio,
+}) => {
+  let attempts = 0;
+  studio.reply = (req) => {
+    const result = plan(
+      req,
+      [
+        "opens a container",
+        "lifts out a small ticking watch",
+        "holds the ticking watch up to the light",
+      ].map((action) => ({ ...beats[1], duration: 7, action })),
+    );
+    if (req.stage === "staging") attempts++;
+    return result;
+  };
+  await propose(page, "The owner opens a container and finds a ticking watch.");
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: /Moment 2:.*ticking watch.*reveal/i }),
+  ).toBeVisible({ timeout: 12000 });
+  expect(attempts).toBe(2);
+  expect(studio.generator.submissions).toHaveLength(0);
+});
 test("a combined use and reveal is split before committing to references", async ({
   page,
   studio,

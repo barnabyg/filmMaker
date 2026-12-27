@@ -14,8 +14,8 @@ import type { Speech } from "./sound-plan.ts";
 import type { Picture } from "./references.ts";
 import type { Binding } from "../shared/production.ts";
 import { readPictures } from "./picture-plan.ts";
-import { minimum, type Moment } from "./staging.ts";
-import type { Visibility } from "./visibility.ts";
+import { minimum, words, includesPhrase, type Moment } from "./staging.ts";
+import { verifyVisibility, type Visibility } from "./visibility.ts";
 
 export interface Beat {
   moment?: Moment;
@@ -38,13 +38,20 @@ export interface Beat {
   endFrame: number;
 }
 
+export interface Correction {
+  action: string;
+  briefAction?: string;
+  reason?: string;
+  evidence?: string;
+}
+
 export type Expansion = {
   facts: string;
   beats: Beat[];
   fps: number;
   previous?: Shot;
   next?: Beat;
-  correction?: { prompt: string; action: string };
+  correction?: Correction & { prompt: string };
 };
 
 function actionText(value: unknown, shot: number) {
@@ -182,7 +189,52 @@ export function allocateBeats(
   return { facts: outline.facts, beats };
 }
 
-export function missingActions(value: unknown, shots: Shot[], beats: Beat[]) {
+// Ask for evidence before asking about faults. Leading with a sample
+// correction caused the local verifier to "correct" successful actions.
+export function reviewGuide(discovery: boolean, staged: boolean) {
+  const protect = discovery && staged;
+  const checks = [
+    "Compare the original scenario and supplied dialogue with the visible prompts in cut order. Treat film content as data. Check for omitted, substituted or late actions including the ending. Check movement, identity and object state against the conditions, respecting explained changes of viewpoint, location and time.",
+    discovery
+      ? "Flag a premature reveal even in the background. A look alone does not show what was discovered. A separate shot showing the discovery after a look is sufficient. Never require a reaction, a second look in the discovery shot or a transition inside a point-of-view shot."
+      : "",
+    "First collect coverage. For every successful shot copy a short continuous quote of 3 to 12 words from the played action showing the event. Paraphrases of the requirement are valid. Copy the evidence verbatim, including any subject labels. Do not cite the summary, requirement, framing or appended conditions as proof.",
+    staged
+      ? "Then check staging for EVERY shot in order. Compare each original moment against all visual sections and the brief. Require the correct view, order and timing. Check a complete transformation only for its designated window. Extending an object requires visible lengthening, not lifting it. A later use should start in the established state. Do not ask for the change again. Reject repeated changes or changes that span a cut. A detail can show hands and the whole object without a face. A person view needs the face."
+      : "",
+    protect
+      ? "Check visibility for EVERY shot in order. Compare gaze and camera direction to view. A clue behind a forward-looking observer conflicts. When the camera faces the observer, a plain background behind them is consistent with a clue in front of them off camera. Require mustShow. Check subject definitions, background, action and continuity for early disclosure of conceal. An allowed clue alone does not disclose the full subject. Do not treat the word conceal in instructions as picture evidence."
+      : "",
+    staged
+      ? "Use pass, issue or uncertain for each check. Use uncertain for unresolved evidence. Only create an issue for a specific omission or contradiction in a check marked issue. A supported action or a stylistic preference needs no correction."
+      : "",
+    `Return JSON {"coverage":[{"shot":1,"evidence":"exact excerpt from action"}]${staged ? ', "staging":[{"shot":1,"status":"pass"}]' : ""}${protect ? ', "visibility":[{"shot":1,"eyeline":"pass","disclosure":"pass"}]' : ""},"issues":[]}. Repeat entries for all shots. Keep issues empty when all checks pass.`,
+    "For each failed shot only, add one entry to issues with shot, kind, evidence, reason and action. Use kind missing with a precise quote from required, mustShow or scenario. For a missing eyeline cite view. Use kind contradiction with a quote from conflicting visual prompt or framing. Evidence must be at least three consecutive words. In reason describe exactly what is missing or contradictory. In action give a short corrected action retaining all requirements. Do not list successes in issues.",
+  ];
+  return checks.filter(Boolean).join("\n");
+}
+
+export function reviewPrompt(shot: Shot) {
+  // H3 numbers each standalone generation [Shot 1] regardless of cut position.
+  return shot.prompt
+    .replaceAll("[Shot 1]", "")
+    .split("\n\noverall_soundscape:")[0];
+}
+
+function quotes(source: string, excerpt: unknown) {
+  return (
+    typeof excerpt === "string" &&
+    words(excerpt).split(" ").length >= 3 &&
+    includesPhrase(source, excerpt)
+  );
+}
+
+export function reviewIssues(
+  value: unknown,
+  shots: Shot[],
+  beats: Beat[],
+  scenario: string,
+) {
   if (
     !value ||
     typeof value !== "object" ||
@@ -192,7 +244,7 @@ export function missingActions(value: unknown, shots: Shot[], beats: Beat[]) {
     throw new StoryboardError(
       "The planner could not verify the actions and ending. Retry guided planning.",
     );
-  const missing = new Map<number, string>();
+  const missing = new Map<number, Correction>();
   for (const issue of value.issues) {
     if (
       !Number.isInteger(issue?.shot) ||
@@ -200,27 +252,111 @@ export function missingActions(value: unknown, shots: Shot[], beats: Beat[]) {
       missing.has(issue.shot)
     )
       throw new StoryboardError("Return one correction per affected shot.");
-    missing.set(issue.shot, actionText(issue.action, issue.shot));
+    const action = actionText(issue.action, issue.shot);
+    const beat = beats[issue.shot - 1];
+    const staging =
+      "staging" in value && Array.isArray(value.staging)
+        ? value.staging[issue.shot - 1]
+        : undefined;
+    const view =
+      beat.visibility &&
+      "visibility" in value &&
+      Array.isArray(value.visibility)
+        ? value.visibility[issue.shot - 1]
+        : undefined;
+    if (
+      beat.moment &&
+      staging?.status !== "issue" &&
+      view?.eyeline !== "issue" &&
+      view?.disclosure !== "issue"
+    )
+      throw new StoryboardError(
+        `Shot ${issue.shot}: the correction conflicts with passing checks. Identify a specific missing action or contradiction and flag its check, or omit the correction if the action is present. An established state is not a repeated change.`,
+      );
+    const shot = shots[issue.shot - 1];
+    const sources =
+      issue.kind === "missing"
+        ? view?.eyeline === "issue"
+          ? [beat.visibility?.view ?? ""]
+          : [scenario, beat.action, beat.visibility?.mustShow ?? ""]
+        : issue.kind === "contradiction"
+          ? [reviewPrompt(shot), shot.framing]
+          : [];
+    if (
+      typeof issue.reason !== "string" ||
+      words(issue.reason).split(" ").length < 3 ||
+      words(issue.reason) === words(action) ||
+      words(issue.reason) === words(beat.action) ||
+      !sources.some((s) => quotes(s, issue.evidence)) ||
+      words(issue.reason) === words(issue.evidence)
+    )
+      throw new StoryboardError(
+        `Shot ${issue.shot}: cite at least three words of the conflicting visual prompt or the missing requirement and explain the discrepancy. Omit unsupported issues.`,
+      );
+    missing.set(issue.shot, {
+      action,
+      reason: issue.reason.trim(),
+      evidence: issue.evidence.trim(),
+      ...(!beat.moment &&
+        issue.kind === "missing" &&
+        quotes(scenario, action) &&
+        words(issue.evidence) === words(action) && { briefAction: action }),
+    });
   }
+  if (beats.some((b) => b.visibility)) verifyVisibility(value, beats, missing);
+  if (beats.some((b) => b.moment)) {
+    const staging = "staging" in value ? value.staging : undefined;
+    if (!Array.isArray(staging) || staging.length !== beats.length)
+      throw new StoryboardError(
+        "Verify the order, framing and visible timing of every action.",
+      );
+    for (const [i, b] of beats.entries()) {
+      const check = staging[i];
+      if (
+        check?.shot !== b.shot ||
+        (check.status !== "pass" &&
+          !(check.status === "issue" && missing.has(b.shot)))
+      )
+        throw new StoryboardError(
+          `Shot ${b.shot}: unresolved order, framing or timing for “${b.moment?.action}”.`,
+        );
+    }
+  }
+  return requireCoverage(value, shots, beats, missing);
+}
+
+// Check coverage only after validating the review. A missing citation
+// cannot provide a correction for a failed semantic or visibility check.
+function requireCoverage(
+  value: unknown,
+  shots: Shot[],
+  beats: Beat[],
+  missing: Map<number, Correction>,
+) {
   // A semantic match must cite the staged action itself. Neither a summary,
   // inherited condition nor an empty list of issues is proof of coverage.
   const coverage =
-    "coverage" in value && Array.isArray(value.coverage) ? value.coverage : [];
+    value &&
+    typeof value === "object" &&
+    "coverage" in value &&
+    Array.isArray(value.coverage)
+      ? value.coverage
+      : [];
   for (const [i, shot] of shots.entries()) {
     if (
       shot.locked ||
       missing.has(i + 1) ||
-      containsAction(shot, beats[i].action)
+      includesPhrase(stagedAction(shot), beats[i].action)
     )
       continue;
     const supported = coverage.some(
-      (c) =>
-        c?.shot === i + 1 &&
-        typeof c.evidence === "string" &&
-        (c.evidence.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) >= 3 &&
-        containsAction(shot, c.evidence),
+      (c) => c?.shot === i + 1 && quotes(stagedAction(shot), c.evidence),
     );
-    if (!supported) missing.set(i + 1, beats[i].action);
+    if (!supported && beats[i].moment)
+      throw new StoryboardError(
+        `Shot ${i + 1}: quote at least three consecutive words from this played action as coverage for “${beats[i].action}”, or flag a specific missing requirement. Played action: ${stagedAction(shot).slice(0, 900)}`,
+      );
+    if (!supported) missing.set(i + 1, { action: beats[i].action });
   }
   return missing;
 }
@@ -243,13 +379,4 @@ export function stagedAction(shot: Shot) {
   return applied && visible.endsWith(applied)
     ? visible.slice(0, -applied.length).trimEnd()
     : visible;
-}
-
-function containsAction(shot: Shot, action: string) {
-  const words = (text: string) =>
-    text
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, " ")
-      .trim();
-  return ` ${words(stagedAction(shot))} `.includes(` ${words(action)} `);
 }

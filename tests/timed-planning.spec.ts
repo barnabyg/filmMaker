@@ -208,6 +208,42 @@ test("accept an evidenced paraphrase and repair only the shot with an unsupporte
   ).toEqual([3]);
 });
 
+test("an unsupported replacement cannot change an ordinary timed requirement", async ({
+  brief,
+}) => {
+  const { page, requests } = brief;
+  brief.reply = ({ stage, beats }) => {
+    if (stage === "outline")
+      return {
+        facts: "At the quay",
+        beats: [
+          "sees a rope",
+          "pulls the rope",
+          "opens a hatch",
+          "climbs down",
+        ].map((action) => ({
+          action,
+          duration: 5,
+          profile: "wan-text@1",
+          state: [],
+        })),
+      };
+    if (stage === "verify")
+      return { issues: [{ shot: 2, action: "holds the rope" }] };
+    return proposal(beats);
+  };
+  await page
+    .getByLabel("Scenario")
+    .fill(
+      "A sailor sees a rope, pulls the rope, opens a hatch and climbs down.",
+    );
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: /Shot 2: cite/ }),
+  ).toBeVisible({ timeout: 10000 });
+  expect(requests.filter((r) => r.correction)).toHaveLength(0);
+});
+
 test("repair a short 20 s plan and the missing extension without rewriting the reveal", async ({
   brief,
 }) => {
@@ -234,7 +270,15 @@ test("repair a short 20 s plan and the missing extension without rewriting the r
       return {
         issues: prompts[2].prompt.includes("extends")
           ? []
-          : [{ shot: 3, action: "extends a brass telescope" }],
+          : [
+              {
+                shot: 3,
+                action: "extends a brass telescope",
+                kind: "missing",
+                evidence: "extends a brass telescope",
+                reason: "Lifting does not lengthen the tube.",
+              },
+            ],
       };
     return proposal(beats);
   };
@@ -492,8 +536,20 @@ test("a locked action conflict blocks a replan before any unlocked repairs", asy
       return {
         issues: edited
           ? [
-              { shot: 1, action: "spots a flag" },
-              { shot: 2, action: "lowers a telescope" },
+              {
+                shot: 1,
+                action: "spots a flag",
+                kind: "missing",
+                evidence: "spots a flag",
+                reason: "The wrong clue appears.",
+              },
+              {
+                shot: 2,
+                action: "lowers a telescope",
+                kind: "missing",
+                evidence: "lowers a telescope",
+                reason: "The object should be lowered.",
+              },
             ]
           : [],
       };

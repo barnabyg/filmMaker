@@ -296,11 +296,21 @@ test("an incompatible eyeline stops the cut even with literal action coverage an
   const seen: string[] = [];
   studio.reply = (request) => {
     const reply = watch(request);
+    if (reply.beats)
+      reply.beats[0].visibility.view = "looks toward the box in front of her";
     if (request.stage === "verify") {
       seen.push(request.prompts?.[0].prompt ?? "");
       return {
         staging: reply.staging,
-        issues: [{ shot: 1, action: "faces the box in front of her" }],
+        issues: [
+          {
+            shot: 1,
+            action: "faces the box in front of her",
+            kind: "missing",
+            reason: "The cyclist's gaze toward the box is missing",
+            evidence: "looks toward the box in front of her",
+          },
+        ],
         visibility: [
           { shot: 1, eyeline: "issue", disclosure: "pass" },
           { shot: 2, eyeline: "pass", disclosure: "pass" },
@@ -380,7 +390,15 @@ for (const premature of [false, true]) {
           if (first?.prompt?.includes("Vessel hull is visible above the waves"))
             return {
               staging: reply.staging,
-              issues: [{ shot: 1, action: "spots a white sail above fog" }],
+              issues: [
+                {
+                  shot: 1,
+                  action: "spots a white sail above fog",
+                  kind: "contradiction",
+                  reason: "The hull is revealed before the look",
+                  evidence: "Vessel hull is visible above the waves",
+                },
+              ],
               visibility: [
                 { shot: 1, eyeline: "pass", disclosure: "issue" },
                 { shot: 2, eyeline: "pass", disclosure: "pass" },

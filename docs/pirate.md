@@ -40,6 +40,8 @@ The proposal shows the estimated source duration for one complete pass using eac
 
 Four local Qwen4 planning probes with simulated still generation and image review stopped before video. Earlier attempts replaced the discovery with a reaction, omitted a required reference or brought the telescope to the eye too early. The last proposed five four-second H3 shots in the intended order, an estimated 50.625 s of source. The prompt verifier still questioned the use shot after the single repair, so the studio withheld the proposal. No actual generation cost or success rate can be inferred from these probes.
 
+For changes to the verifier and the repeatable 12-trial text-only test, see [timed planning reliability](planning-reliability.md). A planning pass alone cannot qualify motion.
+
 ## Run the study
 
 Use this command in the repository root. It creates an isolated library, starts real generation and scores the draft. Allow the command to finish.

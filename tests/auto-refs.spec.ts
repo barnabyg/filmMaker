@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { generateFilm } from "./studio.ts";
 import { playFilm } from "./cyclist.ts";
@@ -105,6 +105,67 @@ test("a new film keeps one portrait across gestures and cuts until a costume cha
   expect(ids.slice(1, 3)).toEqual([ids[0], ids[0]]);
   expect(ids[3]).not.toEqual(ids[0]);
   expect(studio.generator.submissions).toHaveLength(3);
+});
+
+async function planStation(page: Page) {
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist enters the station and sits on a bench.");
+  await page.getByLabel("Create missing references with Wan").check();
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(
+    page.getByRole("button", { name: "Apply proposal" }),
+  ).toBeVisible({ timeout: 10000 });
+}
+
+test("keep an explicitly assigned setting when the generated description omits only its label", async ({
+  page,
+  studio,
+}) => {
+  const compiled: string[] = [];
+  let expansions = 0;
+  studio.reply = (req) => {
+    const reply = plan(req);
+    if (reply.shots) {
+      expansions++;
+      reply.shots[0].prompt.description =
+        "<Subject 1> enters the station under its stone arch.";
+    }
+    if (req.prompts) compiled.push(req.prompts[0].prompt ?? "");
+    return reply;
+  };
+  await planStation(page);
+  expect(expansions).toBe(1);
+  expect(compiled[0]).toMatch(
+    /detailed_description:[\s\S]*<Subject 1>[\s\S]*<Subject 2>/,
+  );
+  expect(studio.generator.submissions).toHaveLength(2);
+});
+
+test("one portrait and one setting slot per H3 beat preserve the planned reference order", async ({
+  page,
+  studio,
+}) => {
+  studio.reply = (req) => {
+    const reply = plan(req);
+    if (!reply.beats) return reply;
+    return {
+      ...reply,
+      beats: reply.beats.map(({ pictures, ...beat }) => ({
+        ...beat,
+        portrait: {
+          subject: pictures[0].subject,
+          details: pictures[0].details,
+        },
+        setting: pictures[1]
+          ? { subject: pictures[1].subject, details: pictures[1].details }
+          : null,
+      })),
+    };
+  };
+  await planStation(page);
+  expect(studio.generator.submissions).toHaveLength(2);
 });
 
 test("stop an impossible H3 assignment before spending time generating images", async ({

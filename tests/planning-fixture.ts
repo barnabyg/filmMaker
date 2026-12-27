@@ -29,8 +29,9 @@ export const beats = [
 type Request = {
   stage: string;
   protectDiscovery?: boolean;
-  prompts?: { shot: number; prompt?: string }[];
+  prompts?: { shot: number; prompt?: string; required?: string }[];
   beats: ((typeof beats)[number] & {
+    shot?: number;
     references?: { imageId: string; role: string }[];
   })[];
   references: { name: string; id: string; details: string }[];
