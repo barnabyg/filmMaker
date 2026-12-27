@@ -100,8 +100,19 @@ try {
     if ($Reliability -in 'Identity','IdentityReplay') {
         $env:FILMMAKER_LIBRARY = Join-Path $PWD "projects/identity/$([guid]::NewGuid())/library"
         $env:FILMMAKER_MOTION_DEVICE = 'nvidia:0'
-        & $NodePath qualification/identity-study.ts $Reliability
-        if ($LASTEXITCODE) { throw 'Identity study stopped. Inspect saved jobs before starting a new run.' }
+        $study = Start-ConsoleChild $NodePath $PWD.Path @('qualification/identity-study.ts', $Reliability)
+        try {
+            if (!$study.WaitForExit(14400000)) {
+                throw 'Identity study exceeded four hours. Inspect saved jobs before starting another study.'
+            }
+            if ($study.ExitCode) { throw 'Identity study stopped. Inspect saved jobs before starting a new run.' }
+        } finally {
+            if (!$study.HasExited) {
+                $study.Kill($true)
+                $null = $study.WaitForExit(60000)
+            }
+            $study.Dispose()
+        }
         return
     }
     if ($Reliability -eq 'Scoring') {
