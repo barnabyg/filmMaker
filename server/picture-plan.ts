@@ -16,6 +16,7 @@ import { StoryboardError } from "./storyboard.ts";
 import { h3Profile } from "../shared/h3.ts";
 import type { Beat } from "./timed-plan.ts";
 import { createHash } from "node:crypto";
+import { disclosed } from "./staging.ts";
 import { db } from "./store.ts";
 
 db.exec(
@@ -263,7 +264,9 @@ export async function preparePictures(
     pending && JSON.parse(String(pending.outline));
   // Re-plan an older batch without staging or visibility, keeping its library available for reuse.
   const outline = saved?.beats.every(
-    (b) => b.moment && (!protect || b.visibility),
+    (b) =>
+      b.moment &&
+      (!protect || (b.visibility && !disclosed(board.brief.scenario, b))),
   )
     ? saved
     : await plan();

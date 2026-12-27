@@ -1,3 +1,4 @@
+import { trackStates } from "./outline-tracks.ts";
 import { cutTimeline, defaultExport } from "../shared/film.ts";
 import { h3Profile } from "../shared/h3.ts";
 import { effectiveInputs } from "../shared/production.ts";
@@ -80,6 +81,22 @@ export function allocateBeats(
     throw new StoryboardError(
       "Return shared facts and an ordered outline of 1–200 beats including the ending.",
     );
+  let states: Fact[][] | undefined;
+  if ("tracks" in outline) {
+    if (
+      !moments ||
+      board.shots.some((s) => s.locked) ||
+      outline.beats.some((b) => !b || typeof b !== "object" || "state" in b)
+    )
+      throw new StoryboardError(
+        "Use tracks only with one unlocked beat per moment and omit per-beat state.",
+      );
+    if (moments.length !== outline.beats.length)
+      throw new StoryboardError(
+        `Return exactly ${moments.length} beats, one for each numbered moment.`,
+      );
+    states = trackStates(outline.tracks, moments);
+  }
   const beats: Beat[] = outline.beats.map((item, i) => {
     const original = board.shots[i];
     const locked = original?.locked;
@@ -108,7 +125,9 @@ export function allocateBeats(
       ...(prepareReferences &&
         !locked &&
         readPictures(board, profile, i + 1, item)),
-      state: locked ? (original.state?.facts ?? []) : parseFacts(item.state),
+      state: locked
+        ? (original.state?.facts ?? [])
+        : parseFacts(states?.[i] ?? item.state),
       conditions: [],
       shot: i + 1,
       ambience: typeof item.ambience === "string" ? item.ambience.trim() : "",

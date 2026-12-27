@@ -34,6 +34,9 @@ The earlier [four planning probes](pirate.md#check-physical-changes-before-gener
 | C      |      3 |       3 |       3 |         3 |     12/12 |      0 |                   9 | 648 s |
 | D      |      3 |       3 |       2 |         3 |     11/12 |      1 |                   7 | 542 s |
 | E      |      3 |       2 |       1 |         3 |      9/12 |      3 |                   6 | 402 s |
+| F      |      3 |       1 |       3 |         3 |     10/12 |      2 |                  10 | 510 s |
+| G      |      1 |       3 |       2 |         3 |      9/12 |      3 |                   8 | 463 s |
+| H      |      2 |       3 |       3 |         3 |     11/12 |      1 |                   8 | 513 s |
 
 A required explicit evidence for reported faults and preserved the original action on repair. This exposed failures much earlier in planning, including excess shots, duplicate portrait assignments and a writer returning the wrong number of prompts.
 
@@ -47,9 +50,23 @@ One D courier trial paused because the outline designated shot four for a discov
 
 E supplies the actual reveal position in the outline instructions. For a brief that ends with a named discovery, it checks whether the same distinctive phrase appears in both an earlier moment and the intended reveal. A match requests a corrected sequence before any stills. The check is deliberately narrow. It can miss synonyms or disclosures introduced later by the prompt writer. It can also flag an ambiguous reference. It does not establish the safety of an actual picture.
 
-**Series E is the implementation under test. It missed the target with 9/12 completions (75%).** The three pirate plans each separated the sighting, full extension, use and final discovery. All three pauses happened before any simulated stills. The cyclist outline changed the position from “at signal box door” to “outside signal box” without explaining the discrepancy. Both courier failures assigned ownership to the recipient before the transfer shot. A failed outline got one correction attempt. Across the run there were 70 model calls and 31 simulated stills.
+Series E missed the target with 9/12 completions (75%). The three pirate plans each separated the sighting, full extension, use and final discovery. All three pauses happened before any simulated stills. The cyclist outline changed the position from “at signal box door” to “outside signal box” without explaining the discrepancy. Both courier failures assigned ownership to the recipient before the transfer shot. A failed outline got one correction attempt. Across the run there were 70 model calls and 31 simulated stills.
 
-After five development series, keep #101 open. The next experiment should supply established values directly to the outline writer and ask for only the changes in the designated beat. Replay the three failures, keep conflicting transitions blocked and repeat the fixed suite. A passing series alone cannot establish a 90% population success rate.
+### Follow-up with explicit continuity tracks
+
+The local planner now supplies an initial value, appearances and numbered changes for each enduring property in a new staged plan. The studio inserts the designated action and carries its result through subsequent appearances, including returns after a cutaway. The saved shot format stays the same. Locked plans and unstaged or remote requests retain their per-shot state contract. A conflicting initial value, mixed formats, missing change, static end or missing tool on the following use shot stops the outline before reference generation.
+
+Replaying the original E2, E3 and E11 replies reproduced all three failures. Substituting controlled tracks on the same moments and beats gave the expected entrance, transfer and opening. These three checks do not count as live completions.
+
+F used tracks and removed the transfer from the first example shot. Both courier transfers that had failed in E now completed. Two cyclist outlines paused. One tried to park in an ordinary action beat. The other omitted a beat on correction. F3 also introduced the discovery in the closing state of the preceding shot, despite a passing semantic review. The raw completion count includes this false pass.
+
+G explicitly listed required changes and included parking and entry in the staging instructions. For a brief ending in a named multi-word discovery, the studio now checks the phrase in visual conditions, picture descriptions and written prompts before the reveal. This guard also catches a prompt that names the object only to say it is hidden, as in F7. That is a request to remove the name from the generator input, not evidence that a viewer saw the object. Synonyms and isolated nouns can still escape detection. The G2 prompt described entry correctly but tracked the bicycle remaining outside instead of the cyclist's position. Checking a changed string at the right time cannot establish that the right subject changed.
+
+G5 and G9 mistook “eyepatch over right eye” in a costume for premature telescope use. G11 tried to change location on a departure staged as ordinary movement. H excludes an explicit eyepatch phrase when checking for contact, still rejects a tool at the eye in the same sentence and checks picture names and inherited conditions even on a resumed batch. Both archived pirate outlines now pass the corrected check. Neither replay counts towards H.
+
+**H met the planning target with 11/12 completions (91.7%).** There were 94 text calls and 53 simulated stills. In H5 the verifier corrected a bad shot-one quote, then added a word to its previously valid shot-four quotation. The studio paused on the inaccurate citation. A future change could retain valid citations for unchanged shots across clarification, provided a new contradiction still blocks them. Every fresh rewrite needs a new review.
+
+A passing series alone cannot establish a 90% population success rate. Some F and G trials ran alongside isolated studio regression tests, so use those elapsed times only as rough development costs.
 
 The automation counts correction calls with a reported problem, a repair, a requested rewrite or a retry after a truncated response. The early A and B counts used explicit corrections only. The full verification after a rewrite is a new review. Its cost is included in elapsed time. Inference varies between runs. These are development measurements on the same inputs used for debugging.
 
@@ -59,4 +76,4 @@ The planner receives shot-count limits derived from the selected workflows, runt
 
 The verifier checks the original action, framing, order and visibility against the compiled prompts. For an omission it must quote the missing requirement. For a contradiction it must quote the offending prompt or framing. A proposed correction that disagrees with the verifier's own passing checks triggers a clarification. A later use of an already extended tool needs no second extension. If a paraphrase lacks a valid citation the verifier gets one chance to clarify. Confirmed defects can lead to one rewrite per affected shot. The entire plan is checked again against the original moments. Unresolved evidence pauses planning. For plans without automatic references the supplied scenario can correct a flawed outline when the action is quoted verbatim. A bare replacement cannot change the requirement.
 
-Separately, 113 focused tests passed with controlled services. The studio regressions exercise invalid actions, missing coverage, fabricated quotations, an incompatible eyeline, premature disclosure, invalid references, continuity conflicts and impossible locks. No positive semantic judgement can override invalid workflow inputs or timing. A quotation can still be interpreted incorrectly by the model. The proposal remains subject to review and actual footage needs independent evaluation.
+Separately, 124 focused tests passed with controlled services. The studio regressions exercise invalid actions, missing coverage, fabricated quotations, an incompatible eyeline, premature disclosure, invalid references, continuity conflicts and impossible locks. No positive semantic judgement can override invalid workflow inputs or timing. A quotation can still be interpreted incorrectly by the model. The proposal remains subject to review and actual footage needs independent evaluation.

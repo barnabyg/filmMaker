@@ -9,6 +9,191 @@ async function propose(page: Page, scenario = brief) {
   await page.getByRole("button", { name: "Plan timed beats" }).click();
 }
 
+const telescope = {
+  subject: "Telescope",
+  attribute: "length",
+  initial: "short",
+  shots: [2, 3],
+  changes: [{ shot: 2, end: "long" }],
+};
+
+test("the studio inherits the extended length only in the following use shot", async ({
+  page,
+  studio,
+}) => {
+  let reviewed: string[] = [];
+  studio.reply = (req) => {
+    const result = piratePlan(req);
+    if (req.stage === "outline" && "beats" in result && result.beats)
+      return {
+        ...result,
+        tracks: [
+          telescope,
+          {
+            subject: "Captain",
+            attribute: "costume",
+            initial: "eyepatch over right eye",
+            shots: [1, 2, 3],
+            changes: [],
+          },
+        ],
+        beats: result.beats.map(({ state: _state, ...beat }) => beat),
+      };
+    if (req.stage === "verify")
+      reviewed = req.prompts?.map((p) => p.prompt ?? "") ?? [];
+    return result;
+  };
+  await propose(page);
+  await expect(page.getByLabel("Proposed changes")).toContainText("4 shots");
+  expect(reviewed.map((text) => text.includes("Telescope length"))).toEqual([
+    false,
+    true,
+    true,
+    false,
+  ]);
+  expect(reviewed[1]).toContain("ends as long");
+  expect(reviewed[2]).toContain("Telescope length is long.");
+});
+
+test("the studio rejects early changes and contradictory starts before generating references", async ({
+  page,
+  studio,
+}) => {
+  const problems: string[] = [];
+  studio.reply = (req) => {
+    const result = piratePlan(req);
+    if (req.stage === "outline" && "beats" in result && result.beats) {
+      if ("problem" in req) problems.push(String(req.problem));
+      const track =
+        "problem" in req
+          ? {
+              ...telescope,
+              changes: [{ shot: 2, start: "medium", end: "long" }],
+            }
+          : {
+              ...telescope,
+              shots: [1, 2, 3],
+              changes: [{ shot: 1, end: "long" }],
+            };
+      return {
+        ...result,
+        tracks: [track],
+        beats: result.beats.map(({ state: _state, ...beat }) => beat),
+      };
+    }
+    return result;
+  };
+  await propose(page);
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Use only shot, end" }),
+  ).toBeVisible();
+  expect(problems).toHaveLength(1);
+  expect(problems[0]).toContain("designated change");
+  expect(studio.generator.submissions).toHaveLength(0);
+});
+
+for (const { name, tracks, error, kind } of [
+  {
+    name: "duplicate initial facts",
+    tracks: [
+      telescope,
+      { ...telescope, subject: "TELESCOPE", initial: "long" },
+    ],
+    error: "single initial value",
+  },
+  {
+    name: "an omitted preparation",
+    tracks: [{ ...telescope, changes: [] }],
+    error: "each missing change",
+  },
+  {
+    name: "a tool missing during use",
+    tracks: [{ ...telescope, shots: [2] }],
+    error: "following use shot",
+  },
+  {
+    name: "a tool missing after an equivalent change",
+    kind: "change",
+    tracks: [{ ...telescope, shots: [2] }],
+    error: "following use shot",
+  },
+  {
+    name: "a static preparation",
+    tracks: [{ ...telescope, initial: "long" }],
+    error: "already has that value",
+  },
+]) {
+  test(`continuity tracks reject ${name} before any stills`, async ({
+    page,
+    studio,
+  }) => {
+    studio.reply = (req) => {
+      const reply = piratePlan(req);
+      if (kind && "moments" in reply && reply.moments)
+        reply.moments[1].kind = kind;
+      if ("beats" in reply && reply.beats)
+        return {
+          ...reply,
+          tracks,
+          beats: reply.beats.map(({ state: _state, ...beat }) => beat),
+        };
+      return reply;
+    };
+    await propose(page);
+    await expect(
+      page.getByRole("alert").filter({ hasText: error }),
+    ).toBeVisible({ timeout: 12000 });
+    expect(studio.generator.submissions).toHaveLength(0);
+  });
+}
+test("a transfer is inherited across a cutaway and never repeated on return", async ({
+  page,
+  studio,
+}) => {
+  const actions = [
+    "courier holds out the box",
+    "recipient takes the box",
+    "courier leaves",
+    "recipient inspects the box",
+  ];
+  const sequence = actions.map((action) => ({
+    ...beats[1],
+    action,
+    duration: 5,
+  }));
+  const tracks = [
+    {
+      subject: "box",
+      attribute: "owner",
+      initial: "courier",
+      shots: [1, 2, 4],
+      changes: [{ shot: 2, end: "recipient" }],
+    },
+  ];
+  let proposed: string[] = [];
+  studio.reply = (req) => {
+    const reply = plan(req, sequence);
+    if (reply.moments) reply.moments[1].kind = "change";
+    if (reply.beats)
+      return {
+        ...reply,
+        tracks,
+        beats: reply.beats.map(({ state: _state, ...b }) => b),
+      };
+    if (req.stage === "verify")
+      proposed = req.prompts?.map((p) => p.prompt ?? "") ?? [];
+    return reply;
+  };
+  await propose(page, actions.join(". "));
+  await expect(page.getByLabel("Proposed changes")).toContainText("4 shots");
+  expect(proposed[0]).toContain("box owner is courier.");
+  expect(proposed[1]).toContain(
+    "box owner starts as courier, recipient takes the box, ends as recipient.",
+  );
+  expect(proposed[2]).not.toContain("box owner");
+  expect(proposed[3]).toContain("box owner is recipient.");
+});
+
 test("a verifier restating an established state must clarify before rewriting a use shot", async ({
   page,
   studio,
@@ -346,6 +531,53 @@ for (const conflict of ["outline", "expand"]) {
     );
   });
 }
+for (const stage of ["outline", "picture", "expand"]) {
+  test(`premature discovery in ${stage} cannot be excused by a positive review`, async ({
+    page,
+    studio,
+  }) => {
+    const sequence = ["opens the lid", "discovers a ticking watch"].map(
+      (action) => ({ ...beats[1], action }),
+    );
+    studio.reply = (req) => {
+      const reply = plan(req, sequence);
+      if (stage === "picture" && reply.beats)
+        reply.beats[0].pictures = [
+          { subject: "ticking watch", details: "bench", role: "Setting" },
+        ];
+      if (stage === "outline" && reply.beats)
+        return {
+          ...reply,
+          tracks: [
+            {
+              subject: "box",
+              attribute: "state",
+              initial: "open lid, ticking watch visible inside",
+              shots: [1],
+              changes: [],
+            },
+          ],
+          beats: reply.beats.map(({ state: _state, ...b }) => b),
+        };
+      if (stage === "expand" && reply.shots && req.beats[0].shot === 1)
+        reply.shots[0].prompt.description +=
+          " A ticking watch is visible inside.";
+      return reply;
+    };
+    await propose(
+      page,
+      "The owner opens a container and finds a ticking watch.",
+    );
+    await expect(
+      page.getByRole("alert").filter({
+        hasText: /Shot 1: remove.*ticking watch.*before the reveal/,
+      }),
+    ).toBeVisible({ timeout: 12000 });
+    expect(studio.generator.submissions).toHaveLength(
+      stage === "expand" ? 1 : 0,
+    );
+  });
+}
 test("showing the discovery before its designated reveal must be fixed before stills", async ({
   page,
   studio,
@@ -403,7 +635,7 @@ test("preparation cannot disguise early eye contact behind its label", async ({
     const reply = piratePlan(req);
     if ("moments" in reply && reply.moments)
       reply.moments[1].action =
-        "raises the tool to the captain's eye and slides the sections apart";
+        "wears an eyepatch over right eye, raises the tool to the captain's eye and slides the sections apart";
     return reply;
   };
   await propose(page);

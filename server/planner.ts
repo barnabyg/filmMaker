@@ -1,4 +1,11 @@
-import { stagingGuide, kinds, readMoments, stageBeats } from "./staging.ts";
+import {
+  checkConcealment,
+  stagingGuide,
+  kinds,
+  readMoments,
+  stageBeats,
+} from "./staging.ts";
+import { trackGuide } from "./outline-tracks.ts";
 import { beginTask } from "./activity.ts";
 import {
   applyVisibility,
@@ -285,7 +292,16 @@ async function outlineBeats(
             }),
           },
         },
-        (value) => readMoments(value, board, protect, fps, min, max),
+        (value) =>
+          readMoments(
+            value,
+            board,
+            protect,
+            fps,
+            min,
+            max,
+            target.provider === "local" && !locked.length,
+          ),
       )
     : undefined;
   const revealShot =
@@ -298,28 +314,45 @@ async function outlineBeats(
     objectSchema({ subject: stringField, details: stringField }),
   );
   const picturesExample = usePortraitSlots
-    ? '"portrait":{"subject":"principal character","details":"stable costume"},"setting":null,'
+    ? '"portrait":{"subject":"principal character","details":"stable costume"},"setting":{"subject":"location","details":"empty setting"},'
     : '"pictures":[{"subject":"Location name","role":"Setting","details":"Short visual description"}],';
   const outlineGuide = usePortraitSlots
     ? portraitGuide
     : prepareReferences
       ? pictureGuide
       : "";
+  const tracks = target.provider === "local" && moments && !locked.length;
+  const stateExample = tracks
+    ? ""
+    : ',"state":[{"subject":"pilot","attribute":"costume","start":"grey suit","change":"","end":"","reason":""}]';
   return structured(
     target,
     "outline",
-    `${soundGuide}${outlineGuide}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],${protect ? `"reveal":{"subject":"specific final discovery","shot":${revealShot}},` : ""}"beats":[{${prepareReferences ? `"scene":"location",${picturesExample}` : ""}${protect ? '"visibility":{"mustShow":"required visible action","mayShow":"","view":"observer and camera position"},' : ""}"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false,"state":[{"subject":"red box","attribute":"owner","start":"courier","change":"passes to watchmaker","end":"watchmaker","reason":""}]}]}. Include every required action, supplied dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
+    `${soundGuide}${outlineGuide}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],${tracks ? '"tracks":[],' : ""}${protect ? `"reveal":{"subject":"specific final discovery","shot":${revealShot}},` : ""}"beats":[{${prepareReferences ? `"scene":"location",${picturesExample}` : ""}${protect ? '"visibility":{"mustShow":"required visible action","mayShow":"","view":"observer and camera position"},' : ""}"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false${stateExample}}]}. Include every required action, supplied dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
 ${moments ? `Write exactly ${moments.length} beats, one per supplied moment in order. Copy each action. Stage the requested view. Use only the Character reference for a close detail on a person’s hands with a blurred background. Make any specified clue a required part of mustShow. Never move any part of a change to another beat, even in state. For each change and prepare record a changing state fact with a different end. Keep the result stable during use. Reserve at least two seconds for a change or preparation and at least one second for other beats. Keep gaze and screen direction in visibility.view or action unless persistent. Do not invent additional beats.` : ""}
 ${
   hasDiscovery(board)
     ? `${protect ? visibilityGuide(revealShot) : ""}Give a physical transformation its own beat before use. For a lengthening tool, begin with it compact in both hands, show the sections sliding apart in full view and hold it extended below the face. Then show the observer using it against a simple background. If a discovery follows, reserve a separate beat for the reveal from the observer’s point of view. Distinguish an earlier partial clue from the whole object. Keep shared setting pictures free of the discovery. Spend time on requested actions instead of extra preparation.
 `
     : ""
-}Use short states. Record ownership ONCE on the object as attribute owner. Do not duplicate ownership on people or include empty placeholders. For state give each recurring person, place or prop a stable descriptive name. Prefer one concise fact per visible subject, e.g. costume for a person or owner for an object. Track additional facts for required changes such as entering, transfer or opening. Start directly in the requested scene. Use enduring facts only. Every property persists automatically on return. Keep momentary grips, gestures, facial expressions and camera-relative visibility in action or view, never in persistent facts. Lifting a tool to a face does not change its owner or length. Include at least one fact for every visible subject each time it appears. Keep the list compact. Reuse exact subject names and attribute labels.
-For EVERY new subject/attribute pair, supply a concrete nonempty start value, including every fact in shot 1. Shared facts, scene and pictures do not set start. For a static fact set start to its current value and both change and end to "". For visible changes set start to the value before the action, change to the action, and end to the resulting value. In later shots inherit an established value with start="" only when that exact subject/attribute pair appeared in a previous shot. Use reason only for an intentional discontinuity such as a time jump, location change or reverse angle. Use [] for a shot with no tracked subjects.
+}${
+  tracks
+    ? trackGuide
+    : `Use short states. Record ownership ONCE on the object as attribute owner. Do not duplicate ownership on people or include empty placeholders. For state give each recurring person, place or prop a stable descriptive name. Prefer one concise fact per visible subject, e.g. costume for a person or owner for an object. Track additional facts for required changes such as entering, transfer or opening. Start directly in the requested scene. Use enduring facts only. Every property persists automatically on return. Keep momentary grips, gestures, facial expressions and camera-relative visibility in action or view, never in persistent facts. Lifting a tool to a face does not change its owner or length. Include at least one fact for every visible subject each time it appears. Keep the list compact. Reuse exact subject names and attribute labels.
+For EVERY new subject/attribute pair, supply a concrete nonempty start value, including every fact in shot 1. Shared facts, scene and pictures do not set start. For a static fact set start to its current value and both change and end to "". For visible changes set start to the value before the action, change to the action, and end to the resulting value. In later shots inherit an established value with start="" only when that exact subject/attribute pair appeared in a previous shot. Use reason only for an intentional discontinuity such as a time jump, location change or reverse angle. Use [] for a shot with no tracked subjects.`
+}
 For a reveal at a cut, show the discovery clearly in its first visible state. Describe what is visible now. Do not invent physical movement from hidden to visible. For example, an object seen in an opened container starts inside it with change="" and end="". If problem is provided, fix it in the previous outline when available. Return the complete corrected outline, preserving valid actions and assignments.`,
     {
-      moments,
+      moments: tracks
+        ? moments.map((m, i) => ({ shot: i + 1, ...m }))
+        : moments,
+      ...(tracks && {
+        requiredChanges: moments.flatMap((m, i) =>
+          m.kind === "change" || m.kind === "prepare"
+            ? [{ shot: i + 1, action: m.action }]
+            : [],
+        ),
+      }),
       brief: board.brief,
       lines: suppliedLines(board.brief),
       ...(prepareReferences && { references: referenceCatalog(board, images) }),
@@ -386,6 +419,13 @@ For a reveal at a cut, show the discovery clearly in its first visible state. De
       },
     },
     (value) => {
+      if (
+        tracks &&
+        (!value || typeof value !== "object" || !("tracks" in value))
+      )
+        throw new StoryboardError(
+          "Include a top-level tracks array with one initial value per property.",
+        );
       const result = allocateBeats(
         board,
         fps,
@@ -992,12 +1032,14 @@ async function requestPlan(
       );
       for (const [i, shot] of shots.entries()) {
         const beat = expansion?.beats[i];
-        if (beat?.visibility)
+        if (beat?.visibility) {
+          checkConcealment(board.brief.scenario, beat, reviewPrompt(shot));
           checkSightline(
             beat.shot,
             beat.visibility.mustShow,
             `${shot.framing}. ${stagedAction(shot)}`,
           );
+        }
         if (!beat?.references) continue;
         const assigned = effectiveInputs(board, shot).references;
         if (
