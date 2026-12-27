@@ -1,6 +1,6 @@
 import type { Fact } from "./continuity.ts";
 
-export const identityVersion = "identity@3";
+export const identityVersion = "identity@4";
 export const canonical = (name: string) => name.trim().toLowerCase();
 export const quantityAttribute = (name: string) =>
   /^(?:count|quantity|number)$/i.test(name.trim());

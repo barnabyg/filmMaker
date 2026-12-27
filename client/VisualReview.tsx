@@ -171,12 +171,14 @@ export function VisualReview({
                   <div
                     key={JSON.stringify([
                       item.subject,
+                      item.kind,
                       item.attribute,
                       item.expected,
                     ])}
                   >
                     <strong>
-                      {item.subject} · {item.attribute}
+                      {item.subject} ·{" "}
+                      {item.kind === "identity" ? "identity" : item.attribute}
                     </strong>
                     <p>Planned · {item.expected}</p>
                     <p>

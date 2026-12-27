@@ -55,6 +55,7 @@ export function evidenceProblem(
   }
 }
 export interface IdentityTarget {
+  kind: "identity" | "property" | "quantity" | "concealment";
   subject: string;
   shot: number;
   attribute: string;

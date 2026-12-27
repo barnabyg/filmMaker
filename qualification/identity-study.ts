@@ -155,7 +155,7 @@ if (
 )
   throw Error("Unexpected opening states.");
 const stills = [settings[0], settings[3]];
-const version = "identity-study@3";
+const version = "identity-study@4";
 const mode = process.argv[2];
 if (mode !== "Identity" && mode !== "IdentityReplay")
   throw Error("Choose an identity study mode.");
@@ -242,6 +242,7 @@ try {
     const result = await inspectIdentities([
       {
         subject: box.subject,
+        kind: "identity",
         attribute: "appearance",
         expected: box.start,
         shot: 4,

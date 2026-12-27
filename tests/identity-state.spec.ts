@@ -199,3 +199,22 @@ test("quantity labels cannot overrule an explicit count of the named object", ()
   expect(check("Two identical boxes stand together.", false)).toBe("fail");
   expect(check("One box with two dark bands on its lid.", true)).toBe("pass");
 });
+
+test("a changing appearance is distinct from the stable person identity", () => {
+  const shots = [
+    shot(
+      fact("Captain", "person identity", "freckles"),
+      fact(
+        "Captain",
+        "appearance",
+        "freckles",
+        "puts on disguise",
+        "false beard",
+      ),
+    ),
+  ];
+  const probes = identityProbes(checkContinuity(shots), [
+    [{ frame: 0, jpeg: "view" }],
+  ]);
+  expect(probes.map((p) => p.kind)).toEqual(["identity", "property"]);
+});

@@ -35,6 +35,7 @@ export function identityProbes(
     if (state.conceal)
       probes.push({
         subject: "Discovery",
+        kind: "concealment",
         attribute: "concealment",
         shot: i + 1,
         expected: `Keep ${state.conceal} out of view`,
@@ -54,6 +55,7 @@ export function identityProbes(
       probes.push({
         subject,
         shot,
+        kind: "identity",
         attribute: "appearance",
         expected: appearance,
         views: anchor ? [anchor, ...current] : current,
@@ -63,6 +65,7 @@ export function identityProbes(
         probes.push({
           subject,
           shot,
+          kind: "quantity",
           attribute: "quantity",
           expected: "Exactly one visible object of this type at a time",
           views: current,
@@ -72,6 +75,7 @@ export function identityProbes(
         probes.push({
           subject,
           shot,
+          kind: "property",
           attribute: p.attribute,
           expected: p.change
             ? `Starts as ${p.start}, then ${p.change}, ends as ${p.end}`
@@ -93,7 +97,7 @@ export function identityQuestions(probe: IdentityProbe) {
         `Can you identify ${probe.conceal} in any view?`,
         `Is ${probe.conceal} clearly visible anywhere in these photographs?`,
       ]
-    : attribute === "quantity"
+    : probe.kind === "quantity"
       ? [
           "Is exactly one visible at a time?",
           "Are multiple copies clearly visible together in any one view?",
@@ -168,7 +172,7 @@ export function identityFinding(
         evidence,
       ) &&
       !(
-        probe.attribute === "appearance" &&
+        probe.kind === "identity" &&
         /\bno [^.!?,]{1,42}\b(?:shown|visible|seen|discernible)\b/i.test(
           evidence,
         )
@@ -181,7 +185,7 @@ export function identityFinding(
     valid(support) &&
     valid(contradiction) &&
     !(
-      probe.attribute === "quantity" &&
+      probe.kind === "quantity" &&
       [support, contradiction].some((answer) =>
         countConflict(
           probe.subject,

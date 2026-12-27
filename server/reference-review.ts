@@ -108,6 +108,7 @@ export async function inspectReferences(
       const probe: IdentityProbe = {
         subject,
         shot,
+        kind: "identity",
         attribute: "appearance",
         expected: appearance,
         anchor: 0,
