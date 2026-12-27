@@ -1,3 +1,4 @@
+import { identityPictures } from "./identity-pictures.ts";
 import { visibleIdentities } from "../shared/identity.ts";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import {
@@ -281,8 +282,19 @@ export async function preparePictures(
   }
   // A pause can land between the outline and the first image, or after
   // the last image while the planner is writing the shot prompts.
-  const screen =
-    protect || outline.beats.some((b) => b.pictures?.some((p) => p.stillLife));
+  // Locked and preserved shots keep their image assignments instead of
+  // requesting pictures. Still compare their props with later appearances.
+  const stills = outline.beats.map((beat) => {
+    const identities = visibleIdentities(beat.conditions);
+    const props = identities.filter((x) => x.kind === "prop");
+    const pictures =
+      beat.pictures ??
+      (beat.profile === h3Profile.id && props.length
+        ? identityPictures(identities, [], false)
+        : []);
+    return { still: pictures.find((p) => p.stillLife), props };
+  });
+  const screen = protect || stills.some((x) => x.still);
   if ((save || screen) && outline !== saved) rememberOutline();
   const { beats } = outline;
   outline.replacements ??= {};
@@ -294,32 +306,32 @@ export async function preparePictures(
     const catalog = referenceCatalog(board, images);
     const byId = new Map(images.map((im) => [im.id, im]));
     for (const [i, beat] of beats.entries()) {
-      const still = beat.pictures?.find((p) => p.stillLife);
+      const { still, props } = stills[i];
       function check(id: string, portrait: boolean) {
         const visibility =
-          beat.visibility ??
-          (still && !portrait
+          still && !portrait
             ? {
                 mustShow: "",
                 mayShow: "",
                 view: "",
-                still: still.details,
                 conceal: "",
+                ...beat.visibility,
+                still: beat.visibility?.still || still.details,
               }
-            : undefined);
+            : beat.visibility;
         if (!visibility) return;
         const image = byId.get(id);
         if (!image)
           throw new StoryboardError(
             `Shot ${beat.shot}: missing reference image.`,
           );
-        const props =
-          still && !portrait
-            ? visibleIdentities(beat.conditions).filter(
-                (x) => x.kind === "prop",
-              )
-            : undefined;
-        checks.push({ shot: beat.shot, image, visibility, portrait, props });
+        checks.push({
+          shot: beat.shot,
+          image,
+          visibility,
+          portrait,
+          props: still && !portrait ? props : undefined,
+        });
       }
       const original = board.shots[i];
       const preferred = original

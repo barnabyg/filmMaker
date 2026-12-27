@@ -485,3 +485,56 @@ test("a cutaway before the first tracked subject still guards the discovery", as
     undefined,
   ]);
 });
+
+test("a locked first appearance anchors the comparison when replanning the reveal", async ({
+  page,
+  studio,
+}) => {
+  test.setTimeout(180000);
+  deliveryPlan(studio);
+  const initial = page.waitForResponse((r) => r.url().endsWith("/plan"));
+  await propose(page);
+  const { shots } = (await (await initial).json()) as Storyboard;
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Apply proposal").click();
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 1",
+  );
+  const url = new URL(page.url());
+  const api = `${url.origin}/api/projects/${url.searchParams.get("project")}/storyboard`;
+  const board: Storyboard = await (await page.request.get(api)).json();
+  for (const shot of board.shots.slice(0, 3)) shot.locked = true;
+  expect((await page.request.post(api, { data: board })).ok()).toBeTruthy();
+  await studio.restart();
+  const reply = studio.reply;
+  studio.reply = (req) => {
+    if (req.stage !== "outline") return reply(req);
+    const result = plan(req, delivery);
+    return {
+      ...result,
+      beats: result.beats?.map((b, i) => ({
+        ...b,
+        state: shots[i].state?.facts,
+      })),
+    };
+  };
+  const inspect = studio.inspect;
+  studio.inspect = (q, images) =>
+    images.length !== 2
+      ? inspect(q, images)
+      : {
+          answer: q.includes("contradiction") ? "yes" : "no",
+          observation: "A round tin replaces the rectangular box.",
+        };
+  await button("Brief").click({ timeout: 15000 });
+  await page
+    .getByLabel("Create missing references with Wan")
+    .check({ timeout: 15000 });
+  await button("Plan timed beats").click({ timeout: 15000 });
+  await expect(
+    page.getByRole("alert").filter({ hasText: /Red box identity differs/i }),
+  ).toBeVisible({ timeout: 20000 });
+  expect(studio.generator.submissions).toHaveLength(4);
+});
