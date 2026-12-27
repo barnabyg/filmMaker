@@ -15,6 +15,10 @@ test("development controls require all named events and uncertainty guards", () 
     falseAlarms: 0,
     missedCritical: 0,
   });
+  expect(run.guards).toMatchObject({
+    incompatibleOwners: true,
+    unsupportedFailure: true,
+  });
   expect(run.passed).toBe(true);
 });
 

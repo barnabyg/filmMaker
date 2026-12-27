@@ -141,45 +141,83 @@ export function scoringControls(group: Group) {
       : "Different person holds the key without a handover.",
     false,
   );
+  // The second view is described separately. Matching labels must
+  // survive comparison of the stated facts, even on a new angle.
+  const reverse = observed(
+    test
+      ? "The blue bag has the same brass fittings from behind."
+      : "The visitor keeps the tin closed in both views.",
+  );
+  const swap = observed(
+    test
+      ? "A green basket replaces the blue bag across the cut."
+      : "A paper envelope has replaced the tin.",
+    false,
+  );
+  const handover = observed(
+    test
+      ? "The driver holds the parcel before the cut and the guard has it immediately afterwards."
+      : "The key changes hands between views without a transfer.",
+    false,
+  );
   record(
     "reverse angle",
     "pass",
-    reconcileJoin(stable, stable, stable).join?.verdict ?? "inconclusive",
+    reconcileJoin(stable, stable, reverse).join?.verdict ?? "inconclusive",
   );
   record(
     "substitution",
     "fail",
-    reconcileJoin(stable, different, different).join?.verdict ?? "inconclusive",
+    reconcileJoin(stable, different, swap).join?.verdict ?? "inconclusive",
   );
   record(
     "ownership",
     "fail",
-    reconcileJoin(stable, owner, owner).join?.verdict ?? "inconclusive",
+    reconcileJoin(stable, owner, handover).join?.verdict ?? "inconclusive",
   );
   const phrase = test ? "Take the key" : "This is yours";
   const other = test ? "Open the gate" : "It is mine";
   const start = test ? 0.75 : 0.5;
-  for (const [id, text, offset, expected] of [
-    ["word match", phrase, start, "pass"],
-    ["word error", other, start, "fail"],
-    ["on time", phrase, start, "pass"],
-    ["late", phrase, start + 2, "fail"],
+  for (const [id, metric, text, offset, expected] of [
+    ["word match", "words", phrase, start, "pass"],
+    ["word error", "words", other, start, "fail"],
+    ["on time", "timing", phrase, start, "pass"],
+    ["late", "timing", phrase, start + 2, "fail"],
   ] as const) {
     const check = speech(phrase, start);
     compareTranscript([check], transcript([text, offset]));
-    record(
-      id,
-      expected,
-      (id.startsWith("word") ? check.finding.words : check.finding.timing) ??
-        "inconclusive",
-    );
+    record(id, expected, check.finding[metric] ?? "inconclusive");
   }
   const a = speech(phrase, start),
     b = speech(phrase, 3);
   compareTranscript([a, b], transcript([phrase, 3]));
   const duplicate = speech(phrase, start);
   compareTranscript([duplicate], transcript([phrase, start], [phrase, 3]));
+  const contradictoryOwner = test
+    ? [
+        observed("The suitcase remains with the pilot."),
+        observed("The porter carries the suitcase in both views."),
+      ]
+    : [
+        observed("The visitor holds the tin throughout."),
+        observed("The tin stays with the clerk."),
+      ];
   const guards = {
+    incompatibleOwners:
+      reconcileJoin(stable, contradictoryOwner[0], contradictoryOwner[1]).join
+        ?.verdict === "inconclusive",
+    unsupportedFailure:
+      reconcileJoin(
+        stable,
+        observed(
+          test ? "The pilot's hand is out of frame." : "The box is obscured.",
+          false,
+        ),
+        observed(
+          test ? "The porter is not visible." : "The counter is cropped.",
+          false,
+        ),
+      ).join?.verdict === "inconclusive",
     absentNeighbour:
       a.finding.words === undefined && b.finding.words === "pass",
     repeated: duplicate.finding.words === undefined,
