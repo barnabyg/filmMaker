@@ -160,7 +160,7 @@ async function localVision() {
     outcome: "fail",
     omitAfter: false,
     badJoin: false,
-    scans: 0,
+    pictureReviews: 0,
     invalidDone: false,
     incompleteSecond: false,
     unloadFailed: false,
@@ -224,10 +224,9 @@ async function localVision() {
       const answer =
         n < 108
           ? "before"
-          : n < 168 || (settings.omitAfter && settings.scans >= 33)
+          : n < 168 || (settings.omitAfter && settings.pictureReviews > 1)
             ? "during"
             : "after";
-      settings.scans++;
       const observation = {
         before: "Rider outside station.",
         during: "Rider passing doorway.",
@@ -260,37 +259,38 @@ async function localVision() {
         }),
       );
     }
-    const assessment =
-      JSON.parse(prompt.content).current.shot === 1
-        ? {
-            shot: {
-              status: settings.outcome !== "fail" ? "consistent" : "issue",
-              frame: settings.badCitation
-                ? 5000
-                : currentFrames.includes(40)
-                  ? 40
-                  : currentFrames[0],
-              observation:
-                settings.outcome !== "fail"
-                  ? "Rider moves inside."
-                  : "Rider heads out of the station.",
-            },
-          }
-        : {
-            shot: {
-              status: settings.outcome === "pass" ? "consistent" : "uncertain",
-              frame: 95,
-              observation:
-                settings.outcome === "pass"
-                  ? "Lamp is glowing."
-                  : "Glare hides the bulb.",
-            },
-            join: {
-              status: settings.badJoin ? "uncertain" : "consistent",
-              frame: 80,
-              observation: "The planned time jump explains the lighting.",
-            },
-          };
+    const firstShot = JSON.parse(prompt.content).current.shot === 1;
+    if (firstShot) settings.pictureReviews++;
+    const assessment = firstShot
+      ? {
+          shot: {
+            status: settings.outcome !== "fail" ? "consistent" : "issue",
+            frame: settings.badCitation
+              ? 5000
+              : currentFrames.includes(40)
+                ? 40
+                : currentFrames[0],
+            observation:
+              settings.outcome !== "fail"
+                ? "Rider moves inside."
+                : "Rider heads out of the station.",
+          },
+        }
+      : {
+          shot: {
+            status: settings.outcome === "pass" ? "consistent" : "uncertain",
+            frame: 95,
+            observation:
+              settings.outcome === "pass"
+                ? "Lamp is glowing."
+                : "Glare hides the bulb.",
+          },
+          join: {
+            status: settings.badJoin ? "uncertain" : "consistent",
+            frame: 80,
+            observation: "The planned time jump explains the lighting.",
+          },
+        };
     res.end(
       JSON.stringify({
         done: settings.invalidDone ? "false" : true,
