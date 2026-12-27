@@ -314,3 +314,111 @@ test("an incompatible eyeline stops the cut even with literal action coverage an
   expect(seen).toHaveLength(2);
   expect(studio.generator.submissions).toHaveLength(2);
 });
+
+for (const premature of [false, true]) {
+  test(
+    premature
+      ? "a disclosure in appended continuity blocks an otherwise acceptable clue"
+      : "a distant sail is allowed before a distinct hull",
+    async ({ page, studio }) => {
+      const shots = [
+        {
+          ...beats[0],
+          action: "spots a white sail",
+          pictures: [
+            {
+              subject: "Horizon",
+              role: "Setting",
+              details: "white sail above fog",
+            },
+          ],
+        },
+        {
+          ...beats[1],
+          action: "sees the vessel",
+          pictures: [
+            {
+              subject: "Vessel",
+              role: "Setting",
+              details: "ship on open water",
+            },
+          ],
+        },
+      ];
+      const reviews: unknown[] = [];
+      studio.reply = (req) => {
+        const reply = plan(
+          req,
+          req.stage === "expand" && req.beats.length === 1
+            ? [{ ...shots[0], action: req.beats[0].action }]
+            : shots,
+        );
+        if (reply.beats) {
+          reply.beats[0].visibility.mayShow = "white sail above fog";
+          const [first, last] = reply.beats;
+          const state = premature
+            ? [
+                {
+                  subject: "Vessel",
+                  attribute: "hull",
+                  start: "visible above the waves",
+                  change: "",
+                  end: "",
+                  reason: "",
+                },
+              ]
+            : [];
+          return { ...reply, beats: [{ ...first, state }, last] };
+        }
+        if (req.stage === "verify") {
+          const first = req.prompts?.[0];
+          reviews.push(first);
+          if (first?.prompt?.includes("Vessel hull is visible above the waves"))
+            return {
+              issues: [{ shot: 1, action: "spots a white sail above fog" }],
+              visibility: [
+                { shot: 1, eyeline: "pass", disclosure: "issue" },
+                { shot: 2, eyeline: "pass", disclosure: "pass" },
+              ],
+            };
+        }
+        return reply;
+      };
+      const questions: string[] = [];
+      studio.inspect = (q) => {
+        questions.push(q);
+        if (q.includes("distinct hull"))
+          return {
+            answer: "no",
+            observation: "Only the triangular canvas is above the fog.",
+          };
+        return {
+          answer: "yes",
+          observation: q.includes("white sail")
+            ? "White sail above mist."
+            : "Ship in open water.",
+        };
+      };
+      await page.getByRole("button", { name: "Plan from a brief" }).click();
+      await page
+        .getByLabel("Scenario")
+        .fill("A captain spots a white sail above fog, then sees the vessel.");
+      await propose(page);
+      const result = premature
+        ? page.getByRole("alert").filter({ hasText: /Shot 1 must show/ })
+        : page.getByRole("button", { name: "Apply proposal" });
+      await expect(result).toBeVisible({ timeout: 30000 });
+      expect(reviews[0]).toMatchObject({
+        visibility: {
+          mayShow: "white sail above fog",
+          conceal: "distinct hull",
+        },
+      });
+      expect(questions.some((q) => q.includes("distinct hull"))).toBe(true);
+      expect(questions.some((q) => q.includes("white sail above fog"))).toBe(
+        true,
+      );
+      expect(studio.generator.submissions).toHaveLength(2);
+    },
+  );
+}
