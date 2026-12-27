@@ -12,7 +12,11 @@ pwsh -File ./scripts/start-studio.ps1 -ScoreH3Pairs projects/h3-studies/h3-17983
 
 The launcher starts the offline evaluators and uses ComfyUI on port 8189 for queue, memory and VRAM checks. It submits no jobs. After ten verdicts, open the printed `report.json` path under `scoring/<run-id>`. Repeating the command creates a new directory. It leaves the original MP4s, project library, human review sheet and any previous assessments untouched.
 
-With a separately configured [vision service](visual-review.md), [transcriber](audio-review.md), Node 24.24 or later and the idle dedicated generator already running, the equivalent command is `npm.cmd run report:h3-pairs -- <study-directory> --auto`. A missing evaluator leaves its checks inconclusive.
+With a separately configured [vision service](visual-review.md), [transcriber](audio-review.md), Node 24.24 or later and the idle dedicated generator already running, use the following equivalent command. A missing evaluator leaves its checks inconclusive.
+
+```powershell
+npm.cmd run report:h3-pairs -- 'projects/h3-studies/h3-1798303133384' --auto
+```
 
 ### How to read the evidence
 
@@ -39,7 +43,7 @@ Use the supplied cyclist in `examples/cyclist/rider.jpg` as Picture 1 and the wo
 
 ## Hardware run, only after approval
 
-Use Windows 11, Node 24.24 or later, locked dependencies installed with `npm.cmd ci`, Chrome, FFmpeg and FFprobe on PATH, and a 24 GiB RTX 4090 (default) or RTX 3090 (separate study). Start the dedicated **C:/ai/ComfyUI_windows_portable** installation with its embedded Python on loopback port 8189. Install its [four H3 weights](dedicated-comfyui.md) under `ComfyUI/models`. Leave the queue empty and keep the GPU, model files and backend exclusive to the experiment. No planner or external evaluation service is needed.
+Use Windows 11, Node 24.24 or later, the locked dependencies, Chrome, FFmpeg and FFprobe on PATH, and a 24 GiB RTX 4090 (default) or RTX 3090 (separate study). Start the configured dedicated ComfyUI installation with its embedded Python on loopback port 8189. Install its [four H3 weights](dedicated-comfyui.md) under `ComfyUI/models`. Leave the queue empty and keep the GPU, model files and backend exclusive to the experiment. No planner or external evaluation service is needed.
 
 From the repository root in PowerShell 7, the following command submits **ten live renders**.
 
