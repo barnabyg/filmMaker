@@ -2,7 +2,7 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import {
-  matches,
+  checkAssembly,
   type IntervalScan,
   cutProblems,
   selectInterval,
@@ -242,13 +242,13 @@ try {
       );
       await save(`${label}-${i + 1}`, result);
       verify(result.report);
-      const action = selectInterval(result.scan, 120, 0, true);
-      const original = selectInterval(scans[i], 120, span.sourceStart, true);
-      actions.push(action ?? null);
-      if (!original || !action)
-        problems.push(`Shot ${i + 1} · missing ordered action or concealment.`);
-      else if (!matches(original, action, 24))
-        problems.push(`Shot ${i + 1} · source and assembly disagree.`);
+      const { action, problem } = checkAssembly(
+        scans[i],
+        result.scan,
+        span.sourceStart,
+      );
+      actions.push(action);
+      if (problem) problems.push(`Shot ${i + 1} · ${problem}`);
     }
     const [picture, audio] = await Promise.all([
       assessVisual(candidate, file),

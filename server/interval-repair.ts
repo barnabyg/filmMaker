@@ -13,7 +13,7 @@ import {
 } from "../shared/film.ts";
 import {
   selectInterval,
-  matches,
+  checkAssembly,
   cutProblems,
   type IntervalPass,
   type SourceReview,
@@ -180,19 +180,16 @@ async function inspectCut(
       span.startFrame,
     );
     verify(report, review.digest);
-    const action = selectInterval(scan, length, 0, true);
-    pass.actions.push(action ?? null);
     const source = review.sources.find(
       (s) => s.takeId === cut.takeIds[i] && s.shot === i + 1,
     );
-    const original =
-      source && selectInterval(source.scan, length, span.sourceStart, true);
-    if (!original || !action)
-      problems.push(
-        `${label} · Missing ordered action or premature disclosure.`,
-      );
-    else if (!matches(original, action, fps))
-      problems.push(`${label} · Source and assembled timings disagree.`);
+    const { action, problem } = checkAssembly(
+      source?.scan,
+      scan,
+      span.sourceStart,
+    );
+    pass.actions.push(action);
+    if (problem) problems.push(`${label} · ${problem}`);
     if (source?.problem) problems.push(`${label} · ${source.problem}`);
     if (
       scan.actions.some((g) => g.change) &&

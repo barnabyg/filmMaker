@@ -173,6 +173,25 @@ export function matches(source: Selection, assembled: Selection, fps: number) {
   );
 }
 
+export function checkAssembly(
+  source: IntervalScan | undefined,
+  assembled: IntervalScan,
+  offset: number,
+) {
+  const action = selectInterval(assembled, assembled.frames, 0, true);
+  const original =
+    source && selectInterval(source, assembled.frames, offset, true);
+  let problem: string | undefined;
+  if (!original || !action)
+    problem = "Missing ordered action or premature disclosure.";
+  else if (
+    source?.fps !== assembled.fps ||
+    !matches(original, action, assembled.fps)
+  )
+    problem = "Source and assembled timings disagree.";
+  return { action: action ?? null, problem };
+}
+
 export interface MotionRevision {
   takeId: string;
   action: string;
