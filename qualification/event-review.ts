@@ -148,21 +148,25 @@ export function matchAll(samples: Fact[]) {
 }
 
 export function lampChange(samples: Fact[]) {
-  const [opening, ...after] = samples.filter((s) => s.question === "lamp");
-  if (opening?.value === true)
+  const lamps = samples.filter((s) => s.question === "lamp");
+  const [opening, ...after] = lamps;
+  const obscured = (lamp: Fact) =>
+    samples.some(
+      (s) =>
+        s.question === "burner" && s.frame === lamp.frame && s.value !== true,
+    );
+  if (opening?.value === true && !obscured(opening))
     return event("fail", opening, "The lamp is already burning.");
-  const dark = after.find((s) => s.value === false);
+  const dark = after.find((s) => s.value === false && !obscured(s));
   if (dark) return event("fail", dark, "Lamp dark at or after the checkpoint.");
-  const unclear = samples.find((s) =>
-    s.question === "burner"
-      ? s.frame === opening?.frame && !s.value
-      : s.value === null,
-  );
+  const unclear = lamps.find((s) => s.value === null || obscured(s));
   if (!after.length || unclear)
     return event(
       "inconclusive",
       unclear,
-      "Cannot establish the off-to-on change.",
+      unclear && obscured(unclear)
+        ? "Burner visibility is unconfirmed at this checkpoint."
+        : "Cannot establish the off-to-on change.",
     );
   return event(
     "pass",

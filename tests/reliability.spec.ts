@@ -65,6 +65,12 @@ test("a visible action needs the right order and a held closing state", () => {
   const lit = sample("lamp", 144, true);
   expect(lampChange([dark, lit, lit]).verdict).toBe("pass");
   expect(lampChange([lit, dark]).verdict).toBe("fail");
+  const hidden = sample("burner", 144, false);
+  expect(lampChange([dark, lit, hidden]).verdict).toBe("inconclusive");
+  expect(lampChange([hidden, lit, dark])).toMatchObject({
+    verdict: "fail",
+    frame: 0,
+  });
   expect(lampChange([dark, dark, lit]).verdict).toBe("fail");
   expect(lampChange([dark, lit, dark]).verdict).toBe("fail");
   expect(lampChange([dark, sample("lamp", 144, null), lit]).verdict).toBe(
