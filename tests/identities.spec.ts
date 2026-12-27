@@ -447,3 +447,41 @@ for (const captain of [false, true]) {
     },
   );
 }
+
+test("a cutaway before the first tracked subject still guards the discovery", async ({
+  page,
+  studio,
+}) => {
+  deliveryPlan(studio);
+  const outline = delivery.map((b, i) => ({
+    ...b,
+    action: [
+      "scans the room",
+      "approaches the counter",
+      "turns to the worktop",
+      "finds a pocket watch",
+    ][i],
+  }));
+  studio.reply = (req) => {
+    const result = plan(req, outline);
+    if (result.beats)
+      return {
+        ...result,
+        tracks: [track("Pocket watch", "prop identity", "silver case", [4])],
+        beats: result.beats.map(({ state: _, ...b }) => b),
+      };
+    return result;
+  };
+  const response = page.waitForResponse((r) => r.url().endsWith("/plan"));
+  await propose(
+    page,
+    "A watchmaker scans the room, approaches the counter and finds a pocket watch.",
+  );
+  const proposal = (await (await response).json()) as Storyboard;
+  expect(proposal.shots?.map((s) => s.state?.conceal)).toEqual([
+    "pocket watch",
+    "pocket watch",
+    "pocket watch",
+    undefined,
+  ]);
+});

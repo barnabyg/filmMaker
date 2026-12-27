@@ -5,7 +5,6 @@ import {
   readMoments,
   stageBeats,
 } from "./staging.ts";
-import { identityKind } from "../shared/identity.ts";
 import { planIdentities, identityGuide } from "./identity-pictures.ts";
 import { trackGuide } from "./outline-tracks.ts";
 import { beginTask } from "./activity.ts";
@@ -1003,9 +1002,6 @@ async function requestPlan(
           throw new StoryboardError(
             `Return exactly ${expansion.beats.length} shots, one per beat.`,
           );
-        const trackReveal = expansion.beats.some((b) =>
-          b.conditions.some((f) => identityKind(f.attribute)),
-        );
         proposed = proposed.map((shot, i) => {
           const beat = expansion.beats[i];
           if (shot?.profile !== beat.profile)
@@ -1021,10 +1017,9 @@ async function requestPlan(
               : undefined,
             state: {
               facts: beat.state,
-              ...(trackReveal &&
-                beat.visibility?.conceal && {
-                  conceal: beat.visibility.conceal,
-                }),
+              ...(beat.visibility?.conceal && {
+                conceal: beat.visibility.conceal,
+              }),
               applied: continuityText(beat.conditions),
             },
             action: beat.action,
