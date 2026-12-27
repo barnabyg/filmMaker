@@ -17,7 +17,7 @@ async function draft(
   page: Page,
   url: string,
   identity = false,
-  interval = false,
+  interval: boolean | "mixed" = false,
 ) {
   const { id } = await (
     await page.request.post(`${url}/api/projects`, {
@@ -34,18 +34,19 @@ async function draft(
         "Cyclist enters the station.",
         "Lamp changes from dark to glowing.",
       ]
-        .slice(0, interval ? 1 : 2)
+        .slice(0, interval === true ? 1 : 2)
         .map((action, i) => ({
-          ...(interval && {
-            staging: { view: "person", window: { start: 0.5, end: 4.5 } },
-          }),
+          ...(interval &&
+            !i && {
+              staging: { view: "person", window: { start: 0.5, end: 4.5 } },
+            }),
           ...blankShot(),
           profile: "wan-text@1",
           duration: i ? 1 : 5,
           prompt: action,
           ...(!i && first),
-          ...(interval && { sound: "Intentional silence" }),
-          action,
+          ...(interval && { sound: i ? "Silent Wan" : "Intentional silence" }),
+          action: interval && i ? "Station light glows." : action,
           ...(identity &&
             i === 1 && {
               state: {
@@ -158,6 +159,7 @@ async function localVision() {
     unloaded: false,
     outcome: "fail",
     omitAfter: false,
+    badJoin: false,
     scans: 0,
     invalidDone: false,
     incompleteSecond: false,
@@ -204,6 +206,20 @@ async function localVision() {
     prompts.push(prompt);
     const { question, questions, currentFrames } = JSON.parse(prompt.content);
     if (questions) {
+      if (questions.action0.states.visible)
+        return res.end(
+          JSON.stringify({
+            done: true,
+            message: {
+              content: JSON.stringify({
+                action0: {
+                  answer: "visible",
+                  observation: "Yellow glow on lamp.",
+                },
+              }),
+            },
+          }),
+        );
       const n = frameNumbers(Buffer.from(prompt.images[0], "base64"))[0];
       const answer =
         n < 108
@@ -270,7 +286,7 @@ async function localVision() {
                   : "Glare hides the bulb.",
             },
             join: {
-              status: "consistent",
+              status: settings.badJoin ? "uncertain" : "consistent",
               frame: 80,
               observation: "The planned time jump explains the lighting.",
             },
@@ -509,13 +525,21 @@ test("a visible second lamp blocks a passing general assessment and cites the ob
   }
 });
 
-for (const mode of ["reject", "undo", "alternate"] as const)
+for (const mode of [
+  "reject",
+  "undo",
+  "alternate",
+  "mixed",
+  "bad join",
+] as const)
   test(`interval repair · ${mode}`, async ({ page }, info) => {
     const generator = await startGenerator(info.outputPath("backend"));
     const vision = await localVision();
     vision.settings.outcome = "pass";
     const missing = mode === "reject";
     vision.settings.omitAfter = missing;
+    const mixed = mode === "mixed" || mode === "bad join";
+    vision.settings.badJoin = mode === "bad join";
     generator.faults.freeVram = 12 * 1024 ** 3;
     const launch = () =>
       startStudio(info.outputPath("library"), generator.url, vision.env);
@@ -533,7 +557,17 @@ for (const mode of ["reject", "undo", "alternate"] as const)
           ? await h3Clip(info.outputPath("still.mp4"), "512x288", "black")
           : clock,
       );
-      const { button, endpoint } = await draft(page, studio.url, false, true);
+      if (mixed)
+        generator.outputOverrides.set(
+          2,
+          await wanClip(info.outputPath("lamp.mp4"), "512:288", 17),
+        );
+      const { button, endpoint } = await draft(
+        page,
+        studio.url,
+        false,
+        mixed ? "mixed" : true,
+      );
       if (alternate) {
         generator.outputOverrides.set(2, clock);
         await page.getByLabel("Retake shot 1").check();
@@ -554,14 +588,18 @@ for (const mode of ["reject", "undo", "alternate"] as const)
       await button("Check and repair").click();
       const panel = page.getByRole("region", { name: "Cut repairs" });
       await expect(panel.getByRole("status")).toContainText(
-        missing ? "Missing ordered action" : "Verified interval repair",
+        mode === "bad join"
+          ? "unresolved join"
+          : missing
+            ? "Missing ordered action"
+            : "Verified interval repair",
         { timeout: 90000 },
       );
       const { current, latest } = await state();
       expect(latest.repair.intervals.first.cutId).toBe(original.id);
       expect(latest.repair.intervals.revised.cutId).toBe(latest.id);
-      expect(generator.submissions).toHaveLength(alternate ? 2 : 1);
-      if (missing) {
+      expect(generator.submissions).toHaveLength(alternate || mixed ? 2 : 1);
+      if (missing || mode === "bad join") {
         expect(current.id).toBe(original.id);
         return;
       }
@@ -592,7 +630,7 @@ for (const mode of ["reject", "undo", "alternate"] as const)
       expect(restored.takeIds).toEqual(original.takeIds);
       expect(restored.sourceOffsets).toEqual(original.sourceOffsets);
       expect(restored.mix).toEqual(original.mix);
-      expect(generator.submissions).toHaveLength(alternate ? 2 : 1);
+      expect(generator.submissions).toHaveLength(alternate || mixed ? 2 : 1);
     } finally {
       await studio.stop();
       await vision.stop();

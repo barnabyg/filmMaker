@@ -53,17 +53,31 @@ async function reviewSource(
   const file = takePath(take);
   if (!take.media) throw Error("Missing source media.");
   const frames = availableFrames(take.media, fps);
+  // Wan sources are video-only by design. The assembler supplies silence
+  // (or a protected carry), which is checked again on the encoded cut.
+  const silentSource =
+    take.profile.startsWith("wan-") &&
+    !take.media.streams.includes("audio") &&
+    !hasSpeech(cut.board, shot) &&
+    (!shot.sound.trim() ||
+      shot.sound === "Silent Wan" ||
+      intentionalSilence(shot));
   const [{ scan, report }, sound] = await Promise.all([
     scanActions(file, fps, frames, actionGoals(shot), shot.state?.conceal),
-    assessAudio(
-      {
-        ...cut,
-        board: { ...cut.board, shots: [{ ...shot, duration: frames / fps }] },
-        sourceOffsets: undefined,
-        trims: undefined,
-      },
-      file,
-    ),
+    silentSource
+      ? undefined
+      : assessAudio(
+          {
+            ...cut,
+            board: {
+              ...cut.board,
+              shots: [{ ...shot, duration: frames / fps }],
+            },
+            sourceOffsets: undefined,
+            trims: undefined,
+          },
+          file,
+        ),
   ]);
   verify(report, picture.digest);
   const length = span.sourceEnd - span.sourceStart;
@@ -76,7 +90,18 @@ async function reviewSource(
     scan,
     best,
     planned: shot.staging?.window,
-    audio: sound.findings,
+    audio: sound?.findings ?? [
+      {
+        check: "silence",
+        kind: "info",
+        verdict: "inconclusive",
+        shot: i + 1,
+        start: 0,
+        end: frames / fps,
+        expected: "Video-only source",
+        observed: "Silent Wan source. Verify the assembled soundtrack.",
+      },
+    ],
     identities: [],
   };
   const states = checkContinuity(cut.board.shots);
