@@ -1,9 +1,10 @@
 #Requires -Version 7.0
-param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview)
+param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
-if ($WithReview -or $CalibrateReview) { $WithComfyUI = $true }
+if ($ScoreH3Pairs -and $CalibrateReview) { throw 'Choose scoring or calibration.' }
+if ($WithReview -or $CalibrateReview -or $ScoreH3Pairs) { $WithComfyUI = $true }
 if ($WithComfyUI) {
     $studioPort = [int]($env:FILMMAKER_PORT ?? '4173')
     if ($studioPort -lt 1 -or $studioPort -gt 65535 -or $studioPort -eq 8189) {
@@ -26,8 +27,8 @@ if ([version](& $nodePath -p 'process.versions.node') -lt [version]'24.24.0') {
     $nodePath = ($nodePath | Select-Object -Last 1).Trim()
 }
 $env:Path = (Split-Path $nodePath -Parent) + [IO.Path]::PathSeparator + $env:Path
-if ($CalibrateReview) {
-    & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -WithReview -CalibrateReview
+if ($CalibrateReview -or $ScoreH3Pairs) {
+    & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -WithReview -CalibrateReview:$CalibrateReview -ScoreH3Pairs $ScoreH3Pairs
     exit 0
 }
 & npm.cmd ci

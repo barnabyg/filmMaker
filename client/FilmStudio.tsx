@@ -651,7 +651,7 @@ export function FilmStudio({
                   current.target.height === current.settings.height
                     ? "Takes already at the final size need no new render."
                     : isH3Film(current.board)
-                      ? "All ten videos in the five-pair H3 study played. Creative agreement remains unscored. Even with the same seed, changing resolution can alter framing, motion, timing and sound."
+                      ? "The five-pair H3 study could not establish whether a good draft predicts a usable final. Even with the same seed, changing resolution can alter framing, motion, timing and sound."
                       : "Wan continuations follow their final source unless pinned. Changing resolution can alter framing, motion, timing and sound."}
                 </p>
                 {latest?.status === "failed" &&
