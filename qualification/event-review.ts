@@ -219,7 +219,12 @@ export function studyEvents(id: ShotId, facts: Fact[]) {
   };
   if (id === "wide") {
     events.framing = matchAll(samples("feet"));
-    events.arrival = matchAll(samples("desk"));
+    events.proximity = matchAll(samples("desk"));
+    events.arrival = event(
+      "inconclusive",
+      samples("desk")[0],
+      "A single view near the desk cannot establish a completed stop.",
+    );
   } else if (id === "close") {
     events.gaze = matchAll([...samples("down"), ...samples("gaze")]);
   } else if (id === "entrance") {
