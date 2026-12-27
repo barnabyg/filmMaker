@@ -161,6 +161,7 @@ async function localVision() {
     omitAfter: false,
     badJoin: false,
     pictureReviews: 0,
+    whiteFrames: 0,
     invalidDone: false,
     incompleteSecond: false,
     unloadFailed: false,
@@ -220,7 +221,9 @@ async function localVision() {
             },
           }),
         );
-      const n = frameNumbers(Buffer.from(prompt.images[0], "base64"))[0];
+      const frame = frameNumbers(Buffer.from(prompt.images[0], "base64"))[0];
+      // Deliberately hallucinate a complete action in the frozen white clip.
+      const n = frame === 255 ? settings.whiteFrames++ * 120 : frame;
       const answer =
         n < 108
           ? "before"
@@ -529,6 +532,7 @@ for (const mode of [
   "reject",
   "undo",
   "alternate",
+  "frozen",
   "mixed",
   "bad join",
 ] as const)
@@ -551,11 +555,15 @@ for (const mode of [
         false,
         true,
       );
-      const alternate = mode === "alternate";
+      const alternate = mode === "alternate" || mode === "frozen";
       generator.outputOverrides.set(
         1,
         alternate
-          ? await h3Clip(info.outputPath("still.mp4"), "512x288", "black")
+          ? await h3Clip(
+              info.outputPath("still.mp4"),
+              "512x288",
+              mode === "frozen" ? "white" : "black",
+            )
           : clock,
       );
       if (mixed)
@@ -608,6 +616,16 @@ for (const mode of [
       if (alternate) {
         expect(current.takeIds[0]).not.toBe(original.takeIds[0]);
         expect(latest.repair.intervals.sources).toHaveLength(2);
+        if (mode === "frozen") {
+          expect(
+            latest.repair.intervals.sources.every(
+              (s: { best?: unknown }) => s.best,
+            ),
+          ).toBeTruthy();
+          expect(latest.repair.intervals.first.problems).toContain(
+            "Shot 1 · motion unconfirmed.",
+          );
+        }
       }
       const shot = current.board.shots[0];
       expect(shot.staging.window.start).toBe(0.5);

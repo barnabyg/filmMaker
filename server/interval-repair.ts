@@ -203,7 +203,7 @@ async function inspectCut(
 }
 
 function propose(
-  { cut, run, audio }: Input,
+  { cut, run, audio, picture }: Input,
   conflicts: (string | undefined)[],
 ) {
   const review = run.intervals;
@@ -215,8 +215,31 @@ function propose(
     const options = review.sources.filter(
       (s) => s.shot === i + 1 && s.best && !s.problem,
     );
+    const current = options.find((s) => s.takeId === cut.takeIds[i]);
+    const alternative = options.find((s) => s.takeId !== cut.takeIds[i]);
+    // A favourable source answer cannot overrule measured stillness or
+    // a failed cut. Prefer a new interval if the current one was incomplete.
+    const failedPicture =
+      picture.assessments?.[i]?.shot.verdict === "fail" ||
+      (picture.motion?.[i]?.still &&
+        current?.scan.actions.some((g) => g.change)) ||
+      !review.first.actions[i];
+    const failedJoin =
+      picture.assessments?.[i]?.join?.verdict === "fail" ||
+      picture.assessments?.[i + 1]?.join?.verdict === "fail" ||
+      audio.findings.some(
+        (f) =>
+          f.check === "join" &&
+          f.verdict === "fail" &&
+          (f.shot === i + 1 || f.shot === i + 2),
+      );
+    const replace =
+      current?.best?.offset === span.sourceStart &&
+      (failedPicture || failedJoin) &&
+      !conflicts[i] &&
+      !hasSpeech(cut.board, shot);
     const selected =
-      options.find((s) => s.takeId === cut.takeIds[i]) ?? options[0];
+      replace && alternative ? alternative : (current ?? alternative);
     if (!selected?.best)
       throw Error(
         `Shot ${i + 1} · No verified source interval. ${review.sources.find((s) => s.shot === i + 1)?.problem ?? ""}`,
