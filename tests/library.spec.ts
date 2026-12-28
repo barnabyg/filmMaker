@@ -118,6 +118,7 @@ test("retry one failed photo and reopen an images-only project", async ({
     await page.getByLabel("Scene for changes").fill("Dawn");
     await page.getByLabel("Changes in Dawn").fill("Door ajar");
     await button("Close library").click();
+    await page.getByLabel("Plan with rider.jpg").uncheck();
     await button("Save storyboard").click();
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 1",
@@ -125,6 +126,11 @@ test("retry one failed photo and reopen an images-only project", async ({
     await page.reload();
     await button("References").click();
     await expect(button("rider.jpg")).toHaveCount(1);
+    await expect(button("rider.jpg")).toContainText(
+      "Not selected for planning",
+    );
+    await expect(button("Workshop")).toContainText("Selected for planning");
+    await expect(button("Workshop")).toContainText("Unused");
     await button("Workshop").click();
     await expect(page.getByLabel("Reference category")).toHaveValue("Location");
     await expect(page.getByLabel("Persistent details")).toHaveValue(

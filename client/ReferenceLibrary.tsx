@@ -12,6 +12,7 @@ import {
   generatedCard,
   maxReferenceDetails,
   effectiveInputs,
+  selectedImageIds,
   type ReferenceCard,
   type Binding,
 } from "../shared/production.ts";
@@ -94,6 +95,7 @@ export function ReferenceLibrary({
       library: { ...board.library, [selected]: { ...card, ...value } },
     });
   }
+  const planning = new Set(selectedImageIds(board, assets.images));
   const usage = referenceUsage(board);
   const uses = usage.get(selected) ?? [];
   const affected = [...new Set(uses.map(({ index }) => index))];
@@ -139,6 +141,7 @@ export function ReferenceLibrary({
             type="button"
             key={i.id}
             aria-label={board.library?.[i.id]?.name || i.name}
+            aria-describedby={`planning-${i.id}`}
             aria-pressed={i.id === selected}
             onClick={() => select(i.id)}
           >
@@ -149,6 +152,11 @@ export function ReferenceLibrary({
                 generatedCard(i)?.category ??
                 "Image"}
               {!usage.has(i.id) && " · Unused"}
+            </small>
+            <small id={`planning-${i.id}`}>
+              {planning.has(i.id)
+                ? "Selected for planning"
+                : "Not selected for planning"}
             </small>
             {usage.has(i.id) && (
               <small>{`${proposed ? "Proposed for" : "Used in"} shots ${usage
