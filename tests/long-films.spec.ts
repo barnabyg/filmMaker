@@ -302,6 +302,8 @@ test("long film qualification reports a failed reference job without submission 
   expect(result).toMatchObject({
     status: "failed",
     reason: expect.stringContaining("Setting generation failed"),
+    costIncomplete: true,
+    referenceRenders: 1,
     videoRenders: 0,
     deliveredSeconds: 0,
     generatedSeconds: 0,

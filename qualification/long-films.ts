@@ -156,7 +156,9 @@ export async function qualifyLongFilm(
     costIncomplete:
       !images ||
       !takes ||
-      !!state?.latest?.firstCut?.reference ||
+      // The studio can clear a failed reference after backend acceptance.
+      // Completed images alone only establish a lower bound at this stage.
+      state?.latest?.firstCut?.stage === "Preparing references" ||
       takes.some(
         (t) =>
           t.submission &&
