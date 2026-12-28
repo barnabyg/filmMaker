@@ -30,7 +30,8 @@ export function useStages(resume: ProjectSummary["resume"] = "setup") {
     if (submittedFrom === visit.current) navigate(next);
   }
   function navigate(next: Stage) {
-    visit.current++;
+    // Reselecting the current stage can skip a render and reuse its callbacks.
+    if (testing || next !== selected) visit.current++;
     select(next);
     setTesting(false);
   }
