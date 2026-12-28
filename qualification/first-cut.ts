@@ -130,29 +130,40 @@ export async function exportCut(
   });
   expect(Math.abs((media.frames ?? 0) - seconds * fps)).toBeLessThanOrEqual(1);
   expect(Math.abs(media.duration - seconds)).toBeLessThanOrEqual(1 / fps);
-  const peakDb = await video.evaluate(async (v: HTMLVideoElement) => {
-    const context = new AudioContext();
-    try {
-      const track = await context.decodeAudioData(
-        await (await fetch(v.currentSrc)).arrayBuffer(),
-      );
-      let peak = 0;
-      for (let channel = 0; channel < track.numberOfChannels; channel++)
-        for (const sample of track.getChannelData(channel))
-          peak = Math.max(peak, Math.abs(sample));
-      return 20 * Math.log10(peak);
-    } finally {
-      await context.close();
-    }
-  });
+  const peakDb = await video
+    .evaluate(async (v: HTMLVideoElement) => {
+      const context = new AudioContext();
+      try {
+        const track = await context.decodeAudioData(
+          await (await fetch(v.currentSrc)).arrayBuffer(),
+        );
+        let peak = 0;
+        for (let channel = 0; channel < track.numberOfChannels; channel++)
+          for (const sample of track.getChannelData(channel))
+            peak = Math.max(peak, Math.abs(sample));
+        return 20 * Math.log10(peak);
+      } finally {
+        await context.close();
+      }
+    })
+    .catch((error) => {
+      if (sound === "required") throw error;
+      return null;
+    });
   // Use the same audibility floor as the H3 hardware qualification.
-  const audible = peakDb > -50;
+  const audible = peakDb === null ? null : peakDb > -50;
   if (sound === "required" && !audible)
     throw Error("Missing or silent soundtrack (peak at or below -50 dBFS).");
   return {
     media,
     peakDb,
     audible,
+    audioWarning:
+      audible === null
+        ? "Web Audio peak analysis unavailable."
+        : !audible
+          ? "Possibly silent soundtrack (peak at or below -50 dBFS)."
+          : undefined,
     sha256: createHash("sha256")
       .update(await readFile(file))
       .digest("hex"),

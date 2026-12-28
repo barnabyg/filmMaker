@@ -225,8 +225,7 @@ export async function qualifyLongFilm(
       state,
       takes,
     );
-    if (!media.final.audible)
-      warnings.push("Possibly silent soundtrack (peak at or below -50 dBFS).");
+    if (media.final.audioWarning) warnings.push(media.final.audioWarning);
     const evidence = record();
     const { deliveredSeconds } = media.final;
     return await save({

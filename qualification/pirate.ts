@@ -574,9 +574,7 @@ async function run(
     await save(dir, `${pass}.json`, {
       status: draft ? "delivered" : "awaiting review",
       reviewStatus: environment.review === "skip" ? "skipped" : "pending",
-      warnings: media.audible
-        ? []
-        : ["Possibly silent soundtrack (peak at or below -50 dBFS)."],
+      warnings: media.audioWarning ? [media.audioWarning] : [],
       ...report(),
       elapsedMs,
       ...media,

@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { exportCut } from "../qualification/first-cut.ts";
 import { frameNumbers } from "./footage.ts";
 import { mockDraft, test, type Studio } from "./planning-fixture.ts";
 
@@ -31,6 +32,39 @@ test("contradictory draft and direct requests never authorise video", async ({
     );
   }
   expect(studio.generator.submissions).toHaveLength(0);
+});
+
+test("unavailable Web Audio peak analysis leaves a verified direct final playable", async ({
+  page,
+  studio,
+}, info) => {
+  await prepare(page, studio);
+  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page
+    .getByRole("button", { name: "Review cut" })
+    .click({ timeout: 60000 });
+  const player = page.getByLabel("Film player");
+  await expect(player).toBeVisible();
+  const src = await player.getAttribute("src");
+  await page.evaluate(() => {
+    Object.defineProperty(window, "AudioContext", { value: undefined });
+  });
+  const result = await exportCut(
+    page,
+    Number(src?.split("/")[3]),
+    "final",
+    info.outputPath("verified.mp4"),
+    20,
+    1024,
+    576,
+    24,
+    "advisory",
+  );
+  expect(result).toMatchObject({
+    audible: null,
+    peakDb: null,
+    deliveredSeconds: 20,
+  });
 });
 
 test("Direct final keeps the advertised size when the planner selects H3", async ({
