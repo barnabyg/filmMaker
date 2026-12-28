@@ -1,6 +1,19 @@
+import type { TestInfo } from "@playwright/test";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { promisify } from "node:util";
+
+// Deep study libraries can exceed Windows path limits under a full test title.
+// Keep Playwright's cleanup and leave a pointer with the named diagnostics.
+export async function qualificationWorkspace(info: TestInfo) {
+  const pointer = info.outputPath("workspace.txt");
+  const root = await mkdtemp(path.join(info.project.outputDir, "q-"));
+  await writeFile(pointer, root);
+  return root;
+}
+
 // A killed CLI can otherwise leave an FFmpeg child holding the output files.
 export async function runQualification(
   args: string[],

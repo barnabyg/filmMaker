@@ -5,7 +5,10 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { test, pirateClips, piratePlan } from "./planning-fixture.ts";
 import { pirateDraft } from "../qualification/pirate.ts";
-import { runQualification } from "./run-qualification.ts";
+import {
+  qualificationWorkspace,
+  runQualification,
+} from "./run-qualification.ts";
 import {
   audibilityControls,
   controlSummary,
@@ -293,7 +296,7 @@ test("full qualification separates twelve sources from eight controls and blocks
   page,
 }, info) => {
   test.setTimeout(25 * 60 * 1000);
-  const root = info.outputPath("workspace");
+  const root = await qualificationWorkspace(info);
   const first = path.join(root, "projects/pirate/1798318597505");
   await mkdir(path.dirname(first), { recursive: true });
   const { generator, planner } = services;
