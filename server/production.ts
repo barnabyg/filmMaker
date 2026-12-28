@@ -208,7 +208,12 @@ export function shotTake(
   if (profile === h3Profile.id) {
     take.references = resolveReferences(references, images, shot.prompt);
   } else if (profile === openingProfile.id) {
-    if (shot.continuation || references.length === 0) return take;
+    if (!references.length) return take;
+    if (shot.continuation)
+      throw new InputError(
+        "A continuation uses its source frame. Omit reference images or change the transition to Cut.",
+        { field: "references" },
+      );
     if (references.length !== 1 || references[0].role !== "Opening image")
       throw new InputError(
         "Choose one opening image for the Wan opening workflow",

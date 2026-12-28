@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { cyclistPrompt } from "./h3-draft.ts";
 import { expect, test } from "@playwright/test";
 import { footage } from "./footage.ts";
@@ -45,7 +46,7 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
       prompt:
         i === 2
           ? {
-              ...cyclistPrompt(imageId("rider.jpg"), imageId("signal-box.jpg")),
+              ...cyclistPrompt(imageId("rider.jpg"), imageId("approach.jpg")),
               summary: "<Subject 1> arrives.",
             }
           : action,
@@ -89,7 +90,54 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
   });
   try {
     let page = await browser.newPage();
-    await planCyclist(page, studio.url);
+    await planCyclist(page, studio.url, "approach.jpg");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const choose = button("Choose setting for shot 3");
+    await expect(choose).toContainText("<Picture 2>");
+    await button("Reverse input order").click();
+    await expect(choose).toContainText("<Picture 1>");
+    await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
+      /cyclist in yellow in <Picture 2>/,
+    );
+    await button("Reverse input order").click();
+    await choose.press("Enter");
+    const picker = page.getByRole("dialog", {
+      name: "Choose setting for shot 3",
+    });
+    await expect(picker.getByText("Used in shots 1, 3")).toBeVisible();
+    await button("rider.jpg").click();
+    await expect(button("Use as setting")).toBeDisabled();
+    await button("signal-box.jpg").click();
+    await button("Use as setting").press("Enter");
+    await expect(choose).toBeFocused();
+    await expect(choose).toContainText("signal-box.jpg");
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toContainText(
+      "Saved revision 2",
+    );
+    planner.close();
+    await page.reload();
+    await button("Storyboard").click();
+    await expect(button("Choose opening image for shot 1")).toContainText(
+      "approach.jpg",
+    );
+    await page.getByRole("button", { name: /^2\./ }).click();
+    await expect(page.getByText(/Wan continuation from shot 1/)).toBeVisible();
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
+    const extra = page.getByLabel("Opening image input");
+    await extra.selectOption({ label: "approach.jpg" });
+    await button("Check storyboard").click();
+    await expect(
+      page.getByText(/A continuation uses its source frame/).first(),
+    ).toBeVisible();
+    expect(generator.submissions).toHaveLength(0);
+    await extra.selectOption("");
+    await page.getByRole("button", { name: /^3\./ }).click();
+    await expect(button("Choose character for shot 3")).toContainText(
+      "rider.jpg",
+    );
+    await expect(choose).toContainText("signal-box.jpg");
     const url = page.url(),
       projectId = new URL(url).searchParams.get("project");
     await generateFilm(page);
@@ -116,6 +164,23 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
           width: 512,
           height: 288,
         });
+      }
+      const [opening, continuation, interior] = generator.submissions;
+      const uploaded = (name: unknown) => generator.inputs.get(String(name));
+      const matches = (name: unknown, file: string) =>
+        uploaded(name)?.equals(readFileSync(`examples/cyclist/${file}`));
+      expect(matches(opening["15"].inputs.image, "approach.jpg")).toBe(true);
+      expect(uploaded(continuation["15"].inputs.image)?.length).toBeGreaterThan(
+        0,
+      );
+      expect(matches(continuation["15"].inputs.image, "approach.jpg")).toBe(
+        false,
+      );
+      for (const [i, file] of ["rider.jpg", "signal-box.jpg"].entries()) {
+        const [loader] = interior["136"].inputs[
+          `ref_images.ref_image_${i}`
+        ] as [string, number];
+        expect(matches(interior[loader].inputs.image, file)).toBe(true);
       }
       const colors = await page
         .getByLabel("Film player")
@@ -184,6 +249,6 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
     generator.release();
     await studio.stop();
     await generator.stop();
-    planner.close();
+    if (planner.listening) planner.close();
   }
 });

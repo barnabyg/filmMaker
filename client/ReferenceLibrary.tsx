@@ -1,9 +1,10 @@
+import { h3Profile } from "../shared/h3.ts";
 import { flushSync } from "react-dom";
 import { useLayoutEffect, useRef, useState } from "react";
-import { h3Profile } from "../shared/h3.ts";
-import { openingProfile } from "../shared/opening.ts";
+import { assignmentTitle, assignmentRoles } from "./ShotReferences.tsx";
 import { CheckField } from "./CheckField.tsx";
 import { CreateImage } from "./CreateImage.tsx";
+import { referenceUsage } from "./referenceUsage.ts";
 import { ReplaceReference } from "./ReplaceReference.tsx";
 import type { Storyboard, Shot } from "../shared/storyboard.ts";
 import {
@@ -28,6 +29,7 @@ export function ReferenceLibrary({
   closeButton,
   close,
   shot,
+  pickerRole,
   update,
 }: {
   endpoint: string;
@@ -39,6 +41,7 @@ export function ReferenceLibrary({
   imports: ReturnType<typeof useLibraryImport>;
   selectShot: (id: string) => void;
   shot?: Shot;
+  pickerRole?: Binding["role"];
   update: (s: Partial<Shot>) => void;
   closeButton: React.RefObject<HTMLButtonElement | null>;
   close: () => void;
@@ -54,12 +57,17 @@ export function ReferenceLibrary({
     board.defaults.profile === h3Profile.id ||
     board.shots.some((s) => effectiveInputs(board, s).profile === h3Profile.id);
   const inputs = shot && effectiveInputs(board, shot);
-  const roles: readonly Binding["role"][] =
-    inputs?.profile === openingProfile.id && !shot?.continuation
-      ? (["Opening image"] as const)
-      : inputs?.profile === h3Profile.id
-        ? h3Profile.roles
-        : [];
+  const roles = shot && inputs ? assignmentRoles(inputs.profile, shot) : [];
+  const target = shot ? board.shots.indexOf(shot) : -1;
+  const title =
+    pickerRole && target >= 0
+      ? assignmentTitle(pickerRole, target)
+      : "Reference library";
+  const conflict = (role: Binding["role"]) =>
+    inputs?.references.some(
+      (r) =>
+        roles.includes(r.role) && r.role !== role && r.imageId === selected,
+    );
   function assign(role: Binding["role"]) {
     if (!shot || shot.locked || !inputs) return;
     const references = inputs.references.filter((r) => roles.includes(r.role));
@@ -84,16 +92,14 @@ export function ReferenceLibrary({
       library: { ...board.library, [selected]: { ...card, ...value } },
     });
   }
-  const affected = board.shots.flatMap((s, index) =>
-    effectiveInputs(board, s).references.some((r) => r.imageId === selected)
-      ? [index]
-      : [],
-  );
+  const usage = referenceUsage(board);
+  const uses = usage.get(selected) ?? [];
+  const affected = [...new Set(uses.map(({ index }) => index))];
   return (
     <dialog
       ref={dialog}
       className="production-pane reference-library"
-      aria-label="Reference library"
+      aria-label={title}
       onCancel={(event) => {
         if (event.target !== event.currentTarget) return;
         event.preventDefault();
@@ -101,7 +107,7 @@ export function ReferenceLibrary({
       }}
     >
       <div className="reference-heading">
-        <h2>Reference library</h2>
+        <h2>{title}</h2>
         <button type="button" ref={closeButton} onClick={close}>
           Close library
         </button>
@@ -140,7 +146,14 @@ export function ReferenceLibrary({
               {board.library?.[i.id]?.category ??
                 generatedCard(i)?.category ??
                 "Image"}
+              {!usage.has(i.id) && " · Unused"}
             </small>
+            {usage.has(i.id) && (
+              <small>{`Used in shots ${usage
+                .get(i.id)
+                ?.map(({ index }) => index + 1)
+                .join(", ")}`}</small>
+            )}
           </button>
         ))}
       </div>
@@ -151,17 +164,19 @@ export function ReferenceLibrary({
             src={`${assets.endpoint}/${selected}`}
             alt={card.name || asset.name}
           />
-          <ReplaceReference
-            board={board}
-            assets={assets}
-            original={selected}
-            affected={affected}
-            apply={(next, id) => {
-              edit(next);
-              select(id);
-              closeButton.current?.focus();
-            }}
-          />
+          {!pickerRole && (
+            <ReplaceReference
+              board={board}
+              assets={assets}
+              original={selected}
+              affected={affected}
+              apply={(next, id) => {
+                edit(next);
+                select(id);
+                closeButton.current?.focus();
+              }}
+            />
+          )}
           {asset.generated && (
             <details>
               <summary>
@@ -178,16 +193,27 @@ export function ReferenceLibrary({
             inputs &&
             (roles.length ? (
               <div className="board-actions">
-                {roles.map((role) => (
-                  <button
-                    type="button"
-                    key={role}
-                    disabled={shot.locked}
-                    onClick={() => assign(role)}
-                  >
-                    Use as {role.toLowerCase()}
-                  </button>
-                ))}
+                <p>
+                  Assign to shot {target + 1} only. Its references will override
+                  defaults.
+                </p>
+                {roles
+                  .filter((role) => !pickerRole || role === pickerRole)
+                  .map((role) => (
+                    <button
+                      type="button"
+                      key={role}
+                      disabled={shot.locked || conflict(role)}
+                      onClick={() => assign(role)}
+                    >
+                      Use as {role.toLowerCase()}
+                    </button>
+                  ))}
+                {pickerRole && conflict(pickerRole) && (
+                  <span>
+                    Choose a different image for the character and setting.
+                  </span>
+                )}
                 {shot.locked && (
                   <span>Unlock the shot to assign a reference.</span>
                 )}
@@ -241,15 +267,17 @@ export function ReferenceLibrary({
           />
           <h3>Shots using this reference</h3>
           {affected.length ? (
-            affected.map((index) => (
-              <button
-                type="button"
-                className="usage-link"
-                key={board.shots[index].id}
-                onClick={() => selectShot(board.shots[index].id)}
-              >
-                Edit shot {index + 1}
-              </button>
+            uses.map(({ index, label }) => (
+              <div key={label}>
+                <span>{label}</span>{" "}
+                <button
+                  type="button"
+                  className="usage-link"
+                  onClick={() => selectShot(board.shots[index].id)}
+                >
+                  Edit shot {index + 1}
+                </button>
+              </div>
             ))
           ) : (
             <p className="muted">No assigned shots</p>

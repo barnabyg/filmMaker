@@ -4,12 +4,15 @@ import path from "node:path";
 export const scenario =
   "Make exactly three shots. First: a five-second silent Wan opening-frame shot from approach.jpg. At dusk the cyclist in a mustard raincoat and white helmet brakes to a stop beside the green workshop door. Second: a five-second silent Wan continuation from the last frame of shot one. The rider dismounts, leaving the bicycle outside. Third: a ten-second MiniMax H3 interior using rider.jpg as Picture 1 (Character) and signal-box.jpg as Picture 2 (Setting). From inside the room we see the cyclist open the door, enter and turn toward the glowing lamp. Hear the hinge creak, rain and two footsteps. No music, captions or dialogue.";
 
-export async function planCyclist(page: Page, url: string) {
+export async function planCyclist(
+  page: Page,
+  url: string,
+  plannedSetting = "signal-box.jpg",
+) {
   await page.goto(url);
   await page.getByLabel("Project name").fill("The signal box");
   await page.getByRole("button", { name: "Create project" }).click();
-  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
-  await page.getByRole("button", { name: "Open library" }).click();
+  await page.getByRole("button", { name: "References", exact: true }).click();
   for (const [name, category, details] of [
     [
       "approach.jpg",
@@ -31,9 +34,8 @@ export async function planCyclist(page: Page, url: string) {
     await page.getByLabel("Persistent details").fill(details);
   }
   await page.getByRole("button", { name: "Close library" }).click();
-  await page.getByLabel("Project workflow").selectOption("");
-  await page.getByRole("button", { name: "Plan from a brief" }).click();
   await page.getByText("Planning options", { exact: true }).click();
+  await page.getByLabel("Planning workflow").selectOption("");
   await page.getByLabel("Scenario").fill(scenario);
   await page.getByLabel("Target runtime").fill("20");
   await page
@@ -86,7 +88,7 @@ export async function planCyclist(page: Page, url: string) {
       ).toHaveText("rider.jpg");
       await expect(
         page.getByLabel("Setting input").locator("option:checked"),
-      ).toHaveText("signal-box.jpg");
+      ).toHaveText(plannedSetting);
       for (const label of ["<Picture 1>", "<Picture 2>"])
         await expect(
           page.getByLabel("Render prompt", { exact: true }),

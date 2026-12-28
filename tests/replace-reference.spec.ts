@@ -73,8 +73,29 @@ test("replace a portrait across a finished film and render every shot again", as
   const first = "/api/films/1/media";
   await expect(player).toHaveAttribute("src", first);
   await click("Storyboard");
+  await click("Lock shot");
+  await page.getByRole("button", { name: /^2\./ }).click();
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await page.getByLabel("Edit settings for").selectOption("project");
+  await expect(
+    page.getByText(/Reference changes affect shot 1 \(locked\).*Unlock/),
+  ).toBeVisible();
+  await expect(page.getByLabel("Character input")).toBeDisabled();
+  await page.getByLabel("Edit settings for").selectOption("scene");
+  await expect(
+    page.getByText("Reference changes affect shot 2."),
+  ).toBeVisible();
+  await expect(page.getByLabel("Character input")).toBeEnabled();
+  await page.getByRole("button", { name: /^1\./ }).click();
+  await click("Unlock shot");
   await click("Open library");
   await click("actor.jpg");
+  await expect(
+    page.getByText("Shot 1 · <Picture 1> · Character · Project defaults"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Shot 2 · <Picture 2> · Character · Scene · Station"),
+  ).toBeVisible();
   await click("Replace image everywhere");
   const dialog = page.getByRole("dialog", { name: "Replace image everywhere" });
   await expect(dialog).toContainText("2 shots");

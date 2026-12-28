@@ -30,11 +30,16 @@ import type { Take } from "../shared/types.ts";
 import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { useLibraryImport } from "./LibraryImport.tsx";
+import { ShotReferences } from "./ShotReferences.tsx";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
 import { h3Profile } from "../shared/h3.ts";
 import { InputInspector, type EditorScope } from "./InputInspector.tsx";
-import { effectiveInputs, isH3Film } from "../shared/production.ts";
+import {
+  type Binding,
+  effectiveInputs,
+  isH3Film,
+} from "../shared/production.ts";
 import { h3Size } from "../shared/native.ts";
 import type { useProjectImages } from "./ImagePicker.tsx";
 import { api, ApiError } from "./api.ts";
@@ -119,11 +124,13 @@ export function Storyboard({
     invalidate,
     report,
   } = useStoryboardChecks(endpoint, board);
+  const [pickerRole, setPickerRole] = useState<Binding["role"]>();
   const [libraryOpen, setLibraryOpen] = useState(false);
   const libraryTrigger = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   function closeLibrary() {
     flushSync(() => {
+      setPickerRole(undefined);
       setLibraryOpen(false);
     });
     libraryTrigger.current?.focus({ preventScroll: true });
@@ -304,6 +311,7 @@ export function Storyboard({
       if (shots) edit({ ...board, shots, brief });
       if (!editing) navigate("Storyboard");
       setLibraryOpen(false);
+      setPickerRole(undefined);
       select(id);
       setFailedReference("");
       setPreview("shot");
@@ -656,10 +664,12 @@ export function Storyboard({
       Check storyboard
     </button>
   );
-  function openLibrary(trigger: HTMLButtonElement) {
+  function openLibrary(trigger: HTMLButtonElement, role?: Binding["role"]) {
+    setPickerRole(role);
     libraryTrigger.current = trigger;
     setAsset(
-      (editing && resolved?.references[0]?.imageId) ||
+      (editing &&
+        resolved?.references.find((r) => !role || r.role === role)?.imageId) ||
         assetId ||
         assets.images[0]?.id ||
         "",
@@ -676,11 +686,15 @@ export function Storyboard({
       >
         Open library
       </button>
-      {resolved?.references.map(({ role, imageId }) => (
-        <span key={role}>
-          {role} · {referenceName(imageId) || "Reference unavailable"}
-        </span>
-      ))}
+      {shot && (
+        <ShotReferences
+          board={board}
+          shot={shot}
+          endpoint={assets.endpoint}
+          name={referenceName}
+          open={openLibrary}
+        />
+      )}
     </div>
   );
   const content = (
@@ -700,6 +714,7 @@ export function Storyboard({
       {libraryOpen && (
         <ReferenceLibrary
           endpoint={endpoint}
+          pickerRole={pickerRole}
           closeButton={closeButton}
           close={closeLibrary}
           board={board}

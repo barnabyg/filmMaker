@@ -526,3 +526,19 @@ header:has(.project-title) :focus-visible {
   color: #bed0d9;
   margin: 0;
 }
+.reference-heading .shot-reference {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  text-align: left;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.reference-heading .shot-reference img {
+  width: 3rem;
+  height: 2.5rem;
+  object-fit: cover;
+}
+.reference-heading .shot-reference small {
+  white-space: nowrap;
+}
