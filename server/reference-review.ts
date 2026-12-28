@@ -150,7 +150,15 @@ export async function inspectReferences(
         (a) => a && countConflict(counted, a.observation, a.verdict === "fail"),
       )
         ? "inconclusive"
-        : referenceVerdict(feature, required, present, located, report.issue);
+        : // Advisory results retain complete evidence for this question.
+          // A separate service error still prevents a pass for the whole batch.
+          referenceVerdict(
+            feature,
+            required,
+            present,
+            located,
+            advise ? undefined : report.issue,
+          );
     return {
       imageId: image.id,
       sha256: image.sha256,

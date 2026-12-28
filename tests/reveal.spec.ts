@@ -94,6 +94,28 @@ test("trimming a reviewed draft retains its reference warning through explicit a
   expect(generator.submissions).toHaveLength(6);
 });
 
+test("a malformed later answer cannot erase an observed early reveal", async ({
+  page,
+  studio,
+}) => {
+  await begin(page, studio);
+  await mockDraft(studio.generator);
+  studio.generator.faults.unavailableQueue = true;
+  studio.inspect = (q) =>
+    q.includes("pocket watch") ? visible : { answer: "yes", observation: "" };
+  await page.getByLabel("Review references, picture and sound").check();
+  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page.getByRole("button", { name: "Review & export" }).click();
+  await expect(page.getByLabel("Draft player")).toBeVisible({ timeout: 60000 });
+  const result = page.getByLabel("Delivery result");
+  await expect(result).toContainText("Reference review · Fail");
+  await expect(result).toContainText("A silver watch lies beside the box.");
+  await expect(result).toContainText(
+    "inconclusive · Expected a closed red lid",
+  );
+  expect(studio.generator.submissions).toHaveLength(4);
+});
+
 for (const uncertain of [false, true]) {
   test(`draft review keeps the original reference and records a ${uncertain ? "possible" : "confirmed"} early reveal`, async ({
     page,
