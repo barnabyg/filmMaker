@@ -203,20 +203,11 @@ export function ReferenceCreator({
                   </label>
                 ))}
               </div>
-              <label>
-                Reference image quality
-                <select
-                  value={quality}
-                  disabled={creating}
-                  onChange={(e) => setQuality(e.target.value)}
-                >
-                  {referencePresets.map(({ quality, label, width, height }) => (
-                    <option key={quality} value={quality}>
-                      {label} · {width} × {height}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <ReferenceQuality
+                quality={quality}
+                setQuality={setQuality}
+                creating={creating}
+              />
               <button
                 type="button"
                 className="primary"
@@ -240,5 +231,32 @@ export function ReferenceCreator({
       )}
       {error && <p role="alert">{error}</p>}
     </section>
+  );
+}
+
+export function ReferenceQuality({
+  quality,
+  setQuality,
+  creating,
+}: {
+  quality: string;
+  setQuality: (quality: string) => void;
+  creating: boolean;
+}) {
+  return (
+    <label>
+      Reference image quality
+      <select
+        value={quality}
+        disabled={creating}
+        onChange={(e) => setQuality(e.target.value)}
+      >
+        {referencePresets.map(({ quality, label, width, height }) => (
+          <option key={quality} value={quality}>
+            {label} · {width} × {height}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

@@ -1,7 +1,9 @@
+import { flushSync } from "react-dom";
 import { useLayoutEffect, useRef, useState } from "react";
 import { h3Profile } from "../shared/h3.ts";
 import { openingProfile } from "../shared/opening.ts";
 import { CheckField } from "./CheckField.tsx";
+import { CreateImage } from "./CreateImage.tsx";
 import { ReplaceReference } from "./ReplaceReference.tsx";
 import type { Storyboard, Shot } from "../shared/storyboard.ts";
 import {
@@ -15,6 +17,7 @@ import {
 import { LibraryImport, type useLibraryImport } from "./LibraryImport.tsx";
 import type { useProjectImages } from "./ImagePicker.tsx";
 export function ReferenceLibrary({
+  endpoint,
   board,
   edit,
   assets,
@@ -27,6 +30,7 @@ export function ReferenceLibrary({
   shot,
   update,
 }: {
+  endpoint: string;
   board: Storyboard;
   edit: (b: Storyboard) => void;
   assets: ReturnType<typeof useProjectImages>;
@@ -44,6 +48,11 @@ export function ReferenceLibrary({
     dialog.current?.showModal();
   }, []);
 
+  const nameField = useRef<HTMLInputElement>(null);
+  const canCreate =
+    !board.defaults?.profile ||
+    board.defaults.profile === h3Profile.id ||
+    board.shots.some((s) => effectiveInputs(board, s).profile === h3Profile.id);
   const inputs = shot && effectiveInputs(board, shot);
   const roles: readonly Binding["role"][] =
     inputs?.profile === openingProfile.id && !shot?.continuation
@@ -103,6 +112,19 @@ export function ReferenceLibrary({
         opening frame, character or setting.
       </p>
       <LibraryImport {...imports} />
+      {canCreate && (
+        <CreateImage
+          endpoint={endpoint}
+          brief={board.brief}
+          created={(image) => {
+            flushSync(() => {
+              assets.onImport(image);
+              select(image.id);
+            });
+            nameField.current?.select();
+          }}
+        />
+      )}
       <div className="library-grid">
         {assets.images.map((i) => (
           <button
@@ -180,6 +202,7 @@ export function ReferenceLibrary({
           <label>
             Reference name
             <input
+              ref={nameField}
               value={card.name}
               maxLength={255}
               onChange={(e) => change({ name: e.target.value })}

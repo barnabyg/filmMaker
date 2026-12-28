@@ -699,6 +699,7 @@ export function Storyboard({
         )}
       {libraryOpen && (
         <ReferenceLibrary
+          endpoint={endpoint}
           closeButton={closeButton}
           close={closeLibrary}
           board={board}

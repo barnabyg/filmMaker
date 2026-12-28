@@ -102,6 +102,20 @@ export function FilmBrief({
         </div>
       </div>
       <div ref={createFormat} />
+      <div className="board-actions">
+        <button
+          type="button"
+          className={reviewing ? undefined : "primary"}
+          disabled={reviewing || !brief.scenario.trim()}
+          onClick={(e) => {
+            planButton.current = e.currentTarget;
+            setGuided(false);
+            plan(false);
+          }}
+        >
+          {planning && !guided ? "Planning shots…" : "Plan shots"}
+        </button>
+      </div>
       <details className="planning-options">
         <summary>Planning options</summary>
         <div className="shot-fields">
@@ -169,20 +183,6 @@ export function FilmBrief({
           edit manually in Storyboard.
         </p>
       )}
-      <div className="board-actions">
-        <button
-          type="button"
-          className={reviewing ? undefined : "primary"}
-          disabled={reviewing || !brief.scenario.trim()}
-          onClick={(e) => {
-            planButton.current = e.currentTarget;
-            setGuided(false);
-            plan(false);
-          }}
-        >
-          {planning && !guided ? "Planning shots…" : "Plan shots"}
-        </button>
-      </div>
       {!reviewing && <div ref={firstCut} className="first-cut" />}
     </section>
   );

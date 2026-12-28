@@ -124,7 +124,7 @@
 .planning-stage .shot-fields {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
-.brief .shot-fields > :first-child,
+.brief > .shot-fields > :first-child,
 .brief-runtime {
   grid-column: 1 / -1;
 }

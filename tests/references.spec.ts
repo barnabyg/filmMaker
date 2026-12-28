@@ -276,7 +276,7 @@ for (const imported of [false, true]) {
         { role: "Setting", imageId: images[imported ? 0 : 1].id },
       ]);
       await page.reload();
-      await button("Open library").click();
+      await button("References").click();
       await expect(button("Character reference.png")).toBeVisible();
       await expect(
         button(imported ? "signal-box.jpg" : "Setting reference.png"),

@@ -46,10 +46,11 @@ export function createReferences(
   const preset = referencePresets.find((entry) => entry.quality === quality);
   if (!preset)
     throw new InputError("Choose low, medium or high reference image quality.");
+  const single = "role" in prompts;
   const jobs = h3Profile.roles
-    .filter((role) => role in prompts)
+    .filter((role) => (single ? role === prompts.role : role in prompts))
     .map((role) => {
-      const prompt = prompts[role];
+      const prompt = single ? prompts.prompt : prompts[role];
       if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 12000)
         throw new InputError(
           `Enter a ${role} prompt of up to 12,000 characters.`,
@@ -61,7 +62,8 @@ export function createReferences(
         prompt: prompt.trim(),
       };
     });
-  if (!jobs.length || jobs.length + projectImages(projectId).length !== 2)
+  if (!jobs.length) throw new InputError("Choose a character or setting.");
+  if (!single && jobs.length + projectImages(projectId).length !== 2)
     throw new InputError(
       "The reference library has changed. Reload the project and check the missing images.",
     );
