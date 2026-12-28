@@ -40,7 +40,11 @@ export async function firstCut(
   name: string,
   scenario: string,
   mode: string,
-  timeoutMs?: number,
+  options: {
+    timeoutMs?: number;
+    runtime?: number;
+    format?: { preset: "wide" | "wide-large"; width: number; height: number };
+  } = {},
 ) {
   return withBrowser(async (page) => {
     await page.goto(url);
@@ -48,8 +52,18 @@ export async function firstCut(
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Brief", exact: true }).click();
     await page.getByLabel("Scenario").fill(scenario);
+    if (options.runtime !== undefined)
+      await page.getByLabel("Target runtime").fill(String(options.runtime));
     await page.getByLabel("First cut mode").selectOption({ label: mode });
-    return submitFilm(page, "Make first cut", timeoutMs);
+    if (options.format) {
+      const { preset, width, height } = options.format;
+      await page.getByText("Film format", { exact: true }).click();
+      await page.getByLabel("Generation quality").selectOption(preset);
+      await expect(page.getByLabel("First cut settings")).toContainText(
+        `Final ${width} × ${height}`,
+      );
+    }
+    return submitFilm(page, "Make first cut", options.timeoutMs);
   });
 }
 
@@ -127,29 +141,40 @@ export async function exportCut(
   });
   expect(Math.abs((media.frames ?? 0) - seconds * fps)).toBeLessThanOrEqual(1);
   expect(Math.abs(media.duration - seconds)).toBeLessThanOrEqual(1 / fps);
-  const peakDb = await video.evaluate(async (v: HTMLVideoElement) => {
-    const context = new AudioContext();
-    try {
-      const track = await context.decodeAudioData(
-        await (await fetch(v.currentSrc)).arrayBuffer(),
-      );
-      let peak = 0;
-      for (let channel = 0; channel < track.numberOfChannels; channel++)
-        for (const sample of track.getChannelData(channel))
-          peak = Math.max(peak, Math.abs(sample));
-      return 20 * Math.log10(peak);
-    } finally {
-      await context.close();
-    }
-  });
+  const peakDb = await video
+    .evaluate(async (v: HTMLVideoElement) => {
+      const context = new AudioContext();
+      try {
+        const track = await context.decodeAudioData(
+          await (await fetch(v.currentSrc)).arrayBuffer(),
+        );
+        let peak = 0;
+        for (let channel = 0; channel < track.numberOfChannels; channel++)
+          for (const sample of track.getChannelData(channel))
+            peak = Math.max(peak, Math.abs(sample));
+        return 20 * Math.log10(peak);
+      } finally {
+        await context.close();
+      }
+    })
+    .catch((error) => {
+      if (sound === "required") throw error;
+      return null;
+    });
   // Use the same audibility floor as the H3 hardware qualification.
-  const audible = peakDb > -50;
+  const audible = peakDb === null ? null : peakDb > -50;
   if (sound === "required" && !audible)
     throw Error("Missing or silent soundtrack (peak at or below -50 dBFS).");
   return {
     media,
     peakDb,
     audible,
+    audioWarning:
+      audible === null
+        ? "Web Audio peak analysis unavailable."
+        : !audible
+          ? "Possibly silent soundtrack (peak at or below -50 dBFS)."
+          : undefined,
     sha256: createHash("sha256")
       .update(await readFile(file))
       .digest("hex"),

@@ -1,48 +1,88 @@
 # Unattended 40- and 60-second films
 
-The command below tests the existing Automatic path. The [revised plan](adr/0002-use-demonstrated-capabilities.md#evidence-to-collect-next) calls for [Direct final](../README.md#make-a-first-cut-from-a-scenario). The studio offers that mode. The long-film driver and live trials remain pending.
+[Issue #89](https://github.com/barnabyg/filmMaker/issues/89) exercises **Direct final** through the studio. The job runs after Chrome closes. A fresh browser plays and downloads the completed film. The [delivery criteria](adr/0002-use-demonstrated-capabilities.md#what-counts-as-delivery) separate technical verification from story observations. There is no draft, scoring step, approval, automatic retake or promotion. Automatic remains unqualified.
 
-[Issue #89](https://github.com/barnabyg/filmMaker/issues/89) remains **unsupported** on this build. No production Automatic combination is qualified. There are no real 40- or 60-second results, human scores, recovery measurements or demonstrated savings. The [five-pair study](h3-pairs-3090.md) alone cannot qualify unattended work. The regression tests use synthetic media and scripted judgements.
+## Choosing a test resolution
+
+Start with the question the test needs to answer.
+
+- **Did filmMaker preserve the brief, send the intended inputs, recover an accepted job or assemble the right frames?** Use controlled studio tests or existing footage wherever possible.
+- **Does the workflow complete with a real generator?** Use 512 × 288 by default. This exercises the same Direct final path, including the full shot lengths, audio, browser closure, download and decode. There is no draft or promotion. Check the requested size in the submitted graphs as well as the export.
+- **Can this workstation deliver at a particular size, how long will that take, or what does the finished film look like at that size?** Run at that resolution. A larger screenshot alone does not justify the cost. Changing resolution can change framing and action timing even with identical seeds.
+
+In the [paired RTX 3090 study](h3-pairs-3090.md), 243-frame H3 renders averaged 2m 45s at 512 × 288 and 21m 56s at 1024 × 576. Both used nearly all 24 GiB. The smaller size saved time. It did not establish that the larger job would behave identically. Record creative limitations separately from software defects.
 
 ## Launch from the repository root
 
-Use Windows 11, PowerShell 7, Node 24.24 or later and the dependencies installed with `npm.cmd ci`. The offline availability check needs no GPU. **Once a combination is qualified the same command can submit live jobs.** Reserve the RTX 3090 and follow the [pirate workstation setup](pirate.md#prepare-the-workstation) first. Use the dedicated ComfyUI on loopback port 8189, an empty queue, local managed Qwen4, Chrome, FFmpeg and FFprobe. Keep the generator and model files exclusive to the study.
+Follow the [workstation setup](pirate.md#prepare-the-workstation) on Windows 11. Use PowerShell 7, Node 24.24+, installed npm dependencies, Chrome, FFmpeg and FFprobe. Reserve the 24 GiB RTX 3090 for several hours. Configure the dedicated portable ComfyUI with Wan still and H3 weights, leave its queue empty and leave port 5001 free for managed Qwen4. The launcher uses the configured installation on loopback port 8189 and stops the services it starts.
 
 ```powershell
-$env:COMFYUI_URL = 'http://127.0.0.1:8189'; $env:FILMMAKER_MANAGE_QWEN = '1'; $env:PLAYWRIGHT_CHANNEL = 'chrome'; npm.cmd run qualify:long
+pwsh -File ./scripts/start-studio.ps1 -LongFilms Both
 ```
 
-Expect a private directory per case under `projects/long-films` or the parent chosen by `FILMMAKER_QUALIFICATION_DIR`. Read each `result.json`. An unavailable combination records **unsupported** before contacting the planner or generator. A skipped case supplies no qualification evidence. Never substitute manual approval or enable a fixture to bypass this check.
+This spends real GPU time. It selects **Direct final** and the **Draft · 512 × 288** generation quality in **Film format**. The quality label sets the pixel dimensions independently of the delivery mode. Append `-HighResolution` to request **High · 1024 × 576** for the selected trials. This choice only affects the study.
 
-## Review criteria
+The driver creates an empty private library for each scenario, sets **Target runtime** and enters the text below in **Scenario**. It leaves the project workflow at its default and supplies no pictures, style, shot list, prompt changes or model directions.
 
-For supported cases the driver uses a fresh library, opens Brief and supplies just one scenario. It selects **Automatic**, clicks **Make first cut** and closes the browser. It reopens the project to play and download both cuts. Expect an H3 draft at 512 × 288 and a final at 1024 × 576, both with audible sound at 24 fps, within one frame of 960 or 1,440 frames respectively.
+1. **40 s** — At dusk a cyclist parks outside a signal box, enters, lights a lamp and looks back at the bicycle.
+2. **60 s** — A courier tells a watchmaker “This is yours,” hands over a red box and leaves. Alone, the watchmaker opens it and finds a ticking watch.
 
-- **Cyclist** — “A 40-second film. At dusk a cyclist parks outside a signal box, enters, lights a lamp and looks back at the bicycle.” Verify that the rider crosses the threshold from outside to inside, the bicycle stays outside, the lamp visibly changes from off to on and stays lit, and the look back toward the bicycle makes spatial sense.
-- **Courier** — “A 60-second film. A courier tells a watchmaker ‘This is yours,’ hands over a red box and leaves. Alone, the watchmaker opens it and finds a ticking watch.” Verify the courier audibly delivers the exact line, the same red box changes hands and remains with the watchmaker, the courier leaves before the reveal, and a ticking watch is seen and heard.
+Expect an MP4 at the selected size and 24 fps with video and audio. The driver checks playback, decodes the entire download with FFmpeg and checks duration and frame count within one frame of 960 or 1,440 frames. A low or unavailable audio peak is a warning. Each accepted H3 graph must match its take's prompt, size, frame count, seed and ordered image hashes. The courier starts only after the cyclist passes these checks.
 
-Watch the draft and final independently with sound before reading the automatic findings. Record `pass`, `fail` or `inconclusive` for every criterion in `review.json`. Check all actions in order, identity, direction, prop and setting continuity, and audio across every join. Set `watchedWithSound` to true and add timecoded observations and positive `reviewSeconds` including replay and scoring for each cut. Keep cut IDs and hashes unchanged. Retain all media locally.
+## Read the private evidence
 
-From the repository root, enter the printed case directory to compare your scores offline.
+Each timestamped folder under `projects/long-films` (or `FILMMAKER_QUALIFICATION_DIR`) contains the isolated library. `started.json` records the accepted job. `result.json` records the outcome, saved plan and available takes. Successful trials include `final.mp4`, its hash and the submitted graphs. Compare the plan with the effective prompts at node 136 before attributing a discrepancy to the generator. Keep the media local.
 
-```powershell
-npm.cmd run report:long -- (Read-Host 'Reviewed case directory')
-```
+If a trial stops, inspect its records and the generator queue before starting another. An accepted job without a result is incomplete. Record failed, interrupted and assisted attempts separately. Never count a corrected or resumed manual edit as an unattended success. Replace `Both` with `Cyclist` or `Courier` for a fresh isolated attempt at just that scenario after resolving a technical blocker. Repeating the command creates new work.
 
-Read `report.json` alongside the original `result.json`. A pass requires both verified MP4s, the automatic checks on both cuts, no manual intervention, and passing human scores throughout. The report identifies human disagreements and inconclusive criteria by pass. It checks that cut IDs and file hashes match. A synthetic success is labelled `synthetic` and never changes [Automatic availability](automatic.md).
+The driver takes no control actions after submission. It rejects changed job IDs, manual selections and retakes. An intervention count of zero assumes exclusive access during delivery. A pause and resume between polls may leave no trace in the final state. Include any outside actions in the operator record and classify those runs as assisted. For stopped attempts the count is unknown until checked.
 
-## Measure the cost
+Elapsed time covers the isolated studio run through export verification, excluding launcher setup and subsequent observations. Peak VRAM is device-wide, sampled about once a second using ComfyUI. Brief peaks may be missed. Count completed generated reference images separately from accepted video jobs. A stop during reference generation leaves the image count as a lower bound. Source seconds sum decoded take frames divided by native frame rates. Divide by verified output seconds only for a complete delivery. Optional creative evaluation stays off and costs zero during these trials. There is no matched comparison for savings. The legacy `report:long` command reads older Automatic comparisons only.
 
-Record each case by outcome and attempt. A first-pass result has no repair decisions. For a repaired result, report the original failure and subsequent changes from the decisions for each pass. Include every accepted video job, including retakes, and note submissions with missing output. `generatedSeconds` sums decoded source frames divided by their native rates. The ratio uses the verified final duration only. Exclude unusable cuts when reporting cost per usable second, but retain their costs in the total.
+## Controlled regressions
 
-Elapsed time includes browser startup, planning, references, rendering, repairs, assembly, restart where applicable and polling until completion. `totalSeconds` adds both reviews. Device-wide peak VRAM in bytes is sampled from ComfyUI roughly once a second. Missing readings are unknown and short spikes may be missed. Successful exports include submitted H3 graphs, checked against take prompts, dimensions, frame counts, seeds and ordered reference hashes.
+[Direct final tests](../tests/direct-final.spec.ts) stop and restart the studio during an accepted video job and check the playback, download and submission count after browser closure. The [mixed cyclist test](../tests/first-cut.spec.ts) uses a reviewed draft, a failed final source and a retry to check the actual Wan continuation image at frame 79, H3 audio and the assembled frames. Both use synthetic media. They provide no evidence of live restart, mixed model quality or draft prediction.
 
-`directEstimate` sums the measured render times of the selected final takes only. This estimates one direct video pass, excluding planning, references, failed attempts, assembly and human review. Cache effects and new performance choices can change the outcome. Compare that estimate with the actual two-pass cost and `finalRetakes`. Keep `avoidedFinalRetakes` unknown (`null`) without a matched direct run. A rejected draft does not establish that the final would have failed.
+## RTX 3090 trials, 28 December 2026
 
-## Controls and limitations
+These trials ran at **1024 × 576** before the qualification default changed. Reproduce the size with `-HighResolution`. The machine used Windows 11, Node 24.24.0, ComfyUI 0.48.0 on port 8189, managed Qwen4, Wan stills and the default H3 profile. Each attempt started from an empty library. No operator changes, creative evaluator, draft, retake or video-to-video step. The observations come from the saved inputs, sampled frames and local audio excerpts after delivery.
 
-The separate **recovery** run repeats the cyclist brief in another empty library. After a draft video job is accepted it stops only the isolated studio, writes `interrupted.json` and restarts against the same library. Check the matching prompt and take IDs in the recovered result. The driver checks for distinct recorded submission IDs and the expected count including repairs. Check backend history for any unrecorded jobs before claiming exactly-once recovery.
+| Attempt            |    Elapsed | Peak GiB | Stills | H3 jobs | Source s | Delivered s | Source / delivered | Evaluation s | Interventions |
+| ------------------ | ---------: | -------: | -----: | ------: | -------: | ----------: | -----------------: | -----------: | ------------: |
+| Cyclist, failed    |     5m 48s |    23.02 |      5 |       0 |        0 |           0 |                  — |            0 |             0 |
+| Cyclist, delivered | 1h 52m 18s |    23.63 |      5 |       5 |   50.625 |          40 |              1.266 |            0 |             0 |
+| Courier, delivered | 3h 38m 54s |    23.66 |      4 |       5 |   75.417 |          60 |              1.257 |            0 |             0 |
 
-The two prompt-only cases use the new project's H3 default. H3 cannot carry an exact final frame into the next shot. The separate **mixed** case records the [controlled cyclist example](../tests/cyclist.ts) as unsupported while Automatic only accepts a single workflow. Keep that result separate from the [deterministic mixed final regression](../tests/first-cut.spec.ts). That test retries the failed source, checks frame 79 in the Wan continuation and verifies the assembled Wan/H3 export. It uses explicit draft approval and synthetic clips. A live mixed final qualification remains outstanding.
+The first cyclist attempt stopped at prompt writing. Framing contained prohibited markup. A regression reproduced the error with a visible subject label. The [compiler now resolves those labels](camera-directions.md) and rejects unbound labels and speech markup. The failed attempt also left an idle child listener holding GPU memory. It was released after checking ownership. Subsequent cleanup handles that process layout. The new attempt used fresh planning and images, so the outcome alone cannot establish which change mattered.
 
-Keep all attempts, including failures and pauses. Inspect the saved library, the last submission and the generator queue before retrying. Starting again creates new studies and can duplicate work. Do not send any media for external evaluation.
+### Cyclist
+
+Trial `1798464537162-cyclist` delivered 960 H.264 frames with AAC audio, exactly 40 s. Peak audio was −3.8 dBFS. Five accepted inputs matched the saved take settings, seeds, prompts and ordered reference hashes. Total measured time including the failed start was 1h 58m 07s. Both attempts had zero video retries.
+
+| Cut time | Plan and submitted direction                                            | Evidence and limitations                                                                                                                                                                                                              |
+| -------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0–8 s    | Park beside the wall and step away.                                     | A helmeted cyclist moves the bicycle along a wooden wall. Release is unclear before the cut.                                                                                                                                          |
+| 8–16 s   | Start seated, dismount, leave the bicycle outside and walk to the door. | The requested dismount repeats part of parking. The façade changes to pale plaster at 8 s. The bicycle stays beside the wall as the cyclist walks to the door.                                                                        |
+| 16–24 s  | Inside view of the cyclist entering, closing the door and turning.      | The cyclist approaches from outside and crosses inward at about 22–23 s. The door now has multiple panes and opens directly onto tracks. Closure is unclear.                                                                          |
+| 24–32 s  | Close view of gloved hands lighting an unlit lamp with a match.         | A flame appears around 26 s. The wick glows as the match moves away, through the last sampled frame before 32 s. The match appears to pass through the glass.                                                                         |
+| 32–40 s  | Look through the window at the parked bicycle in warm lamplight.        | The rider turns to the window. A bicycle is visible outside at 38–39 s, now facing the other way. Its exact position relative to the wall is uncertain. The lit wall fitting does not establish persistence of the previous oil lamp. |
+
+The helmet and dark clothing persist. Facial identity is uncertain. Excerpts around 8, 16, 24 and 32 s contain footsteps or changes in ambience. The hiss cuts out at 32 s. The first and last views support the broad action despite the inconsistent building and track layout.
+
+### Courier
+
+Trial `1798471275283-courier` delivered 1,440 H.264 frames with AAC audio, exactly 60 s. Peak audio was −4.0 dBFS. The five accepted H3 inputs matched the saved prompts, settings, seeds and ordered reference hashes. Each 12 s interval used 288 of 362 generated frames. The five jobs took 41m 39s to 43m 22s each. The cyclist's 8 s intervals used 192 of 243 frames and cost about 21 minutes each at the same resolution.
+
+| Cut time | Plan and submitted direction                                                                                         | Evidence and limitations                                                                                                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0–12 s   | The Courier (S1) says “This is yours,” in English at 0.25–1.45 s while offering the closed red box.                  | The dark-coated man extends the box. The words are audible around 4.44–5.21 s. The visible speaker is plausible. Unrequested, largely unintelligible speech follows from about 6.32 s until the cut.                           |
+| 12–24 s  | Transfer ownership from Courier to Watchmaker. Show both hands closing on the box and the courier's sleeve receding. | The cut starts with the box on the bench. Both sets of hands meet around 14–17 s. The apron wearer holds it alone by 19 s. The latch and shape change. Only the torso and hands are visible, so facial identity is uncertain.  |
+| 24–36 s  | Courier turns and walks away while Watchmaker retains the closed box.                                                | The box returns to the bench. Around 28–35 s the dark-coated man walks with a flatter red box. Ownership reverses. His exit and the watchmaker being alone are unconfirmed.                                                    |
+| 36–48 s  | Watchmaker opens the lid by 47.5 s.                                                                                  | Older hands open a shallow box from about 38 s. By 44 s it looks empty. The cut omits how it returned to the workbench.                                                                                                        |
+| 48–60 s  | Hold a downward view of the open box and a ticking pocket watch.                                                     | The lid opens again at the cut. A white-faced pocket watch appears by 49 s. Repeated tick-like sounds are audible near the end. Earlier shots also request wall clocks, so the sound source and synchronisation are uncertain. |
+
+There are inconsistencies in the generated prompts themselves. The transfer defines subject 1 as the watchmaker and subject 2 as the box, then describes subject 1 as having a lid and subject 2 as having hands. The departure assigns the box to the watchmaker in the continuity text, yet describes a setting reference holding it. Both inconsistencies already appear in the storyboard and reach H3. The graphs preserve the intended actions in words alongside those conflicting instructions. The footage alone cannot isolate the cause. Audio changes abruptly from speech to quiet at 12 s, footsteps become prominent after 24 s and mechanical clicks accompany the last two cuts.
+
+### Qualification outcome
+
+Both unattended jobs delivered a playable film from a single brief with creative discrepancies. The combined measured cost including the failed attempt was 5h 37m 01s, 14 completed reference images and 10 video jobs. There were no assisted or interrupted attempts and no creative evaluations during generation. Post-run inspection time was not measured. No savings or avoided retakes can be inferred. This exercise establishes the studio workflow on this workstation. It does not establish repeatable storytelling, draft prediction or eligibility for Automatic.

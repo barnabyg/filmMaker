@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [string]$Reliability, [switch]$Pirate, [string]$ReplayPirate)
+param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [string]$Reliability, [switch]$Pirate, [string]$ReplayPirate, [switch]$LongFilms)
 
 $ErrorActionPreference = 'Stop'
 $portable = & $NodePath "$PSScriptRoot/../server/configuration.ts"
@@ -40,7 +40,7 @@ $ownedGenerator = $null
 $studio = $null
 $vision = $null
 try {
-    if ($Pirate) {
+    if ($Pirate -or $LongFilms) {
         $env:FILMMAKER_PIRATE_REVIEW_ERROR = $null
         if (!$portable) { throw 'Configure the dedicated ComfyUI installation first.' }
     }
@@ -93,6 +93,26 @@ try {
         if ((Get-ListenerProcess 8189).Id -ne $generator.Id) { throw 'The ComfyUI listener changed during startup.' }
     }
 
+    if ($LongFilms) {
+        # Bound the build and runner together, including child studio processes.
+        $runner = Start-ConsoleChild (Get-Command pwsh.exe).Source $PWD.Path @(
+            '-NoProfile', '-NonInteractive', '-Command', 'npm.cmd run qualify:long; exit $LASTEXITCODE'
+        )
+        try {
+            $hours = if ($env:FILMMAKER_LONG_CASE -in 'Cyclist', 'Courier') { 25 } else { 49 }
+            if (!$runner.WaitForExit($hours * 3600000)) {
+                throw 'Long film timed out. Inspect the private study before starting another job.'
+            }
+            if ($runner.ExitCode) { throw 'Long film stopped. Inspect the private study before starting another job.' }
+        } finally {
+            if (!$runner.HasExited) {
+                $runner.Kill($true)
+                $null = $runner.WaitForExit(60000)
+            }
+            $runner.Dispose()
+        }
+        return
+    }
     if ($ReplayPirate) {
         $output = Join-Path (Resolve-Path -LiteralPath $ReplayPirate).Path ("replay-" + [guid]::NewGuid())
         $env:FILMMAKER_LIBRARY = Join-Path $output 'evaluation'

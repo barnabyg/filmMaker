@@ -1,38 +1,12 @@
 import { expect, type TestInfo } from "@playwright/test";
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { frameNumbers, h3Clip } from "./footage.ts";
-import { qualifyLongFilm, scoreLongFilm } from "../qualification/long-films.ts";
+import { qualifyLongFilm } from "../qualification/long-films.ts";
 import { test, beats, plan, type Services } from "./planning-fixture.ts";
+import { runQualification } from "./run-qualification.ts";
 
-test("long film qualification records unsupported briefs without planner or generator access", async () => {
-  const info = test.info();
-  for (const name of ["cyclist", "courier", "recovery", "mixed"] as const) {
-    await qualifyLongFilm(info.outputPath(name), name, "probe");
-    const report = JSON.parse(
-      await readFile(info.outputPath(name, "result.json"), "utf8"),
-    );
-    expect(report).toMatchObject({
-      status: "unsupported",
-      reason: expect.stringMatching(/Automatic unavailable/i),
-      videoRenders: 0,
-      deliveredSeconds: 0,
-    });
-    if (name === "courier")
-      expect(report.missingControls).toContain("audible ticking");
-    if (name === "cyclist")
-      expect(report.missingControls).toContain("lamp ignition and persistence");
-    if (name === "cyclist")
-      expect(report.scenario).toContain(
-        "40-second film. At dusk a cyclist parks",
-      );
-    if (name === "courier")
-      expect(report.scenario).toContain(
-        "60-second film. A courier tells a watchmaker “This is yours,”",
-      );
-  }
-});
-
-test("long film qualification checks both exports and withholds a verdict until human review", async ({
+test("cyclist delivers one unattended direct final without review or a draft", async ({
   services,
 }, info) => {
   test.setTimeout(300000);
@@ -69,86 +43,52 @@ test("long film qualification checks both exports and withholds a verdict until 
       };
     return result;
   };
-  const draft = await h3Clip(info.outputPath("d.mp4"), "512x288", "blue");
-  const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "red");
-  for (let n = 2; n <= 9; n++)
-    generator.outputOverrides.set(n, n <= 5 ? draft : final);
-  const pass = { status: "pass", reason: "Fixture picture and audio agree." };
+
+  const final = await h3Clip(info.outputPath("f.mp4"), "512x288", "red");
+  for (let n = 2; n <= 5; n++) generator.outputOverrides.set(n, final);
   const dir = info.outputPath("study");
   const result = await qualifyLongFilm(dir, "cyclist", {
     backend: generator.url,
     planner,
     filmTimeoutMs: 60000,
-    reviews: { draft: [pass], final: [pass] },
   });
   expect(result).toMatchObject({
-    status: "awaiting review",
-    videoRenders: 8,
-    generatedSeconds: 81,
+    status: "delivered",
+    scenario:
+      "At dusk a cyclist parks outside a signal box, enters, lights a lamp and looks back at the bicycle.",
+    videoRenders: 4,
+    referenceRenders: 1,
+    generatedSeconds: 40.5,
     deliveredSeconds: 40,
-    generatedPerDeliveredSecond: 2.025,
+    generatedPerDeliveredSecond: 1.0125,
     interventions: 0,
+    evaluationSeconds: 0,
     peakVramBytes: 6144,
-    attempt: "first-pass",
-    draft: { media: { width: 512, height: 288, frames: 960 } },
-    final: { media: { width: 1024, height: 576, frames: 960 } },
+    state: {
+      current: {
+        delivery: { direct: true, review: false },
+        board: { brief: { runtime: 40 } },
+      },
+    },
+    final: { media: { width: 512, height: 288, frames: 960 } },
   });
-  expect(generator.submissions).toHaveLength(9);
+  expect(generator.submissions).toHaveLength(5);
+  for (const graph of generator.submissions.slice(1))
+    expect(graph["136"].inputs).toMatchObject({ width: 512, height: 288 });
+  expect(frameNumbers(info.outputPath("study", "final.mp4"))).toHaveLength(960);
+  expect(
+    JSON.parse(await readFile(info.outputPath("study", "result.json"), "utf8")),
+  ).toMatchObject({
+    status: "delivered",
+    environment: { fixture: true },
+    submissions: expect.any(Array),
+  });
   expect(generator.submissions[3]["136"].inputs.prompt).toMatch(
     /off.*ignites.*lit/,
   );
   expect(generator.submissions[4]["136"].inputs.prompt).toContain(
     "Lamp power is lit",
   );
-  const review = JSON.parse(
-    await readFile(info.outputPath("study", "review.json"), "utf8"),
-  );
-  for (const pass of ["draft", "final"]) {
-    expect(review[pass]).toMatchObject({
-      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
-      watchedWithSound: false,
-      criteria: {
-        entersFromOutside: "",
-        bicycleOutside: "",
-        lampLights: "",
-        looksBack: "",
-        orderedActions: "",
-        continuity: "",
-        sound: "",
-      },
-    });
-    expect(frameNumbers(info.outputPath("study", `${pass}.mp4`))).toHaveLength(
-      960,
-    );
-    Object.assign(review[pass], {
-      watchedWithSound: true,
-      reviewSeconds: 45,
-      observations: "At 25s the lamp changes.",
-    });
-    for (const key of Object.keys(review[pass].criteria))
-      review[pass].criteria[key] = "pass";
-  }
-  const evaluate = async () => {
-    await writeFile(
-      info.outputPath("study", "review.json"),
-      JSON.stringify(review),
-    );
-    return scoreLongFilm(dir);
-  };
-  await expect(scoreLongFilm(dir)).rejects.toThrow(/incomplete/i);
-  review.final.criteria.entersFromOutside = "fail";
-  expect(await evaluate()).toMatchObject({
-    outcome: "failed",
-    disagreements: ["final.entersFromOutside"],
-    reviewSeconds: 90,
-  });
-  review.final.criteria.entersFromOutside = "pass";
-  expect(await evaluate()).toMatchObject({
-    outcome: "synthetic",
-    disagreements: [],
-  });
-  review.draft.sha256 = review.final.sha256;
-  await expect(evaluate()).rejects.toThrow(/match/i);
 });
 
 async function courier(services: Services, info: TestInfo) {
@@ -210,30 +150,41 @@ async function courier(services: Services, info: TestInfo) {
         }
       : result;
   };
-  const draft = await h3Clip(info.outputPath("d.mp4"), "512x288", "blue");
-  for (let n = 2; n <= 7; n++) generator.outputOverrides.set(n, draft);
+
+  const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "blue");
+  for (let n = 2; n <= 7; n++) generator.outputOverrides.set(n, final);
 }
 
-test("long film qualification records a paused 60-second delivery without promoting uncertain speech", async ({
+test("courier preserves speech and transfer in a single 60-second direct pass", async ({
   services,
 }, info) => {
   await courier(services, info);
   const { generator, planner } = services;
-  const result = await qualifyLongFilm(info.outputPath("study"), "courier", {
-    backend: generator.url,
-    planner,
-    filmTimeoutMs: 60000,
-    reviews: {
-      draft: [{ status: "uncertain", reason: "Could not identify speaker." }],
+  const result = await qualifyLongFilm(
+    info.outputPath("study"),
+    "courier",
+    {
+      backend: generator.url,
+      planner,
+      filmTimeoutMs: 60000,
     },
-  });
+    "high",
+  );
   expect(result).toMatchObject({
-    status: "paused",
-    reason: "Could not identify speaker.",
+    status: "delivered",
     videoRenders: 6,
     generatedSeconds: 60.75,
-    deliveredSeconds: 0,
-    attempt: "first-pass",
+    deliveredSeconds: 60,
+    final: { media: { width: 1024, height: 576, frames: 1440 } },
+    state: {
+      current: {
+        board: {
+          brief: {
+            performances: [{ speaker: "Courier", text: "This is yours," }],
+          },
+        },
+      },
+    },
   });
   expect(generator.submissions).toHaveLength(7);
   const prompts = generator.submissions
@@ -244,53 +195,104 @@ test("long film qualification records a paused 60-second delivery without promot
   expect(prompts[4]).toMatch(
     /opens the box.*Box owner is watchmaker.*closed.*lifts.*open/s,
   );
+  expect(prompts[5]).toContain("discovers the ticking watch");
   expect(generator.submissions[1]["136"].inputs.prompt).toContain(
     "This is yours,",
   );
 });
 
-test("long film qualification records submitted speech and the final retake in both cost and evidence", async ({
+test("legacy Automatic reports still check both reviewed files and keep synthetic results separate", async () => {
+  test.setTimeout(300000);
+  const info = test.info();
+  const pair = async (name: string, id: number) => {
+    const sha256 = createHash("sha256").update(name).digest("hex");
+    await writeFile(info.outputPath(`${name}.mp4`), name);
+    const media = { cutId: id, sha256 };
+    return {
+      media,
+      cut: {
+        id,
+        repair: { passed: "yes" },
+        automatic: { qualification: "fixture" },
+      },
+      review: {
+        ...media,
+        watchedWithSound: true,
+        reviewSeconds: 45,
+        observations: "At 25s the lamp changes.",
+        criteria: {
+          entersFromOutside: "pass",
+          bicycleOutside: "pass",
+          lampLights: "pass",
+          looksBack: "pass",
+          orderedActions: "pass",
+          continuity: "pass",
+          sound: "pass",
+        },
+      },
+    };
+  };
+  const draft = await pair("draft", 1);
+  const final = await pair("final", 2);
+  await writeFile(
+    info.outputPath("result.json"),
+    JSON.stringify({
+      name: "cyclist",
+      status: "awaiting review",
+      interventions: 0,
+      elapsedMs: 1000,
+      environment: { fixture: true },
+      state: { retained: draft.cut, current: final.cut },
+      draft: draft.media,
+      final: final.media,
+    }),
+  );
+  await writeFile(
+    info.outputPath("review.json"),
+    JSON.stringify({ draft: draft.review, final: final.review }),
+  );
+  const report = () =>
+    runQualification(["qualification/report-long.ts", info.outputDir], 60000);
+  await report();
+  expect(
+    JSON.parse(await readFile(info.outputPath("report.json"), "utf8")),
+  ).toMatchObject({ outcome: "synthetic", totalSeconds: 91 });
+  await writeFile(info.outputPath("draft.mp4"), "changed");
+  await expect(report()).rejects.toThrow(
+    /must match the verified automatic draft/,
+  );
+});
+
+test("an interrupted long film keeps accepted jobs separate from verified delivery", async ({
   services,
 }, info) => {
   await courier(services, info);
   const { generator, planner } = services;
-  const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "red");
-  for (let n = 8; n <= 14; n++) generator.outputOverrides.set(n, final);
-  const pass = { status: "pass", reason: "All actions present." };
-  const result = await qualifyLongFilm(info.outputPath("study"), "courier", {
-    backend: generator.url,
-    planner,
-    filmTimeoutMs: 60000,
-    reviews: {
-      draft: [pass],
-      final: [
-        {
-          status: "performance",
-          reason: "Silent line.",
-          shot: 1,
-          alternatives: [],
-        },
-        pass,
-      ],
-    },
-  });
-  expect(result).toMatchObject({
-    status: "awaiting review",
-    attempt: "repaired",
-    videoRenders: 13,
-    finalRetakes: 1,
-    deliveredSeconds: 60,
-    final: { media: { frames: 1440 } },
-    draft: { media: { frames: 1440 } },
-  });
-  if (!("submissions" in result)) throw Error("Missing submissions");
-  expect(result.submissions).toHaveLength(13);
-  expect(
-    result.submissions.filter((t) =>
-      String(t.graph["136"].inputs.prompt).includes("This is yours,"),
-    ).length,
-  ).toBe(3);
-  expect(generator.submissions).toHaveLength(14);
+  generator.faults.holdHistory = 3;
+  try {
+    const result = await qualifyLongFilm(
+      info.outputPath("study"),
+      "courier",
+      {
+        backend: generator.url,
+        planner,
+        filmTimeoutMs: 15000,
+      },
+      "high",
+    );
+    expect(result).toMatchObject({
+      status: "interrupted",
+      interventions: null,
+      reason: expect.stringContaining("timed out"),
+      costIncomplete: true,
+      videoRenders: 2,
+      generatedSeconds: 10.125,
+      deliveredSeconds: 0,
+    });
+    expect(generator.submissions).toHaveLength(3);
+  } finally {
+    generator.release();
+  }
 });
 
 test("long film qualification reports a failed reference job without submission retries", async ({
@@ -310,78 +312,15 @@ test("long film qualification reports a failed reference job without submission 
     backend: generator.url,
     planner,
     filmTimeoutMs: 60000,
-    reviews: {},
   });
   expect(result).toMatchObject({
     status: "failed",
     reason: expect.stringContaining("Setting generation failed"),
+    costIncomplete: true,
+    referenceRenders: 1,
     videoRenders: 0,
     deliveredSeconds: 0,
     generatedSeconds: 0,
   });
   expect(generator.submissions).toHaveLength(1);
-});
-
-test("long film qualification recovers the same accepted job and counts a repaired draft once", async ({
-  services,
-}, info) => {
-  test.setTimeout(300000);
-  const { generator, planner } = services;
-  services.reply = (request) =>
-    plan(
-      request,
-      ["parks", "enters", "lights", "looks back"].map((action) => ({
-        ...beats[1],
-        action,
-      })),
-    );
-  const draft = await h3Clip(info.outputPath("d.mp4"), "512x288", "blue");
-  const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "red");
-  for (let n = 2; n <= 10; n++)
-    generator.outputOverrides.set(n, n <= 6 ? draft : final);
-  const pass = { status: "pass", reason: "Agrees." };
-  generator.faults.holdSecond = true;
-  const pending = qualifyLongFilm(info.outputPath("study"), "recovery", {
-    backend: generator.url,
-    planner,
-    filmTimeoutMs: 60000,
-    reviews: {
-      draft: [
-        {
-          status: "performance",
-          shot: 2,
-          alternatives: [],
-          reason: "Direction reversed.",
-        },
-        pass,
-      ],
-      final: [pass],
-    },
-  });
-  try {
-    await expect
-      .poll(
-        () =>
-          readFile(info.outputPath("study", "interrupted.json"), "utf8").catch(
-            () => "",
-          ),
-        { timeout: 30000 },
-      )
-      .toContain('"promptId": "2"');
-  } finally {
-    generator.release();
-    // Wait for studio teardown even if the interruption assertion fails.
-    await pending;
-  }
-  const result = await pending;
-  expect(result).toMatchObject({
-    status: "awaiting review",
-    attempt: "repaired",
-    videoRenders: 9,
-    generatedSeconds: 91.125,
-    recovered: { promptId: "2" },
-    directEstimate: { videoRenders: 4, renderMs: expect.any(Number) },
-    avoidedFinalRetakes: null,
-  });
-  expect(generator.submissions).toHaveLength(10);
 });

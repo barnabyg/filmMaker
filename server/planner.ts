@@ -1147,6 +1147,7 @@ function materialize(
       const proposal = {
         ...previous,
         ...value,
+        framing: h3?.framing ?? value.framing,
         prompt: h3?.prompt ?? value.prompt,
         inputs: h3
           ? { ...previous?.inputs, references: h3.references }

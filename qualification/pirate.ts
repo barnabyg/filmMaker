@@ -442,7 +442,7 @@ async function run(
               "Pirate captain",
               scenario,
               "Draft and review",
-              environment.filmTimeoutMs,
+              { timeoutMs: environment.filmTimeoutMs },
             );
     projectUrl = `${app.url}/api/projects/${job.projectId}`;
     cut = job;
@@ -574,9 +574,7 @@ async function run(
     await save(dir, `${pass}.json`, {
       status: draft ? "delivered" : "awaiting review",
       reviewStatus: environment.review === "skip" ? "skipped" : "pending",
-      warnings: media.audible
-        ? []
-        : ["Possibly silent soundtrack (peak at or below -50 dBFS)."],
+      warnings: media.audioWarning ? [media.audioWarning] : [],
       ...report(),
       elapsedMs,
       ...media,

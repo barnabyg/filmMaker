@@ -97,7 +97,7 @@ The [20-second pirate qualification](docs/pirate.md#run-the-study) tests draft r
 
 The [saved-footage evaluation](docs/evaluator-reliability.md) checks the two existing pirate drafts and ten H3 takes offline, including changes of costume, the order of the telescope action and ship reveal, and timed dialogue. It leaves the original studies and approval state untouched.
 
-The [long-film qualification](docs/long-films.md) checks eligibility for the 40-second cyclist and 60-second courier scenarios before starting any unattended work.
+The [long-film qualification](docs/long-films.md) runs the 40-second cyclist and 60-second courier scenarios as unattended Direct finals and verifies each download. It defaults to 512 × 288 to test how filmMaker plans, submits, assembles and delivers a film. Use 1024 × 576 when the output size itself matters. The studio's normal export settings are unchanged.
 
 ## Plan and edit a storyboard
 
