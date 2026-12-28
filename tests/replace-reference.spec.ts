@@ -91,9 +91,26 @@ test("replace a portrait across a finished film and render every shot again", as
   );
   await page.reload();
   g.faults.holdMedia = true;
+  let accept = () => {};
+  const pending = new Promise<void>((resolve) => {
+    accept = resolve;
+  });
+  await page.route("**/films", async (route) => {
+    if (route.request().method() === "POST") await pending;
+    await route.continue();
+  });
   await generateFilm(page);
-  await expect.poll(() => g.submissions.length, { timeout: 30000 }).toBe(4);
+  await expect(
+    page.getByRole("heading", { name: "Starting film" }),
+  ).toBeVisible();
+  await expect(button("Review cut")).toBeHidden();
+  await expect(page.getByText("Film complete", { exact: true })).toBeHidden();
   await click("Review & export");
+  await expect(
+    page.getByRole("heading", { name: "Previous cut" }),
+  ).toBeVisible();
+  accept();
+  await expect.poll(() => g.submissions.length, { timeout: 30000 }).toBe(4);
   await expect(
     page.getByRole("heading", { name: "Previous cut" }),
   ).toBeVisible();
