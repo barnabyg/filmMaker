@@ -17,16 +17,21 @@ export function imagePath(projectId: string, asset: ImageAsset) {
   );
 }
 export function projectImages(projectId: string): ImageAsset[] {
-  // Combined Wan graphs store the opening under the take ID, including
-  // older renders without the standalone still generator's metadata.
+  // A combined Wan opening uses its take ID. Extracted continuation frames
+  // have independent IDs, so use the recorded binding for those takes only.
+  // An ordinary opening image may be an imported photograph.
   return db
     .prepare(
-      `SELECT a.record, t.id AS generatedForTake
-       FROM image_assets a LEFT JOIN takes t
-         ON t.id=a.id AND t.project_id=a.project_id
-       WHERE a.project_id=? ORDER BY a.rowid`,
+      `SELECT a.record, a.id IN (
+         SELECT id FROM takes WHERE project_id=?
+         UNION
+         SELECT json_extract(record,'$.openingImage.id')
+         FROM takes WHERE project_id=?
+           AND json_extract(record,'$.continuation.takeId') IS NOT NULL
+       ) AS generatedForTake
+       FROM image_assets a WHERE a.project_id=? ORDER BY a.rowid`,
     )
-    .all(projectId)
+    .all(projectId, projectId, projectId)
     .map((row) => {
       const image: ImageAsset = JSON.parse(String(row.record));
       if (row.generatedForTake) image.generatedForTake = true;

@@ -182,6 +182,9 @@ test("a low-resolution pin blocks promotion and a replacement full-size pin keep
   );
   expect(submissions).toHaveLength(3);
   await save([first]);
+  await expect(page.getByLabel("Film summary")).toContainText(
+    "Generate 1 opening still.",
+  );
   await button("Render final now").click();
   // The previous draft remains reviewable while its high-resolution replacement renders.
   await button("Review & export").click();
@@ -204,6 +207,19 @@ test("a low-resolution pin blocks promotion and a replacement full-size pin keep
   ).toMatchObject({ takeId: high, frame: 12, binding: { pinnedTake: true } });
   expect(submissions).toHaveLength(8);
   expect(submissions[7]["15"]).toEqual(submissions[5]["15"]);
+
+  // A real import must still switch off generation alongside extracted frames.
+  await button("Create").click();
+  const permission = page.getByLabel("Allow automatic image generation");
+  await expect(permission).toBeChecked();
+  await button("References").click();
+  await page
+    .getByLabel("Import reference")
+    .setInputFiles("examples/cyclist/approach.jpg");
+  await expect(page.getByLabel("Reference name")).toHaveValue("approach.jpg");
+  await button("Close library").click();
+  await expect(permission).not.toBeChecked();
+  expect(submissions).toHaveLength(8);
 });
 
 test("the final pass cannot change the source of a locked continuation", async ({

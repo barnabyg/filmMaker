@@ -26,8 +26,16 @@ export function useProjectImages(
   }, [endpoint, onError]);
 
   const available = new Map(images.map((image) => [image.id, image]));
-  for (const { openingImage } of takes) {
-    if (openingImage && !available.has(openingImage.id))
+  // The initial library snapshot can predate a finished take. Match the
+  // server's provenance check without changing the recorded opening input.
+  for (const { id, openingImage, continuation } of takes) {
+    if (!openingImage) continue;
+    if (continuation || id === openingImage.id)
+      available.set(openingImage.id, {
+        ...openingImage,
+        generatedForTake: true,
+      });
+    else if (!available.has(openingImage.id))
       available.set(openingImage.id, openingImage);
   }
   return {
