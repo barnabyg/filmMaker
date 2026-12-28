@@ -38,7 +38,7 @@ export function useStages() {
               onClick={() => navigate(name)}
             >
               {name}
-              {name === "Review & export" && cut && (
+              {name === "Review & export" && cut && !jobStatus && (
                 <small aria-hidden="true">Cut ready</small>
               )}
             </button>

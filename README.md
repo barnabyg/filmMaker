@@ -109,7 +109,7 @@ Use [local visual review](docs/visual-review.md) to compare an exported cut agai
 
 In **Review & export**, [check audio and adjust the mix](docs/audio-review.md) to hear suspect dialogue and joins, correct levels, fade edges or carry scene ambience without generating new footage. The optional whisper.cpp transcriber runs on the CPU.
 
-Projects open on **Storyboard**. Use **Brief** for planning, **Generate** to start a film and follow the live shot queue and **Review & export** for playback, retakes, trims and downloads. The header shows **Cut ready** when a playable cut is available. Switching stages preserves your edits, selection, batch marks and proposal. Applying a proposal returns you to **Storyboard**. Choose **Save storyboard** to keep the changes as a revision.
+Projects open on **Storyboard**. Use **Brief** for planning, **Generate** to start a film and follow the live shot queue and **Review & export** for playback, retakes, trims and downloads. The header shows **Cut ready** when a playable cut is available and there is no job status to report. Switching stages preserves your edits, selection, batch marks and proposal. Applying a proposal returns you to **Storyboard**. Choose **Save storyboard** to keep the changes as a revision.
 
 Choose **Continue to generation** or open **Generate**. Both keep the current shot, reference and edits without saving or starting a job. If there are unsaved changes, choose **Go to storyboard**, then **Save storyboard**. Return to **Generate** and choose **Generate film** to start the saved revision. The queue opens here automatically. On any project tab, select the film progress in the footer to return to the job. Each segment represents one shot in the submitted revision. The percentage counts completed shots, including reused takes. The time estimate averages the completed renders from this run and excludes final assembly. Different workflows or shot lengths can make it inaccurate. Select a completed shot to play it, or choose **Follow latest** to preview new results as they arrive. Drafts and approved finals show elapsed time and peak device VRAM sampled during rendering. Missing readings show **Unavailable**. Open **Job details** on the final to compare its measurements with the approved draft.
 
@@ -323,6 +323,16 @@ To try independent drafts, leave a prompt unsaved, open the same project in a se
 To try a revision conflict, leave an edited prompt unsaved. Open the same project in a private window, change the saved prompt and save. Reload the original window. The recovery panel names the draft’s base revision and the newer saved revision. Choose **Discard draft** to keep the newer version, or **Restore draft** to edit the older one. Check the private window to see the newer prompt is still saved. When you choose **Save storyboard** in the original window, confirm the replacement to create a revision from the restored draft. If another save arrives while you decide, review the updated choice.
 
 ## Production workspace
+
+### Replace a reference across a film
+
+In **Storyboard → Open library**, select the original picture and choose **Replace image everywhere**. Check the affected shot count, then upload a replacement or choose one from the library. Unlock any listed shots first. **Cancel** leaves the storyboard unchanged. Uploaded images stay in the library.
+
+Compare the pictures and choose **Apply replacement**. This updates matching project, scene and shot assignments while keeping picture order and overrides that use other images. Guided shots using the image are marked **Keep this shot when replanning**. Review any prompt text that describes the old picture.
+
+Choose **Close library → Save storyboard**, then **Generate → Generate film**. This renders every shot again without replanning. **Review & export** shows the previous cut during rendering. Once the new film is ready, choose **Play previous cut** to compare.
+
+### Edit individual references and shots
 
 From the repository root, run `npm.cmd ci && npm.cmd start` and open [the studio](http://127.0.0.1:4173). In **Storyboard**, choose **Open library** before adding a shot or next to the selected shot. Import a cyclist portrait, station interior and exterior. Give each a name, category and persistent details. The selected character’s card links to every shot using that image. Open **Advanced shot inputs** and assign a scene to record scene-specific changes.
 

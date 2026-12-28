@@ -102,7 +102,9 @@ export function FilmStudio({
     data: Record<string, unknown>;
     affected: NonNullable<FilmState["affected"]>;
   } | null>(null);
-  const [pending, setPending] = useState(false);
+  const [submission, setSubmission] = useState<"generate" | "edit">();
+  const pending = !!submission;
+  const starting = submission === "generate";
   const [correction, setCorrection] = useState<FilmState["correction"]>();
   const locked = new Set(board.shots.filter((s) => s.locked).map((s) => s.id));
   const [loaded, setLoaded] = useState(false);
@@ -151,7 +153,10 @@ export function FilmStudio({
   }, [latest, revision, onFirstCut, dirty]);
   const { unresolved } = film;
   const job = describeJob(film);
-  useEffect(() => setJobStatus(job.navigation), [job.navigation, setJobStatus]);
+  useEffect(
+    () => setJobStatus(starting ? "Starting film" : job.navigation),
+    [starting, job.navigation, setJobStatus],
+  );
   const retryable =
     latest?.status === "failed" &&
     !latest.repair &&
@@ -233,7 +238,7 @@ export function FilmStudio({
     onFailure: (error: unknown) => void | Promise<void> = (error) =>
       setError(String(error)),
   ) {
-    setPending(true);
+    setSubmission(data.action === undefined ? "generate" : "edit");
     setError("");
     try {
       if (data.action === "recheck") {
@@ -255,7 +260,7 @@ export function FilmStudio({
     } catch (e) {
       await onFailure(e);
     } finally {
-      setPending(false);
+      setSubmission(undefined);
     }
   }
   function generate(action?: "draft" | "review-draft" | number) {
@@ -473,7 +478,7 @@ export function FilmStudio({
       <Rendering
         viewPrompt={(index) => viewPrompt.current?.(index)}
         key={latest?.id}
-        visible={stage === "Generate"}
+        visible={stage === "Generate" && !starting}
         monitoring={monitoring}
         job={job}
         film={film}
@@ -486,7 +491,7 @@ export function FilmStudio({
           aria-label="Film generation"
           className="production-pane render-empty"
         >
-          <h2>Generate film</h2>
+          <h2>{starting ? "Starting film" : "Generate film"}</h2>
           <section className="film-summary" aria-label="Film summary">
             <strong>{projectName}</strong>
             <p>
@@ -611,11 +616,13 @@ export function FilmStudio({
                 cut && (
                   <div key={cut.id}>
                     <h2>
-                      {cut.pass === "draft"
-                        ? "Draft cut"
-                        : cut === current
-                          ? "Current cut"
-                          : "Last finished film"}
+                      {(starting || monitoring) && cut === current
+                        ? "Previous cut"
+                        : cut.pass === "draft"
+                          ? "Draft cut"
+                          : cut === current
+                            ? "Current cut"
+                            : "Last finished film"}
                     </h2>
                     <video
                       ref={cut === current ? player : undefined}
@@ -649,10 +656,10 @@ export function FilmStudio({
                         ? "Download draft"
                         : "Download film"}
                     </a>
-                    {cut.correctedFrom && (
+                    {(cut.correctedFrom || cut.previousFilmId) && (
                       <p>
                         <a
-                          href={`/api/films/${cut.correctedFrom}/media`}
+                          href={`/api/films/${cut.correctedFrom ?? cut.previousFilmId}/media`}
                           target="_blank"
                           rel="noreferrer"
                         >
@@ -829,7 +836,7 @@ export function FilmStudio({
       {bar &&
         createPortal(
           <>
-            {stage === "Generate" && latest && film.progress && (
+            {stage === "Generate" && !starting && latest && film.progress && (
               <FilmJob
                 key={latest.id}
                 viewPrompt={viewPrompt}
