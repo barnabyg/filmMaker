@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { h3Profile } from "../shared/h3.ts";
 import { openingProfile } from "../shared/opening.ts";
 import { CheckField } from "./CheckField.tsx";
@@ -11,14 +12,15 @@ import {
   type ReferenceCard,
   type Binding,
 } from "../shared/production.ts";
-import { ImagePicker, type useProjectImages } from "./ImagePicker.tsx";
+import { LibraryImport, type useLibraryImport } from "./LibraryImport.tsx";
+import type { useProjectImages } from "./ImagePicker.tsx";
 export function ReferenceLibrary({
   board,
   edit,
   assets,
   selected,
   select,
-  onError,
+  imports,
   selectShot,
   closeButton,
   close,
@@ -30,14 +32,18 @@ export function ReferenceLibrary({
   assets: ReturnType<typeof useProjectImages>;
   selected: string;
   select: (s: string) => void;
-  onError: (s: string) => void;
+  imports: ReturnType<typeof useLibraryImport>;
   selectShot: (id: string) => void;
   shot?: Shot;
   update: (s: Partial<Shot>) => void;
   closeButton: React.RefObject<HTMLButtonElement | null>;
   close: () => void;
 }) {
-  const scene = shot?.scene;
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
   const inputs = shot && effectiveInputs(board, shot);
   const roles: readonly Binding["role"][] =
     inputs?.profile === openingProfile.id && !shot?.continuation
@@ -75,15 +81,14 @@ export function ReferenceLibrary({
       : [],
   );
   return (
-    <aside
+    <dialog
+      ref={dialog}
       className="production-pane reference-library"
       aria-label="Reference library"
-      onKeyDown={(event) => {
-        if (
-          event.key === "Escape" &&
-          !event.currentTarget.querySelector("dialog[open]")
-        )
-          close();
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        close();
       }}
     >
       <div className="reference-heading">
@@ -92,19 +97,12 @@ export function ReferenceLibrary({
           Close library
         </button>
       </div>
-      <div className="library-import">
-        <ImagePicker
-          {...assets}
-          onError={onError}
-          selected=""
-          onSelect={(id) => {
-            if (id) select(id);
-          }}
-          importLabel="Import reference"
-          selectionLabel="Browse imported images"
-          previewLabel="Imported reference"
-        />
-      </div>
+      <p>
+        The planner reads names, persistent details and scene changes.
+        Categories organise images. Assign a shot role to send the renderer an
+        opening frame, character or setting.
+      </p>
+      <LibraryImport {...imports} />
       <div className="library-grid">
         {assets.images.map((i) => (
           <button
@@ -125,9 +123,13 @@ export function ReferenceLibrary({
         ))}
       </div>
       {asset && (
-        <div className="card-fields">
+        <div className="card-fields" key={selected}>
+          <img
+            className="opening-preview"
+            src={`${assets.endpoint}/${selected}`}
+            alt={card.name || asset.name}
+          />
           <ReplaceReference
-            key={selected}
             board={board}
             assets={assets}
             original={selected}
@@ -178,7 +180,6 @@ export function ReferenceLibrary({
           <label>
             Reference name
             <input
-              id="reference-name"
               value={card.name}
               maxLength={255}
               onChange={(e) => change({ name: e.target.value })}
@@ -209,20 +210,12 @@ export function ReferenceLibrary({
               onChange={(e) => change({ details: e.target.value })}
             />
           </CheckField>
-          {scene && (
-            <label>
-              Changes in {scene}
-              <textarea
-                maxLength={maxReferenceDetails}
-                value={card.scenes[scene] ?? ""}
-                onChange={(e) =>
-                  change({
-                    scenes: { ...card.scenes, [scene]: e.target.value },
-                  })
-                }
-              />
-            </label>
-          )}
+          <SceneChanges
+            card={card}
+            board={board}
+            current={shot?.scene}
+            change={change}
+          />
           <h3>Shots using this reference</h3>
           {affected.length ? (
             affected.map((index) => (
@@ -240,6 +233,65 @@ export function ReferenceLibrary({
           )}
         </div>
       )}
-    </aside>
+    </dialog>
+  );
+}
+
+function SceneChanges({
+  board,
+  card,
+  current,
+  change,
+}: {
+  board: Storyboard;
+  card: ReferenceCard;
+  current?: string;
+  change: (value: Partial<ReferenceCard>) => void;
+}) {
+  const choices = new Set([
+    ...Object.keys(card.scenes),
+    ...board.shots.flatMap((s) => (s.scene ? [s.scene] : [])),
+    ...Object.keys(board.scenes ?? {}),
+  ]);
+  const [name, setName] = useState(
+    current || Object.keys(card.scenes)[0] || "",
+  );
+  const scene = name.trim();
+  const invalid =
+    Object.hasOwn(Object.prototype, scene) || scene === "prototype";
+  return (
+    <>
+      <label>
+        Scene for changes
+        <input
+          list="reference-scenes"
+          maxLength={255}
+          placeholder="Choose or enter a scene name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+      <datalist id="reference-scenes">
+        {[...choices].map((choice) => (
+          <option key={choice} value={choice} />
+        ))}
+      </datalist>
+      {invalid ? (
+        <p role="alert">Choose another scene name.</p>
+      ) : (
+        scene && (
+          <label>
+            Changes in {scene}
+            <textarea
+              maxLength={maxReferenceDetails}
+              value={card.scenes[scene] ?? ""}
+              onChange={(e) =>
+                change({ scenes: { ...card.scenes, [scene]: e.target.value } })
+              }
+            />
+          </label>
+        )
+      )}
+    </>
   );
 }

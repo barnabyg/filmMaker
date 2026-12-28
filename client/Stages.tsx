@@ -9,6 +9,7 @@ export function useStages() {
   const [testing, setTesting] = useState(false);
   const [cut, setCut] = useState<Cut>();
   const [jobStatus, setJobStatus] = useState("");
+  const [librarySlot, setLibrarySlot] = useState<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   function navigate(next: Stage) {
     select(next);
@@ -25,6 +26,7 @@ export function useStages() {
     setCut,
     jobStatus,
     setJobStatus,
+    librarySlot,
     header: (
       <>
         <nav aria-label="Project stages">
@@ -44,6 +46,7 @@ export function useStages() {
             </button>
           ))}
         </nav>
+        <div className="library-slot" ref={setLibrarySlot} />
         <button
           type="button"
           ref={trigger}
@@ -63,5 +66,5 @@ export function useStages() {
 }
 export type Navigation = Pick<
   ReturnType<typeof useStages>,
-  "stage" | "navigate" | "cut" | "setCut" | "setJobStatus"
+  "stage" | "navigate" | "cut" | "setCut" | "setJobStatus" | "librarySlot"
 >;

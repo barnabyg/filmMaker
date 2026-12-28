@@ -39,6 +39,23 @@ export function useProjectImages(
       ),
   };
 }
+export async function uploadImage(
+  endpoint: string,
+  file: File,
+): Promise<ImageAsset> {
+  const res = await fetch(
+    `${endpoint}?${new URLSearchParams({ name: file.name })}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file,
+    },
+  );
+  const asset = await res.json();
+  if (!res.ok) throw Error(asset.error);
+  return asset;
+}
+
 export function ImagePicker({
   endpoint,
   images,
@@ -79,16 +96,7 @@ export function ImagePicker({
             onUploading?.(true);
             onError("");
             try {
-              const res = await fetch(
-                `${endpoint}?${new URLSearchParams({ name: file.name })}`,
-                {
-                  method: "POST",
-                  headers: { "Content-Type": "application/octet-stream" },
-                  body: file,
-                },
-              );
-              const asset = await res.json();
-              if (!res.ok) throw Error(asset.error);
+              const asset = await uploadImage(endpoint, file);
               onImport(asset);
               onSelect(asset.id);
             } catch (error) {

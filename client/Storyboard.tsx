@@ -14,7 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   blankShot,
   blankStoryboard,
@@ -29,6 +29,7 @@ import {
 import type { Take } from "../shared/types.ts";
 import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
+import { useLibraryImport } from "./LibraryImport.tsx";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
 import { h3Profile } from "../shared/h3.ts";
@@ -124,11 +125,11 @@ export function Storyboard({
   function closeLibrary() {
     flushSync(() => {
       setLibraryOpen(false);
-      setPreview("shot");
     });
-    libraryTrigger.current?.focus();
+    libraryTrigger.current?.focus({ preventScroll: true });
   }
   const [assetId, setAsset] = useState("");
+  const imports = useLibraryImport(assets, setAsset);
   const [failedReference, setFailedReference] = useState("");
   function showReference(id: string) {
     setFailedReference("");
@@ -294,10 +295,6 @@ export function Storyboard({
   function returnToStoryboard() {
     flushSync(() => navigate("Storyboard"));
     if (draft) restoreRef.current?.focus();
-    else if (libraryOpen)
-      (
-        document.getElementById("reference-name") ?? closeButton.current
-      )?.focus();
     else if (shot) focusEditor();
     else firstShotRef.current?.focus();
   }
@@ -530,7 +527,7 @@ export function Storyboard({
       if (target.scene) setScope(`scene:${target.scene}`);
       else if (target.scope) setScope(target.scope);
       if (target.assetId) {
-        showReference(target.assetId);
+        setAsset(target.assetId);
       }
     });
     let field =
@@ -594,8 +591,7 @@ export function Storyboard({
   const take = shot && shotTakes.get(shot.id);
   const readyTake = take?.status === "ready" ? take : undefined;
   const previewUrl = useMemo(() => cutPreview(cut), [cut]);
-  const picture =
-    libraryOpen && assetId ? assetId : (resolved?.references[0]?.imageId ?? "");
+  const picture = resolved?.references[0]?.imageId ?? "";
   function referenceName(id: string) {
     return (
       board.library?.[id]?.name ||
@@ -658,21 +654,23 @@ export function Storyboard({
       Check storyboard
     </button>
   );
+  function openLibrary(trigger: HTMLButtonElement) {
+    libraryTrigger.current = trigger;
+    setAsset(
+      (editing && resolved?.references[0]?.imageId) ||
+        assetId ||
+        assets.images[0]?.id ||
+        "",
+    );
+    setLibraryOpen(true);
+  }
   const references = (
     <div className="reference-heading">
       <strong>References</strong>
       <button
         type="button"
-        ref={libraryTrigger}
-        onClick={() => {
-          flushSync(() => {
-            showReference(
-              resolved?.references[0]?.imageId ?? (shot ? "" : assetId),
-            );
-            setLibraryOpen(true);
-          });
-          closeButton.current?.focus();
-        }}
+        aria-haspopup="dialog"
+        onClick={(event) => openLibrary(event.currentTarget)}
       >
         Open library
       </button>
@@ -685,6 +683,36 @@ export function Storyboard({
   );
   const content = (
     <section className="production storyboard">
+      {navigation.librarySlot &&
+        createPortal(
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            disabled={disabled}
+            onClick={(event) => openLibrary(event.currentTarget)}
+          >
+            References
+          </button>,
+          navigation.librarySlot,
+        )}
+      {libraryOpen && (
+        <ReferenceLibrary
+          closeButton={closeButton}
+          close={closeLibrary}
+          board={board}
+          edit={edit}
+          assets={assets}
+          selected={assetId}
+          select={setAsset}
+          selectShot={openShot}
+          imports={imports}
+          shot={editing ? shot : undefined}
+          update={(changes) => {
+            setScope("shot");
+            updateShot(changes);
+          }}
+        />
+      )}
       {draft && (editing || stage === "Brief") && (
         <section aria-label="Storyboard draft">
           <p aria-live="polite">
@@ -981,7 +1009,6 @@ export function Storyboard({
           <fieldset hidden={!editing} disabled={disabled}>
             <aside
               className="production-pane production-inspector"
-              hidden={libraryOpen}
               aria-label="Storyboard inspector"
             >
               {!shot && (
@@ -1161,24 +1188,6 @@ export function Storyboard({
                 </div>
               )}
             </aside>
-            {libraryOpen && (
-              <ReferenceLibrary
-                closeButton={closeButton}
-                close={closeLibrary}
-                board={board}
-                edit={edit}
-                assets={assets}
-                selected={assetId}
-                select={showReference}
-                selectShot={openShot}
-                onError={setError}
-                shot={shot}
-                update={(changes) => {
-                  setScope("shot");
-                  updateShot(changes);
-                }}
-              />
-            )}
           </fieldset>
           <fieldset disabled={disabled && stage !== "Generate"}>
             <section className="production-pane project-settings">

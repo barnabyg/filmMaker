@@ -165,7 +165,7 @@
 .production-tools > fieldset:first-child:not([hidden]) {
   margin-bottom: 16px;
 }
-header nav + button {
+.library-slot {
   margin-left: auto;
 }
 header nav {
@@ -244,7 +244,7 @@ header nav small:not(:empty) {
   }
 }
 @media (max-width: 959px) {
-  header nav + button {
+  .library-slot {
     margin-left: 0;
   }
 }

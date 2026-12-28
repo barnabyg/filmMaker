@@ -555,6 +555,7 @@ test("a reference card correction opens the card with the overlong details", asy
     .getByLabel("Import reference")
     .setInputFiles("examples/cyclist/rider.jpg");
   await page.getByLabel("Reference name").fill("Rider");
+  await page.keyboard.press("Escape");
   await reopenWithLegacyData(page, (board) => {
     const card = Object.values(board.library ?? {})[0];
     card.details = "x".repeat(12001);
@@ -567,6 +568,7 @@ test("a reference card correction opens the card with the overlong details", asy
   await expect(details).toHaveAttribute("maxlength", "12000");
   await expect(details).toHaveAccessibleDescription(/12000/);
   await details.fill("Yellow raincoat");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Check storyboard" }).click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "1 shots ready",

@@ -152,7 +152,7 @@ export function ReferenceCreator({
           </div>
           {!open ? (
             <p>
-              Import a character and a setting in Storyboard or create the
+              Import a character and a setting in References or create the
               missing {existing ? "image" : "images"} with Wan 2.2.
             </p>
           ) : (

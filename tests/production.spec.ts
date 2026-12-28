@@ -322,25 +322,26 @@ test("a long reference library keeps the last keyboard selection, preview and ge
         expect(
           await page.evaluate(() => document.documentElement.scrollHeight),
         ).toBe(viewport.height);
-        for (const control of [
-          button("Close library"),
-          button("Save storyboard"),
-          button("Save & continue to render"),
-          button("Check storyboard"),
-          page
-            .getByLabel("Preview of shot 1")
-            .getByRole("img", { name: "Station 20.png" }),
-        ])
-          await expect(control).toBeInViewport({ ratio: 1 });
+        await expect(button("Close library")).toBeInViewport({ ratio: 1 });
+        await expect(
+          page.getByRole("img", { name: "Station 20.png" }),
+        ).toBeInViewport({ ratio: 1 });
       }
       await page.screenshot({
         path: info.outputPath(`library-${viewport.width}.png`),
       });
     }
+    await button("Close library").click();
+    for (const action of [
+      "Save storyboard",
+      "Save & continue to render",
+      "Check storyboard",
+    ])
+      await expect(button(action)).toBeVisible();
     await button("Generate").press("Enter");
     await expect(button("Generate film")).toBeDisabled();
     await button("Go to storyboard").press("Enter");
-    await expect(name).toBeFocused();
+    await button("Open library").click();
     await expect(name).toHaveValue("Station 20.png");
     await expect(button("Station 20.png")).toHaveAttribute(
       "aria-pressed",
