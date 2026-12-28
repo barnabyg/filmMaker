@@ -205,6 +205,37 @@ test("a silent audio stream warns without blocking approval when review is skipp
   await expect(pirateFinal(dir, env, draft)).rejects.toThrow(/already/);
 });
 
+test("an interrupted optional review preserves the verified draft and requires explicit approval", async ({
+  services,
+}, info) => {
+  services.reply = piratePlan;
+  const { generator, planner } = services;
+  const env = {
+    backend: generator.url,
+    planner,
+    skipReview: true,
+    filmTimeoutMs: 45000,
+  };
+  const dir = info.outputPath("interrupted");
+  await pirateClips(generator);
+  await pirateDraft(dir, env);
+  const file = path.join(dir, "draft.json");
+  const draft = JSON.parse(await readFile(file, "utf8"));
+  // Simulate stopping the process between saving the export and its score.
+  await writeFile(file, JSON.stringify({ ...draft, reviewStatus: "pending" }));
+  await expect(pirateFinal(dir, env)).rejects.toThrow(/approval/);
+  expect(generator.submissions).toHaveLength(6);
+  const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "motion");
+  for (const n of [7, 8, 9, 10]) generator.outputOverrides.set(n, final);
+  await pirateFinal(dir, env, draft);
+  const report = JSON.parse(
+    await readFile(path.join(dir, "study.json"), "utf8"),
+  );
+  expect(report.decision).toBe("completed with warnings");
+  expect(report.warnings).toContain("draft · Review interrupted.");
+  expect(generator.submissions).toHaveLength(10);
+});
+
 const scored = test.extend<{
   env: Parameters<typeof pirateDraft>[1];
   observer: {

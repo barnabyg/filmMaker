@@ -5,7 +5,7 @@ import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { cutTimeline, type Cut, type FilmState } from "../shared/film.ts";
 import { h3Graph, h3Loaders } from "../server/h3.ts";
-import { reportPirate } from "./pirate-report.ts";
+import { reportPirate, pirateWarnings } from "./pirate-report.ts";
 import { runQualification } from "../tests/run-qualification.ts";
 import { startStudio, fixtureVision } from "../tests/studio.ts";
 import { pirateVersion } from "./temporal.ts";
@@ -41,7 +41,7 @@ interface Draft {
   takes: Take[];
   status: string;
   scoreSha256?: string;
-  reviewStatus?: "skipped" | "unavailable" | "completed";
+  reviewStatus?: "skipped" | "unavailable" | "completed" | "pending";
   warnings?: string[];
   repairedShot?: number;
   submissions: Awaited<ReturnType<typeof h3Submission>>[];
@@ -131,7 +131,9 @@ async function loadDraft(dir: string) {
   checkSubmissions(draft);
   if (
     !draft.scoreSha256 &&
-    (draft.reviewStatus === "skipped" || draft.reviewStatus === "unavailable")
+    (draft.reviewStatus === "skipped" ||
+      draft.reviewStatus === "unavailable" ||
+      draft.reviewStatus === "pending")
   )
     return { draft, score: undefined, digest: undefined };
   const raw = await readFile(path.join(dir, "draft-score.json"));
@@ -256,11 +258,7 @@ export async function pirateFinal(
   const review = {
     cutId: draft.cut.id,
     sha256: approved.sha256,
-    warnings: [
-      ...(draft.warnings ?? []),
-      ...(score?.failed ?? []),
-      ...(score?.unresolved ?? []),
-    ],
+    warnings: pirateWarnings(draft, score),
     scoreSha256: digest,
   };
   await access(path.join(dir, "library", "library.sqlite"));
@@ -578,6 +576,10 @@ async function run(
     checkSubmissions({ cut, takes, submissions: media.submissions });
     await save(dir, `${pass}.json`, {
       status: draft ? "delivered" : "awaiting review",
+      reviewStatus:
+        environment.skipReview && !environment.reviewStartupError
+          ? "skipped"
+          : "pending",
       warnings:
         media.peakDb > -50
           ? []

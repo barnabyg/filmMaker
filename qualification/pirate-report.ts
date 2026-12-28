@@ -5,6 +5,18 @@ import type { Take } from "../shared/types.ts";
 
 const read = async (file: string) => JSON.parse(await readFile(file, "utf8"));
 
+export function pirateWarnings(
+  run: { warnings?: string[]; reviewStatus?: string },
+  score?: { failed: string[]; unresolved: string[] },
+) {
+  return [
+    ...(run.warnings ?? []),
+    ...(run.reviewStatus === "pending" ? ["Review interrupted."] : []),
+    ...(score?.failed ?? []),
+    ...(score?.unresolved ?? []),
+  ];
+}
+
 // A resumed final can report the same take twice. Only charge its source
 // frames once, while keeping both attempts and their elapsed times.
 export async function reportPirate(dir: string) {
@@ -33,6 +45,7 @@ export async function reportPirate(dir: string) {
         const scoreName = `${pass}-score.json`;
         const score =
           run.reviewStatus !== "skipped" &&
+          run.reviewStatus !== "pending" &&
           !run.evaluationError &&
           run.sha256 &&
           name === `${pass}.json` &&
@@ -78,12 +91,9 @@ export async function reportPirate(dir: string) {
           repairedShot: run.repairedShot,
           outcome: score?.verdict ?? (run.sha256 ? "unscored" : run.status),
           technical: run.sha256 ? "verified" : run.status,
-          reviewStatus: run.reviewStatus,
-          warnings: [
-            ...(run.warnings ?? []),
-            ...(score?.failed ?? []),
-            ...(score?.unresolved ?? []),
-          ],
+          reviewStatus:
+            run.reviewStatus === "pending" ? "interrupted" : run.reviewStatus,
+          warnings: pirateWarnings(run, score),
           elapsedMs: elapsed,
           exceptionSeconds: run.exceptionSeconds,
           evaluationMs: evaluation,
