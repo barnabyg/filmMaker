@@ -461,7 +461,7 @@ export function Storyboard({
       );
       setProposedIndex(0);
       setProposal({ ...result, base: board, id: crypto.randomUUID() });
-      navigate("Storyboard");
+      navigation.navigateIfUnchanged("Storyboard");
       setStatus("Review the proposed changes");
     } catch (e) {
       // A failed batch may already have added stills. Keep the submitted
@@ -1408,7 +1408,7 @@ export function Storyboard({
                       return;
                     clearMatchingDraft();
                     setDirty(false);
-                    navigate("Generate");
+                    navigation.navigateIfUnchanged("Generate");
                   } else if (disabled || dirty || proposal) return;
                   invalidate();
                   setBoard(next);

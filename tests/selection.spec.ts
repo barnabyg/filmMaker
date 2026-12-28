@@ -233,7 +233,19 @@ test("Create plans the workshop from only the selected photographs after reopeni
   await expect(page.getByText(/Protected shot 1 keeps/)).toContainText(
     "Exterior.png",
   );
+  await page.route("**/storyboard/plan", async (route) => {
+    await button("Review & export").click();
+    await route.continue();
+  });
   await button("Propose changes").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Review the proposed changes",
+  );
+  await expect(button("Review & export")).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
+  await button("Review proposal").click();
   await expect(review).toContainText("Sarah approaches");
   expect(sent.at(-1)).toEqual(["Interior.png", "Sarah.png"]);
   expect(studio.generator.submissions).toHaveLength(0);

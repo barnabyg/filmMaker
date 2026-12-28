@@ -69,7 +69,23 @@ test("first cut respects a deselected setting after restart and generates only t
     return plan(req);
   };
   await page.getByRole("radio", { name: "Make a first cut" }).check();
+  let delayed = false;
+  await page.route("**/films", async (route) => {
+    if (!delayed && route.request().method() === "POST") {
+      delayed = true;
+      await button("Review & export").click();
+    }
+    await route.continue();
+  });
   await button("Render draft").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await expect(button("Review & export")).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
+  await button("Render").click();
   const job = page.getByLabel("Film job", { exact: true });
   await expect(job).toContainText(/Setting.*Station.*generation is off/);
   expect(studio.generator.submissions).toHaveLength(0);

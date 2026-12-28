@@ -24,11 +24,18 @@ export function useStages(resume: ProjectSummary["resume"] = "setup") {
   const [jobStatus, setJobStatus] = useState("");
   const [librarySlot, setLibrarySlot] = useState<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const visit = useRef(0);
+  const submittedFrom = visit.current;
+  function navigateIfUnchanged(next: Stage) {
+    if (submittedFrom === visit.current) navigate(next);
+  }
   function navigate(next: Stage) {
+    visit.current++;
     select(next);
     setTesting(false);
   }
   function toggleTest() {
+    visit.current++;
     select(selected);
     setTesting(!testing);
     if (testing) trigger.current?.focus();
@@ -36,6 +43,7 @@ export function useStages(resume: ProjectSummary["resume"] = "setup") {
   return {
     stage: testing ? ("Standalone test render" as const) : selected,
     navigate,
+    navigateIfUnchanged,
     cut,
     setCut,
     jobStatus,
@@ -80,5 +88,11 @@ export function useStages(resume: ProjectSummary["resume"] = "setup") {
 }
 export type Navigation = Pick<
   ReturnType<typeof useStages>,
-  "stage" | "navigate" | "cut" | "setCut" | "setJobStatus" | "librarySlot"
+  | "stage"
+  | "navigate"
+  | "navigateIfUnchanged"
+  | "cut"
+  | "setCut"
+  | "setJobStatus"
+  | "librarySlot"
 >;
