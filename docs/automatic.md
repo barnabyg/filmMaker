@@ -1,5 +1,7 @@
 # Automatic first cuts
 
+This page describes the existing draft promotion safeguards. The [planned unattended direct final](adr/0002-use-demonstrated-capabilities.md#what-counts-as-delivery) skips the draft and has a separate delivery test. Its results cannot qualify draft promotion.
+
 **No live combination is qualified.** The [paired study](h3-pairs-3090.md) could not establish whether a successful draft predicts a usable final. The [saved-footage checks](evaluator-reliability.md) measure individual events. They cannot qualify a complete unattended film. The separate direct-final qualification proposed in [#89](https://github.com/barnabyg/filmMaker/issues/89) remains pending.
 
 ## Check the available modes

@@ -1,5 +1,7 @@
 # filmMaker application plan
 
+Follow the [decision on model capabilities and delivery](adr/0002-use-demonstrated-capabilities.md) for new work. Use [the camera guide](camera-directions.md) when translating a storyboard into workflow inputs.
+
 filmMaker turns a scenario into an editable sequence of shots, renders them through a local video generator, and assembles a playable film. The unit of editing is a **shot**. Each render of that shot is a **take**. A cut of the film records which take to play for each shot, in what order, and where to trim it. This lets you spend an evening fixing five seconds of footage while keeping everything you liked.
 
 ## From scenario to first cut
