@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { runQualification } from "./run-qualification.ts";
+import { reportPirate } from "../qualification/pirate-report.ts";
 import { assessTimeline, type Evidence } from "../qualification/temporal.ts";
 import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -20,6 +21,28 @@ import {
   plan,
   beats,
 } from "./planning-fixture.ts";
+
+test("a cancelled study remains distinct from a technical failure, even for a legacy attempt", async () => {
+  const dir = test.info().outputPath("cancelled");
+  await mkdir(dir);
+  await writeFile(
+    path.join(dir, "draft.json"),
+    JSON.stringify({
+      startedAt: 1000,
+      elapsedMs: 100,
+      interventions: 0,
+      status: "failed",
+      cut: { status: "cancelled" },
+      takes: [],
+      videoRenders: 0,
+    }),
+  );
+  expect(await reportPirate(dir)).toMatchObject({
+    decision: "cancelled",
+    attempts: [{ outcome: "cancelled", technical: "cancelled" }],
+    deliveredSeconds: 0,
+  });
+});
 
 test("retry failed prompt writing with the original outline and stills only", async ({
   services,

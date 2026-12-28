@@ -603,7 +603,11 @@ async function run(
       snapshotError,
       costIncomplete: evidence.costIncomplete || !!snapshotError,
       status:
-        cut?.pauseRequested || cut?.status === "review" ? "paused" : "failed",
+        cut?.status === "cancelled"
+          ? "cancelled"
+          : cut?.pauseRequested || cut?.status === "review"
+            ? "paused"
+            : "failed",
       error: error instanceof Error ? error.message : String(error),
     });
     await reportPirate(dir);

@@ -42,6 +42,9 @@ export async function reportPirate(dir: string) {
       if (files.includes(`${pass}.json`)) reports.push(`${pass}.json`);
       for (const name of reports) {
         const run = await read(path.join(folder, name));
+        // Earlier drivers grouped cancellations with failed exports.
+        const status =
+          run.cut?.status === "cancelled" ? "cancelled" : run.status;
         const scoreName = `${pass}-score.json`;
         const score =
           run.reviewStatus !== "skipped" &&
@@ -92,8 +95,8 @@ export async function reportPirate(dir: string) {
           retry:
             !!run.previousAttempt || (pass === "final" && name !== reports[0]),
           repairedShot: run.repairedShot,
-          outcome: score?.verdict ?? (run.sha256 ? "unscored" : run.status),
-          technical: run.sha256 ? "verified" : run.status,
+          outcome: score?.verdict ?? (run.sha256 ? "unscored" : status),
+          technical: run.sha256 ? "verified" : status,
           reviewStatus:
             run.reviewStatus === "pending" ? "interrupted" : run.reviewStatus,
           warnings: pirateWarnings(run, score),
