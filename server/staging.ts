@@ -2,6 +2,7 @@ import { views, type Storyboard } from "../shared/storyboard.ts";
 import type { cutTimeline } from "../shared/film.ts";
 import { parseFacts, StoryboardError } from "./storyboard.ts";
 import type { Beat } from "./timed-plan.ts";
+import { includesPhrase } from "./phrases.ts";
 
 export const kinds = ["action", "change", "prepare", "use", "reveal"] as const;
 
@@ -89,16 +90,6 @@ export function readMoments(
       `These moments need ${shortest}–${longest} s. Adjust the number of shots for ${board.brief.runtime} s without combining changes and use.`,
     );
   return result;
-}
-
-export function words(text: string) {
-  return text
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-export function includesPhrase(source: string, excerpt: string) {
-  return ` ${words(source)} `.includes(` ${words(excerpt)} `);
 }
 
 // For a brief ending in an explicit discovery, catch the same distinctive
