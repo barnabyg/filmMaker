@@ -44,7 +44,7 @@ test("cyclist delivers one unattended direct final without review or a draft", a
     return result;
   };
 
-  const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "red");
+  const final = await h3Clip(info.outputPath("f.mp4"), "512x288", "red");
   for (let n = 2; n <= 5; n++) generator.outputOverrides.set(n, final);
   const dir = info.outputPath("study");
   const result = await qualifyLongFilm(dir, "cyclist", {
@@ -70,9 +70,11 @@ test("cyclist delivers one unattended direct final without review or a draft", a
         board: { brief: { runtime: 40 } },
       },
     },
-    final: { media: { width: 1024, height: 576, frames: 960 } },
+    final: { media: { width: 512, height: 288, frames: 960 } },
   });
   expect(generator.submissions).toHaveLength(5);
+  for (const graph of generator.submissions.slice(1))
+    expect(graph["136"].inputs).toMatchObject({ width: 512, height: 288 });
   expect(frameNumbers(info.outputPath("study", "final.mp4"))).toHaveLength(960);
   expect(
     JSON.parse(await readFile(info.outputPath("study", "result.json"), "utf8")),
@@ -158,17 +160,22 @@ test("courier preserves speech and transfer in a single 60-second direct pass", 
 }, info) => {
   await courier(services, info);
   const { generator, planner } = services;
-  const result = await qualifyLongFilm(info.outputPath("study"), "courier", {
-    backend: generator.url,
-    planner,
-    filmTimeoutMs: 60000,
-  });
+  const result = await qualifyLongFilm(
+    info.outputPath("study"),
+    "courier",
+    {
+      backend: generator.url,
+      planner,
+      filmTimeoutMs: 60000,
+    },
+    "high",
+  );
   expect(result).toMatchObject({
     status: "delivered",
     videoRenders: 6,
     generatedSeconds: 60.75,
     deliveredSeconds: 60,
-    final: { media: { frames: 1440 } },
+    final: { media: { width: 1024, height: 576, frames: 1440 } },
     state: {
       current: {
         board: {
@@ -263,11 +270,16 @@ test("an interrupted long film keeps accepted jobs separate from verified delive
   const { generator, planner } = services;
   generator.faults.holdHistory = 3;
   try {
-    const result = await qualifyLongFilm(info.outputPath("study"), "courier", {
-      backend: generator.url,
-      planner,
-      filmTimeoutMs: 15000,
-    });
+    const result = await qualifyLongFilm(
+      info.outputPath("study"),
+      "courier",
+      {
+        backend: generator.url,
+        planner,
+        filmTimeoutMs: 15000,
+      },
+      "high",
+    );
     expect(result).toMatchObject({
       status: "interrupted",
       interventions: null,

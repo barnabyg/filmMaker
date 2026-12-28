@@ -40,8 +40,11 @@ export async function firstCut(
   name: string,
   scenario: string,
   mode: string,
-  timeoutMs?: number,
-  runtime?: number,
+  options: {
+    timeoutMs?: number;
+    runtime?: number;
+    format?: { preset: "wide" | "wide-large"; width: number; height: number };
+  } = {},
 ) {
   return withBrowser(async (page) => {
     await page.goto(url);
@@ -49,10 +52,18 @@ export async function firstCut(
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Brief", exact: true }).click();
     await page.getByLabel("Scenario").fill(scenario);
-    if (runtime !== undefined)
-      await page.getByLabel("Target runtime").fill(String(runtime));
+    if (options.runtime !== undefined)
+      await page.getByLabel("Target runtime").fill(String(options.runtime));
     await page.getByLabel("First cut mode").selectOption({ label: mode });
-    return submitFilm(page, "Make first cut", timeoutMs);
+    if (options.format) {
+      const { preset, width, height } = options.format;
+      await page.getByText("Film format", { exact: true }).click();
+      await page.getByLabel("Generation quality").selectOption(preset);
+      await expect(page.getByLabel("First cut settings")).toContainText(
+        `Final ${width} × ${height}`,
+      );
+    }
+    return submitFilm(page, "Make first cut", options.timeoutMs);
   });
 }
 

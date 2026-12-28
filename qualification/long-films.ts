@@ -21,7 +21,10 @@ import type { Cut, FilmState } from "../shared/film.ts";
 import type { Take } from "../shared/types.ts";
 import type { ImageAsset } from "../shared/opening.ts";
 
-const finalSize = { width: 1024, height: 576, fps: 24 };
+const formats = {
+  low: { preset: "wide", width: 512, height: 288 },
+  high: { preset: "wide-large", width: 1024, height: 576 },
+} as const;
 const briefs = {
   cyclist: {
     seconds: 40,
@@ -47,14 +50,19 @@ function stoppedStatus(job?: Cut) {
 }
 
 async function verify(
-  dir: string,
-  url: string,
-  backend: string,
-  jobId: number,
-  seconds: number,
+  study: {
+    dir: string;
+    url: string;
+    backend: string;
+    jobId: number;
+    seconds: number;
+    format: (typeof formats)[keyof typeof formats];
+  },
   state: FilmState,
   takes: Take[],
 ) {
+  const { dir, url, backend, jobId, seconds, format } = study;
+  const finalSize = { width: format.width, height: format.height, fps: 24 };
   const { current } = state;
   if (!current || current.id !== jobId || state.latest?.id !== jobId)
     throw Error("Missing original direct final.");
@@ -92,6 +100,7 @@ async function verify(
     const submissions = [];
     for (const take of takes) {
       expect(take.draftTakeId).toBeUndefined();
+      expect(take.settings).toMatchObject(finalSize);
       submissions.push(await h3Submission(page, backend, take));
     }
     return { final: { cutId: current.id, ...media }, submissions };
@@ -102,7 +111,9 @@ export async function qualifyLongFilm(
   dir: string,
   name: keyof typeof briefs,
   mode: "live" | Fixture,
+  quality: keyof typeof formats = "low",
 ) {
+  const format = formats[quality];
   const fixture = mode === "live" ? undefined : mode;
   if (
     fixture &&
@@ -134,6 +145,7 @@ export async function qualifyLongFilm(
     name,
     scenario,
     seconds,
+    format,
     environment,
     state,
     takes,
@@ -191,14 +203,11 @@ export async function qualifyLongFilm(
     });
     if (!fixture) await requireManagedPlanner(app.url);
     // firstCut closes Chrome as soon as the studio accepts the job.
-    const job = await firstCut(
-      app.url,
-      name,
-      scenario,
-      "Direct final",
-      fixture?.filmTimeoutMs,
-      seconds,
-    );
+    const job = await firstCut(app.url, name, scenario, "Direct final", {
+      timeoutMs: fixture?.filmTimeoutMs,
+      runtime: seconds,
+      format,
+    });
     accepted = job;
     const project = `${app.url}/api/projects/${job.projectId}`;
     await writeFile(
@@ -217,11 +226,7 @@ export async function qualifyLongFilm(
       throw Error(latest?.error ?? latest?.status ?? "Missing job");
     expect(latest.board.brief.scenario).toBe(scenario);
     const media = await verify(
-      dir,
-      app.url,
-      backend,
-      job.id,
-      seconds,
+      { dir, url: app.url, backend, jobId: job.id, seconds, format },
       state,
       takes,
     );

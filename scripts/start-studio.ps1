@@ -1,10 +1,11 @@
 #Requires -Version 7.0
-param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [ValidateSet('Development','Full','Temporal','Motion','Isolated','Scoring','RecordedScoring','Identity','IdentityReplay','Intervals')][string]$Reliability, [switch]$Pirate, [string]$ApprovePirate, [string]$RetryPirate, [string]$RepairPirate, [string]$ReplayPirate, [ValidateSet('Both','Cyclist','Courier')][string]$LongFilms)
+param([switch]$WithComfyUI, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [ValidateSet('Development','Full','Temporal','Motion','Isolated','Scoring','RecordedScoring','Identity','IdentityReplay','Intervals')][string]$Reliability, [switch]$Pirate, [string]$ApprovePirate, [string]$RetryPirate, [string]$RepairPirate, [string]$ReplayPirate, [ValidateSet('Both','Cyclist','Courier')][string]$LongFilms, [switch]$HighResolution)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $actions = @($Pirate, $ApprovePirate, $RetryPirate, $RepairPirate, $ReplayPirate) | Where-Object { $_ }
 $pirateMode = [bool]$actions
+if ($HighResolution -and !$LongFilms) { throw 'Use -HighResolution only with -LongFilms.' }
 if ($LongFilms -and ($pirateMode -or $ScoreH3Pairs -or $CalibrateReview -or $Reliability -or $WithReview)) { throw 'Run the long films separately from other studies.' }
 if ($LongFilms) { $WithComfyUI = $true }
 if ($pirateMode -and ($ScoreH3Pairs -or $CalibrateReview -or $Reliability -or @($actions).Count -gt 1)) { throw 'Choose one pirate action.' }
@@ -35,6 +36,7 @@ $env:Path = (Split-Path $nodePath -Parent) + [IO.Path]::PathSeparator + $env:Pat
 if ($LongFilms) {
     $env:FILMMAKER_MANAGE_QWEN = '1'
     $env:PLAYWRIGHT_CHANNEL = 'chrome'
+    $env:FILMMAKER_LONG_QUALITY = if ($HighResolution) { 'high' } else { 'low' }
     $env:FILMMAKER_LONG_CASE = (Get-Culture).TextInfo.ToTitleCase($LongFilms.ToLowerInvariant())
     & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -LongFilms
     exit 0

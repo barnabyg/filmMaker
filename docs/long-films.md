@@ -2,6 +2,16 @@
 
 [Issue #89](https://github.com/barnabyg/filmMaker/issues/89) exercises **Direct final** through the studio. The job runs after Chrome closes. A fresh browser plays and downloads the completed film. The [delivery criteria](adr/0002-use-demonstrated-capabilities.md#what-counts-as-delivery) separate technical verification from story observations. There is no draft, scoring step, approval, automatic retake or promotion. Automatic remains unqualified.
 
+## Choosing a test resolution
+
+Start with the question the test needs to answer.
+
+- **Did filmMaker preserve the brief, send the intended inputs, recover an accepted job or assemble the right frames?** Use controlled studio tests or existing footage wherever possible.
+- **Does the workflow complete with a real generator?** Use 512 × 288 by default. This exercises the same Direct final path, including the full shot lengths, audio, browser closure, download and decode. There is no draft or promotion. Check the requested size in the submitted graphs as well as the export.
+- **Can this workstation deliver at a particular size, how long will that take, or what does the finished film look like at that size?** Run at that resolution. A larger screenshot alone does not justify the cost. Changing resolution can change framing and action timing even with identical seeds.
+
+In the [paired RTX 3090 study](h3-pairs-3090.md), 243-frame H3 renders averaged 2m 45s at 512 × 288 and 21m 56s at 1024 × 576. Both used nearly all 24 GiB. The smaller size saved time. It did not establish that the larger job would behave identically. Record creative limitations separately from software defects.
+
 ## Launch from the repository root
 
 Follow the [workstation setup](pirate.md#prepare-the-workstation) on Windows 11. Use PowerShell 7, Node 24.24+, installed npm dependencies, Chrome, FFmpeg and FFprobe. Reserve the 24 GiB RTX 3090 for several hours. Configure the dedicated portable ComfyUI with Wan still and H3 weights, leave its queue empty and leave port 5001 free for managed Qwen4. The launcher uses the configured installation on loopback port 8189 and stops the services it starts.
@@ -10,12 +20,14 @@ Follow the [workstation setup](pirate.md#prepare-the-workstation) on Windows 11.
 pwsh -File ./scripts/start-studio.ps1 -LongFilms Both
 ```
 
-This spends real GPU time. The driver creates an empty private library for each scenario, sets **Target runtime**, enters the text below in **Scenario** and chooses **Direct final**. It leaves the project workflow at its default and supplies no pictures, style, shot list, prompt changes or model directions.
+This spends real GPU time. It selects **Direct final** and the **Draft · 512 × 288** generation quality in **Film format**. The quality label sets the pixel dimensions independently of the delivery mode. Append `-HighResolution` to request **High · 1024 × 576** for the selected trials. This choice only affects the study.
+
+The driver creates an empty private library for each scenario, sets **Target runtime** and enters the text below in **Scenario**. It leaves the project workflow at its default and supplies no pictures, style, shot list, prompt changes or model directions.
 
 1. **40 s** — At dusk a cyclist parks outside a signal box, enters, lights a lamp and looks back at the bicycle.
 2. **60 s** — A courier tells a watchmaker “This is yours,” hands over a red box and leaves. Alone, the watchmaker opens it and finds a ticking watch.
 
-Expect a 1024 × 576 MP4 at 24 fps with video and audio. The driver checks playback, decodes the entire download with FFmpeg and checks duration and frame count within one frame of 960 or 1,440 frames. A low audio peak is a warning. Each accepted H3 graph must match its take's prompt, size, frame count, seed and ordered image hashes. The courier starts only after the cyclist passes these checks.
+Expect an MP4 at the selected size and 24 fps with video and audio. The driver checks playback, decodes the entire download with FFmpeg and checks duration and frame count within one frame of 960 or 1,440 frames. A low or unavailable audio peak is a warning. Each accepted H3 graph must match its take's prompt, size, frame count, seed and ordered image hashes. The courier starts only after the cyclist passes these checks.
 
 ## Read the private evidence
 
@@ -33,7 +45,7 @@ Elapsed time covers the isolated studio run through export verification, excludi
 
 ## RTX 3090 trials, 28 December 2026
 
-Windows 11, Node 24.24.0, ComfyUI 0.48.0 on port 8189, managed Qwen4, Wan stills and the default H3 profile. Each attempt started from an empty library. No operator changes, creative evaluator, draft, retake or video-to-video step. The following observations come from the saved inputs, sampled frames and local audio excerpts after delivery. They add no intervention to the job.
+These trials ran at **1024 × 576** before the qualification default changed. Reproduce the size with `-HighResolution`. The machine used Windows 11, Node 24.24.0, ComfyUI 0.48.0 on port 8189, managed Qwen4, Wan stills and the default H3 profile. Each attempt started from an empty library. No operator changes, creative evaluator, draft, retake or video-to-video step. The observations come from the saved inputs, sampled frames and local audio excerpts after delivery.
 
 | Attempt            |    Elapsed | Peak GiB | Stills | H3 jobs | Source s | Delivered s | Source / delivered | Evaluation s | Interventions |
 | ------------------ | ---------: | -------: | -----: | ------: | -------: | ----------: | -----------------: | -----------: | ------------: |

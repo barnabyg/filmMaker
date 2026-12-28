@@ -442,7 +442,7 @@ async function run(
               "Pirate captain",
               scenario,
               "Draft and review",
-              environment.filmTimeoutMs,
+              { timeoutMs: environment.filmTimeoutMs },
             );
     projectUrl = `${app.url}/api/projects/${job.projectId}`;
     cut = job;
