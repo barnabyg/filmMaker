@@ -4,7 +4,7 @@
 
 ## Repeat on the workstation
 
-Use PowerShell 7 in the repository root with Node 24.24+, dependencies installed, FFmpeg and FFprobe on PATH, the [offline evaluator](pirate.md#prepare-the-workstation) and the portable installation at `C:/ai/ComfyUI_windows_portable`. Keep NVIDIA GPU 0 free. Close the studio and keep ports 4173, 8189 and 11435 available. Retain the original libraries and exports in `projects/pirate` for studies 1798318597505 (A), 1798320946795 (B) and 1798377561932 (C).
+Use PowerShell 7 in the repository root with Node 24.24+, dependencies installed, FFmpeg and FFprobe on PATH, the [offline evaluator](pirate.md#prepare-the-workstation) and the [locally configured ComfyUI installation](dedicated-comfyui.md). Keep NVIDIA GPU 0 free. Close the studio and keep ports 4173, 8189 and 11435 available. Retain the original libraries and exports in `projects/pirate` for studies 1798318597505 (A), 1798320946795 (B) and 1798377561932 (C).
 
 ```powershell
 pwsh -File ./scripts/start-studio.ps1 -Reliability Motion

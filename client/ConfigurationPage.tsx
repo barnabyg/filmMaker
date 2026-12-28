@@ -280,6 +280,7 @@ export function ConfigurationPage() {
   }, [check]);
   const models = report?.models ?? [];
   const missing = models.filter((model) => !model.present).length;
+  const recheck = report?.environmentOverride || (report?.portable && !error);
   return (
     <section className="configuration">
       <a href="/">← Projects</a>
@@ -290,11 +291,7 @@ export function ConfigurationPage() {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void check(
-            report?.environmentOverride || (report?.portable && !error)
-              ? undefined
-              : folder,
-          );
+          void check(recheck ? undefined : folder);
         }}
       >
         <label>
@@ -327,7 +324,7 @@ export function ConfigurationPage() {
         <button disabled={busy} type="submit">
           {busy
             ? "Checking…"
-            : report?.environmentOverride || (report?.portable && !error)
+            : recheck
               ? "Check again"
               : "Save and check models"}
         </button>
