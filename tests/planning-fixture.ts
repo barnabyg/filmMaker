@@ -169,7 +169,7 @@ export const test = base.extend<{
           }),
         );
       }
-      const content = JSON.stringify(services.reply(context));
+      const content = JSON.stringify(await services.reply(context));
       res.end(JSON.stringify({ choices: [{ message: { content } }] }));
     });
     planner.listen(0, "127.0.0.1");

@@ -339,10 +339,13 @@ async function prepareFirstCut(project: Project, cut: Cut) {
             ? undefined
             : !delivery.review
               ? "skip"
-              : (advice) => {
-                  delivery.references = advice;
-                  syncControls();
-                  save(cut);
+              : {
+                  completedBatch: delivery.references?.batch,
+                  record: (advice) => {
+                    delivery.references = advice;
+                    syncControls();
+                    save(cut);
+                  },
                 },
           onStage,
           saveReference,

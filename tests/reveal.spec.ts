@@ -116,6 +116,54 @@ test("a malformed later answer cannot erase an observed early reveal", async ({
   expect(studio.generator.submissions).toHaveLength(4);
 });
 
+test("a restart during prompt writing reuses the completed reference review", async ({
+  page,
+  studio,
+}) => {
+  await begin(page, studio);
+  await mockDraft(studio.generator);
+  studio.generator.faults.unavailableQueue = true;
+  let inspections = 0;
+  let writing = false;
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  studio.reply = async (request) => {
+    if (request.stage === "expand" && !writing) {
+      writing = true;
+      await hold;
+    }
+    return watch(request);
+  };
+  studio.inspect = (q) => {
+    inspections++;
+    return q.includes("pocket watch") ? visible : lid;
+  };
+  await page.getByLabel("Review references, picture and sound").check();
+  await page.getByRole("button", { name: "Make first cut" }).click();
+  let completed = 0;
+  try {
+    await expect.poll(() => writing, { timeout: 60000 }).toBe(true);
+    completed = inspections;
+    expect(completed).toBeGreaterThan(0);
+    studio.inspect = () => {
+      inspections++;
+      return hidden;
+    };
+    await studio.restart();
+  } finally {
+    release();
+  }
+  await page.getByRole("button", { name: "Review & export" }).click();
+  await expect(page.getByLabel("Draft player")).toBeVisible({ timeout: 60000 });
+  expect(inspections).toBe(completed);
+  await expect(page.getByLabel("Delivery result")).toContainText(
+    "Reference review · Fail",
+  );
+  expect(studio.generator.submissions).toHaveLength(4);
+});
+
 for (const uncertain of [false, true]) {
   test(`draft review keeps the original reference and records a ${uncertain ? "possible" : "confirmed"} early reveal`, async ({
     page,

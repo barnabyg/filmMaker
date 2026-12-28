@@ -35,13 +35,17 @@ export interface StillCheck {
 export class ReferenceUncertain extends StoryboardError {}
 
 // Undefined retains the legacy screening policy for timed proposals and Automatic.
-export type ReferenceReview = "skip" | ((advice: Advice) => void);
+interface AdvisoryReview {
+  completedBatch?: string;
+  record: (advice: Advice & { batch: string }) => void;
+}
+export type ReferenceReview = "skip" | AdvisoryReview;
 
 export async function inspectReferences(
   projectId: string,
   checks: StillCheck[],
   revision?: string,
-  advise?: (advice: Advice) => void,
+  advise?: AdvisoryReview,
 ) {
   const questions = checks.flatMap(
     ({ image, shot, visibility, portrait, props }) => {
@@ -77,6 +81,12 @@ export async function inspectReferences(
       );
     images.set(image.id, bytes.toString("base64"));
   }
+  // Resume only after verifying the files, and only for the same questions,
+  // shot assignments and original image hashes.
+  const batch = createHash("sha256")
+    .update(JSON.stringify([visibilityVersion, checks]))
+    .digest("hex");
+  if (advise?.completedBatch === batch) return [];
   // Ask twice without disclosing the desired answer. This model treats a
   // negated question as a presence check, so both questions use positive wording.
   // Reuse evidence only for identical questions about the same file in
@@ -206,7 +216,8 @@ export async function inspectReferences(
           `Shot ${finding.shot} · ${finding.subject} identity ${finding.verdict} · ${finding.observation}`,
         );
     if (report.issue) notes.unshift(report.issue);
-    advise({
+    advise.record({
+      batch,
       verdict: reviewScore(
         visibilityVersion,
         [...results, ...comparisons.map((c) => c.finding)],

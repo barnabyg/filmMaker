@@ -82,7 +82,7 @@ export interface Advice {
 export interface Delivery {
   direct: boolean;
   review: boolean;
-  references?: Advice;
+  references?: Advice & { batch: string };
   picture?: Advice;
   sound?: Advice;
 }
