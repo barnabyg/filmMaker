@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
-import type { Cut, FilmState } from "../shared/film.ts";
+import { cutTimeline, type Cut, type FilmState } from "../shared/film.ts";
+import { h3Graph, h3Loaders } from "../server/h3.ts";
 import { reportPirate } from "./pirate-report.ts";
 import { runQualification } from "../tests/run-qualification.ts";
 import { startStudio, fixtureVision } from "../tests/studio.ts";
@@ -44,6 +45,32 @@ interface Draft {
   warnings?: string[];
   repairedShot?: number;
   submissions: Awaited<ReturnType<typeof h3Submission>>[];
+}
+
+function checkSubmissions({
+  cut,
+  takes,
+  submissions,
+}: Pick<Draft, "cut" | "takes" | "submissions">) {
+  expect(submissions).toHaveLength(cut.takeIds.length);
+  for (const id of cut.takeIds) {
+    const take = takes.find((t) => t.id === id);
+    const submitted = submissions.find((s) => s.id === id);
+    if (!take?.references?.length || !submitted)
+      throw Error("Missing submitted H3 graph or references.");
+    expect(submitted.referenceHashes).toEqual(
+      take.references.map((r) => r.image.sha256),
+    );
+    // The loader names are assigned on upload. Their content hashes were
+    // measured from ComfyUI by h3Submission. Check every other input as sent.
+    const expected = h3Graph(take);
+    for (const loader of h3Loaders.slice(0, take.references.length))
+      expected[loader].inputs.image = submitted.graph[loader].inputs.image;
+    expect(
+      submitted.graph,
+      "Check the submitted H3 graph against the saved take.",
+    ).toEqual(expected);
+  }
 }
 
 type Environment = {
@@ -101,6 +128,7 @@ async function loadDraft(dir: string) {
       .digest("hex") !== draft.sha256
   )
     throw Error("Explicit approval must identify the exact draft.");
+  checkSubmissions(draft);
   if (
     !draft.scoreSha256 &&
     (draft.reviewStatus === "skipped" || draft.reviewStatus === "unavailable")
@@ -452,8 +480,10 @@ async function run(
     expect(cut.id).toBe(job.id);
     expect(cut.board.brief.runtime).toBe(20);
     expect(cut.settings).toEqual({ width, height, fps: 24 });
-    if (draft) expect(cut.approvedDraftId).toBe(draft.cut.id);
-    else
+    if (draft) {
+      expect(cut.approvedDraftId).toBe(draft.cut.id);
+      expect(cutTimeline(cut)).toEqual(cutTimeline(draft.cut));
+    } else
       expect(cut).toMatchObject({
         pass: "draft",
         reviewDraft: true,
@@ -545,6 +575,7 @@ async function run(
       );
       return { ...exported, submissions };
     });
+    checkSubmissions({ cut, takes, submissions: media.submissions });
     await save(dir, `${pass}.json`, {
       status: draft ? "delivered" : "awaiting review",
       warnings:

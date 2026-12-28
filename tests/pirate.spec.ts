@@ -655,6 +655,12 @@ scored(
     await writeFile(file, JSON.stringify({ ...review, cutId: 99 }));
     await expect(promote()).rejects.toThrow(/evidence/);
     await writeFile(file, original);
+    const record = path.join(dir, "draft.json");
+    const changed = structuredClone(run);
+    changed.submissions[0].graph["124"].inputs.steps++;
+    await writeFile(record, JSON.stringify(changed));
+    await expect(promote()).rejects.toThrow(/submitted H3 graph/);
+    await writeFile(record, JSON.stringify(run));
     expect(generator.submissions).toHaveLength(4);
     const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "motion");
     for (const n of [5, 6]) generator.outputOverrides.set(n, final);
