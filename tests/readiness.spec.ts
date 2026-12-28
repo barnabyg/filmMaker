@@ -22,7 +22,7 @@ test("Generate can submit a saved revision without a planner", async ({
     const controls = page.getByRole("region", { name: "Storyboard controls" });
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
-    const generate = button("Generate film");
+    const generate = button("Render final now");
     for (const stage of [
       "Create",
       "Review & export",
@@ -71,7 +71,7 @@ test("Generate can submit a saved revision without a planner", async ({
         ).toBeLessThanOrEqual(height);
       else await setup.scrollIntoViewIfNeeded();
       await expect(status).toBeInViewport({ ratio: 1 });
-      for (const name of ["Check storyboard", "Generate film"])
+      for (const name of ["Check storyboard", "Render final now"])
         await expect(
           setup.getByRole("button", { name, exact: true }),
         ).toBeInViewport({ ratio: 1 });
@@ -121,7 +121,7 @@ test("export controls explain invalid settings, incomplete shots and pending che
     ).toBeFocused();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     const controls = page.getByRole("region", { name: "Storyboard controls" });
-    const generate = page.getByRole("button", { name: "Generate film" });
+    const generate = page.getByRole("button", { name: "Render final now" });
     const save = controls.getByRole("button", {
       name: "Save storyboard",
     });
@@ -204,7 +204,7 @@ test("an export save failure keeps the editable prompt and explains the retry", 
     });
     await save.click();
     await page.getByRole("button", { name: "Render", exact: true }).click();
-    const generate = page.getByRole("button", { name: "Generate film" });
+    const generate = page.getByRole("button", { name: "Render final now" });
     await expect(generate).toHaveAccessibleDescription(
       /storage is temporarily unavailable.*retry/i,
     );
@@ -243,7 +243,7 @@ test("a generator change discovered at submission can be rechecked after the wor
     const controls = page.getByRole("region", { name: "Storyboard controls" });
     await controls.getByRole("button", { name: "Save storyboard" }).click();
     await page.getByRole("button", { name: "Render", exact: true }).click();
-    const generate = page.getByRole("button", { name: "Generate film" });
+    const generate = page.getByRole("button", { name: "Render final now" });
     await expect(generate).toBeEnabled();
     generator.faults.missingNode = "UNETLoader";
     await generate.click();

@@ -39,7 +39,8 @@ test("first cut respects a deselected setting after restart and generates only t
     if (req.references) catalogs.push(req.references.map((r) => r.name));
     return plan(req);
   };
-  await button("Make first cut").click();
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
+  await button("Render draft").click();
   const job = page.getByLabel("Film job", { exact: true });
   await expect(job).toContainText(/Setting.*Station.*generation is off/);
   expect(studio.generator.submissions).toHaveLength(0);
@@ -48,7 +49,8 @@ test("first cut respects a deselected setting after restart and generates only t
   await button("Create").click();
   await expect(page.getByLabel("Plan with Station")).not.toBeChecked();
   await expect(permission).not.toBeChecked();
-  await button("Make first cut").click();
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
+  await button("Render draft").click();
   await expect(job).toContainText(/Setting.*Station.*generation is off/);
   expect(studio.generator.submissions).toHaveLength(0);
   await button("Create").click();
@@ -56,7 +58,7 @@ test("first cut respects a deselected setting after restart and generates only t
   const { generator } = studio;
   await mockDraft(generator);
   generator.outputOverrides.set(2, generator.outputOverrides.get(4) as Buffer);
-  await button("Make first cut").click();
+  await button("Render draft").click();
   await expect(button("Review cut")).toBeVisible({ timeout: 60000 });
   expect(generator.submissions).toHaveLength(3);
   expect(generator.submissions[0]["5"].inputs.text).toContain(station.details);

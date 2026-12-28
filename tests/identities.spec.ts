@@ -255,8 +255,9 @@ test("the selected box, owner and opening state survive a selective repair and f
   for (let i = 5; i <= 13; i++)
     generator.outputOverrides.set(i, i < 10 ? draft : final);
   await button("Create").click();
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("Scenario").fill(courier);
-  await button("Make first cut").click();
+  await button("Render draft").click();
   await expect(page.getByLabel("Film job", { exact: true })).toContainText(
     "Film complete",
     { timeout: 90000 },

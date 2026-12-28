@@ -13,7 +13,7 @@ export function fixtureVision(planner: string) {
 export async function generateFilm(page: Page) {
   await page.getByRole("button", { name: "Render", exact: true }).click();
   await page
-    .getByRole("button", { name: "Generate film", exact: true })
+    .getByRole("button", { name: "Render final now", exact: true })
     .click();
 }
 

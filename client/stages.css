@@ -170,6 +170,15 @@
 .brief-runtime input[type="number"] {
   width: 7rem;
 }
+.brief .board-actions input[type="radio"] {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: #98e3cb;
+}
+.brief .board-actions legend {
+  margin-bottom: 8px;
+}
 .first-cut {
   display: grid;
   justify-items: start;

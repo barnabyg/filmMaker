@@ -549,7 +549,7 @@ test("a reloaded plan rejects a prompt that drops the repeated line before rende
   await button("Check storyboard").click();
   await expect(page.getByText(/Shot 2.*prompt.*Mine!/i).first()).toBeVisible();
   await button("Render").click();
-  await expect(button("Generate film")).toBeDisabled();
+  await expect(button("Render final now")).toBeDisabled();
   expect(studio.generator.submissions).toEqual([]);
 });
 

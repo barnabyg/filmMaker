@@ -66,6 +66,8 @@ export function FilmBrief({
 }) {
   const planButton = useRef<HTMLButtonElement | null>(null);
   const [guided, setGuided] = useState(false);
+  const [firstCutSelected, setFirstCutSelected] = useState(false);
+  const makingCut = !existing && !reviewing && firstCutSelected;
   const target = resolveRuntime(brief);
   const planLabel = existing ? "Propose changes" : "Plan shots";
   const failure = error && (
@@ -131,21 +133,49 @@ export function FilmBrief({
           to discard it.
         </p>
       )}
-      <div className="board-actions">
-        <button
-          type="button"
-          className={reviewing ? undefined : "primary"}
-          disabled={(reviewing && !stale) || !brief.scenario.trim()}
-          onClick={(e) => {
-            planButton.current = e.currentTarget;
-            setGuided(false);
-            plan(false);
-          }}
-        >
-          {planning && !guided ? "Planning shots…" : planLabel}
-        </button>
-      </div>
-      {!guided && failure}
+      {!existing && !reviewing && (
+        <fieldset className="board-actions">
+          <legend>How far should we go?</legend>
+          <label>
+            <input
+              type="radio"
+              name="destination"
+              checked={!firstCutSelected}
+              onChange={() => setFirstCutSelected(false)}
+            />
+            Show me the storyboard first
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="destination"
+              checked={firstCutSelected}
+              onChange={() => setFirstCutSelected(true)}
+            />
+            Make a first cut
+          </label>
+        </fieldset>
+      )}
+      {!makingCut && (
+        <>
+          <p>Review the proposal before saving. No video will render.</p>
+          <div className="board-actions">
+            <button
+              type="button"
+              className={reviewing ? undefined : "primary"}
+              disabled={(reviewing && !stale) || !brief.scenario.trim()}
+              onClick={(e) => {
+                planButton.current = e.currentTarget;
+                setGuided(false);
+                plan(false);
+              }}
+            >
+              {planning && !guided ? "Planning shots…" : planLabel}
+            </button>
+          </div>
+          {!guided && failure}
+        </>
+      )}
       <details className="planning-options">
         <summary>Planning options</summary>
         <div className="shot-fields">
@@ -184,27 +214,31 @@ export function FilmBrief({
             </select>
           </label>
         </div>
-        <div className="board-actions">
-          <button
-            type="button"
-            disabled={
-              (reviewing && !stale) ||
-              !brief.scenario.trim() ||
-              !!target.blocker
-            }
-            onClick={(e) => {
-              planButton.current = e.currentTarget;
-              setGuided(true);
-              plan(true);
-            }}
-          >
-            {planning && guided ? "Planning timed beats…" : "Plan timed beats"}
-          </button>
-        </div>
+        {!makingCut && (
+          <div className="board-actions">
+            <button
+              type="button"
+              disabled={
+                (reviewing && !stale) ||
+                !brief.scenario.trim() ||
+                !!target.blocker
+              }
+              onClick={(e) => {
+                planButton.current = e.currentTarget;
+                setGuided(true);
+                plan(true);
+              }}
+            >
+              {planning && guided
+                ? "Planning timed beats…"
+                : "Plan timed beats"}
+            </button>
+          </div>
+        )}
       </details>
-      {guided && failure}
+      {!makingCut && guided && failure}
       {children}
-      {!reviewing && <div ref={firstCut} className="first-cut" />}
+      {makingCut && <div ref={firstCut} className="first-cut" />}
     </section>
   );
 }

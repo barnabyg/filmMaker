@@ -354,10 +354,11 @@ async function retryPrompts(url: string, previous: Cut, timeoutMs?: number) {
     await expect(page.getByLabel("Scenario")).toHaveValue(
       previous.board.brief.scenario,
     );
+    await page.getByRole("radio", { name: "Make a first cut" }).check();
     await page
       .getByLabel("First cut mode")
-      .selectOption({ label: "Draft and review" });
-    return submitFilm(page, "Make first cut", timeoutMs);
+      .selectOption({ label: "Draft for approval" });
+    return submitFilm(page, "Render draft for approval", timeoutMs);
   });
 }
 
@@ -441,7 +442,7 @@ async function run(
               app.url,
               "Pirate captain",
               scenario,
-              "Draft and review",
+              "Draft for approval",
               { timeoutMs: environment.filmTimeoutMs },
             );
     projectUrl = `${app.url}/api/projects/${job.projectId}`;

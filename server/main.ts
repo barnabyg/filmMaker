@@ -475,10 +475,11 @@ async function projectRoute(
       if (data.action === "first-cut") {
         // Keep the existing request flags at the API boundary.
         if (
-          data.direct === true &&
-          (data.reviewDraft === true || data.automatic === true)
+          [data.direct, data.reviewDraft, data.automatic].filter(
+            (flag) => flag === true,
+          ).length > 1
         )
-          throw new FilmError("Choose either Direct final or a draft mode.");
+          throw new FilmError("Choose one first cut mode.");
         const mode =
           data.direct === true
             ? "direct"

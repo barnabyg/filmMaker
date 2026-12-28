@@ -46,7 +46,7 @@ const test = base.extend<{
       expect(board.ok()).toBeTruthy();
       await page.goto(`${app.url}?project=${id}`);
       await button("Render").click();
-      await button("Draft only").click();
+      await button("Render draft").click();
       await button("Review cut").click({ timeout: 60000 });
       await use(generator);
     } finally {

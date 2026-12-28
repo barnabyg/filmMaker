@@ -14,7 +14,7 @@ export interface Availability {
 }
 
 export const unqualified =
-  "Automatic unavailable. This workflow needs a feasibility and cost study, a human-reviewed prompt-only success and calibrated picture and sound checks with no missed critical errors. Choose Draft and review.";
+  "Automatic unavailable. This workflow needs a feasibility and cost study, a human-reviewed prompt-only success and calibrated picture and sound checks with no missed critical errors. Choose Draft for approval.";
 
 function matches(a: ExportSettings, b: ExportSettings) {
   return a.width === b.width && a.height === b.height && a.fps === b.fps;
@@ -49,6 +49,6 @@ export function automaticOption(
       `${profile} · ${draft.width} × ${draft.height} to ${final.width} × ${final.height} at ${final.fps} fps`,
   );
   return {
-    reason: `Automatic unavailable for this selection. Choose a qualified workflow and format (${supported.join(", ")}) or Draft and review.`,
+    reason: `Automatic unavailable for this selection. Choose a qualified workflow and format (${supported.join(", ")}) or Draft for approval.`,
   };
 }

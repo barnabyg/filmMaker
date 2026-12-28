@@ -211,7 +211,7 @@ test("preflight checks the final shot before GPU submission and freezes register
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    const generate = page.getByRole("button", { name: "Generate film" });
+    const generate = page.getByRole("button", { name: "Render final now" });
     await page.getByRole("button", { name: "Render", exact: true }).click();
     await expect(generate).toHaveAccessibleDescription(
       /Shot 2.*missing.safetensors/,
@@ -342,7 +342,7 @@ test("a long reference library keeps the last keyboard selection, preview and ge
     ])
       await expect(button(action)).toBeVisible();
     await button("Render").press("Enter");
-    await expect(button("Generate film")).toBeDisabled();
+    await expect(button("Render final now")).toBeDisabled();
     await button("Go to storyboard").press("Enter");
     await button("Open library").click();
     await expect(name).toHaveValue("Station 20.png");

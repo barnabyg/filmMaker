@@ -57,7 +57,7 @@ async function scenario(
   await page.goto(`${studio.url}?project=${id}`);
   const open = async (final = false) => {
     await button("Render").click();
-    await button(final ? "Generate film" : "Draft only").click();
+    await button(final ? "Render final now" : "Render draft").click();
     await button("Review cut").click({ timeout: 60000 });
     await expect(
       page.getByLabel(final ? "Film player" : "Draft player"),

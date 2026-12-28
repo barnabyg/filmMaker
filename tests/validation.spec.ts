@@ -51,8 +51,8 @@ test("Generate preserves the selected draft shot until an explicit save and subm
       writes.push(request.url());
   });
   await button("Render").press("Enter");
-  await expect(button("Generate film")).toBeDisabled();
-  await expect(button("Generate film")).toHaveAccessibleDescription(
+  await expect(button("Render final now")).toBeDisabled();
+  await expect(button("Render final now")).toHaveAccessibleDescription(
     /save.*storyboard/i,
   );
   expect(writes).toHaveLength(0);
@@ -65,10 +65,10 @@ test("Generate preserves the selected draft shot until an explicit save and subm
   const save = button("Save & continue to render");
   await expect(save).toBeVisible();
   await save.press("Enter");
-  await expect(button("Generate film")).toHaveAccessibleDescription(
+  await expect(button("Render final now")).toHaveAccessibleDescription(
     /Storage unavailable.*retry/i,
   );
-  await expect(button("Generate film")).toBeDisabled();
+  await expect(button("Render final now")).toBeDisabled();
   await expect(page.getByLabel("Film summary")).toContainText(
     "Saved revision 1",
   );
@@ -82,7 +82,7 @@ test("Generate preserves the selected draft shot until an explicit save and subm
   );
   expect(project.submissions).toHaveLength(0);
   expect(writes.filter((url) => url.endsWith("/films"))).toHaveLength(0);
-  await button("Generate film").click();
+  await button("Render final now").click();
   await expect(button("Review cut")).toBeVisible({ timeout: 60000 });
   await button("Review cut").click();
   await expect(page.getByLabel("Film player")).toBeVisible();
@@ -117,7 +117,7 @@ test("invalid edits return to the failing field before saving for render", async
   const summary = page.getByLabel("Film summary");
   await expect(summary).toContainText("25 fps");
   await expect(summary).toContainText("Saved revision 2");
-  await expect(button("Generate film")).toBeEnabled();
+  await expect(button("Render final now")).toBeEnabled();
   expect(project.submissions).toHaveLength(0);
 });
 
@@ -151,7 +151,7 @@ test("a successful film poll clears only the connection alert and preserves a re
   await button("Render").click();
   project.faults.holdResponse = true;
   try {
-    await button("Generate film").click();
+    await button("Render final now").click();
     const pause = button("Pause after active shot");
     await expect(pause).toBeEnabled();
     let failPoll = true;
@@ -184,7 +184,7 @@ test("an old success cannot clear a newer connection failure on Render", async (
     page.getByRole("button", { name, exact: true });
   await button("Save storyboard").click();
   await button("Render").click();
-  const generate = button("Generate film");
+  const generate = button("Render final now");
   await expect(generate).toBeEnabled();
   await page.getByText("Film format", { exact: true }).click();
   const rate = page.getByLabel("Film frame rate");
@@ -330,7 +330,7 @@ test("Generate keeps the frame rate while correcting a missing H3 reference and 
   await button("Render").click();
   await page.getByText("Film format", { exact: true }).click();
   await page.getByLabel("Film frame rate").fill("25");
-  const generate = button("Generate film");
+  const generate = button("Render final now");
   await expect(generate).toBeDisabled();
   await page.getByRole("button", { name: "Check storyboard" }).click();
   await page
@@ -425,7 +425,7 @@ test("an incomplete second shot blocks generation but permits saving on reopenin
   await page.reload();
   await page.getByLabel("Render prompt").fill("Moon on the horizon");
   await page.getByRole("button", { name: "Render", exact: true }).click();
-  const generate = page.getByRole("button", { name: "Generate film" });
+  const generate = page.getByRole("button", { name: "Render final now" });
   await expect(generate).toHaveAccessibleDescription(/Shot 2.*character/i);
   await expect(generate).toBeDisabled();
   await page.getByRole("button", { name: "Storyboard", exact: true }).click();
@@ -449,7 +449,7 @@ test("a stale generation opens the newly saved revision before the next render",
     "Saved revision 1",
   );
   await page.getByRole("button", { name: "Render", exact: true }).click();
-  const generate = page.getByRole("button", { name: "Generate film" });
+  const generate = page.getByRole("button", { name: "Render final now" });
   await expect(generate).toBeEnabled();
   const other = await browser.newPage();
   try {

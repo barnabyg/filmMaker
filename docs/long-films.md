@@ -1,6 +1,6 @@
 # Unattended 40- and 60-second films
 
-[Issue #89](https://github.com/barnabyg/filmMaker/issues/89) exercises **Direct final** through the studio. The job runs after Chrome closes. A fresh browser plays and downloads the completed film. The [delivery criteria](adr/0002-use-demonstrated-capabilities.md#what-counts-as-delivery) separate technical verification from story observations. There is no draft, scoring step, approval, automatic retake or promotion. Automatic remains unqualified.
+[Issue #89](https://github.com/barnabyg/filmMaker/issues/89) exercises **Final now** through the studio. The job runs after Chrome closes. A fresh browser plays and downloads the completed film. The [delivery criteria](adr/0002-use-demonstrated-capabilities.md#what-counts-as-delivery) separate technical verification from story observations. There is no draft, scoring step, approval, automatic retake or promotion. Automatic remains unqualified.
 
 ## Choosing a test resolution
 
@@ -20,7 +20,7 @@ Follow the [workstation setup](pirate.md#prepare-the-workstation) on Windows 11.
 pwsh -File ./scripts/start-studio.ps1 -LongFilms Both
 ```
 
-This spends real GPU time. It selects **Direct final** and the **Draft · 512 × 288** generation quality in **Film format**. The quality label sets the pixel dimensions independently of the delivery mode. Append `-HighResolution` to request **High · 1024 × 576** for the selected trials. This choice only affects the study.
+This spends real GPU time. It selects **Final now** and the **Draft · 512 × 288** generation quality in **Film format**. The quality label sets the pixel dimensions independently of the delivery mode. Append `-HighResolution` to request **High · 1024 × 576** for the selected trials. This choice only affects the study.
 
 The driver creates an empty private library for each scenario, sets **Target runtime** and enters the text below in **Scenario**. It leaves the project workflow at its default and supplies no pictures, style, shot list, prompt changes or model directions.
 

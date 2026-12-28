@@ -62,7 +62,7 @@ test("cancelling a replacement survives restart, finishes only the active shot a
     });
     await cancel.click();
     await expect(job).toContainText("Cancelling after the active shot");
-    await expect(button(page, "Generate film")).toBeHidden();
+    await expect(button(page, "Render final now")).toBeHidden();
     await expect(button(page, "Render")).toHaveAccessibleDescription(
       "Cancelling",
     );
@@ -79,7 +79,7 @@ test("cancelling a replacement survives restart, finishes only the active shot a
     await expect(job).toContainText("Film cancelled", { timeout: 30000 });
     await expect(job).toContainText("1 of 3 shots completed");
     await expect(page.getByLabel("Rendered shot 1")).toBeVisible();
-    await expect(button(page, "Generate film")).toBeEnabled();
+    await expect(button(page, "Render final now")).toBeEnabled();
     await button(page, "Review & export").click();
     await expect(player).toHaveAttribute("src", original);
     expect(generator.submissions).toHaveLength(2);
@@ -142,7 +142,7 @@ test("cancelling a paused film is final across restart, repeated requests and a 
     const repeated = await page.request.post(studio.url + endpoint, { data });
     expect(repeated.ok()).toBe(true);
     expect((await repeated.json()).latest.status).toBe("cancelled");
-    await button(page, "Generate film").click();
+    await button(page, "Render final now").click();
     await expect(job).toContainText("Film complete", { timeout: 30000 });
     expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
       "Trees",

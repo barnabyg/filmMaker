@@ -55,7 +55,7 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     await expect(
       page.getByLabel("Film generation", { exact: true }),
     ).toBeFocused();
-    await button("Generate film").click();
+    await button("Render final now").click();
     const monitor = page.getByRole("region", { name: "Rendering monitor" });
     const preview = monitor.getByRole("region", { name: "Shot preview" });
     async function measure() {

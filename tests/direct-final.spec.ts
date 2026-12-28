@@ -5,7 +5,7 @@ import { mockDraft, test, type Studio } from "./planning-fixture.ts";
 
 const scenario = "A cyclist enters the station and sits on the bench.";
 
-test("contradictory draft and direct requests never authorise video", async ({
+test("contradictory first-cut requests never authorise video", async ({
   page,
   studio,
 }) => {
@@ -16,20 +16,21 @@ test("contradictory draft and direct requests never authorise video", async ({
     url,
   );
   const board = await (await page.request.get(`${project}/storyboard`)).json();
-  for (const flag of ["reviewDraft", "automatic"]) {
+  for (const flags of [
+    { reviewDraft: true, automatic: true },
+    { direct: true, reviewDraft: true },
+    { direct: true, automatic: true },
+  ]) {
     const response = await page.request.post(`${project}/films`, {
       data: {
         ...board,
         brief: { ...board.brief, scenario },
         action: "first-cut",
-        direct: true,
-        [flag]: true,
+        ...flags,
       },
     });
     expect(response.ok()).toBeFalsy();
-    expect(await response.text()).toContain(
-      "Choose either Direct final or a draft mode",
-    );
+    expect(await response.text()).toContain("Choose one first cut mode");
   }
   expect(studio.generator.submissions).toHaveLength(0);
 });
@@ -39,7 +40,7 @@ test("unavailable Web Audio peak analysis leaves a verified direct final playabl
   studio,
 }, info) => {
   await prepare(page, studio);
-  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page.getByRole("button", { name: "Render final now" }).click();
   await page
     .getByRole("button", { name: "Review cut" })
     .click({ timeout: 60000 });
@@ -78,7 +79,7 @@ test("Direct final keeps the advertised size when the planner selects H3", async
   await expect(page.getByLabel("First cut settings")).toContainText(
     "Final 1024 × 576",
   );
-  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page.getByRole("button", { name: "Render final now" }).click();
   await page
     .getByRole("button", { name: "Review cut" })
     .click({ timeout: 60000 });
@@ -90,6 +91,7 @@ test("Direct final keeps the advertised size when the planner selects H3", async
 async function prepare(page: Page, studio: Studio) {
   await mockDraft(studio.generator, "1024x576");
   await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("Scenario").fill(scenario);
   await page.getByLabel("First cut mode").selectOption("direct");
 }
@@ -102,9 +104,10 @@ test("one brief delivers a direct final after browser closure and restart", asyn
   await prepare(page, studio);
   generator.faults.holdHistory = 3;
   const sizes = page.getByLabel("First cut settings");
+  await expect(page.getByText(/full render cost/)).toBeVisible();
   await expect(sizes).toContainText("Final 1024 × 576");
   await expect(sizes).not.toContainText("Draft");
-  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page.getByRole("button", { name: "Render final now" }).click();
   try {
     await expect
       .poll(() => generator.submissions.length, { timeout: 60000 })
@@ -158,7 +161,7 @@ test("an unavailable reviewer leaves a playable direct final with persistent war
   const review = page.getByLabel("Review references, picture and sound");
   await expect(review).toBeVisible();
   await review.check();
-  await button("Make first cut").click();
+  await button("Render final now").click();
   await button("Review cut").click({ timeout: 60000 });
   const result = page.getByLabel("Delivery result");
   await expect(result).toContainText("Completed with warnings", {
@@ -201,7 +204,7 @@ test("a wrong action stays timecoded and never requests a retake", async ({
     },
   });
   await page.getByLabel("Review references, picture and sound").check();
-  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page.getByRole("button", { name: "Render final now" }).click();
   const job = page.getByLabel("Film job", { exact: true });
   await expect(job).toContainText("Picture · Fail", { timeout: 60000 });
   await studio.restart();
@@ -230,7 +233,7 @@ test("an undecodable direct take fails without publishing a film or substituting
 }) => {
   await prepare(page, studio);
   studio.generator.outputOverrides.set(4, Buffer.from("invalid media"));
-  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page.getByRole("button", { name: "Render final now" }).click();
   const job = page.getByLabel("Film job", { exact: true });
   await expect(job).toContainText(/Failed.*Shot 2.*decode/s, {
     timeout: 60000,
@@ -253,7 +256,7 @@ test("cancelling a direct final leaves the second video unsubmitted after restar
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   try {
-    await button("Make first cut").click();
+    await button("Render final now").click();
     await expect
       .poll(() => generator.submissions.length, { timeout: 60000 })
       .toBe(3);

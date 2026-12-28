@@ -46,6 +46,7 @@ test("H3 retains the planned two-shot and angle change through restart and an ap
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Create").click();
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page
     .getByLabel("Scenario")
     .fill(
@@ -53,13 +54,14 @@ test("H3 retains the planned two-shot and angle change through restart and an ap
     );
   await page
     .getByLabel("First cut mode")
-    .selectOption({ label: "Draft and review" });
-  await button("Make first cut").click();
+    .selectOption({ label: "Draft for approval" });
+  await button("Render draft for approval").click();
   await expect(page.getByLabel("Film job", { exact: true })).toContainText(
     "Ready for review",
     { timeout: 60000 },
   );
   await studio.restart();
+  await button("Storyboard").click();
   await page.getByText("Advanced shot inputs", { exact: true }).click();
   await expect(page.getByLabel("Framing", { exact: true })).toHaveValue(
     /medium two-shot.*profile/i,
@@ -132,12 +134,13 @@ test("Wan takes the view from the opening still and continuation, then composes 
   for (const n of [2, 3, 4, 5]) generator.outputOverrides.set(n, video);
   await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page
     .getByLabel("Scenario")
     .fill(
       "From low on a pier a lighthouse beam turns and sweeps past. Cut overhead as waves strike the rocks. Foam subsides.",
     );
-  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page.getByRole("button", { name: "Render draft" }).click();
   await expect
     .poll(() => generator.submissions.length, { timeout: 60000 })
     .toBe(5);

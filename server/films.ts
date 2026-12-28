@@ -320,7 +320,7 @@ export function makeFirstCut(
     const saved = readStoryboard(id);
     if (board.shots.length || saved.shots.length)
       throw new StoryboardConflict(
-        "Make first cut needs an empty storyboard. Review existing shots in Storyboard.",
+        "Make a first cut needs an empty storyboard. Review existing shots in Storyboard.",
       );
     return {
       projectId: id,
@@ -494,7 +494,7 @@ function failPreparation(cut: Cut, error: unknown) {
       "The storyboard changed. Reload to view the latest saved revision.";
   else if (!cut.board.shots.length)
     cut.error +=
-      " Return to Create and choose Make first cut to retry with saved references.";
+      " Return to Create and choose Make a first cut to retry with saved references.";
   save(cut);
 }
 
@@ -565,7 +565,7 @@ export async function generateFilm(
     if (option.id !== preparing.automatic.qualification)
       throw new FilmError(
         option.reason ??
-          "Automatic qualification changed. Choose Draft and review.",
+          "Automatic qualification changed. Choose Draft for approval.",
       );
   }
   if (!settings)
@@ -575,7 +575,7 @@ export async function generateFilm(
   if (delivery?.direct) {
     if (retry && previous?.board.revision !== board.revision)
       throw new FilmError(
-        "The direct final plan changed. Check the saved storyboard and choose Generate film.",
+        "The direct final plan changed. Check the saved storyboard and choose Render final now.",
       );
     const frames = cutTimeline({ board, settings }).at(-1)?.endFrame ?? 0;
     if (Math.abs(frames - Math.round(board.brief.runtime * settings.fps)) > 1)

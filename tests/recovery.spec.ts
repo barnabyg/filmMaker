@@ -388,7 +388,7 @@ test("an unconfirmed submission can be checked again against history without dup
       expect(await response.text()).toContain("Recheck");
     }
     await expect(
-      page.getByRole("button", { name: "Generate film", exact: true }),
+      page.getByRole("button", { name: "Render final now", exact: true }),
     ).toBeDisabled();
     await expect(page.getByRole("button", { name: "Retry film" })).toHaveCount(
       0,

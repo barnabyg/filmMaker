@@ -332,7 +332,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       .getByRole("button", { name: "Review & export", exact: true })
       .click();
     await page.getByRole("button", { name: "Render", exact: true }).click();
-    const generate = page.getByRole("button", { name: "Generate film" });
+    const generate = page.getByRole("button", { name: "Render final now" });
     await expect(generate).toBeDisabled();
     await expect(generate).toHaveAccessibleDescription(/apply or discard/i);
     await page.getByRole("button", { name: "Review proposal" }).press("Enter");

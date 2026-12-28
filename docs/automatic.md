@@ -12,7 +12,7 @@ With the [Windows studio prerequisites](../README.md#check-the-studio-prerequisi
 pwsh -File ./scripts/start-studio.ps1 -WithComfyUI
 ```
 
-Open [the studio](http://127.0.0.1:4173), create an empty project, choose **Create** and enter “A cyclist enters the station and sits on the bench.” Check **First cut mode**. Expect **Automatic** to be disabled with the missing evidence explained. **Draft only** and **Draft and review** remain available. Change the frame rate or aspect ratio and check again. No render is needed for this check. For a single pass, save a storyboard and use **Generate film**.
+Open [the studio](http://127.0.0.1:4173), create an empty project, choose **Create** and enter “A cyclist enters the station and sits on the bench.” Choose **Make a first cut** and check **First cut mode**. Expect **Automatic review and repair** to be disabled with the missing evidence explained. **Draft** and **Draft for approval** remain available. Change the frame rate or aspect ratio and check again. No render is needed for this check. For a single pass, save a storyboard and use **Render final now**.
 
 ## Qualification
 
@@ -26,6 +26,6 @@ To qualify, the measured time to a usable cut must improve on direct generation.
 
 ## When a combination qualifies
 
-Select **Automatic**, check the extra render limit (six by default) and choose **Make first cut**. The [repair limits](cut-repairs.md) span both passes. A passing draft goes through final preflight once, including after restart. **Cancel automatic final** at this point keeps the draft. Open **Review & export** for the interventions and any remaining allowance.
+Select **Automatic review and repair**, check the extra render limit (six by default) and choose **Start automatic review and repair**. The [repair limits](cut-repairs.md) span both passes. A passing draft goes through final preflight once, including after restart. **Cancel automatic final** at this point keeps the draft. Open **Review & export** for the interventions and any remaining allowance.
 
 If a verified MP4 needs a creative decision, watch the preview and listen through the joins. **Accept reviewed draft** leaves the final for manual approval. **Accept reviewed final** replaces the finished film. To keep the earlier cut, leave the candidate unaccepted. The request `{ "action": "accept-review", "cutId": 42, "revision": 3 }` on the films endpoint only applies to the latest reviewed candidate and matching saved storyboard. An unaccepted preview uses `/api/films/{id}/preview`. The normal download remains unavailable until approval.
