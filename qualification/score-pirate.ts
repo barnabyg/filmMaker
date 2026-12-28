@@ -90,24 +90,6 @@ try {
     JSON.stringify(report, null, 2),
     { flag: "wx" },
   );
-  if (!replay && verdict === "inconclusive" && complete) {
-    const review = {
-      cutId: cut.id,
-      sha256,
-      reviewSeconds: null,
-      events: Object.fromEntries(
-        unresolved.map((k) => [
-          k,
-          { seconds: null, observation: "", confirmed: false },
-        ]),
-      ),
-    };
-    await writeFile(
-      path.join(dir, `${pass}-exceptions.json`),
-      JSON.stringify(review, null, 2),
-      { flag: "wx" },
-    );
-  }
 } finally {
   controller.abort();
   await sampling;

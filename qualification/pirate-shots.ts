@@ -1,6 +1,15 @@
 import { cutTimeline } from "../shared/film.ts";
 import type { savedPirate } from "./saved-footage.ts";
 
+export const pirateScenario =
+  "A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.";
+
+export function isPirateScenario(text: string) {
+  return (
+    text === pirateScenario || text === `A 20-second film. ${pirateScenario}`
+  );
+}
+
 export function pirateShots({
   cut,
   takes,

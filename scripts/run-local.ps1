@@ -40,27 +40,37 @@ $ownedGenerator = $null
 $studio = $null
 $vision = $null
 try {
-    if ($WithReview) {
-        $root = Join-Path $env:LOCALAPPDATA 'filmMaker/evaluators'
-        $env:FILMMAKER_WHISPER_CLI = (Get-Item -LiteralPath "$root/whisper-b5907/Release/whisper-cli.exe").FullName
-        $env:FILMMAKER_WHISPER_MODEL = (Get-Item -LiteralPath "$root/ggml-base.bin").FullName
-        if ($Reliability -eq 'RecordedScoring') {
-            & $NodePath qualification/scoring-replay.ts --recorded
-            if ($LASTEXITCODE) { throw 'Recorded scoring replay stopped. Check the private report.' }
-            return
-        }
+    if ($Pirate) {
+        $env:FILMMAKER_PIRATE_REVIEW_ERROR = $null
         if (!$portable) { throw 'Configure the dedicated ComfyUI installation first.' }
-        if (Get-ListenerProcess 11435) { throw 'The private review port 11435 is already in use.' }
-        $env:FILMMAKER_VISION_MODEL = 'qwen3-vl:4b-instruct'
-        $env:FILMMAKER_VISION_PORT = '11435'
-        $env:OLLAMA_HOST = '127.0.0.1:11435'
-        $env:OLLAMA_NO_CLOUD = '1'
-        $env:OLLAMA_MODELS = Join-Path $root 'models'
-        $vision = Start-ConsoleChild "$root/ollama-0.40.26/ollama.exe" $root @('serve')
-        Wait-ForService $vision "http://$env:OLLAMA_HOST/api/version"
-        if ((Get-ListenerProcess 11435).Id -ne $vision.Id) { throw 'Review listener changed during startup.' }
-        $inventory = Invoke-RestMethod "http://$env:OLLAMA_HOST/api/tags" -TimeoutSec 30 -NoProxy
-        if ($env:FILMMAKER_VISION_MODEL -notin $inventory.models.name) { throw "Install $env:FILMMAKER_VISION_MODEL locally first." }
+    }
+    if ($WithReview) {
+        try {
+            $root = Join-Path $env:LOCALAPPDATA 'filmMaker/evaluators'
+            $env:FILMMAKER_WHISPER_CLI = (Get-Item -LiteralPath "$root/whisper-b5907/Release/whisper-cli.exe").FullName
+            $env:FILMMAKER_WHISPER_MODEL = (Get-Item -LiteralPath "$root/ggml-base.bin").FullName
+            if ($Reliability -eq 'RecordedScoring') {
+                & $NodePath qualification/scoring-replay.ts --recorded
+                if ($LASTEXITCODE) { throw 'Recorded scoring replay stopped. Check the private report.' }
+                return
+            }
+            if (!$portable) { throw 'Configure the dedicated ComfyUI installation first.' }
+            if (Get-ListenerProcess 11435) { throw 'The private review port 11435 is already in use.' }
+            $env:FILMMAKER_VISION_MODEL = 'qwen3-vl:4b-instruct'
+            $env:FILMMAKER_VISION_PORT = '11435'
+            $env:OLLAMA_HOST = '127.0.0.1:11435'
+            $env:OLLAMA_NO_CLOUD = '1'
+            $env:OLLAMA_MODELS = Join-Path $root 'models'
+            $vision = Start-ConsoleChild "$root/ollama-0.40.26/ollama.exe" $root @('serve')
+            Wait-ForService $vision "http://$env:OLLAMA_HOST/api/version"
+            if ((Get-ListenerProcess 11435).Id -ne $vision.Id) { throw 'Review listener changed during startup.' }
+            $inventory = Invoke-RestMethod "http://$env:OLLAMA_HOST/api/tags" -TimeoutSec 30 -NoProxy
+            if ($env:FILMMAKER_VISION_MODEL -notin $inventory.models.name) { throw "Install $env:FILMMAKER_VISION_MODEL locally first." }
+        } catch {
+            if (!$Pirate) { throw }
+            $env:FILMMAKER_PIRATE_REVIEW_ERROR = $_.Exception.Message
+            Write-Warning "Optional review unavailable. $env:FILMMAKER_PIRATE_REVIEW_ERROR"
+        }
     }
     $generator = Get-ListenerProcess 8189
     if (!$portable -and $generator) {

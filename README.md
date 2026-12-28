@@ -93,7 +93,7 @@ After a restart, open **Generate** to follow the same job. During preparation, *
 
 Older studios saved the reference preparation stage without the image job ID. If you reopen a project interrupted at that stage, the studio stops. Check ComfyUI for unfinished images before choosing **Make first cut** again.
 
-The [pirate qualification](docs/pirate.md) runs this brief in an isolated library and scores both exports locally. A successful draft requires one explicit approval. Failed or unresolved checks pause the study.
+The [20-second pirate qualification](docs/pirate.md#run-the-study) tests draft review in an isolated library. Watch the draft and explicitly approve the selected cut before spending GPU time on the final. Both exports get independent technical checks. Optional creative review can add warnings to either cut.
 
 The [saved-footage evaluation](docs/evaluator-reliability.md) checks the two existing pirate drafts and ten H3 takes offline, including changes of costume, the order of the telescope action and ship reveal, and timed dialogue. It leaves the original studies and approval state untouched.
 

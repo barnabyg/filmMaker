@@ -19,6 +19,8 @@ export async function reportPirate(dir: string) {
     activeMs = 0,
     deliveredSeconds = 0;
   let incomplete = false;
+  let startedAt = Infinity;
+  let finishedAt = 0;
   for (const folder of repaired ? [path.dirname(dir), dir] : [dir]) {
     const files = await readdir(folder);
     for (const pass of ["draft", "final"]) {
@@ -30,6 +32,7 @@ export async function reportPirate(dir: string) {
         const run = await read(path.join(folder, name));
         const scoreName = `${pass}-score.json`;
         const score =
+          run.reviewStatus !== "skipped" &&
           !run.evaluationError &&
           run.sha256 &&
           name === `${pass}.json` &&
@@ -57,6 +60,8 @@ export async function reportPirate(dir: string) {
           incomplete = true;
         const evaluation = run.evaluationMs ?? score?.evaluationMs ?? 0;
         const elapsed = run.wallMs ?? run.elapsedMs + evaluation;
+        startedAt = Math.min(startedAt, run.startedAt);
+        finishedAt = Math.max(finishedAt, run.startedAt + elapsed);
         activeMs += elapsed + (run.exceptionSeconds ?? 0) * 1000;
         evaluationMs += evaluation;
         peakVramBytes = Math.max(
@@ -72,6 +77,13 @@ export async function reportPirate(dir: string) {
           cutId: run.cut?.id,
           repairedShot: run.repairedShot,
           outcome: score?.verdict ?? (run.sha256 ? "unscored" : run.status),
+          technical: run.sha256 ? "verified" : run.status,
+          reviewStatus: run.reviewStatus,
+          warnings: [
+            ...(run.warnings ?? []),
+            ...(score?.failed ?? []),
+            ...(score?.unresolved ?? []),
+          ],
           elapsedMs: elapsed,
           exceptionSeconds: run.exceptionSeconds,
           evaluationMs: evaluation,
@@ -85,20 +97,26 @@ export async function reportPirate(dir: string) {
     }
   }
   const latest = attempts.at(-1);
+  const warnings = attempts.flatMap((a) =>
+    a.warnings.map((w) => `${a.pass} · ${w}`),
+  );
   const decision =
-    latest?.outcome === "pass" && latest.pass === "draft"
-      ? "awaiting approval"
-      : latest?.outcome === "pass" &&
-          attempts.some((a) => a.exceptionSeconds !== undefined)
-        ? "reviewed exception"
-        : latest?.outcome;
+    latest?.technical !== "verified"
+      ? latest?.technical
+      : latest.pass === "draft"
+        ? "awaiting approval"
+        : warnings.length
+          ? "completed with warnings"
+          : "verified";
   const seconds = [...sources.values()];
   const costIncomplete = incomplete || seconds.includes(0);
   const generatedSeconds = seconds.reduce((a, b) => a + b, 0);
   const study = {
-    version: "pirate-cost@2",
+    version: "pirate-cost@3",
     attempts,
     decision,
+    warnings,
+    wallClockMs: finishedAt - startedAt,
     activeMs,
     evaluationMs,
     peakVramBytes,
@@ -111,7 +129,7 @@ export async function reportPirate(dir: string) {
       deliveredSeconds && !costIncomplete
         ? generatedSeconds / deliveredSeconds
         : null,
-    usableFilmMs: decision === "pass" && !costIncomplete ? activeMs : null,
+    deliveryMs: deliveredSeconds && !costIncomplete ? activeMs : null,
   };
   await writeFile(path.join(dir, "study.json"), JSON.stringify(study, null, 2));
   return study;

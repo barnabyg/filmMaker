@@ -1,6 +1,6 @@
 # Qualify a 20-second pirate film
 
-This page records the original trial and its existing driver. The [revised delivery criteria](adr/0002-use-demonstrated-capabilities.md#what-counts-as-delivery) keep the explicit approval and treat creative observations as advice. The driver still enforces the original checks.
+[Delivery criteria](adr/0002-use-demonstrated-capabilities.md#what-counts-as-delivery) separate technical delivery from observations about the story. A single explicit approval authorises rendering the selected cut. Keep every warning.
 
 [Issue #88](https://github.com/barnabyg/filmMaker/issues/88) checks one prompt, automated evidence and one explicit decision to produce the final. It does not enable unattended promotion. The [paired study](h3-pairs-3090.md) did not establish that a successful draft predicts the final.
 
@@ -8,9 +8,9 @@ See the [persistent identity study](persistent-identities.md) for the separate r
 
 ## Prepare the workstation
 
-Use PowerShell 7 from the repository root on Windows 11. Install Node 24.24 or later, Chrome, FFmpeg and FFprobe. Install project dependencies once with `npm.cmd ci`. Reserve the RTX 3090 with 24 GiB of VRAM. Use the configured dedicated installation with ComfyUI 0.48.0 and the [Wan text and H3 weights](dedicated-comfyui.md#copy-the-weights). Leave the queue idle on loopback port 8189. This trial used the operator-selected `C:/ai/ComfyUI_windows_portable` because the D drive installation was absent.
+Use PowerShell 7 from the repository root on Windows 11. Install Node 24.24+, Chrome, FFmpeg, FFprobe and dependencies (`npm.cmd ci`). Reserve the RTX 3090 with 24 GiB VRAM. Select a [dedicated ComfyUI installation](dedicated-comfyui.md) with Wan still and H3 weights in Configuration or set `FILMMAKER_COMFYUI_PORTABLE`. The launcher starts that installation on loopback port 8189 or uses the matching idle service. The library starts empty.
 
-Install KoboldCpp, the Qwen4-35B-A3B-Uncensored-Q4_K_M GGUF and `qwen4-35b-a3b.kcpps` under `C:/ai/kobold`. The preset must select that local model and port 5001. Install the [offline evaluators](calibration.md). Leave ports 5001 and 11435 free. The launcher starts the local services and shuts down the ones it owns.
+Install KoboldCpp, the Qwen4-35B-A3B-Uncensored-Q4_K_M GGUF and `qwen4-35b-a3b.kcpps` under `C:/ai/kobold`. The preset must select that local model and port 5001. Leave port 5001 free. [Offline evaluators](calibration.md) and port 11435 are only needed for optional review and the separate development checks below. The launcher stops services it started.
 
 ## Check a reveal without making video
 
@@ -48,54 +48,32 @@ For changes to the verifier and the repeatable 12-trial text-only test, see [tim
 
 ## Run the study
 
-Use this command in the repository root. It creates an isolated library, starts real generation and scores the draft. Allow the command to finish.
+Run this command once. It creates a private directory under `projects/pirate`, opens the studio in Chrome and starts real generation.
 
 ```powershell
 pwsh -File ./scripts/start-studio.ps1 -Pirate
 ```
 
-The studio receives only the following scenario with **Draft and review** selected.
+The driver selects **Draft and review**, keeps the 20-second default and enters only this scenario.
 
-> A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.
+> A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.
 
-Chrome closes after **Make first cut** starts. The studio continues working. A new browser opens the saved cut, plays it and downloads the export. Expect a 512 × 288 draft at 24 fps with sound, within one frame of 480 frames. The driver checks all project takes before approval. No final job is allowed during this phase.
+No references, shot instructions, workflow changes or prompt corrections are supplied. Chrome closes when the job is accepted and reopens to check the same job in **Generate**. The driver checks playback and downloads `draft.mp4` at 512 × 288. Expect **awaiting approval** with no final jobs. Leave the directory untouched if declining or postponing the final.
 
-The command prints a private study directory under `projects/pirate`. Keep the evidence and footage there. Use that directory for any subsequent action.
-
-## Read the result
-
-- `draft.json` and `final.json` record the saved selection, generator submissions, seeds, ordered image hashes, times, sampled peak VRAM, media and failures. A successful export awaits an independent score. Both exports must play in Chrome and have a decoded audio peak above −50 dBFS.
-- `draft-score.json` and `final-score.json` contain separate evaluations of the actual exports. Check the overall verdict and the lists of failed and unresolved checks. The shot plan and join assessments use [picture review](evaluator-reliability.md). A positive plan assessment cannot overrule a failing event. Critical audio includes track and join problems. Background ambience is incidental. Levels alone cannot verify the identity of a sound.
-- The [temporal review](temporal-review.md) checks multiple views of the captain, clothing, hands and tool when applicable. It distinguishes a deliberate detail shot from a required face. It checks the sighting, relative motion of sections within the planned interval, contact at the eye and the first appearance of a distinct ship. Samples can miss brief events. Missing or conflicting evidence can block approval.
-- `study.json` separates attempts and records measured time including evaluation, interventions, peak sampled device memory and unique generated video seconds. Reused takes count once. The draft has its own export length. Only an exported final contributes delivered seconds. Time to a usable film remains unknown until the final passes with complete costs. Active time excludes waiting for approval, service setup, debugging and idle time. Keep separate failed study directories when totalling a campaign.
-
-To recheck a saved draft without generating footage, use the same setup and supply the original study directory.
-
-```powershell
-pwsh -File ./scripts/start-studio.ps1 -ReplayPirate (Read-Host 'Saved study directory')
-```
-
-This writes a separate `replay-<id>/draft-score.json`. It cannot overwrite the original score, change the selection or authorize a final. The current `pirate@4` checks face visibility before accepting identity evidence. Historical results remain readable. Only studies scored with the current rules can be repaired or approved.
-
-## Continue only on the evidence
-
-**Pass.** Once the filmmaker explicitly approves this selection, use the following command. Supplying the study directory here is the approval action. It can start expensive final renders.
+Watch that file. To approve the expense of a separate 1024 × 576 render of that exact selection, supply the printed study directory to this action.
 
 ```powershell
 pwsh -File ./scripts/start-studio.ps1 -ApprovePirate (Read-Host 'Approved study directory')
 ```
 
-The driver checks the score and film digests, the cut and the selected takes against the isolated studio. It records the approval and submits through **Render final**. It verifies the final retains the selected seeds, prompts, references and draft links, and scores the 1024 × 576 export independently at the same frame rate and duration. If interrupted during rendering, the same command can rejoin an existing approved final without sending the jobs twice. Stop if the final fails or remains unresolved.
+The driver checks the project, cut, selection, movie digest and any saved assessment against the studio. It records a single approval and selects **Render final**. A restart can reconnect to an already approved final. A completed export cannot be approved again. The draft stays available alongside `final.mp4`. Both files must play in Chrome and independently decode with video and audio streams, 24 fps, the requested size and 480 frames within one frame. Missing streams block delivery. A silent track is a warning.
 
-**Inconclusive.** Pause. For genuine ambiguities only, a local `draft-exceptions.json` can record optional review of the listed events. Watch the relevant intervals with sound. For each supported event set `seconds` to its timestamp, add a concrete `observation` and set `confirmed` to true. Record total `reviewSeconds`. Leave the file unchanged if uncertain. This counts as an intervention and preserves the original automated verdict. A subsequent successful final is reported as **reviewed exception** with no unattended time to a usable film. Explicit approval is still required. Missing evaluator services, failed checks and changed evidence cannot be cleared this way. An inconclusive final remains unqualified.
+## Read the result
 
-**Failure.** A failed draft cannot be approved. With complete evaluator coverage, all confirmed failures must independently identify the same editable shot. Unrelated uncertainty can remain. Failed joins, ambiguous locations, locks, pinned inputs and dependent unpinned continuations block the retake. The following command spends the single repair attempt in a copy of the stopped library, even if interrupted. It changes the seed, checks that other selections stay fixed and scores the entire new export. Any remaining uncertainty still blocks unattended success. Use the printed `repair` subdirectory for any subsequent approval. No automatic retry loop runs.
-
-```powershell
-pwsh -File ./scripts/start-studio.ps1 -RepairPirate (Read-Host 'Failed study directory')
-```
-
-If prompt writing failed before any video submission, reuse the saved outline and stills with `-RetryPirate` and the failed study directory. The driver archives the previous attempt. Earlier manual review sheets are retained for historical studies and cannot authorize a new final.
+- `draft.json` and `final.json` hold the actual saved plan, ordered takes, ComfyUI graphs and reference hashes. Compare each shot's action and framing with the submitted detailed description. This H3 study uses separate shots with no continuation source. Every final take must have a new job linked to its approved draft take, preserving prompt, seed, reference order and timing.
+- `study.json` reports each attempt, active time, wall time including the approval wait, interventions, peak sampled memory and generated versus delivered video seconds. Only accepted video jobs count. Generated seconds include trimmed handles. A draft awaiting approval has no delivered final seconds. Failed and paused jobs keep their evidence.
+- Creative review is skipped by default. Add `-WithReview` to either action to run the optional local [temporal review](temporal-review.md) on that export. Its timecoded evidence is stored separately in `draft-score.json` or `final-score.json`. Failed, inconclusive or unavailable assessments cannot veto a technically valid cut, approve it or trigger a repair. Record what is visibly or audibly uncertain, including premature disclosure. Never infer story success from **verified**.
+- To replay a saved draft with the offline evaluators, use `-ReplayPirate` with its directory. This saves a separate replay. A failed prompt-writing stage with zero video submissions can be resumed with `-RetryPirate` and the same directory. The original attempt is archived. The existing optional `-RepairPirate` action is a separate experiment on eligible scored drafts. Keep first-pass findings and any edits separate. Do not rerender to improve a score for this study.
 
 ## Development replay for #88
 

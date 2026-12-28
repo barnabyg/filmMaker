@@ -6,7 +6,11 @@ import { pirateDraft, pirateFinal, repairPirate } from "./pirate.ts";
 
 test("qualify the pirate film with a separate draft approval", async () => {
   test.setTimeout(12 * 60 * 60 * 1000);
-  const environment = await dedicatedGenerator();
+  const environment = {
+    ...(await dedicatedGenerator()),
+    skipReview: process.env.FILMMAKER_PIRATE_REVIEW !== "1",
+    reviewStartupError: process.env.FILMMAKER_PIRATE_REVIEW_ERROR,
+  };
   if (process.env.FILMMAKER_PIRATE_RUN)
     throw Error("Use -ApprovePirate for explicit approval.");
   const resume = process.env.FILMMAKER_PIRATE_APPROVE;
@@ -26,17 +30,11 @@ test("qualify the pirate film with a separate draft approval", async () => {
   const pass = resume ? "final" : "draft";
   const read = async (file: string) =>
     JSON.parse(await readFile(path.join(dir, file), "utf8"));
-  if (resume)
-    await pirateFinal(dir, environment, (await read("draft.json")).sha256);
+  if (resume) await pirateFinal(dir, environment, await read("draft.json"));
   else if (repair) dir = await repairPirate(dir, environment);
   else await pirateDraft(dir, environment, !!retry);
-  const score = await read(`${pass}-score.json`);
-  console.log(
-    pass,
-    score.verdict,
-    JSON.stringify({ failed: score.failed, unresolved: score.unresolved }),
-  );
-  if (score.verdict !== "pass")
-    console.log("Paused. See the timecoded score before proceeding.");
-  else if (!resume) console.log("Awaiting explicit draft approval.");
+  const report = await read("study.json");
+  console.log(pass, report.decision, JSON.stringify(report.warnings));
+  console.log("Creative review", report.attempts.at(-1).reviewStatus);
+  if (!resume) console.log("Review draft.mp4 before approving this cut.");
 });

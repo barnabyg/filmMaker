@@ -41,7 +41,8 @@ if ($pirateMode) {
     $env:FILMMAKER_PIRATE_REPAIR = $RepairPirate
     $env:FILMMAKER_PIRATE_RUN = $null
     $env:FILMMAKER_PIRATE_RETRY_DRAFT = $RetryPirate
-    & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -WithReview -Pirate
+    $env:FILMMAKER_PIRATE_REVIEW = if ($WithReview) { '1' } else { '0' }
+    & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -WithReview:$WithReview -Pirate
     exit 0
 }
 if ($CalibrateReview -or $ScoreH3Pairs -or $Reliability) {

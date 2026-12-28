@@ -7,6 +7,7 @@ import type { Take } from "../shared/types.ts";
 import { verifyStudy, checkInputs } from "./h3-inputs.ts";
 import type { StudyRun } from "./h3-protocol.ts";
 import { inspectMedia } from "../server/media.ts";
+import { isPirateScenario } from "./pirate-shots.ts";
 
 const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
@@ -37,8 +38,7 @@ export async function savedPirate(
       : cut.pass === "draft" || !cut.approvedDraftId) ||
     cut.status !== "ready" ||
     cut.takeIds.length !== cut.board.shots.length ||
-    cut.board.brief.scenario !==
-      "A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship."
+    !isPirateScenario(cut.board.brief.scenario)
   )
     throw Error("Expected a saved pirate draft.");
   const project = path.join(dir, "library", cut.projectId);

@@ -12,7 +12,11 @@ import type { VisualAssessment } from "../shared/visual-review.ts";
 
 import type { Take } from "../shared/types.ts";
 import { sample } from "./h3-pairs.ts";
-import { prepareLocalLibrary, requireManagedPlanner } from "./local-studio.ts";
+import {
+  prepareLocalLibrary,
+  requireManagedPlanner,
+  releaseStudyPlanner,
+} from "./local-studio.ts";
 import {
   firstCut,
   h3Submission,
@@ -23,8 +27,10 @@ import {
   submitFilm,
 } from "./first-cut.ts";
 
-const scenario =
-  "A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.";
+import {
+  pirateScenario as scenario,
+  isPirateScenario,
+} from "./pirate-shots.ts";
 const save = (dir: string, file: string, data: object) =>
   writeFile(path.join(dir, file), JSON.stringify(data, null, 2));
 
@@ -33,7 +39,9 @@ interface Draft {
   sha256: string;
   takes: Take[];
   status: string;
-  scoreSha256: string;
+  scoreSha256?: string;
+  reviewStatus?: "skipped" | "unavailable" | "completed";
+  warnings?: string[];
   repairedShot?: number;
   submissions: Awaited<ReturnType<typeof h3Submission>>[];
 }
@@ -43,6 +51,8 @@ type Environment = {
   planner?: string;
   filmTimeoutMs?: number;
   vision?: { model: string; port: number };
+  skipReview?: boolean;
+  reviewStartupError?: string;
 };
 
 export async function pirateDraft(
@@ -60,7 +70,7 @@ export async function pirateDraft(
       !cut.reviewDraft ||
       cut.firstCut?.stage !== "Writing prompts" ||
       cut.firstCut.reference ||
-      cut.board.brief.scenario !== scenario ||
+      !isPirateScenario(cut.board.brief.scenario) ||
       cut.board.shots.length ||
       videoRenders !== 0 ||
       cut.takeIds.length ||
@@ -91,6 +101,11 @@ async function loadDraft(dir: string) {
       .digest("hex") !== draft.sha256
   )
     throw Error("Explicit approval must identify the exact draft.");
+  if (
+    !draft.scoreSha256 &&
+    (draft.reviewStatus === "skipped" || draft.reviewStatus === "unavailable")
+  )
+    return { draft, score: undefined, digest: undefined };
   const raw = await readFile(path.join(dir, "draft-score.json"));
   const score = JSON.parse(raw.toString());
   const digest = createHash("sha256").update(raw).digest("hex");
@@ -117,7 +132,7 @@ export async function repairPirate(dir: string, environment: Environment) {
     existsSync(path.join(dir, "approval.json"))
   )
     throw Error("Already approved or already attempted a repair.");
-  if (score.verdict !== "fail" || !score.failed.length || !score.complete)
+  if (score?.verdict !== "fail" || !score.failed.length || !score.complete)
     throw Error(
       "Only a proven failure with complete evaluator coverage permits a selective retake.",
     );
@@ -195,59 +210,29 @@ async function retake(
   });
 }
 
-async function reviewedExceptions(
-  dir: string,
-  draft: Draft,
-  unresolved: string[],
-) {
-  const file = path.join(dir, "draft-exceptions.json");
-  if (!existsSync(file)) return;
-  const review = JSON.parse(await readFile(file, "utf8"));
-  if (
-    review?.sha256 !== draft.sha256 ||
-    review.cutId !== draft.cut.id ||
-    !Number.isFinite(review.reviewSeconds) ||
-    review.reviewSeconds <= 0 ||
-    Object.keys(review.events ?? {}).length !== unresolved.length
-  )
-    return;
-  for (const key of unresolved) {
-    const check = review.events[key];
-    if (
-      check?.confirmed !== true ||
-      !Number.isFinite(check.seconds) ||
-      check.seconds < 0 ||
-      check.seconds >= 20 ||
-      typeof check.observation !== "string" ||
-      !check.observation.trim()
-    )
-      return;
-  }
-  return review;
-}
-
 export async function pirateFinal(
   dir: string,
   environment: Environment,
-  approvedSha256?: string,
+  approved?: Pick<Draft, "cut" | "sha256">,
 ) {
   const { draft, score, digest } = await loadDraft(dir);
-  if (!approvedSha256 || approvedSha256 !== draft.sha256)
+  // Different selections can render byte-identical footage.
+  if (
+    !approved?.sha256 ||
+    approved.sha256 !== draft.sha256 ||
+    approved.cut?.id !== draft.cut.id ||
+    approved.cut.projectId !== draft.cut.projectId
+  )
     throw Error("Explicit approval must identify the exact draft.");
-  if (score.verdict === "fail" || score.failed.length)
-    throw Error("Failed evidence blocks approval.");
-  if (score.complete !== true)
-    throw Error("Evaluator coverage is unresolved. Pause for review.");
-  const exceptions =
-    score.verdict === "inconclusive" && score.unresolved.length
-      ? await reviewedExceptions(dir, draft, score.unresolved)
-      : undefined;
-  if (!exceptions && (score.verdict !== "pass" || score.unresolved.length))
-    throw Error("There is unresolved evidence. Pause for review.");
+  expect(approved.cut).toEqual(draft.cut);
   const review = {
     cutId: draft.cut.id,
-    sha256: approvedSha256,
-    ...(exceptions && { exceptions }),
+    sha256: approved.sha256,
+    warnings: [
+      ...(draft.warnings ?? []),
+      ...(score?.failed ?? []),
+      ...(score?.unresolved ?? []),
+    ],
     scoreSha256: digest,
   };
   await access(path.join(dir, "library", "library.sqlite"));
@@ -272,10 +257,10 @@ async function reviewPage(page: Page, url: string, projectId: string) {
 
 type Approved = Draft & {
   review: {
-    exceptions?: { reviewSeconds: number };
+    warnings: string[];
     cutId: number;
     sha256: string;
-    scoreSha256: string;
+    scoreSha256?: string;
   };
 };
 
@@ -296,7 +281,10 @@ async function promote(
   if (approved || saved) {
     const { approvedAt, ...review } = JSON.parse(await readFile(file, "utf8"));
     expect(approvedAt).toBeGreaterThan(0);
-    expect(review).toEqual(draft.review);
+    // Older approval receipts can also contain optional exception notes.
+    expect(review.cutId).toBe(cut.id);
+    expect(review.sha256).toBe(draft.sha256);
+    expect(review.scoreSha256).toBe(draft.scoreSha256);
   }
   if (!saved) expect(state.latest).toEqual(cut);
   expect(saved?.status === "ready" ? state.retained : state.current).toEqual(
@@ -338,7 +326,9 @@ async function retryPrompts(url: string, previous: Cut, timeoutMs?: number) {
   return withBrowser(async (page) => {
     await page.goto(`${url}?project=${previous.projectId}`);
     await page.getByRole("button", { name: "Brief", exact: true }).click();
-    await expect(page.getByLabel("Scenario")).toHaveValue(scenario);
+    await expect(page.getByLabel("Scenario")).toHaveValue(
+      previous.board.brief.scenario,
+    );
     await page
       .getByLabel("First cut mode")
       .selectOption({ label: "Draft and review" });
@@ -363,14 +353,12 @@ async function run(
     OPENAI_API_KEY: undefined,
   });
   const stop = new AbortController();
-  const newReview = existsSync(path.join(dir, "approval.json"))
-    ? undefined
-    : draft?.review.exceptions;
+  const approvalFile = path.join(dir, "approval.json");
+  const alreadyApproved = existsSync(approvalFile);
   const stats = {
     startedAt: Date.now(),
     samples: 0,
-    interventions: newReview ? 2 : draft || retry || repair ? 1 : 0,
-    exceptionSeconds: newReview?.reviewSeconds,
+    reopenedDuringJob: false,
     repairedShot: repair?.position,
     previousAttempt: retry?.id,
   };
@@ -389,8 +377,12 @@ async function run(
     takes.filter((t) => !repair?.first.cut.takeIds.includes(t.id));
   const report = () => ({
     ...stats,
+    interventions:
+      retry || repair || (draft && !alreadyApproved && existsSync(approvalFile))
+        ? 1
+        : 0,
     elapsedMs: Date.now() - stats.startedAt,
-    scenario,
+    scenario: cut?.board.brief.scenario ?? scenario,
     environment,
     cut,
     takes,
@@ -431,6 +423,23 @@ async function run(
             );
     projectUrl = `${app.url}/api/projects/${job.projectId}`;
     cut = job;
+    // firstCut closes its browser immediately after the studio accepts the job.
+    if (!draft && !repair) {
+      await withBrowser(async (page) => {
+        await page.goto(`${app.url}?project=${job.projectId}`);
+        await page
+          .getByRole("button", { name: "Generate", exact: true })
+          .click();
+        await expect(
+          page.getByLabel("Film job", { exact: true }),
+        ).toBeVisible();
+        const { latest } = await get<FilmState>(`${projectUrl}/films`);
+        expect(latest?.id).toBe(job.id);
+        stats.reopenedDuringJob =
+          !!latest &&
+          ["preparing", "rendering", "assembling"].includes(latest.status);
+      });
+    }
     cut = await waitForFilm(
       projectUrl,
       environment.filmTimeoutMs ?? 6 * 60 * 60 * 1000,
@@ -441,6 +450,8 @@ async function run(
     const elapsedMs = Date.now() - stats.startedAt;
     if (cut.status !== "ready") throw Error(cut.error ?? cut.status);
     expect(cut.id).toBe(job.id);
+    expect(cut.board.brief.runtime).toBe(20);
+    expect(cut.settings).toEqual({ width, height, fps: 24 });
     if (draft) expect(cut.approvedDraftId).toBe(draft.cut.id);
     else
       expect(cut).toMatchObject({
@@ -449,6 +460,10 @@ async function run(
         target: { width: 1024, height: 576, fps: 24 },
       });
     expect(takes).toHaveLength(cut.takeIds.length + (repair ? 1 : 0));
+    if (!draft) {
+      expect(cut.approvedDraftId).toBeUndefined();
+      for (const take of takes) expect(take.draftTakeId).toBeUndefined();
+    }
     if (repair) {
       expect(generated()).toHaveLength(1);
       const i = repair.position - 1;
@@ -475,6 +490,9 @@ async function run(
       const index = cut.takeIds.indexOf(take.id);
       expect(index).toBeGreaterThanOrEqual(0);
       expect(take.settings).toMatchObject({ width, height });
+      expect(take.profile).toBe("h3-ref2va@1");
+      expect(take.continuation).toBeUndefined();
+      expect(take.prompt).toBe(cut.board.shots[index].prompt);
       if (draft) {
         const approved = draft.takes.find(
           (t) => t.id === draft.cut.takeIds[index],
@@ -489,6 +507,10 @@ async function run(
           references: approved.references,
           settings: { ...approved.settings, width, height },
         });
+        expect(take.id).not.toBe(approved.id);
+        expect(take.submission?.promptId).not.toBe(
+          approved.submission?.promptId,
+        );
       }
     }
     const ready = cut;
@@ -512,6 +534,7 @@ async function run(
         width,
         height,
         24,
+        "advisory",
       );
       const submissions = await Promise.all(
         selected.map(
@@ -523,7 +546,11 @@ async function run(
       return { ...exported, submissions };
     });
     await save(dir, `${pass}.json`, {
-      status: "awaiting review",
+      status: draft ? "delivered" : "awaiting review",
+      warnings:
+        media.peakDb > -50
+          ? []
+          : ["Possibly silent soundtrack (peak at or below -50 dBFS)."],
       ...report(),
       elapsedMs,
       ...media,
@@ -549,6 +576,14 @@ async function run(
       error: error instanceof Error ? error.message : String(error),
     });
     await reportPirate(dir);
+    if (!planner && cut?.firstCut) {
+      await releaseStudyPlanner(app.pid).catch((failure: Error) => {
+        console.error(
+          "Check the local planner before retrying.",
+          failure.message,
+        );
+      });
+    }
     throw error;
   } finally {
     stop.abort();
@@ -561,6 +596,12 @@ async function run(
   );
   const started = Date.now();
   try {
+    if (environment.reviewStartupError)
+      throw Error(environment.reviewStartupError);
+    if (environment.skipReview) {
+      evidence.reviewStatus = "skipped";
+      return;
+    }
     await runQualification(
       ["qualification/score-pirate.ts", dir, pass],
       planner ? 90000 : 3 * 3600000,
@@ -581,14 +622,16 @@ async function run(
     );
     const score = await readFile(path.join(dir, `${pass}-score.json`));
     evidence.scoreSha256 = createHash("sha256").update(score).digest("hex");
+    evidence.reviewStatus = "completed";
   } catch (error) {
     evidence.evaluationError = String(error);
-    throw error;
+    evidence.reviewStatus = "unavailable";
+    evidence.warnings.push("Requested review unavailable.");
   } finally {
     await save(dir, `${pass}.json`, {
       ...evidence,
       wallMs: Date.now() - stats.startedAt,
-      evaluationMs: Date.now() - started,
+      evaluationMs: environment.skipReview ? 0 : Date.now() - started,
     });
     await reportPirate(dir);
   }

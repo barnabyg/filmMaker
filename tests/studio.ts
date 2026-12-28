@@ -71,6 +71,7 @@ export async function startStudio(
       }),
     ]);
     return {
+      pid: child.pid,
       url: `http://127.0.0.1:${address}`,
       stop: async () => {
         child.kill();
