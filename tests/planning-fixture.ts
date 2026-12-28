@@ -121,6 +121,7 @@ export function plan(
 }
 
 export type Services = {
+  picture?: (frames: number[], shot: number) => unknown;
   generator: Awaited<ReturnType<typeof startGenerator>>;
   inspect: (
     question: string,
@@ -157,11 +158,14 @@ export const test = base.extend<{
       const message = JSON.parse(body).messages.at(-1);
       const context = JSON.parse(message.content);
       if (req.url === "/api/chat") {
-        const finding = services.inspect(context.question, message.images);
+        const report = context.currentFrames
+          ? (services.picture?.(context.currentFrames, context.current.shot) ??
+            {})
+          : { finding: services.inspect(context.question, message.images) };
         return res.end(
           JSON.stringify({
             done: true,
-            message: { content: JSON.stringify({ finding }) },
+            message: { content: JSON.stringify(report) },
           }),
         );
       }

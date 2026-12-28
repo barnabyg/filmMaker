@@ -1,5 +1,12 @@
 import { expect, type Page } from "@playwright/test";
-import { test, plan, beats, rider, type Studio } from "./planning-fixture.ts";
+import {
+  test,
+  plan,
+  beats,
+  rider,
+  mockDraft,
+  type Studio,
+} from "./planning-fixture.ts";
 
 const scenario =
   "A cyclist receives a red box, opens it and finds a pocket watch.";
@@ -36,6 +43,49 @@ async function begin(page: Page, studio: Studio) {
 async function propose(page: Page) {
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
+}
+
+// Only the separately qualified Automatic path can replace a rejected still.
+async function beginAutomatic(page: Page, studio: Studio) {
+  await page.waitForURL(/project=/);
+  studio.environment.NODE_OPTIONS = "--import ./tests/automatic-fixture.ts";
+  await studio.restart();
+  await begin(page, studio);
+  await page.getByLabel("First cut mode").selectOption("automatic");
+}
+
+for (const uncertain of [false, true]) {
+  test(`draft review keeps the original reference and records a ${uncertain ? "possible" : "confirmed"} early reveal`, async ({
+    page,
+    studio,
+  }) => {
+    await begin(page, studio);
+    await mockDraft(studio.generator);
+    studio.generator.faults.unavailableQueue = true;
+    studio.inspect = (q) =>
+      q.includes("pocket watch")
+        ? uncertain
+          ? { answer: "unknown", observation: "The contents are unclear." }
+          : visible
+        : lid;
+    await page.getByLabel("First cut mode").selectOption("review");
+    await page.getByLabel("Review references, picture and sound").check();
+    await page.getByRole("button", { name: "Make first cut" }).click();
+    const job = page.getByLabel("Film job", { exact: true });
+    await expect(job).toContainText("Ready for review", { timeout: 60000 });
+    await expect(job).toContainText(
+      uncertain ? "Reference review · Inconclusive" : "Reference review · Fail",
+    );
+    await expect(job).toContainText("Completed with warnings");
+    await expect(job).toContainText("pocket watch");
+    await page.getByRole("button", { name: "Review & export" }).click();
+    await expect(
+      page.getByRole("button", { name: "Render final" }),
+    ).toBeEnabled();
+    await expect(page.getByLabel("Draft player")).toBeVisible();
+    await expect(page.getByLabel("Film player")).toHaveCount(0);
+    expect(studio.generator.submissions).toHaveLength(4);
+  });
 }
 
 test("ordinary words for tools and markings do not trigger discovery screening", async ({
@@ -126,11 +176,11 @@ test("a clear early reveal regenerates only the offending setting and binds the 
   expect(images.every((bytes) => bytes.startsWith("iVBOR"))).toBe(true);
 });
 
-test("a repeated early reveal consumes one retry even across a studio restart", async ({
+test("Automatic limits a repeated early reveal to one retry across a studio restart", async ({
   page,
   studio,
 }) => {
-  await begin(page, studio);
+  await beginAutomatic(page, studio);
   studio.inspect = (q) => (q.includes("pocket watch") ? visible : lid);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
@@ -139,6 +189,7 @@ test("a repeated early reveal consumes one retry even across a studio restart", 
     if (attempt === 2) {
       await studio.restart();
       await button("Brief").click();
+      await page.getByLabel("First cut mode").selectOption("automatic");
       studio.reply = (req) => (req.stage === "outline" ? {} : watch(req));
     }
     await button("Make first cut").click();
@@ -188,11 +239,11 @@ for (const [name, second] of [
   });
 }
 
-test("a paused review rechecks the same still after restart and preserves the retry budget", async ({
+test("a paused Automatic review rechecks the same still after restart and preserves the retry budget", async ({
   page,
   studio,
 }) => {
-  await begin(page, studio);
+  await beginAutomatic(page, studio);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const job = page.getByLabel("Film job", { exact: true });
@@ -278,11 +329,11 @@ test("a definite rejection lets a later retry submit the unspent replacement", a
   expect(seen).toBe(4);
 });
 
-test("recovery collects the submitted replacement once and screens it before writing prompts", async ({
+test("Automatic recovery collects the submitted replacement once and screens it before writing prompts", async ({
   page,
   studio,
 }) => {
-  await begin(page, studio);
+  await beginAutomatic(page, studio);
   const { generator } = studio;
   generator.faults.holdHistory = 3;
   let seen = 0;

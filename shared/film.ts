@@ -2,6 +2,7 @@ import type { planningProfiles, Storyboard } from "./storyboard.ts";
 import type { IntervalReview, MotionRevision } from "./intervals.ts";
 import type { AudioEdit } from "./audio.ts";
 import type { Availability } from "./automatic.ts";
+import type { Verdict } from "./review-score.ts";
 import { isH3Film, presetSize } from "./production.ts";
 import { h3Profile } from "./h3.ts";
 import type { Continuation, Media, Take } from "./types.ts";
@@ -74,8 +75,21 @@ export interface ReferenceSubmission {
   promptId?: string;
   output?: { filename: string; subfolder: string };
 }
+export interface Advice {
+  verdict: Verdict;
+  notes: string[];
+}
+export interface Delivery {
+  direct: boolean;
+  review: boolean;
+  references?: Advice;
+  picture?: Advice;
+  sound?: Advice;
+}
 export interface Cut {
   id: number;
+  /** First-cut intent persists across preparation, video jobs and restart. */
+  delivery?: Delivery;
   automatic?: {
     qualification: string;
     startedAt: number;

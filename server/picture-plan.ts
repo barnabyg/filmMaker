@@ -13,7 +13,11 @@ import {
   saveGuidedReference,
   type SaveReference,
 } from "./reference-submission.ts";
-import { inspectReferences, type StillCheck } from "./reference-review.ts";
+import {
+  inspectReferences,
+  type StillCheck,
+  type ReferenceReview,
+} from "./reference-review.ts";
 import { StoryboardError } from "./storyboard.ts";
 import { h3Profile } from "../shared/h3.ts";
 import type { Beat } from "./timed-plan.ts";
@@ -253,6 +257,7 @@ export async function preparePictures(
   onGenerating?: (count: number) => void,
   save?: SaveReference,
   protect = false,
+  referenceReview?: ReferenceReview,
 ) {
   const revisionKey = createHash("sha256")
     .update(JSON.stringify([board, fps]))
@@ -396,8 +401,13 @@ export async function preparePictures(
           "Missing generated references. Check the project library.",
         );
     }
-    if (!screen) break;
-    const failures = await inspectReferences(projectId, checks, revisionKey);
+    if (!screen || referenceReview === "skip") break;
+    const failures = await inspectReferences(
+      projectId,
+      checks,
+      revisionKey,
+      referenceReview,
+    );
     if (!failures.length) break;
     for (const failure of failures) {
       const image = images.find((im) => im.id === failure.imageId);

@@ -1,6 +1,6 @@
 # Unattended 40- and 60-second films
 
-The command below tests the existing Automatic path. The [revised plan](adr/0002-use-demonstrated-capabilities.md#evidence-to-collect-next) calls for unattended direct finals. That path still needs implementation.
+The command below tests the existing Automatic path. The [revised plan](adr/0002-use-demonstrated-capabilities.md#evidence-to-collect-next) calls for [Direct final](../README.md#make-a-first-cut-from-a-scenario). The studio offers that mode. The long-film driver and live trials remain pending.
 
 [Issue #89](https://github.com/barnabyg/filmMaker/issues/89) remains **unsupported** on this build. No production Automatic combination is qualified. There are no real 40- or 60-second results, human scores, recovery measurements or demonstrated savings. The [five-pair study](h3-pairs-3090.md) alone cannot qualify unattended work. The regression tests use synthetic media and scripted judgements.
 

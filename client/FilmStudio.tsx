@@ -1,6 +1,7 @@
 import { FilmFormat } from "./FilmFormat.tsx";
 import { automaticOption } from "../shared/automatic.ts";
 import { VisualReview } from "./VisualReview.tsx";
+import { DeliveryResult } from "./DeliveryResult.tsx";
 import { CutRepairs } from "./CutRepairs.tsx";
 import { CorrectionPreview } from "./CorrectionPreview.tsx";
 import { resolveRuntime } from "../shared/timing.ts";
@@ -180,6 +181,8 @@ export function FilmStudio({
   const [chosenFormat, setChosenFormat] = useState(false);
   const [mode, setMode] = useState<string>();
   const automatic = mode === "automatic";
+  const direct = mode === "direct";
+  const [advisory, setAdvisory] = useState(false);
   const [limit, setLimit] = useState("6");
   const reviewDraft = mode ? mode === "review" : (latest?.reviewDraft ?? false);
   const guided = stage === "Brief" && !board.shots.length && firstCut;
@@ -357,8 +360,12 @@ export function FilmStudio({
           <>
             {draft && (
               <output aria-label="First cut settings">
-                Draft {draft.width} × {draft.height} · {aspect(draft)} · Final{" "}
-                {outputLabel} · {aspect(output)}
+                {!direct && (
+                  <>
+                    Draft {draft.width} × {draft.height} · {aspect(draft)} ·{" "}
+                  </>
+                )}
+                Final {outputLabel} · {aspect(output)}
               </output>
             )}
             {settings}
@@ -377,12 +384,30 @@ export function FilmStudio({
               >
                 <option value="draft">Draft only</option>
                 <option value="review">Draft and review</option>
+                <option value="direct">Direct final</option>
                 <option value="automatic" disabled={!option.id}>
                   Automatic
                 </option>
               </select>
             </label>
             {option.reason && <p>{option.reason}</p>}
+            {!automatic && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={advisory}
+                  disabled={busy || disabled}
+                  onChange={(e) => setAdvisory(e.target.checked)}
+                />
+                Review references, picture and sound
+              </label>
+            )}
+            {!automatic && advisory && (
+              <p>
+                Local checks can add time. Findings are advisory. They never
+                start a retake or approve a final.
+              </p>
+            )}
             {automatic && (
               <label>
                 Extra video render limit
@@ -397,13 +422,14 @@ export function FilmStudio({
               </label>
             )}
             <p>
-              Save the brief, create missing references, plan shots and render a
-              playable draft.{" "}
-              {automatic
-                ? "Check picture and sound, repair within budget and render final if the draft passes. Check the final again."
-                : reviewDraft
-                  ? "Review the cut before choosing Render final."
-                  : "Stop after the draft."}
+              Save the brief, create missing references and plan shots.{" "}
+              {direct
+                ? "Render at final resolution immediately. This spends the full render cost without a draft or approval step."
+                : automatic
+                  ? "Check picture and sound, repair within budget and render final if the draft passes. Check the final again."
+                  : reviewDraft
+                    ? "Review the cut before choosing Render final."
+                    : "Render a playable draft and stop."}
             </p>
             <button
               type="button"
@@ -427,6 +453,8 @@ export function FilmStudio({
                 submit({
                   ...formatBoard,
                   action: "first-cut",
+                  direct,
+                  review: !automatic && advisory,
                   automatic,
                   ceiling: Number(limit),
                   reviewDraft,
@@ -597,6 +625,7 @@ export function FilmStudio({
                     >
                       <track kind="captions" />
                     </video>
+                    <DeliveryResult cut={cut} />
                     <p className="readout">
                       Cut {cut.id} · storyboard revision {cut.board.revision} ·{" "}
                       {cut.settings.width} × {cut.settings.height} ·{" "}

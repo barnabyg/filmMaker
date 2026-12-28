@@ -12,7 +12,7 @@ import {
 } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createProject, projects, deleteProject } from "./store.ts";
-import { reviewAudio } from "./audio-review.ts";
+import { pictureAdvice, soundAdvice } from "./delivery.ts";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
@@ -26,7 +26,6 @@ import {
 } from "./takes.ts";
 import { editFilm } from "./cut-editor.ts";
 import { promoteDraft } from "./promotion.ts";
-import { inspectPicture } from "./visual-review.ts";
 import { filmPath, previewPath } from "./assemble.ts";
 import {
   films,
@@ -414,7 +413,7 @@ async function projectRoute(
     const cut = typeof cutId === "number" ? findCut(cutId) : undefined;
     if (cut?.status !== "ready" || cut.projectId !== picture[1])
       throw new InputError("Choose a playable cut in this project.");
-    return json(res, await inspectPicture(cut));
+    return json(res, await pictureAdvice(cut));
   }
   const projectFilms = /^\/api\/projects\/([\w-]+)\/films$/.exec(url.pathname);
   if (projectFilms) {
@@ -433,7 +432,7 @@ async function projectRoute(
         const { current } = films(project.id);
         if (!current || current.id !== data.cutId)
           throw new FilmError("The cut changed. Check the latest audio.");
-        return json(res, await reviewAudio(current));
+        return json(res, await soundAdvice(current));
       }
       if (data.action === "undo-interval")
         return json(res, undoIntervalRepair(project.id, data.cutId), 202);
@@ -448,14 +447,13 @@ async function projectRoute(
       if (data.action === "first-cut")
         return json(
           res,
-          makeFirstCut(
-            project,
-            parseBoard(data),
-            data.settings,
-            data.reviewDraft === true,
-            data.automatic === true,
-            data.ceiling,
-          ),
+          makeFirstCut(project, parseBoard(data), data.settings, {
+            reviewDraft: data.reviewDraft === true,
+            automatic: data.automatic === true,
+            ceiling: data.ceiling,
+            direct: data.direct === true,
+            review: data.review === true,
+          }),
           202,
         );
       if (data.action === "recheck-reference")

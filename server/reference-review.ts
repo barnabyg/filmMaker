@@ -6,6 +6,8 @@ import {
   type IdentityProbe,
 } from "./identity-review.ts";
 import type { VisualCheck } from "../shared/visual-review.ts";
+import type { Advice } from "../shared/film.ts";
+import { reviewScore } from "../shared/review-score.ts";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { ImageAsset } from "../shared/opening.ts";
@@ -32,10 +34,14 @@ export interface StillCheck {
 
 export class ReferenceUncertain extends StoryboardError {}
 
+// Undefined retains the legacy screening policy for timed proposals and Automatic.
+export type ReferenceReview = "skip" | ((advice: Advice) => void);
+
 export async function inspectReferences(
   projectId: string,
   checks: StillCheck[],
   revision?: string,
+  advise?: (advice: Advice) => void,
 ) {
   const questions = checks.flatMap(
     ({ image, shot, visibility, portrait, props }) => {
@@ -138,7 +144,7 @@ export async function inspectReferences(
     const present = report.assessments[2 * i]?.finding;
     const located = report.assessments[2 * i + 1]?.finding;
     const counted = "counted" in entry ? entry.counted : undefined;
-    const verdict =
+    const verdict: Advice["verdict"] =
       counted &&
       [present, located].some(
         (a) => a && countConflict(counted, a.observation, a.verdict === "fail"),
@@ -178,6 +184,30 @@ export async function inspectReferences(
       comparisons,
     }),
   );
+  // Guided delivery reports every finding without asking for replacement images.
+  if (advise) {
+    const notes = results
+      .filter((r) => r.verdict !== "pass")
+      .map(
+        (r) =>
+          `Shot ${r.shot} · ${r.verdict} · ${r.required ? "Expected" : "Conceal"} ${r.feature}. ${r.present?.observation ?? r.located?.observation ?? ""}`,
+      );
+    for (const { finding } of comparisons)
+      if (finding.verdict !== "pass")
+        notes.push(
+          `Shot ${finding.shot} · ${finding.subject} identity ${finding.verdict} · ${finding.observation}`,
+        );
+    if (report.issue) notes.unshift(report.issue);
+    advise({
+      verdict: reviewScore(
+        visibilityVersion,
+        [...results, ...comparisons.map((c) => c.finding)],
+        !report.issue,
+      ).score.verdict,
+      notes,
+    });
+    return [];
+  }
   const unknown = results.find((r) => r.verdict === "inconclusive");
   if (unknown)
     throw new ReferenceUncertain(

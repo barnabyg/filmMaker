@@ -89,6 +89,11 @@ export async function promoteDraft(
       board,
       settings: target,
       approvedDraftId: current.id,
+      delivery: current.delivery && {
+        direct: false,
+        review: current.delivery.review,
+        references: current.delivery.references,
+      },
       automatic:
         current.automatic && run?.passed
           ? {

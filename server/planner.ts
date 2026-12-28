@@ -14,6 +14,7 @@ import {
   visibilityGuide,
 } from "./visibility.ts";
 import type { SaveReference } from "./reference-submission.ts";
+import type { ReferenceReview } from "./reference-review.ts";
 import {
   preparePictures,
   pictureGuide,
@@ -462,8 +463,10 @@ export async function proposeTimed(
     prepareReferences = false,
     onStage,
     saveReference,
+    referenceReview,
   }: {
     prepareReferences?: boolean;
+    referenceReview?: ReferenceReview;
     saveReference?: SaveReference;
     onStage?: (
       stage: "Preparing references" | "Writing prompts",
@@ -514,6 +517,7 @@ export async function proposeTimed(
         (missing) => onStage?.("Preparing references", missing),
         saveReference,
         protect,
+        referenceReview,
       )
     : { images, ...(await outline()) };
   const { facts, beats } = prepared;

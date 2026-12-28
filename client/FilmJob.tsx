@@ -1,4 +1,5 @@
 import { shotTitle } from "./shotTitle.ts";
+import { DeliveryResult } from "./DeliveryResult.tsx";
 import { type Ref, useImperativeHandle, useRef } from "react";
 import "./film-job.css";
 import {
@@ -174,11 +175,13 @@ export function FilmJob({
       <div className="job-phase">
         <div role="status">
           <strong data-failed={cut.status === "failed"}>
-            {cut.pass === "draft"
-              ? "Draft · "
-              : cut.approvedDraftId
-                ? "Final · "
-                : ""}
+            {cut.delivery?.direct
+              ? "Direct final · "
+              : cut.pass === "draft"
+                ? "Draft · "
+                : cut.approvedDraftId
+                  ? "Final · "
+                  : ""}
             {cut.reviewDraft && phase === "ready"
               ? "Ready for review"
               : heading}
@@ -196,6 +199,7 @@ export function FilmJob({
             Active shot {active + 1} · {shotTitle(cut.board.shots[active])}
           </div>
         )}
+        <DeliveryResult cut={cut} />
       </div>
       <div className="job-count">
         {cut.firstCut?.references && (
@@ -223,7 +227,7 @@ export function FilmJob({
             ? elapsed((cut.finishedAt ?? Date.now()) - start)
             : "Unavailable"}
         </p>
-        {(cut.pass || cut.approvedDraftId) && (
+        {(cut.pass || cut.approvedDraftId || cut.delivery?.direct) && (
           <p>
             Peak VRAM · {memory(automatic?.peakVram ?? cut.peakVram)}
             {automatic && cut.repair && (
@@ -375,23 +379,26 @@ export function FilmJob({
           Close job details
         </button>
         <h3>Film job · revision {cut.board.revision}</h3>
-        {!automatic && (cut.pass || cut.approvedDraftId) && (
-          <>
-            <p>Peak VRAM sampled on device during rendering</p>
-            {approvedDraft && (
-              <p>
-                Draft ·{" "}
-                {approvedDraft.startedAt && approvedDraft.finishedAt
-                  ? elapsed(approvedDraft.finishedAt - approvedDraft.startedAt)
-                  : "Unavailable"}{" "}
-                · Peak VRAM{" "}
-                {memory(
-                  approvedDraft.automatic?.peakVram ?? approvedDraft.peakVram,
-                )}
-              </p>
-            )}
-          </>
-        )}
+        {!automatic &&
+          (cut.pass || cut.approvedDraftId || cut.delivery?.direct) && (
+            <>
+              <p>Peak VRAM sampled on device during rendering</p>
+              {approvedDraft && (
+                <p>
+                  Draft ·{" "}
+                  {approvedDraft.startedAt && approvedDraft.finishedAt
+                    ? elapsed(
+                        approvedDraft.finishedAt - approvedDraft.startedAt,
+                      )
+                    : "Unavailable"}{" "}
+                  · Peak VRAM{" "}
+                  {memory(
+                    approvedDraft.automatic?.peakVram ?? approvedDraft.peakVram,
+                  )}
+                </p>
+              )}
+            </>
+          )}
         {automatic && cut.repair && (
           <>
             <p>
