@@ -187,17 +187,19 @@ test("on a phone, the storyboard follows the preview and card editing has a keyb
   const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
   await expect(duration).toBeFocused();
   await duration.fill("2");
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Open library" }),
-  ).toBeFocused();
-  for (const role of ["character", "setting"]) {
-    await page.keyboard.press("Tab");
-    await expect(
-      page.getByRole("button", { name: `Choose ${role} for shot 1` }),
-    ).toBeFocused();
-  }
   const back = page.getByRole("button", { name: "Back to shot 1" });
+  const actions = [
+    back,
+    page.getByRole("button", { name: "Move down", exact: true }),
+    page.getByRole("button", { name: "Lock shot", exact: true }),
+    page.getByRole("button", { name: "Open library" }),
+    page.getByRole("button", { name: "Choose character for shot 1" }),
+    page.getByRole("button", { name: "Choose setting for shot 1" }),
+  ];
+  for (const action of actions) {
+    await page.keyboard.press("Tab");
+    await expect(action).toBeFocused();
+  }
   await page.keyboard.press("Tab");
   const advanced = page.getByText("Advanced shot inputs", { exact: true });
   await expect(advanced).toBeFocused();
@@ -213,8 +215,10 @@ test("on a phone, the storyboard follows the preview and card editing has a keyb
   await page.keyboard.press("Enter");
   await expect(scene).toHaveValue("Platform");
   await page.keyboard.press("Enter");
-  await page.keyboard.press("Tab");
-  await expect(back).toBeFocused();
+  for (const action of actions.toReversed()) {
+    await page.keyboard.press("Shift+Tab");
+    await expect(action).toBeFocused();
+  }
   await page.keyboard.press("Enter");
   const renamed = page.getByRole("button", {
     name: /^1\. Platform · Station clock strikes/,
