@@ -47,22 +47,38 @@ test("Generate preserves the selected draft shot until an explicit save and subm
     )
       writes.push(request.url());
   });
-  for (const entry of ["Generate", "Continue to generation"]) {
-    await button(entry).press("Enter");
-    await expect(button("Generate film")).toBeDisabled();
-    await expect(button("Generate film")).toHaveAccessibleDescription(
-      /save.*storyboard/i,
-    );
-    await button("Go to storyboard").press("Enter");
-    await expect(prompt).toBeFocused();
-    await expect(prompt).toHaveValue("New ending");
-  }
+  await button("Generate").press("Enter");
+  await expect(button("Generate film")).toBeDisabled();
+  await expect(button("Generate film")).toHaveAccessibleDescription(
+    /save.*storyboard/i,
+  );
   expect(writes).toHaveLength(0);
-  await button("Save storyboard").click();
-  await expect(page.getByLabel("Storyboard status")).toHaveText(
+  await page.route(
+    "**/storyboard",
+    (route) =>
+      route.fulfill({ status: 503, json: { error: "Storage unavailable" } }),
+    { times: 1 },
+  );
+  const save = button("Save & continue to render");
+  await expect(save).toBeVisible();
+  await save.press("Enter");
+  await expect(button("Generate film")).toHaveAccessibleDescription(
+    /Storage unavailable.*retry/i,
+  );
+  await expect(button("Generate film")).toBeDisabled();
+  await expect(page.getByLabel("Film summary")).toContainText(
+    "Saved revision 1",
+  );
+  await button("Go to storyboard").press("Enter");
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toHaveValue("New ending");
+  await button("Generate").press("Enter");
+  await save.press("Enter");
+  await expect(page.getByLabel("Film summary")).toContainText(
     "Saved revision 2",
   );
-  await button("Continue to generation").press("Enter");
+  expect(project.submissions).toHaveLength(0);
+  expect(writes.filter((url) => url.endsWith("/films"))).toHaveLength(0);
   await button("Generate film").click();
   await expect(button("Review cut")).toBeVisible({ timeout: 60000 });
   await button("Review cut").click();
@@ -72,6 +88,34 @@ test("Generate preserves the selected draft shot until an explicit save and subm
     "Moon above the lake",
     "New ending",
   ]);
+});
+
+test("invalid edits return to the failing field before saving for render", async ({
+  page,
+  project,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
+  await duration.fill("99");
+  await button("Add shot").click();
+  await page.getByLabel("Render prompt").fill("Lights fade");
+  await button("Generate").click();
+  await page.getByText("Film format", { exact: true }).click();
+  await page.getByLabel("Film frame rate").fill("25");
+  await button("Save & continue to render").press("Enter");
+  await expect(duration).toBeFocused();
+  await duration.fill("1");
+  await button("Save & continue to render").press("Enter");
+  const summary = page.getByLabel("Film summary");
+  await expect(summary).toContainText("25 fps");
+  await expect(summary).toContainText("Saved revision 2");
+  await expect(button("Generate film")).toBeEnabled();
+  expect(project.submissions).toHaveLength(0);
 });
 
 test("film summary rounds the cut to export frames and withholds duration at invalid frame rates", async ({
@@ -280,7 +324,7 @@ test("Generate keeps the frame rate while correcting a missing H3 reference and 
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",
   );
-  await button("Continue to generation").click();
+  await button("Generate").click();
   await page.getByText("Film format", { exact: true }).click();
   await page.getByLabel("Film frame rate").fill("25");
   const generate = button("Generate film");
@@ -304,11 +348,10 @@ test("Generate keeps the frame rate while correcting a missing H3 reference and 
   await page
     .getByLabel("Setting input")
     .selectOption({ label: "signal-box.jpg" });
-  await button("Save storyboard").click();
-  await expect(page.getByLabel("Storyboard status")).toHaveText(
+  await button("Save & continue to render").click();
+  await expect(page.getByLabel("Film summary")).toContainText(
     "Saved revision 2",
   );
-  await button("Continue to generation").click();
   await expect(page.getByLabel("Film summary")).toContainText("25 fps");
   await expect(generate).toBeEnabled();
   expect(project.submissions).toHaveLength(0);

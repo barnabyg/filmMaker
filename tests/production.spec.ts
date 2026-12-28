@@ -325,7 +325,7 @@ test("a long reference library keeps the last keyboard selection, preview and ge
         for (const control of [
           button("Close library"),
           button("Save storyboard"),
-          button("Continue to generation"),
+          button("Save & continue to render"),
           button("Check storyboard"),
           page
             .getByLabel("Preview of shot 1")
@@ -337,7 +337,7 @@ test("a long reference library keeps the last keyboard selection, preview and ge
         path: info.outputPath(`library-${viewport.width}.png`),
       });
     }
-    await button("Continue to generation").press("Enter");
+    await button("Generate").press("Enter");
     await expect(button("Generate film")).toBeDisabled();
     await button("Go to storyboard").press("Enter");
     await expect(name).toBeFocused();

@@ -31,20 +31,21 @@ test("Generate can submit a saved revision without a planner", async ({
       await button(stage).click();
       await expect(generate).toHaveCount(0);
     }
-    await button("Continue to generation").press("Enter");
-    await expect(button("Generate")).toHaveAttribute("aria-current", "step");
-    await expect(button("Save storyboard")).toHaveCount(0);
-    await expect(generate).toBeDisabled();
-    await expect(generate).toHaveAccessibleDescription(/save.*storyboard/i);
-    await button("Go to storyboard").press("Enter");
+    await button("Save & continue to render").press("Enter");
+    await expect(page.getByLabel("Film summary")).toContainText(
+      "Saved revision 1",
+    );
+    await expect(generate).toBeEnabled();
+    await page.reload();
+    await button("Storyboard").click();
     await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
       "Red light",
     );
-    await controls.getByRole("button", { name: "Save storyboard" }).click();
-    await expect(page.getByLabel("Storyboard status")).toHaveText(
+    await button("Continue to render").press("Enter");
+    await expect(button("Generate")).toHaveAttribute("aria-current", "step");
+    await expect(page.getByLabel("Film summary")).toContainText(
       "Saved revision 1",
     );
-    await button("Generate").click();
     await expect(generate).toBeEnabled();
     await expect(controls.getByLabel("Storyboard status")).toBeHidden();
     const status = page.getByRole("status", { name: "Studio status" });

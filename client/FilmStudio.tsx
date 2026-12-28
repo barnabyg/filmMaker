@@ -50,6 +50,7 @@ export function FilmStudio({
   projectId,
   projectName,
   check,
+  continueButton,
   returnToStoryboard,
   checkSummary,
   bar,
@@ -84,6 +85,7 @@ export function FilmStudio({
   returnToStoryboard: () => void;
   checkSummary?: ReactNode;
   check: ReactNode;
+  continueButton: ReactNode;
   revision: number;
   dirty: boolean;
   generationBlocker: string;
@@ -530,6 +532,7 @@ export function FilmStudio({
               Go to storyboard
             </button>
             {check}
+            {dirty && continueButton}
             {current && (
               <button
                 type="button"

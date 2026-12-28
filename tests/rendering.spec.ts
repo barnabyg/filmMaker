@@ -50,7 +50,10 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     await button("Save storyboard").click();
     generator.faults.holdFirst = true;
     generator.faults.holdSecond = true;
-    await button("Continue to generation").click();
+    await button("Continue to render").click();
+    await expect(
+      page.getByLabel("Film generation", { exact: true }),
+    ).toBeFocused();
     await button("Generate film").click();
     const monitor = page.getByRole("region", { name: "Rendering monitor" });
     const preview = monitor.getByRole("region", { name: "Shot preview" });
@@ -131,8 +134,7 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Edited later");
-    await button("Continue to generation").press("Enter");
-    await expect(monitor).toBeFocused();
+    await button("Generate").press("Enter");
     await expect(page.getByLabel("Film job")).toContainText(
       "Unsaved edits excluded",
     );

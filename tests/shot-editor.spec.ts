@@ -81,7 +81,10 @@ for (const viewport of [
       add,
       page.getByRole("button", { name: "Save storyboard", exact: true }),
       page.getByRole("button", { name: "Check storyboard", exact: true }),
-      page.getByRole("button", { name: "Continue to generation", exact: true }),
+      page.getByRole("button", {
+        name: "Save & continue to render",
+        exact: true,
+      }),
     ]) {
       await expect(item).toBeInViewport({ ratio: 1 });
     }

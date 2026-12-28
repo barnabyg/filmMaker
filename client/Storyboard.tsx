@@ -410,10 +410,11 @@ export function Storyboard({
     setError("");
     try {
       const result = await check();
-      if (result)
+      if (result && "shots" in result)
         setStatus(
           `${result.shots} shots ready · ${dirty ? "Unsaved changes" : `Saved revision ${board.revision}`}`,
         );
+      return result;
     } finally {
       setOperation("idle");
     }
@@ -479,18 +480,30 @@ export function Storyboard({
       setBoard(result);
       setStatus(`Saved revision ${result.revision}`);
       setError("");
+      return true;
     } catch (e) {
       if (e instanceof ApiError && e.target) {
         setError("");
         report(e);
       } else setError(String(e));
-      setSaveError(`${e} Retry with Save storyboard.`);
+      setSaveError(`${e} Retry saving the storyboard.`);
       if (e instanceof ApiError && e.status === 409) {
         await checkSavedRevision(dirty ? board : null);
       }
     } finally {
       setOperation("idle");
     }
+  }
+  async function continueToRender() {
+    const result = await preflight();
+    if (!result) return;
+    if ("target" in result) {
+      correct(result.target);
+      return;
+    }
+    if (dirty && !(await save())) return;
+    flushSync(() => navigate("Generate"));
+    document.getElementById("film-generation")?.focus();
   }
   const resolved = shot && effectiveInputs(board, shot);
   const profile = planningProfiles.find((p) => p.id === resolved?.profile);
@@ -502,6 +515,8 @@ export function Storyboard({
     );
   function correct(target: CheckTarget) {
     flushSync(() => {
+      // The failed check must release the disabled editor before focus moves.
+      setOperation("idle");
       const localOutput =
         target.field.startsWith("export-") &&
         (stage === "Review & export" || stage === "Generate");
@@ -622,6 +637,16 @@ export function Storyboard({
       )
     );
   const checkDisabled = disabled || !board.shots.length || !!proposal;
+  const continueButton = (
+    <button
+      type="button"
+      className="primary"
+      disabled={checkDisabled}
+      onClick={continueToRender}
+    >
+      {dirty ? "Save & continue to render" : "Continue to render"}
+    </button>
+  );
   const checkButton = (
     <button
       type="button"
@@ -1217,6 +1242,7 @@ export function Storyboard({
                     ? `Saving this restored draft replaces saved revision ${saved.revision}.`
                     : "")
                 }
+                continueButton={continueButton}
                 check={checkButton}
               />
             </section>
@@ -1250,26 +1276,16 @@ export function Storyboard({
               <button
                 type="button"
                 disabled={disabled || !!proposal}
-                className={dirty && stage !== "Brief" ? "primary" : undefined}
+                className={
+                  dirty && !editing && stage !== "Brief" ? "primary" : undefined
+                }
                 onClick={save}
               >
                 Save storyboard
               </button>
               {checkButton}
-              {editing && (
-                <button
-                  type="button"
-                  className={
-                    !dirty && board.shots.length ? "primary" : undefined
-                  }
-                  onClick={() => {
-                    flushSync(() => navigate("Generate"));
-                    document.getElementById("film-generation")?.focus();
-                  }}
-                >
-                  Continue to generation
-                </button>
-              )}
+              {(editing || (stage === "Brief" && board.shots.length > 0)) &&
+                continueButton}
             </div>
           </>
         )}
