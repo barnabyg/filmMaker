@@ -174,13 +174,12 @@ function restoreEdits(board: Storyboard, shots: Shot[]) {
   return shots.map((shot) => preserved.get(shot.id) ?? shot);
 }
 
-export async function propose(
+async function checkedPlanningImages(
   project: Project,
   board: Storyboard,
   images: ImageAsset[],
-): Promise<{ shots: Shot[] }> {
+) {
   const selected = planningImages(board, images);
-  checkBrief(board, selected);
   const needed = new Set(
     board.planningImageIds ?? selected.map((image) => image.id),
   );
@@ -194,6 +193,14 @@ export async function propose(
       "A selected or protected image is missing. Choose images again or replace the protected reference.",
     );
   await checkReferenceFiles(project.id, required);
+  return selected;
+}
+export async function propose(
+  project: Project,
+  board: Storyboard,
+  images: ImageAsset[],
+): Promise<{ shots: Shot[] }> {
+  checkBrief(board, await checkedPlanningImages(project, board, images));
   const result = await withPlanner("Planning shots", (target) =>
     requestPlan(project, planningBoard(board), images, target),
   );
@@ -279,7 +286,11 @@ async function outlineBeats(
   prepareReferences: boolean,
   protect: boolean,
 ) {
-  const profiles = allowedProfiles(board, images, prepareReferences);
+  const profiles = allowedProfiles(
+    board,
+    images,
+    prepareReferences && board.allowImageGeneration !== false,
+  );
   const min = Math.min(...profiles.map((p) => p.min));
   const max = Math.max(...profiles.map((p) => p.max));
   const locked = board.shots.filter((s) => s.locked);
@@ -294,8 +305,7 @@ async function outlineBeats(
         {
           brief: board.brief,
           profiles,
-          defaults: board.defaults,
-          shots: board.shots,
+          ...planningContext(board, images),
           protectDiscovery: protect,
           minimumShots: Math.max(
             board.shots.findLastIndex((s) => s.locked) + 1,
@@ -379,11 +389,9 @@ For a reveal at a cut, show the discovery clearly in its first visible state. De
       }),
       brief: board.brief,
       lines: suppliedLines(board.brief),
-      ...(prepareReferences && { references: referenceCatalog(board, images) }),
+      references: referenceCatalog(board, images),
       profiles,
-      defaults: board.defaults,
-      scenes: board.scenes,
-      shots: board.shots,
+      ...planningContext(board, images),
       fps,
       targetFrames: Math.round(board.brief.runtime * fps),
     },
@@ -457,6 +465,36 @@ For a reveal at a cut, show the discovery clearly in its first visible state. De
         prepareReferences,
         moments,
       );
+      const selected = new Set(images.map((image) => image.id));
+      for (const [index, beat] of result.beats.entries()) {
+        const original = board.shots[index];
+        if (
+          original?.locked ||
+          original?.inputs?.references ||
+          original?.openingImageId
+        )
+          continue;
+        const scene = board.scenes?.[beat.scene ?? original?.scene ?? ""];
+        for (const ref of scene?.references ??
+          board.defaults?.references ??
+          []) {
+          const scope = scene?.references ? "scene" : "project";
+          if (!selected.has(ref.imageId))
+            throw new StoryboardError(
+              `Shot ${beat.shot}: missing or excluded ${ref.role} from ${scope} defaults. Select it in Create or change the inherited references in Storyboard.`,
+            );
+          if (
+            beat.profile === h3Profile.id
+              ? ref.role === "Opening image"
+              : beat.profile !== openingProfile.id ||
+                ref.role !== "Opening image" ||
+                beat.continuePrevious
+          )
+            throw new StoryboardError(
+              `Shot ${beat.shot}: the ${scope} ${ref.role} cannot be used with this workflow. Change the inherited references or choose a compatible workflow.`,
+            );
+        }
+      }
       if (protect) applyVisibility(value, result.beats);
       if (moments)
         stageBeats(
@@ -505,11 +543,14 @@ export async function proposeTimed(
       original.brief.runtimeEdited ?? original.brief.runtime !== 20,
   };
   const board = planningBoard({ ...original, brief });
-  checkBrief(board, images, prepareReferences);
+  const library = images;
+  images = await checkedPlanningImages(project, board, library);
+  const canGenerate = prepareReferences && board.allowImageGeneration !== false;
+  checkBrief(board, images, canGenerate);
   const lines = suppliedLines(brief);
   if (
     lines.length &&
-    !allowedProfiles(board, images, prepareReferences).some(
+    !allowedProfiles(board, images, canGenerate).some(
       (p) => p.id === h3Profile.id,
     )
   )
@@ -686,7 +727,7 @@ export async function proposeTimed(
               frame: "cut-end",
             };
         if (shots.some((s) => s.locked || s.continuation))
-          validateProposal(project, board, images, shots);
+          validateProposal(project, board, [...library, ...images], shots);
         const performances = beats.flatMap((beat, i) =>
           (beat.speech ?? []).map((line) => ({ ...line, shotId: shots[i].id })),
         );
@@ -1000,7 +1041,14 @@ async function requestPlan(
     ].join("\n");
   const catalogCards = referenceCatalog(board, eligible);
   const context = {
-    ...(expansion && { stage: "expand", ...expansion }),
+    ...(expansion && {
+      stage: "expand",
+      ...expansion,
+      previous:
+        expansion.previous &&
+        planningContext({ ...board, shots: [expansion.previous] }, eligible)
+          .shots[0],
+    }),
     ...(localBeat &&
       expansion?.previous && {
         previous: {
@@ -1229,7 +1277,6 @@ function materialize(
       // Locked shots bypass materialization and keep their original bindings.
       // Check the resolved inputs here, including defaults and legacy opening frames.
       if (
-        !beats &&
         effectiveInputs(board, shot).references.some(
           (binding) => !eligible.has(binding.imageId),
         )

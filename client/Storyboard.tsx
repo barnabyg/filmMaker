@@ -37,6 +37,7 @@ import { h3Profile } from "../shared/h3.ts";
 import { InputInspector, type EditorScope } from "./InputInspector.tsx";
 import {
   type Binding,
+  automaticImages,
   effectiveInputs,
   isH3Film,
 } from "../shared/production.ts";
@@ -397,21 +398,25 @@ export function Storyboard({
       .then((images) => images.forEach(assets.onImport))
       .catch((e) => setError(String(e)));
   }
-  async function plan(guided: boolean, prepareReferences = false) {
+  async function plan(guided: boolean) {
+    const prepareReferences = guided && automaticImages(board, assets.images);
     setOperation("planning");
     setPlanError("");
     setError("");
     try {
       const result = await api<{ shots: Shot[]; brief?: Brief }>(
         `${endpoint}/plan`,
-        guided
-          ? { ...board, guided, prepareReferences, settings: output }
-          : {
-              ...board,
-              planningImageIds:
-                board.planningImageIds ??
-                assets.images.map((image) => image.id),
-            },
+        {
+          ...board,
+          planningImageIds:
+            board.planningImageIds ?? assets.images.map((image) => image.id),
+          ...(guided && {
+            guided,
+            prepareReferences,
+            allowImageGeneration: prepareReferences,
+            settings: output,
+          }),
+        },
       );
       setProposal(result);
       setStatus("Review the proposed changes");
@@ -1249,6 +1254,11 @@ export function Storyboard({
                 board={board}
                 createFormat={createFormat}
                 firstCut={firstCut}
+                automaticImages={automaticImages(board, assets.images)}
+                planningImageIds={
+                  board.planningImageIds ??
+                  assets.images.map((image) => image.id)
+                }
                 onImages={refreshImages}
                 onFirstCut={(next, submitted) => {
                   if (submitted) {

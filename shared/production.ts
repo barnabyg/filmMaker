@@ -50,6 +50,14 @@ export function planningImages(board: Storyboard, images: ImageAsset[]) {
   return images.filter((image) => selected.has(image.id));
 }
 
+export function automaticImages(board: Storyboard, images: ImageAsset[]) {
+  return (
+    board.allowImageGeneration ??
+    (board.defaults?.profile !== textProfile.id &&
+      images.every((image) => image.generated))
+  );
+}
+
 export interface Binding {
   role: (typeof inputRoles)[number];
   imageId: string;

@@ -44,6 +44,8 @@ function aspect(size: ExportSettings) {
 export function FilmStudio({
   board,
   firstCut,
+  automaticImages,
+  planningImageIds,
   createFormat,
   onFirstCut,
   onImages,
@@ -72,6 +74,8 @@ export function FilmStudio({
   board: Storyboard;
   createFormat: HTMLDivElement | null;
   firstCut: HTMLDivElement | null;
+  automaticImages: boolean;
+  planningImageIds: string[];
   onFirstCut: (saved: Storyboard, submitted?: Storyboard) => void;
   onImages: () => void;
   setPreset: (preset: FilmPreset, resolution?: H3Resolution) => void;
@@ -437,7 +441,10 @@ export function FilmStudio({
               </label>
             )}
             <p>
-              Save the brief, create missing references and plan shots.{" "}
+              Save the brief and plan shots.{" "}
+              {automaticImages
+                ? "Wan can generate missing portraits, settings or opening frames before video."
+                : "Use selected images only. No new stills."}{" "}
               {direct
                 ? "Render at final resolution immediately. This spends the full render cost without a draft or approval step."
                 : automatic
@@ -468,6 +475,8 @@ export function FilmStudio({
                 submit({
                   ...formatBoard,
                   action: "first-cut",
+                  allowImageGeneration: automaticImages,
+                  planningImageIds,
                   direct,
                   review: !automatic && advisory,
                   automatic,

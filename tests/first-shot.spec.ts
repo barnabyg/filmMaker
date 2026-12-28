@@ -73,6 +73,10 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
   await expect(page.getByText("Film format", { exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
+    page.getByRole("button", { name: "Plan shots", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
     page.getByText("Planning options", { exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
@@ -82,6 +86,19 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
   await expect(page.getByLabel("Supplied dialogue")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Planning workflow")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Plan timed beats" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Choose images" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  const permission = page.getByLabel("Allow automatic image generation");
+  await expect(permission).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(permission).not.toBeChecked();
   expect(requests).toHaveLength(0);
 });
 
@@ -162,6 +179,12 @@ test("on a phone, the storyboard follows the preview and card editing has a keyb
   await expect(
     page.getByRole("button", { name: "Open library" }),
   ).toBeFocused();
+  for (const role of ["character", "setting"]) {
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("button", { name: `Choose ${role} for shot 1` }),
+    ).toBeFocused();
+  }
   const back = page.getByRole("button", { name: "Back to shot 1" });
   await page.keyboard.press("Tab");
   const advanced = page.getByText("Advanced shot inputs", { exact: true });

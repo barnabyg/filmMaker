@@ -44,14 +44,13 @@ export function FilmBrief({
   firstCut: Ref<HTMLDivElement>;
   brief: Brief;
   change: (next: Brief) => void;
-  plan: (guided: boolean, prepareReferences?: boolean) => void;
+  plan: (guided: boolean) => void;
   planning: boolean;
   reviewing: boolean;
   error: string;
 }) {
   const planButton = useRef<HTMLButtonElement | null>(null);
   const [guided, setGuided] = useState(false);
-  const [prepareReferences, setPrepareReferences] = useState(false);
   const target = resolveRuntime(brief);
   const failure = error && (
     <p role="alert">
@@ -170,20 +169,11 @@ export function FilmBrief({
             onClick={(e) => {
               planButton.current = e.currentTarget;
               setGuided(true);
-              plan(true, prepareReferences);
+              plan(true);
             }}
           >
             {planning && guided ? "Planning timed beats…" : "Plan timed beats"}
           </button>
-          <label>
-            <input
-              type="checkbox"
-              checked={prepareReferences}
-              disabled={reviewing}
-              onChange={(e) => setPrepareReferences(e.target.checked)}
-            />
-            Create missing references with Wan when planning timed beats
-          </label>
         </div>
       </details>
       {guided && failure}

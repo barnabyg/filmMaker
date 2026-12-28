@@ -1,5 +1,9 @@
 import type { Storyboard } from "../shared/storyboard.ts";
-import { effectiveInputs, planningImages } from "../shared/production.ts";
+import {
+  automaticImages,
+  effectiveInputs,
+  planningImages,
+} from "../shared/production.ts";
 import type { useProjectImages } from "./ImagePicker.tsx";
 
 export function PlanningImages({
@@ -60,12 +64,26 @@ export function PlanningImages({
             ))}
           </div>
           <p>
-            The planner reads names and descriptions. Only Plan shots limits new
-            assignments to your selection. Timed beats and first cuts can use
-            the whole library.
+            The planner reads names and descriptions. Only selected images are
+            available for new assignments, including timed beats and first cuts.
           </p>
         </>
       )}
+      <label>
+        <input
+          type="checkbox"
+          checked={automaticImages(board, assets.images)}
+          onChange={(e) =>
+            edit({ ...board, allowImageGeneration: e.currentTarget.checked })
+          }
+        />
+        Allow automatic image generation · Create missing references with Wan
+      </label>
+      <p>
+        Timed beats and first cuts may need portraits, settings or opening
+        frames. This also controls new opening frames at render time. You can
+        always request a single image separately.
+      </p>
       {board.shots.map((shot, index) => {
         if (!shot.locked && !shot.state?.preserve) return null;
         const kept = effectiveInputs(board, shot).references.map(

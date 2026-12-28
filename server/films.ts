@@ -298,6 +298,9 @@ export function makeFirstCut(
   },
 ) {
   const { id } = project;
+  const images = projectImages(id);
+  board.planningImageIds ??= images.map((image) => image.id);
+  board.allowImageGeneration ??= images.length === 0;
   const direct = mode === "direct";
   const automatic = mode === "automatic";
   const target = exportSettings(board, requested, direct);

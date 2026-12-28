@@ -71,6 +71,7 @@ export interface Storyboard {
   defaults?: ProductionSettings;
   scenes?: Record<string, ProductionSettings>;
   planningImageIds?: string[];
+  allowImageGeneration?: boolean;
   library?: Record<string, ReferenceCard>;
   shots: Shot[];
 }

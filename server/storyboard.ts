@@ -273,6 +273,13 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
     if (!filmPreset || !h3Resolution || !h3Size(filmPreset, h3Resolution))
       throw new StoryboardError(h3SizeMessage, h3SizeTarget(h3Resolution));
   }
+  if (
+    data.allowImageGeneration !== undefined &&
+    typeof data.allowImageGeneration !== "boolean"
+  )
+    throw new StoryboardError(
+      "Choose whether to allow automatic image generation.",
+    );
   const shots = data.shots.map((raw, index) => {
     try {
       return parseShot(raw);
@@ -300,6 +307,7 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
       );
     }),
     planningImageIds: parsePlanningImages(data.planningImageIds),
+    allowImageGeneration: data.allowImageGeneration,
     library: dictionary(data.library, parseCard),
     shots,
   };
