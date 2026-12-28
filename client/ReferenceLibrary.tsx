@@ -1,6 +1,7 @@
 import { h3Profile } from "../shared/h3.ts";
 import { openingProfile } from "../shared/opening.ts";
 import { CheckField } from "./CheckField.tsx";
+import { ReplaceReference } from "./ReplaceReference.tsx";
 import type { Storyboard, Shot } from "../shared/storyboard.ts";
 import {
   categories,
@@ -68,17 +69,21 @@ export function ReferenceLibrary({
       library: { ...board.library, [selected]: { ...card, ...value } },
     });
   }
-  function uses(s: Shot) {
-    return effectiveInputs(board, s).references.some(
-      (r) => r.imageId === selected,
-    );
-  }
+  const affected = board.shots.flatMap((s, index) =>
+    effectiveInputs(board, s).references.some((r) => r.imageId === selected)
+      ? [index + 1]
+      : [],
+  );
   return (
     <aside
       className="production-pane reference-library"
       aria-label="Reference library"
       onKeyDown={(event) => {
-        if (event.key === "Escape") close();
+        if (
+          event.key === "Escape" &&
+          !event.currentTarget.querySelector("dialog[open]")
+        )
+          close();
       }}
     >
       <div className="reference-heading">
@@ -121,6 +126,18 @@ export function ReferenceLibrary({
       </div>
       {asset && (
         <div className="card-fields">
+          <ReplaceReference
+            key={selected}
+            board={board}
+            assets={assets}
+            original={selected}
+            affected={affected}
+            apply={(next, id) => {
+              edit(next);
+              select(id);
+              closeButton.current?.focus();
+            }}
+          />
           {asset.generated && (
             <details>
               <summary>
@@ -207,20 +224,17 @@ export function ReferenceLibrary({
             </label>
           )}
           <h3>Shots using this reference</h3>
-          {board.shots.some(uses) ? (
-            board.shots.map(
-              (s, i) =>
-                uses(s) && (
-                  <button
-                    type="button"
-                    className="usage-link"
-                    key={s.id}
-                    onClick={() => selectShot(s.id)}
-                  >
-                    Edit shot {i + 1}
-                  </button>
-                ),
-            )
+          {affected.length ? (
+            affected.map((number) => (
+              <button
+                type="button"
+                className="usage-link"
+                key={number}
+                onClick={() => selectShot(board.shots[number - 1].id)}
+              >
+                Edit shot {number}
+              </button>
+            ))
           ) : (
             <p className="muted">No assigned shots</p>
           )}

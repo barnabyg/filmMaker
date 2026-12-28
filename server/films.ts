@@ -577,6 +577,8 @@ export async function generateFilm(
         ...editorialSettings(sourceCut),
         compareFirst: sourceCut?.compareFirst,
         correctedFrom: current?.id ?? sourceCut?.correctedFrom,
+        previousFilmId:
+          !draft && !edit ? latest(project.id, "film")?.id : undefined,
         status: "rendering",
       };
     },

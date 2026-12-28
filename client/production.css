@@ -229,6 +229,21 @@ header:has(.project-title) :focus-visible {
 .reference-library .reference-heading {
   margin-top: 0;
 }
+.replace-reference {
+  width: min(32rem, 92vw);
+  overflow-wrap: anywhere;
+}
+.replace-reference p {
+  margin: 0;
+}
+.replace-reference .opening-preview {
+  max-height: 15vh;
+  margin: 0 auto;
+}
+.replace-reference select,
+.replace-reference input {
+  max-width: 100%;
+}
 .library-import label:nth-of-type(2) {
   display: none;
 }

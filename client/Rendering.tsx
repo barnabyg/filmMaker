@@ -48,12 +48,14 @@ export function Rendering({
   job: { active, completed, phase },
   navigate,
   visible,
+  submitting,
   monitoring,
   viewPrompt,
 }: {
   film: FilmState;
   job: JobSummary;
   visible: boolean;
+  submitting: boolean;
   monitoring: boolean;
   viewPrompt: (index: number) => void;
   navigate: Navigation["navigate"];
@@ -142,11 +144,12 @@ export function Rendering({
               Prepare another run
             </button>
           )}
-          {(cut.status === "ready" || cut.status === "review") && (
-            <button type="button" onClick={() => navigate("Review & export")}>
-              Review cut
-            </button>
-          )}
+          {!submitting &&
+            (cut.status === "ready" || cut.status === "review") && (
+              <button type="button" onClick={() => navigate("Review & export")}>
+                Review cut
+              </button>
+            )}
         </div>
         {current && (
           <div className="render-activity">

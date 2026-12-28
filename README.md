@@ -324,6 +324,16 @@ To try a revision conflict, leave an edited prompt unsaved. Open the same projec
 
 ## Production workspace
 
+### Replace a reference across a film
+
+In **Storyboard → Open library**, select the original picture and choose **Replace image everywhere**. Check the affected shot count, then upload a replacement or choose one from the library. Unlock any listed shots first. **Cancel** leaves the storyboard unchanged. Uploaded images stay in the library.
+
+Compare the pictures and choose **Apply replacement**. This updates matching project, scene and shot assignments while keeping picture order and overrides that use other images. Guided shots using the image are marked **Keep this shot when replanning**. Review any prompt text that describes the old picture.
+
+Choose **Close library → Save storyboard**, then **Generate → Generate film**. This renders every shot again without replanning. **Review & export** shows the previous cut during rendering. Once the new film is ready, choose **Play previous cut** to compare.
+
+### Edit individual references and shots
+
 From the repository root, run `npm.cmd ci && npm.cmd start` and open [the studio](http://127.0.0.1:4173). In **Storyboard**, choose **Open library** before adding a shot or next to the selected shot. Import a cyclist portrait, station interior and exterior. Give each a name, category and persistent details. The selected character’s card links to every shot using that image. Open **Advanced shot inputs** and assign a scene to record scene-specific changes.
 
 Choose **Close library** or press Escape to return to **Open library**. Add a five-second shot, select the Wan opening workflow under **Advanced shot inputs**, then open the library, choose the exterior and select **Use as opening image**. This overrides inherited references on this shot. After rendering, switch between **View reference** and **Play selected shot** above the preview. Add a second shot in a new scene, select H3 and assign the portrait as Character and the interior as Setting. Use **Edit settings for** to set project defaults, scene overrides or shot overrides. References and LoRAs inherit independently. Choose custom inputs and remove their entries to omit them. The inspector shows the exact editable prompt and resolved order. Save, reopen and select the character’s **Edit shot** link to continue editing.

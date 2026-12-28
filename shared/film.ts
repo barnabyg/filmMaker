@@ -148,6 +148,7 @@ export interface Cut {
   cancelledAtRevision?: number;
   failedJobId?: number;
   correctedFrom?: number;
+  previousFilmId?: number;
   startedAt?: number;
   finishedAt?: number;
   peakVram?: number;

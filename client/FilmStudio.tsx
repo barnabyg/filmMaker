@@ -474,6 +474,7 @@ export function FilmStudio({
         viewPrompt={(index) => viewPrompt.current?.(index)}
         key={latest?.id}
         visible={stage === "Generate"}
+        submitting={pending}
         monitoring={monitoring}
         job={job}
         film={film}
@@ -611,11 +612,13 @@ export function FilmStudio({
                 cut && (
                   <div key={cut.id}>
                     <h2>
-                      {cut.pass === "draft"
-                        ? "Draft cut"
-                        : cut === current
-                          ? "Current cut"
-                          : "Last finished film"}
+                      {monitoring && cut === current
+                        ? "Previous cut"
+                        : cut.pass === "draft"
+                          ? "Draft cut"
+                          : cut === current
+                            ? "Current cut"
+                            : "Last finished film"}
                     </h2>
                     <video
                       ref={cut === current ? player : undefined}
@@ -649,10 +652,10 @@ export function FilmStudio({
                         ? "Download draft"
                         : "Download film"}
                     </a>
-                    {cut.correctedFrom && (
+                    {(cut.correctedFrom || cut.previousFilmId) && (
                       <p>
                         <a
-                          href={`/api/films/${cut.correctedFrom}/media`}
+                          href={`/api/films/${cut.correctedFrom ?? cut.previousFilmId}/media`}
                           target="_blank"
                           rel="noreferrer"
                         >
