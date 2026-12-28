@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [string]$Reliability, [switch]$Pirate, [string]$ReplayPirate)
+param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [string]$Reliability, [switch]$Pirate, [string]$ReplayPirate, [switch]$LongFilms)
 
 $ErrorActionPreference = 'Stop'
 $portable = & $NodePath "$PSScriptRoot/../server/configuration.ts"
@@ -40,7 +40,7 @@ $ownedGenerator = $null
 $studio = $null
 $vision = $null
 try {
-    if ($Pirate) {
+    if ($Pirate -or $LongFilms) {
         $env:FILMMAKER_PIRATE_REVIEW_ERROR = $null
         if (!$portable) { throw 'Configure the dedicated ComfyUI installation first.' }
     }
@@ -93,6 +93,11 @@ try {
         if ((Get-ListenerProcess 8189).Id -ne $generator.Id) { throw 'The ComfyUI listener changed during startup.' }
     }
 
+    if ($LongFilms) {
+        & npm.cmd run qualify:long
+        if ($LASTEXITCODE) { throw 'Long film stopped. Inspect the private study before starting another job.' }
+        return
+    }
     if ($ReplayPirate) {
         $output = Join-Path (Resolve-Path -LiteralPath $ReplayPirate).Path ("replay-" + [guid]::NewGuid())
         $env:FILMMAKER_LIBRARY = Join-Path $output 'evaluation'

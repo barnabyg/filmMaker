@@ -41,6 +41,7 @@ export async function firstCut(
   scenario: string,
   mode: string,
   timeoutMs?: number,
+  runtime?: number,
 ) {
   return withBrowser(async (page) => {
     await page.goto(url);
@@ -48,6 +49,8 @@ export async function firstCut(
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Brief", exact: true }).click();
     await page.getByLabel("Scenario").fill(scenario);
+    if (runtime !== undefined)
+      await page.getByLabel("Target runtime").fill(String(runtime));
     await page.getByLabel("First cut mode").selectOption({ label: mode });
     return submitFilm(page, "Make first cut", timeoutMs);
   });
