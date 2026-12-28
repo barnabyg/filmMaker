@@ -9,7 +9,7 @@ export function DeliveryResult({
   const delivery = cut.delivery;
   if (!delivery)
     return cut.status === "ready" ? (
-      <p>
+      <p className="readout">
         {cut.media?.frames ? `${cut.media.frames} frames · ` : ""}
         No technical report saved · Optional review history unavailable
       </p>
