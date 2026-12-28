@@ -78,8 +78,7 @@ type Environment = {
   planner?: string;
   filmTimeoutMs?: number;
   vision?: { model: string; port: number };
-  skipReview?: boolean;
-  reviewStartupError?: string;
+  review?: "skip" | { unavailable: string };
 };
 
 export async function pirateDraft(
@@ -574,10 +573,7 @@ async function run(
     checkSubmissions({ cut, takes, submissions: media.submissions });
     await save(dir, `${pass}.json`, {
       status: draft ? "delivered" : "awaiting review",
-      reviewStatus:
-        environment.skipReview && !environment.reviewStartupError
-          ? "skipped"
-          : "pending",
+      reviewStatus: environment.review === "skip" ? "skipped" : "pending",
       warnings: media.audible
         ? []
         : ["Possibly silent soundtrack (peak at or below -50 dBFS)."],
@@ -630,12 +626,8 @@ async function run(
   );
   const started = Date.now();
   try {
-    if (environment.reviewStartupError)
-      throw Error(environment.reviewStartupError);
-    if (environment.skipReview) {
-      evidence.reviewStatus = "skipped";
-      return;
-    }
+    if (environment.review === "skip") return;
+    if (environment.review) throw Error(environment.review.unavailable);
     await runQualification(
       ["qualification/score-pirate.ts", dir, pass],
       planner ? 90000 : 3 * 3600000,
@@ -665,7 +657,7 @@ async function run(
     await save(dir, `${pass}.json`, {
       ...evidence,
       wallMs: Date.now() - stats.startedAt,
-      evaluationMs: environment.skipReview ? 0 : Date.now() - started,
+      evaluationMs: environment.review === "skip" ? 0 : Date.now() - started,
     });
     await reportPirate(dir);
   }

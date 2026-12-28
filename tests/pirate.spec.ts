@@ -192,7 +192,7 @@ test("a silent audio stream warns without blocking approval when review is skipp
     backend: generator.url,
     planner,
     filmTimeoutMs: 45000,
-    skipReview: true,
+    review: "skip" as const,
   };
   await pirateDraft(dir, env);
   const load = async (file: string) =>
@@ -211,7 +211,7 @@ test("a silent audio stream warns without blocking approval when review is skipp
   for (const n of [7, 8, 9, 10]) generator.outputOverrides.set(n, final);
   await pirateFinal(
     dir,
-    { ...env, reviewStartupError: "Missing local reviewer" },
+    { ...env, review: { unavailable: "Missing local reviewer" } },
     draft,
   );
   expect(generator.submissions).toHaveLength(10);
@@ -236,7 +236,7 @@ test("an interrupted optional review preserves the verified draft and requires e
   const env = {
     backend: generator.url,
     planner,
-    skipReview: true,
+    review: "skip" as const,
     filmTimeoutMs: 45000,
   };
   const dir = info.outputPath("interrupted");

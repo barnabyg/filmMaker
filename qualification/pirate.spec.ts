@@ -6,10 +6,15 @@ import { pirateDraft, pirateFinal, repairPirate } from "./pirate.ts";
 
 test("qualify the pirate film with a separate draft approval", async () => {
   test.setTimeout(12 * 60 * 60 * 1000);
+  const startupError = process.env.FILMMAKER_PIRATE_REVIEW_ERROR;
   const environment = {
     ...(await dedicatedGenerator()),
-    skipReview: process.env.FILMMAKER_PIRATE_REVIEW !== "1",
-    reviewStartupError: process.env.FILMMAKER_PIRATE_REVIEW_ERROR,
+    review:
+      process.env.FILMMAKER_PIRATE_REVIEW !== "1"
+        ? ("skip" as const)
+        : startupError
+          ? { unavailable: startupError }
+          : undefined,
   };
   if (process.env.FILMMAKER_PIRATE_RUN)
     throw Error("Use -ApprovePirate for explicit approval.");
