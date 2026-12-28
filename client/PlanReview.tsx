@@ -35,6 +35,7 @@ export function FilmBrief({
   profile,
   changeProfile,
   children,
+  images,
   createFormat,
   manual,
   scenarioRef,
@@ -51,6 +52,7 @@ export function FilmBrief({
   profile: string;
   changeProfile: (profile: string) => void;
   children: React.ReactNode;
+  images: React.ReactNode;
   createFormat: Ref<HTMLDivElement>;
   manual?: () => void;
   scenarioRef: Ref<HTMLTextAreaElement>;
@@ -64,6 +66,15 @@ export function FilmBrief({
   stale: boolean;
   error: string;
 }) {
+  const [wide, setWide] = useState(
+    () => matchMedia("(min-width: 960px)").matches,
+  );
+  useEffect(() => {
+    const query = matchMedia("(min-width: 960px)");
+    const resize = () => setWide(query.matches);
+    query.addEventListener("change", resize);
+    return () => query.removeEventListener("change", resize);
+  }, []);
   const planButton = useRef<HTMLButtonElement | null>(null);
   const [guided, setGuided] = useState(false);
   const [firstCutSelected, setFirstCutSelected] = useState(false);
@@ -82,7 +93,7 @@ export function FilmBrief({
       planButton.current?.focus();
     wasReviewing.current = reviewing;
   }, [error, reviewing]);
-  return (
+  const form = (
     <section className="production-pane brief">
       <div className="board-actions">
         <h2>Film brief</h2>
@@ -127,6 +138,7 @@ export function FilmBrief({
         </div>
       </div>
       <div ref={createFormat} />
+      {!wide && images}
       {stale && (
         <p role="alert">
           Proposal out of date. Plan again to replace it or return to Storyboard
@@ -237,9 +249,18 @@ export function FilmBrief({
         )}
       </details>
       {!makingCut && guided && failure}
-      {children}
       {makingCut && <div ref={firstCut} className="first-cut" />}
     </section>
+  );
+  return (
+    <>
+      {" "}
+      {form}
+      <div className="planning-side">
+        {wide && images}
+        {children}
+      </div>
+    </>
   );
 }
 export function dialogueNotes(shots: Shot[], brief: Brief) {

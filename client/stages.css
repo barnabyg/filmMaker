@@ -248,7 +248,7 @@ header nav small:not(:empty) {
     grid-template-columns: minmax(0, 1.85fr) minmax(22rem, 1fr);
   }
 
-  .planning-stage > fieldset:has(.reference-creator) {
+  .planning-stage > fieldset {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -288,10 +288,25 @@ header nav small:not(:empty) {
     margin-left: 0;
   }
 }
+.planning-side {
+  scroll-padding-block: 16px;
+  min-width: 0;
+  overflow: auto;
+}
+.planning-stage .board-actions {
+  margin-block: 0;
+}
 .planning-images {
   width: 100%;
 }
+.planning-side > .planning-images {
+  margin-bottom: 16px;
+}
+.planning-side .production-pane {
+  align-items: stretch;
+}
 .planning-strip {
+  width: 100%;
   display: flex;
   gap: 10px;
   overflow-x: auto;
@@ -312,7 +327,11 @@ header nav small:not(:empty) {
   overflow: hidden;
   white-space: nowrap;
 }
-.planning-strip input {
+.planning-stage .brief .board-actions label {
+  width: auto;
+}
+.planning-images input[type="checkbox"] {
+  width: auto;
   vertical-align: middle;
   margin-right: 6px;
 }

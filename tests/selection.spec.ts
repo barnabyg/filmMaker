@@ -10,7 +10,9 @@ for (const mobile of [false, true]) {
     page,
     services,
   }, info) => {
-    if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize(
+      mobile ? { width: 390, height: 844 } : { width: 1366, height: 768 },
+    );
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     const { generator } = services;
@@ -26,6 +28,10 @@ for (const mobile of [false, true]) {
         "Sarah walks towards her workshop and sits inside by the bench.";
       if (!mobile) await page.getByLabel("Scenario").fill(scenario);
       await expect(button("Choose images")).toBeEnabled();
+      await expect(button("Choose images")).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByText("Add a shot to the storyboard."),
+      ).toBeHidden();
       await button("Choose images").press("Enter");
       const photos = await Promise.all(
         ["rider", "approach", "signal-box"].map(async (file, i) => ({
@@ -40,6 +46,14 @@ for (const mobile of [false, true]) {
       await expect(button("Holiday.png")).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(button("Choose images")).toBeFocused();
+      if (!mobile) {
+        await expect(page.getByLabel("Plan with Sarah.jpg")).toBeInViewport({
+          ratio: 1,
+        });
+        await expect(
+          page.getByLabel("Allow automatic image generation"),
+        ).toBeInViewport({ ratio: 1 });
+      }
       if (mobile) await page.getByLabel("Scenario").fill(scenario);
       await page.getByLabel("Target runtime").fill("20");
       await page.getByLabel("Plan with Holiday.png").press("Space");

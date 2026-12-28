@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   h3Profile,
   type ReferenceRole,
@@ -29,6 +29,7 @@ export function ReferenceCreator({
   drafting: boolean;
   setOperation: (operation: "drafting" | "references" | "idle") => void;
 }) {
+  const generateButton = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [quality, setQuality] = useState<string>(defaultReferenceQuality);
   const [error, setError] = useState("");
@@ -60,6 +61,7 @@ export function ReferenceCreator({
         `${endpoint}/reference-prompts`,
         { scenario, style, roles: missing },
       );
+      generateButton.current?.scrollIntoView({ block: "nearest" });
       setPrompts((current) => ({ ...current, ...result }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -210,6 +212,7 @@ export function ReferenceCreator({
               />
               <button
                 type="button"
+                ref={generateButton}
                 className="primary"
                 disabled={
                   creating || missing.some((role) => !prompts[role]?.trim())

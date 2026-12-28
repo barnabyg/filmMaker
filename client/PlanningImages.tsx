@@ -27,7 +27,10 @@ export function PlanningImages({
     ]),
   );
   return (
-    <section className="planning-images" aria-label="Planning images">
+    <section
+      className="planning-images production-pane"
+      aria-label="Planning images"
+    >
       <div className="board-actions">
         <strong>
           Selected for planning · {selected.size} of {assets.images.length} in

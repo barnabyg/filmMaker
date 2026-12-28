@@ -906,25 +906,27 @@ export function Storyboard({
               plan={plan}
               error={planError}
               planning={operation === "planning"}
+              images={
+                <PlanningImages
+                  board={board}
+                  assets={assets}
+                  edit={edit}
+                  openLibrary={openLibrary}
+                />
+              }
             >
-              <PlanningImages
-                board={board}
-                assets={assets}
-                edit={edit}
-                openLibrary={openLibrary}
-              />
+              {board.defaults?.profile === h3Profile.id && !proposal && (
+                <ReferenceCreator
+                  board={board}
+                  assets={assets}
+                  endpoint={endpoint}
+                  edit={edit}
+                  creating={operation === "references"}
+                  drafting={operation === "drafting"}
+                  setOperation={setOperation}
+                />
+              )}
             </FilmBrief>
-            {board.defaults?.profile === h3Profile.id && !proposal && (
-              <ReferenceCreator
-                board={board}
-                assets={assets}
-                endpoint={endpoint}
-                edit={edit}
-                creating={operation === "references"}
-                drafting={operation === "drafting"}
-                setOperation={setOperation}
-              />
-            )}
           </fieldset>
         </div>
         {proposal && (
@@ -1452,17 +1454,19 @@ export function Storyboard({
           stage === "Brief" ||
           stage === "Review & export") && (
           <>
-            <div className="generation-state" data-blocked={!!blocker}>
-              <span>Storyboard check</span>
-              <div
-                role="status"
-                id="generation-readiness"
-                aria-label="Workflow check"
-              >
-                {blocker || workflowCheck}
+            {(stage !== "Brief" || board.shots.length > 0 || !!proposal) && (
+              <div className="generation-state" data-blocked={!!blocker}>
+                <span>Storyboard check</span>
+                <div
+                  role="status"
+                  id="generation-readiness"
+                  aria-label="Workflow check"
+                >
+                  {blocker || workflowCheck}
+                </div>
+                {checkSummary}
               </div>
-              {checkSummary}
-            </div>
+            )}
             <div className="generation-actions">
               <button
                 type="button"
@@ -1474,7 +1478,7 @@ export function Storyboard({
               >
                 Save storyboard
               </button>
-              {checkButton}
+              {(stage !== "Brief" || board.shots.length > 0) && checkButton}
               {(editing || (stage === "Brief" && board.shots.length > 0)) &&
                 continueButton}
             </div>
