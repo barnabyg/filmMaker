@@ -89,7 +89,10 @@ test("a five-second shot slides with its sound inside a ten-second take without 
     await expect(offset).toHaveValue("32");
     const selected = page.getByRole("region", { name: "Selected cut" });
     await expect(selected).toContainText("Final");
-    await expect(selected).toContainText("Technical checks passed");
+    await expect(selected).toContainText("96 frames");
+    await expect(selected).toContainText("No technical report saved");
+    await expect(selected).toContainText("Optional review history unavailable");
+    await expect(selected).not.toContainText("Technical checks passed");
     await expect(
       selected.getByRole("link", { name: "Download film" }),
     ).toHaveAttribute("href", "/api/films/2/media");

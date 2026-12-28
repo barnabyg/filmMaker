@@ -10,9 +10,8 @@ export function DeliveryResult({
   if (!delivery)
     return cut.status === "ready" ? (
       <p>
-        {cut.media?.frames
-          ? `Technical checks passed · ${cut.media.frames} frames`
-          : "No technical report saved"}
+        {cut.media?.frames ? `${cut.media.frames} frames · ` : ""}
+        No technical report saved · Optional review history unavailable
       </p>
     ) : null;
   const { references, picture, sound, review } = delivery;
