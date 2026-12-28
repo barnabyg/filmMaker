@@ -2,7 +2,7 @@
 
 ## Local ComfyUI
 
-On Bob's Windows machine, use only `D:/ComfyUI_windows_portable_filmMaker` for live filmMaker work. Start its embedded Python on loopback port 8189 and set `COMFYUI_URL=http://127.0.0.1:8189` in the environment that launches the studio or hardware qualifications. If the dedicated instance is offline, start that installation. Use the repository's versioned API graphs. See [dedicated ComfyUI setup](docs/dedicated-comfyui.md) for the model inventory and startup commands.
+Use the machine's dedicated ComfyUI installation for live filmMaker work. Resolve it with `node server/configuration.ts` in the operator's Windows environment. `FILMMAKER_COMFYUI_PORTABLE` overrides the folder saved in Configuration. If no valid folder is configured, request one instead of guessing a drive. Start that installation's embedded Python on loopback port 8189 if offline and set `COMFYUI_URL=http://127.0.0.1:8189` for the studio or hardware qualifications. Use the repository's versioned API graphs. See [dedicated ComfyUI setup](docs/dedicated-comfyui.md).
 
 ## Agent skills
 

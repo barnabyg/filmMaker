@@ -35,7 +35,7 @@ If all five appear, skip to [Configure rendering](#configure-rendering). If Wind
 
 ### Configure rendering
 
-For local rendering, use a dedicated [ComfyUI Portable for Windows](https://docs.comfy.org/installation/comfyui_portable_windows) installation with a compatible GPU and driver. The portable package includes its own Python. You can leave system Python 3.12 unchanged. The current workstation uses an RTX 3090 (24 GiB) with ComfyUI 0.48.0. The launcher uses your saved portable folder first, then tries `C:/ai/ComfyUI_windows_portable` and `D:/ComfyUI_windows_portable_filmMaker` in that order if no folder has been saved. Allow about 108 GB for the [complete set of model files](docs/dedicated-comfyui.md#copy-the-weights), plus space for ComfyUI, projects and exports.
+For local rendering, use a dedicated [ComfyUI Portable for Windows](https://docs.comfy.org/installation/comfyui_portable_windows) installation with a compatible GPU and driver. The portable package includes its own Python. You can leave system Python 3.12 unchanged. The current workstation uses an RTX 3090 (24 GiB) with ComfyUI 0.48.0. The launcher and hardware qualifications use the portable folder saved on this PC. Set `FILMMAKER_COMFYUI_PORTABLE` to override it for a session. An unconfigured PC opens Configuration. Allow about 108 GB for the [complete set of model files](docs/dedicated-comfyui.md#copy-the-weights), plus space for ComfyUI, projects and exports.
 
 From the repository root, run the following in PowerShell 7. The launcher runs `npm.cmd ci` and builds the studio on each launch, so it needs access to the npm registry for any uncached packages.
 
@@ -93,7 +93,7 @@ After a restart, open **Generate** to follow the same job. During preparation, *
 
 Older studios saved the reference preparation stage without the image job ID. If you reopen a project interrupted at that stage, the studio stops. Check ComfyUI for unfinished images before choosing **Make first cut** again.
 
-The [pirate qualification](docs/pirate.md) runs this brief in an isolated library and scores both exports locally. A successful draft requires one explicit approval. Failed or unresolved checks pause the study.
+The [20-second pirate qualification](docs/pirate.md#run-the-study) tests draft review in an isolated library. Watch the draft and explicitly approve the selected cut before spending GPU time on the final. Both exports get independent technical checks. Optional creative review can add warnings to either cut.
 
 The [saved-footage evaluation](docs/evaluator-reliability.md) checks the two existing pirate drafts and ten H3 takes offline, including changes of costume, the order of the telescope action and ship reveal, and timed dialogue. It leaves the original studies and approval state untouched.
 

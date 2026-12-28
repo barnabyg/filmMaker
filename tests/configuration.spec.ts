@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { startStudio } from "./studio.ts";
 import { existsSync, statSync } from "node:fs";
 
-test("a new studio prefers the workstation installations and keeps older Windows defaults usable", async ({
+test("an unconfigured studio leaves the generator unset and detects KoboldCpp", async ({
   request,
 }, info) => {
   const installed = (folder: string, files: string[]) =>
@@ -12,13 +12,6 @@ test("a new studio prefers the workstation installations and keeps older Windows
       const file = path.join(folder, name);
       return existsSync(file) && statSync(file).size > 0;
     });
-  const portable =
-    [
-      "C:/ai/ComfyUI_windows_portable",
-      "D:/ComfyUI_windows_portable_filmMaker",
-    ].find((folder) =>
-      installed(folder, ["ComfyUI/main.py", "python_embeded/python.exe"]),
-    ) ?? "";
   const directory =
     ["C:/ai/kobold", "D:/kobold"].find((folder) =>
       installed(folder, ["koboldcpp.exe", "qwen4-35b-a3b.kcpps"]),
@@ -26,10 +19,43 @@ test("a new studio prefers the workstation installations and keeps older Windows
   const studio = await startStudio(info.outputPath("library"));
   try {
     const api = `${studio.url}/api/configuration`;
-    expect((await (await request.get(api)).json()).portable).toBe(portable);
+    expect((await (await request.get(api)).json()).portable).toBe("");
     expect(
       (await (await request.get(`${api}/kobold`)).json()).settings.directory,
     ).toBe(directory);
+  } finally {
+    await studio.stop();
+  }
+});
+
+test("a temporary ComfyUI override takes priority without overwriting the saved folder", async ({
+  page,
+}, info) => {
+  const local = info.outputPath("settings");
+  const config = path.join(local, "filmMaker");
+  const folder = info.outputPath("Temporary install");
+  await mkdir(config, { recursive: true });
+  const saved = path.join(config, "portable.txt");
+  await writeFile(saved, "original");
+  for (const file of ["ComfyUI/main.py", "python_embeded/python.exe"]) {
+    await mkdir(path.dirname(path.join(folder, file)), { recursive: true });
+    await writeFile(path.join(folder, file), "fixture");
+  }
+  const studio = await startStudio(info.outputPath("library"), undefined, {
+    LOCALAPPDATA: local,
+    FILMMAKER_COMFYUI_PORTABLE: folder,
+  });
+  try {
+    await page.goto(`${studio.url}/configuration`);
+    const input = page.getByLabel("ComfyUI portable folder");
+    await expect(input).toHaveValue(folder);
+    await expect(input).toHaveAttribute("readonly", "");
+    await expect(page.getByText(/FILMMAKER_COMFYUI_PORTABLE/)).toBeVisible();
+    const write = await page.request.post(`${studio.url}/api/configuration`, {
+      data: { portable: folder },
+    });
+    expect(write.ok()).toBeFalsy();
+    expect(await readFile(saved, "utf8")).toBe("original");
   } finally {
     await studio.stop();
   }

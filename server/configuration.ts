@@ -6,7 +6,6 @@ import type {
   Configuration,
   PlannerProvider,
 } from "../shared/configuration.ts";
-import { portable } from "./workstation.ts";
 import { InputError } from "./http.ts";
 import text from "../profiles/wan-text-v1.json" with { type: "json" };
 import opening from "../profiles/wan-opening-v1.json" with { type: "json" };
@@ -72,20 +71,24 @@ async function inspect(portable: string): Promise<Configuration> {
   return result;
 }
 
-export async function configuration() {
+const override = process.env.FILMMAKER_COMFYUI_PORTABLE?.trim();
+
+export async function configuration(): Promise<Configuration> {
+  if (override)
+    return { ...(await inspect(override)), environmentOverride: true };
   try {
-    return await inspect(await readFile(settings, "utf8"));
+    return await inspect((await readFile(settings, "utf8")).trim());
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    for (const folder of [portable, "D:/ComfyUI_windows_portable_filmMaker"]) {
-      const detected = await inspect(folder);
-      if (!detected.problem) return detected;
-    }
     return inspect("");
   }
 }
 
 export async function saveConfiguration(value: unknown) {
+  if (override)
+    throw new InputError(
+      "Unset FILMMAKER_COMFYUI_PORTABLE and restart before changing the saved folder.",
+    );
   if (typeof value !== "string" || !value.trim())
     throw new InputError("Enter a portable folder.");
   const result = await inspect(value.trim().replace(/^"(.*)"$/, "$1"));

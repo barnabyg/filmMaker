@@ -48,6 +48,7 @@ export async function startStudio(
   const child = fork("server/main.ts", [], {
     env: {
       ...process.env,
+      FILMMAKER_COMFYUI_PORTABLE: undefined,
       LOCALAPPDATA: library,
       KOBOLDCPP_PORT:
         backend === "http://127.0.0.1:8189" ? process.env.KOBOLDCPP_PORT : "1",
@@ -70,6 +71,7 @@ export async function startStudio(
       }),
     ]);
     return {
+      pid: child.pid,
       url: `http://127.0.0.1:${address}`,
       stop: async () => {
         child.kill();

@@ -1,16 +1,16 @@
 # Qualify a 20-second pirate film
 
-This page records the original trial and its existing driver. The [revised delivery criteria](adr/0002-use-demonstrated-capabilities.md#what-counts-as-delivery) keep the explicit approval and treat creative observations as advice. The driver still enforces the original checks.
+[Delivery criteria](adr/0002-use-demonstrated-capabilities.md#what-counts-as-delivery) separate technical delivery from observations about the story. A single explicit approval authorises rendering the selected cut. Keep every warning.
 
 [Issue #88](https://github.com/barnabyg/filmMaker/issues/88) checks one prompt, automated evidence and one explicit decision to produce the final. It does not enable unattended promotion. The [paired study](h3-pairs-3090.md) did not establish that a successful draft predicts the final.
 
-See the [persistent identity study](persistent-identities.md) for the separate replay of the telescope and courier evidence.
+The [28 December delivery trial](#delivery-trial-28-december-2026) produced an approved final with creative warnings. See the [persistent identity study](persistent-identities.md) for the separate replay of the telescope and courier evidence.
 
 ## Prepare the workstation
 
-Use PowerShell 7 from the repository root on Windows 11. Install Node 24.24 or later, Chrome, FFmpeg and FFprobe. Install project dependencies once with `npm.cmd ci`. Reserve the RTX 3090 with 24 GiB of VRAM. Use the configured dedicated installation with ComfyUI 0.48.0 and the [Wan text and H3 weights](dedicated-comfyui.md#copy-the-weights). Leave the queue idle on loopback port 8189. This trial used the operator-selected `C:/ai/ComfyUI_windows_portable` because the D drive installation was absent.
+Use PowerShell 7 from the repository root on Windows 11. Install Node 24.24+, Chrome, FFmpeg, FFprobe and dependencies (`npm.cmd ci`). Reserve the RTX 3090 with 24 GiB VRAM. Select a [dedicated ComfyUI installation](dedicated-comfyui.md) with Wan still and H3 weights in Configuration or set `FILMMAKER_COMFYUI_PORTABLE`. The launcher starts that installation on loopback port 8189 or uses the matching idle service. The library starts empty.
 
-Install KoboldCpp, the Qwen4-35B-A3B-Uncensored-Q4_K_M GGUF and `qwen4-35b-a3b.kcpps` under `C:/ai/kobold`. The preset must select that local model and port 5001. Install the [offline evaluators](calibration.md). Leave ports 5001 and 11435 free. The launcher starts the local services and shuts down the ones it owns.
+Install KoboldCpp, the Qwen4-35B-A3B-Uncensored-Q4_K_M GGUF and `qwen4-35b-a3b.kcpps` under `C:/ai/kobold`. The preset must select that local model and port 5001. Leave port 5001 free. [Offline evaluators](calibration.md) and port 11435 are only needed for optional review and the separate development checks below. The launcher stops services it started.
 
 ## Check a reveal without making video
 
@@ -48,54 +48,76 @@ For changes to the verifier and the repeatable 12-trial text-only test, see [tim
 
 ## Run the study
 
-Use this command in the repository root. It creates an isolated library, starts real generation and scores the draft. Allow the command to finish.
+Run this command once. It creates a private directory under `projects/pirate`, opens the studio in Chrome and starts real generation.
 
 ```powershell
 pwsh -File ./scripts/start-studio.ps1 -Pirate
 ```
 
-The studio receives only the following scenario with **Draft and review** selected.
+The driver selects **Draft and review**, keeps the 20-second default and enters only this scenario.
 
-> A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.
+> A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.
 
-Chrome closes after **Make first cut** starts. The studio continues working. A new browser opens the saved cut, plays it and downloads the export. Expect a 512 × 288 draft at 24 fps with sound, within one frame of 480 frames. The driver checks all project takes before approval. No final job is allowed during this phase.
+No references, shot instructions, workflow changes or prompt corrections are supplied. Chrome closes when the job is accepted and reopens to check the same job in **Generate**. The driver checks playback and downloads `draft.mp4` at 512 × 288. Expect **awaiting approval** with no final jobs. Leave the directory untouched if declining or postponing the final.
 
-The command prints a private study directory under `projects/pirate`. Keep the evidence and footage there. Use that directory for any subsequent action.
-
-## Read the result
-
-- `draft.json` and `final.json` record the saved selection, generator submissions, seeds, ordered image hashes, times, sampled peak VRAM, media and failures. A successful export awaits an independent score. Both exports must play in Chrome and have a decoded audio peak above −50 dBFS.
-- `draft-score.json` and `final-score.json` contain separate evaluations of the actual exports. Check the overall verdict and the lists of failed and unresolved checks. The shot plan and join assessments use [picture review](evaluator-reliability.md). A positive plan assessment cannot overrule a failing event. Critical audio includes track and join problems. Background ambience is incidental. Levels alone cannot verify the identity of a sound.
-- The [temporal review](temporal-review.md) checks multiple views of the captain, clothing, hands and tool when applicable. It distinguishes a deliberate detail shot from a required face. It checks the sighting, relative motion of sections within the planned interval, contact at the eye and the first appearance of a distinct ship. Samples can miss brief events. Missing or conflicting evidence can block approval.
-- `study.json` separates attempts and records measured time including evaluation, interventions, peak sampled device memory and unique generated video seconds. Reused takes count once. The draft has its own export length. Only an exported final contributes delivered seconds. Time to a usable film remains unknown until the final passes with complete costs. Active time excludes waiting for approval, service setup, debugging and idle time. Keep separate failed study directories when totalling a campaign.
-
-To recheck a saved draft without generating footage, use the same setup and supply the original study directory.
-
-```powershell
-pwsh -File ./scripts/start-studio.ps1 -ReplayPirate (Read-Host 'Saved study directory')
-```
-
-This writes a separate `replay-<id>/draft-score.json`. It cannot overwrite the original score, change the selection or authorize a final. The current `pirate@4` checks face visibility before accepting identity evidence. Historical results remain readable. Only studies scored with the current rules can be repaired or approved.
-
-## Continue only on the evidence
-
-**Pass.** Once the filmmaker explicitly approves this selection, use the following command. Supplying the study directory here is the approval action. It can start expensive final renders.
+Watch that file. To approve the expense of a separate 1024 × 576 render of that exact selection, supply the printed study directory to this action.
 
 ```powershell
 pwsh -File ./scripts/start-studio.ps1 -ApprovePirate (Read-Host 'Approved study directory')
 ```
 
-The driver checks the score and film digests, the cut and the selected takes against the isolated studio. It records the approval and submits through **Render final**. It verifies the final retains the selected seeds, prompts, references and draft links, and scores the 1024 × 576 export independently at the same frame rate and duration. If interrupted during rendering, the same command can rejoin an existing approved final without sending the jobs twice. Stop if the final fails or remains unresolved.
+The driver checks the project, cut, selection, movie digest and any saved assessment against the studio. It records a single approval and selects **Render final**. A restart can reconnect to an already approved final. A completed export cannot be approved again. The draft stays available alongside `final.mp4`. Both files must play in Chrome and independently decode with video and audio streams, 24 fps, the requested size and 480 frames within one frame. Missing streams block delivery. A silent track is a warning.
 
-**Inconclusive.** Pause. For genuine ambiguities only, a local `draft-exceptions.json` can record optional review of the listed events. Watch the relevant intervals with sound. For each supported event set `seconds` to its timestamp, add a concrete `observation` and set `confirmed` to true. Record total `reviewSeconds`. Leave the file unchanged if uncertain. This counts as an intervention and preserves the original automated verdict. A subsequent successful final is reported as **reviewed exception** with no unattended time to a usable film. Explicit approval is still required. Missing evaluator services, failed checks and changed evidence cannot be cleared this way. An inconclusive final remains unqualified.
+## Read the result
 
-**Failure.** A failed draft cannot be approved. With complete evaluator coverage, all confirmed failures must independently identify the same editable shot. Unrelated uncertainty can remain. Failed joins, ambiguous locations, locks, pinned inputs and dependent unpinned continuations block the retake. The following command spends the single repair attempt in a copy of the stopped library, even if interrupted. It changes the seed, checks that other selections stay fixed and scores the entire new export. Any remaining uncertainty still blocks unattended success. Use the printed `repair` subdirectory for any subsequent approval. No automatic retry loop runs.
+- `draft.json` and `final.json` hold the actual saved plan, ordered takes, ComfyUI graphs and reference hashes. Compare each shot's action and framing with the submitted detailed description. This H3 study uses separate shots with no continuation source. Every final take must have a new job linked to its approved draft take, preserving prompt, seed, reference order and timing.
+- `study.json` reports each attempt, active time, wall time including the approval wait, interventions, peak sampled memory and generated versus delivered video seconds. Only accepted video jobs count. Generated seconds include trimmed handles. A draft awaiting approval has no delivered final seconds. Failed and paused jobs keep their evidence.
+- Creative review is skipped by default. Add `-WithReview` to either action to run the optional local [temporal review](temporal-review.md) on that export. Its timecoded evidence is stored separately in `draft-score.json` or `final-score.json`. Failed, inconclusive or unavailable assessments cannot veto a technically valid cut, approve it or trigger a repair. Record what is visibly or audibly uncertain, including premature disclosure. Never infer story success from **verified**.
+- To replay a saved draft with the offline evaluators, use `-ReplayPirate` with its directory. This saves a separate replay. A failed prompt-writing stage with zero video submissions can be resumed with `-RetryPirate` and the same directory. The original attempt is archived. The existing optional `-RepairPirate` action is a separate experiment on eligible scored drafts. Keep first-pass findings and any edits separate. Do not rerender to improve a score for this study.
 
-```powershell
-pwsh -File ./scripts/start-studio.ps1 -RepairPirate (Read-Host 'Failed study directory')
-```
+## Delivery trial, 28 December 2026
 
-If prompt writing failed before any video submission, reuse the saved outline and stills with `-RetryPirate` and the failed study directory. The driver archives the previous attempt. Earlier manual review sheets are retained for historical studies and cannot authorize a new final.
+**Delivered with creative warnings.** #89 can proceed. Automatic remains unqualified. The revised question was whether one prompt could lead to a playable, explicitly approved final. The earlier trial and its stricter story judgement remain below.
+
+The RTX 3090 run used an empty library, the scenario above and the default 20 seconds. Chrome closed after submission and reopened on the active job. The first attempt generated five Wan stills, then stopped after 333.029 s because shot 1's framing contained tags. No video had been submitted. An attempted restart found the planner still occupying port 5001. The agent stopped the idle study planner and retried once with the same outline and stills. The driver now releases its own idle planner on that failure path. No one supplied shot instructions, changed a prompt or edited a take.
+
+Cut 2 played in Chrome. The library contained only the four draft takes. After inspecting the draft, the agent explicitly approved that selection once under the user's authorisation to run the renders. The receipt identifies cut 2 and its export digest. No one scored individual shots. Both optional automated reviews were skipped. The machine report describes technical checks. The observations below come from sampled frames and listening to the two exports.
+
+### Plan and submitted inputs
+
+| Time    |       Seed | Camera and action in the submitted prompt                                                                                                    | References in order         |
+| ------- | ---------: | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| 0–5 s   | 1988749036 | Wide eye-level profile at the wheel. Lift gaze and spot the sail ahead.                                                                      | Captain, deck               |
+| 5–10 s  | 3892162700 | Chest-height detail of hands pulling the sections apart below the face from 5.5 to 9.5 s.                                                    | Captain, compact telescope  |
+| 10–15 s |  845912083 | Frontal eye-level medium close-up on a neutral backdrop. The framing asks for the eyepiece at the eye while the action asks him to raise it. | Captain, extended telescope |
+| 15–20 s | 1649329909 | Telescope point of view. Magnify a centred vessel inside a circular vignette.                                                                | Ship                        |
+
+The same portrait occupied the Character slot three times. The deck, two different telescope stills and ship used Setting slots. All four H3 shots were independent, with no continuation or draft video input. The final used four new job IDs linked to the selected takes. Comparison against the submitted graphs confirmed seeds, full prompts, ordered image hashes, sampler settings and timing. Only the requested dimensions changed between passes.
+
+### What the exports show
+
+| Time    | Draft                                                                                                                                                                                                                     | Final                                                                                                                                                                                                                     |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0–5 s   | The red-coated figure lifts his head to the right while a white sail is already behind him to the left. A dark speck under it could be a hull. The sighting and reveal order are uncertain.                               | The captain faces left and looks up before a small vessel appears at about 3 s. The sail and dark hull are both distinct by 4 s, revealing a ship before the look.                                                        |
+| 5–10 s  | The hands move apart a little around 8–9 s. The short tube appears mounted. A full extension before the look is unclear.                                                                                                  | The hands hold a compact tube below the face. The sections visibly slide apart around 7.5–9.5 s, before use.                                                                                                              |
+| 10–15 s | The much longer handheld telescope is already extended at the cut and reaches the eye around 11.5 s. The coat and hat recur, but the backdrop changes abruptly and the face cannot be matched confidently to the profile. | He raises the instrument to his eye by 11 s. It jumps in scale and gains a sight. The grey backdrop follows the prompt but breaks the deck setting. The coat, hat and moustache recur. Facial identity remains uncertain. |
+| 15–20 s | The vignette opens on a distant ship. Its hull is clear by 17 s as the view tightens.                                                                                                                                     | The circular view includes an extra dark-clad figure, deck and tube in the foreground. A multi-masted ship fills the view by 19.5 s. Its connection to the early vessel is unclear.                                       |
+
+The draft has soft wind-like noise at 0–5 s, distinct clicks at 5–10 s, a whistle near 14 s and a louder rushing sound around 17–19 s. The final swells near 4 s, clicks sharply as the sections move around 8–10 s, becomes very quiet at 10–15 s and ends with a loud low whoosh around 17–19 s. Neither prompt set requested speech or music. Exact sound sources and synchronisation remain uncertain.
+
+### Delivery and cost
+
+The driver played and downloaded both cuts in Chrome. Each independently decoded to 480 H.264 frames at 24 fps with a 20.000 s AAC track. The draft remained available with the same digest after delivery.
+
+| Attempt             | Export           | Active time including checks | Generated video | Audio peak |
+| ------------------- | ---------------- | ---------------------------: | --------------: | ---------: |
+| Initial preparation | None             |                    333.029 s |             0 s |          — |
+| Draft, cut 2        | 512 × 288, 20 s  |                    722.347 s |          40.5 s | −10.5 dBFS |
+| Final, cut 3        | 1024 × 576, 20 s |                  5,112.567 s |          40.5 s |  −3.1 dBFS |
+
+From the first job through final verification, 6,411.986 s elapsed (1 h 46 min 52 s), including the restart and approval gap. Active time was 6,167.943 s. These measurements exclude initial launcher startup and subsequent inspection. Peak sampled VRAM was 23.66 GiB. Eight 243-frame sources generated 81 s for 20 delivered seconds, a ratio of 4.05 to 1. The driver counted two interventions, one preparation retry and one approval. The refused launch and manual planner shutdown occurred outside the jobs. There were no video retries, optional edits or scoring runs.
+
+Keep the private exports, library, approval receipt and per-attempt evidence together. No additional renders were spent on creative corrections.
 
 ## Development replay for #88
 
@@ -122,7 +144,7 @@ The 512 × 288 draft played for 20 s at 24 fps with 480 frames and an audio peak
 
 Two diagnostic replays took 101.200 s and 109.576 s. These were development checks after inspecting the film, separate from the qualification cost. The final `pirate@2` replay independently confirmed the visible face at 2.5 and 7 s and rejected visibility at 12 s. It therefore withheld the overall appearance, traits and continuity judgements. The `hull@2` rule excluded the contradictory 7.5 s answer. The early ship at 7 s still failed. The system preserved the original study and its score.
 
-This run cannot demonstrate the live approval or final path. Controlled studio tests exercise those steps, including a failed final after a passing draft, interrupted final recovery, separate exception review and a single-shot retake. The mixed failure and uncertainty in this trial made it ineligible for that retake. Keep #89 blocked.
+This run cannot demonstrate the live approval or final path. Controlled studio tests exercise those steps, including a failed final after a passing draft, interrupted final recovery, separate exception review and a single-shot retake. The mixed failure and uncertainty in this trial made it ineligible for that retake. At the time this kept #89 blocked. The 28 December trial above met the revised delivery criteria.
 
 ## RTX 3090 draft study, 26 December 2026
 

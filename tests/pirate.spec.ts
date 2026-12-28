@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { runQualification } from "./run-qualification.ts";
+import { reportPirate } from "../qualification/pirate-report.ts";
 import { assessTimeline, type Evidence } from "../qualification/temporal.ts";
 import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -20,6 +21,28 @@ import {
   plan,
   beats,
 } from "./planning-fixture.ts";
+
+test("a cancelled study remains distinct from a technical failure, even for a legacy attempt", async () => {
+  const dir = test.info().outputPath("cancelled");
+  await mkdir(dir);
+  await writeFile(
+    path.join(dir, "draft.json"),
+    JSON.stringify({
+      startedAt: 1000,
+      elapsedMs: 100,
+      interventions: 0,
+      status: "failed",
+      cut: { status: "cancelled" },
+      takes: [],
+      videoRenders: 0,
+    }),
+  );
+  expect(await reportPirate(dir)).toMatchObject({
+    decision: "cancelled",
+    attempts: [{ outcome: "cancelled", technical: "cancelled" }],
+    deliveredSeconds: 0,
+  });
+});
 
 test("retry failed prompt writing with the original outline and stills only", async ({
   services,
@@ -65,9 +88,7 @@ test("retry failed prompt writing with the original outline and stills only", as
   });
   expect(score.shots).toHaveLength(4);
   expect(score.evaluationMs).toBeGreaterThan(0);
-  await expect(pirateFinal(dir, env, report.sha256)).rejects.toThrow(
-    /unresolved/,
-  );
+  await expect(pirateFinal(dir, env)).rejects.toThrow(/approval/);
   await expect(pirateDraft(dir, env, true)).rejects.toThrow(
     /failed prompt writing/,
   );
@@ -154,7 +175,7 @@ test("pirate timeout retains the last accepted render and measured seconds", asy
   }
 });
 
-test("pirate qualification flags a silent soundtrack before approval", async ({
+test("a silent audio stream warns without blocking approval when review is skipped", async ({
   services,
 }, info) => {
   services.reply = piratePlan;
@@ -166,14 +187,76 @@ test("pirate qualification flags a silent soundtrack before approval", async ({
     true,
   );
   for (const n of [3, 4, 5, 6]) generator.outputOverrides.set(n, silent);
-  await expect(
-    pirateDraft(info.outputPath("run"), {
-      backend: generator.url,
-      planner,
-      filmTimeoutMs: 45000,
-    }),
-  ).rejects.toThrow(/silent soundtrack/);
+  const dir = info.outputPath("run");
+  const env = {
+    backend: generator.url,
+    planner,
+    filmTimeoutMs: 45000,
+    review: "skip" as const,
+  };
+  await pirateDraft(dir, env);
+  const load = async (file: string) =>
+    JSON.parse(await readFile(path.join(dir, file), "utf8"));
+  const draft = await load("draft.json");
+  expect(draft.scenario).toBe(
+    "A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.",
+  );
+  expect(draft.reviewStatus).toBe("skipped");
+  expect(draft.warnings).toContainEqual(expect.stringMatching(/silent/));
+  expect(draft.reopenedDuringJob).toBe(true);
+  expect(await readdir(dir)).not.toContain("draft-score.json");
+  await expect(pirateFinal(dir, env)).rejects.toThrow(/approval/);
   expect(generator.submissions).toHaveLength(6);
+  const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "motion");
+  for (const n of [7, 8, 9, 10]) generator.outputOverrides.set(n, final);
+  await pirateFinal(
+    dir,
+    { ...env, review: { unavailable: "Missing local reviewer" } },
+    draft,
+  );
+  expect(generator.submissions).toHaveLength(10);
+  expect(await load("study.json")).toMatchObject({
+    decision: "completed with warnings",
+    warnings: expect.arrayContaining(["final · Requested review unavailable."]),
+    interventions: 1,
+    videoRenders: 8,
+    deliveredSeconds: 20,
+  });
+  expect(await load("draft.json")).toEqual(draft);
+  expect((await load("final.json")).reviewStatus).toBe("unavailable");
+  expect((await load("final.json")).cut.approvedDraftId).toBe(draft.cut.id);
+  await expect(pirateFinal(dir, env, draft)).rejects.toThrow(/already/);
+});
+
+test("an interrupted optional review preserves the verified draft and requires explicit approval", async ({
+  services,
+}, info) => {
+  services.reply = piratePlan;
+  const { generator, planner } = services;
+  const env = {
+    backend: generator.url,
+    planner,
+    review: "skip" as const,
+    filmTimeoutMs: 45000,
+  };
+  const dir = info.outputPath("interrupted");
+  await pirateClips(generator);
+  await pirateDraft(dir, env);
+  const file = path.join(dir, "draft.json");
+  const draft = JSON.parse(await readFile(file, "utf8"));
+  // Simulate stopping the process between saving the export and its score.
+  await writeFile(file, JSON.stringify({ ...draft, reviewStatus: "pending" }));
+  await expect(pirateFinal(dir, env)).rejects.toThrow(/approval/);
+  expect(generator.submissions).toHaveLength(6);
+  const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "motion");
+  for (const n of [7, 8, 9, 10]) generator.outputOverrides.set(n, final);
+  await pirateFinal(dir, env, draft);
+  const report = JSON.parse(
+    await readFile(path.join(dir, "study.json"), "utf8"),
+  );
+  expect(report.decision).toBe("completed with warnings");
+  expect(report.warnings).toContain("draft · Review interrupted.");
+  expect(generator.submissions).toHaveLength(10);
 });
 
 const scored = test.extend<{
@@ -616,32 +699,34 @@ scored(
         reveal: { seconds: 13 },
       },
     });
-    const promote = () => pirateFinal(dir, environment, run.sha256);
+    const promote = () => pirateFinal(dir, environment, run);
     await expect(pirateFinal(dir, environment)).rejects.toThrow(/approval/);
     await expect(
-      pirateFinal(dir, environment, "different movie"),
+      pirateFinal(dir, environment, { ...run, sha256: "different movie" }),
     ).rejects.toThrow(/approval/);
     const file = info.outputPath("run", "draft-score.json");
     const original = await readFile(file);
     await writeFile(file, JSON.stringify({ ...review, cutId: 99 }));
     await expect(promote()).rejects.toThrow(/evidence/);
     await writeFile(file, original);
+    const record = path.join(dir, "draft.json");
+    const changed = structuredClone(run);
+    changed.submissions[0].graph["124"].inputs.steps++;
+    await writeFile(record, JSON.stringify(changed));
+    await expect(promote()).rejects.toThrow(/submitted H3 graph/);
+    await writeFile(record, JSON.stringify(run));
     expect(generator.submissions).toHaveLength(4);
     const final = await h3Clip(info.outputPath("f.mp4"), "1024x576", "motion");
     for (const n of [5, 6]) generator.outputOverrides.set(n, final);
     observer.early = true;
     await expect(
-      pirateFinal(
-        dir,
-        { backend: generator.url, filmTimeoutMs: 45000 },
-        run.sha256,
-      ),
+      pirateFinal(dir, { backend: generator.url, filmTimeoutMs: 45000 }, run),
     ).rejects.toThrow(/managed Qwen4/);
     expect(generator.submissions).toHaveLength(4);
     generator.faults.holdHistory = 6;
     try {
       await expect(
-        pirateFinal(dir, { ...environment, filmTimeoutMs: 8000 }, run.sha256),
+        pirateFinal(dir, { ...environment, filmTimeoutMs: 8000 }, run),
       ).rejects.toThrow(/timed out/);
       expect(await load("final.json")).toMatchObject({
         status: "failed",
@@ -655,7 +740,7 @@ scored(
     await promote();
     const finished = await load("final.json");
     expect(finished).toMatchObject({
-      status: "awaiting review",
+      status: "delivered",
       interventions: 1,
       generatedSeconds: 20.25,
       deliveredSeconds: 20,
@@ -681,16 +766,18 @@ scored(
       generatedSeconds: 40.5,
       videoRenders: 4,
       deliveredSeconds: 20,
-      usableFilmMs: null,
-      decision: "fail",
+      decision: "completed with warnings",
+      warnings: expect.arrayContaining(["final · reveal"]),
       interventions: 3,
+      approvals: 1,
+      retries: 2,
     });
     await expect(promote()).rejects.toThrow(/already/);
     expect(generator.submissions).toHaveLength(6);
   },
 );
 scored(
-  "a proven defect can be repaired while uncertain movement still blocks the new selection",
+  "an optional manual repair keeps the first result and cannot approve the changed selection",
   async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
     const { generator } = services;
@@ -705,9 +792,7 @@ scored(
     const score = await load("draft-score.json");
     expect(score.failed).toEqual(["reveal", "plan"]);
     expect(score.unresolved).toEqual(["extension"]);
-    await expect(pirateFinal(dir, env, first.sha256)).rejects.toThrow(
-      /Failed evidence/,
-    );
+    await expect(pirateFinal(dir, env)).rejects.toThrow(/approval/);
     expect(generator.submissions).toHaveLength(4);
     generator.outputOverrides.set(
       5,
@@ -727,8 +812,8 @@ scored(
       videoRenders: 3,
       interventions: 1,
       deliveredSeconds: 0,
-      usableFilmMs: null,
-      decision: "inconclusive",
+      deliveryMs: null,
+      decision: "awaiting approval",
     });
     expect(cost.attempts.map((a: { outcome: string }) => a.outcome)).toEqual([
       "fail",
@@ -742,16 +827,14 @@ scored(
       events: { reveal: { verdict: "pass" } },
     });
     const child = info.outputPath("run", "repair");
-    await expect(pirateFinal(child, env, repair.sha256)).rejects.toThrow(
-      /unresolved/,
-    );
+    await expect(pirateFinal(child, env, first)).rejects.toThrow(/approval/);
     await expect(repairPirate(child, env)).rejects.toThrow(/already/);
     await expect(repairPirate(dir, env)).rejects.toThrow(/already/);
     expect(generator.submissions).toHaveLength(5);
   },
 );
 scored(
-  "only an ambiguous event can receive a separate timecoded review before explicit approval",
+  "explicit approval keeps known draft failures through a resumed final without score sheets",
   async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
     const { generator } = services;
@@ -759,25 +842,13 @@ scored(
     const dir = info.outputPath("run");
     const load = async (file: string) =>
       JSON.parse(await readFile(info.outputPath("run", file), "utf8"));
-    observer.uncertain = true;
+    observer.early = true;
     await pirateDraft(dir, env);
     const first = await load("draft.json");
     const score = await load("draft-score.json");
-    expect(score.unresolved).toEqual(["reveal"]);
-    const review = await load("draft-exceptions.json");
-    expect(Object.keys(review.events)).toEqual(["reveal"]);
-    const approve = () => pirateFinal(dir, env, first.sha256);
-    await expect(approve()).rejects.toThrow(/unresolved/);
-    const file = info.outputPath("run", "draft-exceptions.json");
-    review.reviewSeconds = 23;
-    review.events.reveal = {
-      seconds: 12.5,
-      observation: "Hull and sail first appear after the look.",
-      confirmed: true,
-    };
-    await writeFile(file, JSON.stringify({ ...review, sha256: "other" }));
-    await expect(approve()).rejects.toThrow(/unresolved/);
-    await writeFile(file, JSON.stringify(review));
+    expect(score.failed).toContain("reveal");
+    expect(await readdir(dir)).not.toContain("draft-exceptions.json");
+    const approve = () => pirateFinal(dir, env, first);
     await expect(pirateFinal(dir, env)).rejects.toThrow(/approval/);
     expect(generator.submissions).toHaveLength(4);
     const final = await h3Clip(
@@ -786,34 +857,33 @@ scored(
       "motion",
     );
     for (const n of [5, 6]) generator.outputOverrides.set(n, final);
-    observer.uncertain = false;
+    observer.early = false;
     generator.faults.holdHistory = 6;
     try {
       await expect(
-        pirateFinal(dir, { ...env, filmTimeoutMs: 8000 }, first.sha256),
+        pirateFinal(dir, { ...env, filmTimeoutMs: 8000 }, first),
       ).rejects.toThrow(/timed out/);
     } finally {
       generator.release();
     }
     await approve();
     expect(await load("draft-score.json")).toEqual(score);
-    expect(await load("approval.json")).toMatchObject({ exceptions: review });
+    expect((await load("approval.json")).warnings).toContain("reveal");
     const cost = await load("study.json");
     expect(cost).toMatchObject({
-      interventions: 3,
-      decision: "reviewed exception",
+      interventions: 2,
+      approvals: 1,
+      retries: 1,
+      decision: "completed with warnings",
+      warnings: expect.arrayContaining(["draft · reveal"]),
       generatedPerDeliveredSecond: 2.025,
     });
-    expect(
-      cost.attempts.filter(
-        (r: { exceptionSeconds?: number }) => r.exceptionSeconds === 23,
-      ),
-    ).toHaveLength(1);
-    expect(cost.usableFilmMs).toBeNull();
+    expect(cost.deliveryMs).toBeGreaterThan(0);
+    expect(cost.wallClockMs).toBeGreaterThanOrEqual(cost.deliveryMs);
   },
 );
 scored(
-  "an incomplete answer after a valid reveal still blocks approval",
+  "incomplete coverage remains advisory after approval",
   async ({ services, observer, env }, info) => {
     test.setTimeout(900000);
     const { generator } = services;
@@ -826,10 +896,24 @@ scored(
     );
     expect(score.verdict).toBe("inconclusive");
     expect(score.unresolved).toContain("coverage");
-    await expect(pirateFinal(dir, env, score.sha256)).rejects.toThrow(
-      /unresolved/,
-    );
     expect(generator.submissions).toHaveLength(4);
+    observer.incomplete = false;
+    const final = await h3Clip(
+      info.outputPath("final.mp4"),
+      "1024x576",
+      "motion",
+    );
+    for (const n of [5, 6]) generator.outputOverrides.set(n, final);
+    await pirateFinal(
+      dir,
+      env,
+      JSON.parse(await readFile(path.join(dir, "draft.json"), "utf8")),
+    );
+    const report = JSON.parse(
+      await readFile(path.join(dir, "study.json"), "utf8"),
+    );
+    expect(report.warnings).toContain("draft · coverage");
+    expect(generator.submissions).toHaveLength(6);
   },
 );
 scored(
@@ -856,19 +940,18 @@ test("failed scoring preserves the error and evaluation cost without overwriting
     return piratePlan(request);
   };
   await pirateClips(generator);
-  await expect(
-    pirateDraft(info.outputPath("run"), {
-      backend: generator.url,
-      planner,
-      filmTimeoutMs: 45000,
-    }),
-  ).rejects.toThrow(/EEXIST/);
+  await pirateDraft(info.outputPath("run"), {
+    backend: generator.url,
+    planner,
+    filmTimeoutMs: 45000,
+  });
   const report = JSON.parse(
     await readFile(info.outputPath("run", "study.json"), "utf8"),
   );
   expect(report.attempts[0].evaluationError).toContain("EEXIST");
   expect(report.evaluationMs).toBeGreaterThan(0);
-  expect(report.decision).toBe("unscored");
+  expect(report.decision).toBe("awaiting approval");
+  expect(report.warnings).toContain("draft · Requested review unavailable.");
   expect(await readFile(file, "utf8")).toBe("older result");
   expect(generator.submissions).toHaveLength(6);
 });

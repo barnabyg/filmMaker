@@ -1,12 +1,21 @@
 # Dedicated ComfyUI for filmMaker
 
-The current workstation uses an RTX 3090 (24 GiB), ComfyUI 0.48.0 in `C:/ai/ComfyUI_windows_portable` and the filmMaker workflow profiles. The launcher respects saved settings. When unconfigured it checks this portable folder first and falls back to `D:/ComfyUI_windows_portable_filmMaker`.
+Choose a dedicated ComfyUI portable folder per Windows account in **Configuration**. The studio, launcher and hardware qualifications use `%LOCALAPPDATA%/filmMaker/portable.txt`. The launcher opens Configuration when no folder is set. It never searches other drives. The RTX 3090 trials used ComfyUI 0.48.0 and 24 GiB of VRAM.
+
+For a temporary override, run this from the project root in PowerShell 7 with Node 24.24+, npm, FFmpeg and FFprobe installed. Choose a trusted folder containing `ComfyUI/main.py` and `python_embeded/python.exe`. The launcher runs this Python executable.
+
+```powershell
+$env:FILMMAKER_COMFYUI_PORTABLE = Read-Host 'Full path to the portable folder'
+./run.bat
+```
+
+In **Configuration**, expect a read-only folder and the model inventory for that installation. An invalid override shows a problem. Clear the variable with `Remove-Item Env:FILMMAKER_COMFYUI_PORTABLE` and restart to use the saved folder again. Each isolated qualification library records the resolved folder. `COMFYUI_URL` selects the service endpoint separately.
 
 For guided planning select **Local LLM (KoboldCpp)** in **Configuration**. Install `koboldcpp.exe`, `qwen4-35b-a3b.kcpps` and `Qwen4-35B-A3B-Uncensored-Q4_K_M.gguf` in `C:/ai/kobold`. The preset must point to the model in that folder and use port 5001. An existing `D:/kobold` installation is also recognised. Check your saved settings before switching installations.
 
 ## Copy the weights
 
-If any weights are missing, copy them from your model library to `C:/ai/ComfyUI_windows_portable/ComfyUI/models`, keeping the folder names below. The 12 source files total 108.11 GB (100.69 GiB). The two Wan profiles share the UMT5 encoder and VAE. The two LightX2V LoRAs are part of the default four-step Wan opening and continuation workflow.
+If any weights are missing, copy them from your model library to `ComfyUI/models` under your selected folder, keeping the folder names below. The 12 source files total 108.11 GB (100.69 GiB). The two Wan profiles share the UMT5 encoder and VAE. The two LightX2V LoRAs are part of the default four-step Wan opening and continuation workflow.
 
 | Workflow                   | Folder           | File                                                        |
 | -------------------------- | ---------------- | ----------------------------------------------------------- |
@@ -27,7 +36,9 @@ To copy the list in PowerShell 7, run this block from the filmMaker implementati
 
 ```powershell
 $source = Read-Host 'Full path to the source models folder'
-$destination = 'C:/ai/ComfyUI_windows_portable/ComfyUI/models'
+$portable = node server/configuration.ts
+if (!$portable) { throw 'Select a valid portable folder in Configuration first.' }
+$destination = Join-Path $portable 'ComfyUI/models'
 $folders = @{ unet_name = 'diffusion_models'; clip_name = 'text_encoders'; vae_name = 'vae'; lora_name = 'loras' }
 $weights = foreach ($profile in (Get-ChildItem ./profiles/*.json -ErrorAction Stop)) {
     $graph = Get-Content -LiteralPath $profile.FullName -Raw | ConvertFrom-Json -AsHashtable
@@ -60,7 +71,9 @@ Double-click **run.bat** in the filmMaker project folder, or run `.\run.bat` fro
 Start the generator in one PowerShell 7 terminal. The stock double-click launcher defaults to port 8188. This command gives the dedicated copy its own address.
 
 ```powershell
-Set-Location 'C:/ai/ComfyUI_windows_portable'
+$portable = node server/configuration.ts
+if (!$portable) { throw 'Select a valid portable folder in Configuration first.' }
+Set-Location -LiteralPath $portable
 .\python_embeded\python.exe -s ComfyUI/main.py --windows-standalone-build --listen 127.0.0.1 --port 8189 --disable-auto-launch
 ```
 

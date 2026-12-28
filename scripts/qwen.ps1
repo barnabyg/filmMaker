@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][string]$Directory,
     [Parameter(Mandatory)][string]$PresetName,
-    [Parameter(Mandatory)][ValidateRange(1,65535)][int]$Port
+    [Parameter(Mandatory)][ValidateRange(1,65535)][int]$Port,
+    [ValidateRange(1,2147483647)][int]$StudioPid
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,9 +25,12 @@ function Get-LocalModel {
 }
 
 $owners = @(Get-LocalListener)
+if ($StudioPid -and $owners.Count -eq 0) { return }
 if ($owners.Count -ne 1) { throw "Expected one Qwen4 listener on port $Port." }
 $process = Get-Process -Id $owners[0]
-$command = (Get-CimInstance Win32_Process -Filter "ProcessId=$($process.Id)").CommandLine
+$listener = Get-CimInstance Win32_Process -Filter "ProcessId=$($process.Id)"
+if ($StudioPid -and $listener.ParentProcessId -ne $StudioPid) { return }
+$command = $listener.CommandLine
 if ($process.Path -ne $exe -or $command -notmatch ('--config\s+"?(?:[^"]*[\\/])?' + [regex]::Escape($PresetName) + '"?(?:\s|$)') -or
     (Get-LocalModel) -ne "koboldcpp/$model") {
     throw "Port $Port is not the expected Qwen4 instance. Close it manually before rendering."

@@ -4,7 +4,7 @@
 
 ## Repeat on the workstation
 
-Use PowerShell 7 from the repository root with the [offline evaluator and generator](pirate.md#prepare-the-workstation), Node 24.24+, installed dependencies, FFmpeg, FFprobe and NVIDIA device 0 free. Close the studio. Set the studio's portable folder to `C:/ai/ComfyUI_windows_portable`. Keep ports 4173, 8189 and 11435 free. Retain the library and export in `projects/pirate/1798377561932` and a successful paired control run with the same local model. The command uses the latest paired holdout file. If there are several studies, replace the parenthesised lookup and `.DirectoryName` with the intended directory in quotes.
+Use PowerShell 7 from the repository root with the [offline evaluator and generator](pirate.md#prepare-the-workstation), Node 24.24+, installed dependencies, FFmpeg, FFprobe and NVIDIA device 0 free. Close the studio. Check the [locally configured ComfyUI installation](dedicated-comfyui.md). Keep ports 4173, 8189 and 11435 free. Retain the library and export in `projects/pirate/1798377561932` and a successful paired control run with the same local model. The command uses the latest paired holdout file. If there are several studies, replace the parenthesised lookup and `.DirectoryName` with the intended directory in quotes.
 
 ```powershell
 $env:FILMMAKER_MOTION_CONTROLS = (Get-ChildItem ./projects/reliability -Recurse -Filter paired-holdout.json | Sort-Object LastWriteTime -Descending | Select-Object -First 1).DirectoryName; pwsh -File ./scripts/start-studio.ps1 -Reliability Isolated
