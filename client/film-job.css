@@ -58,6 +58,11 @@
   line-height: 1.5;
   user-select: text;
 }
+.film-job [aria-label="Delivery result"] details {
+  max-height: 25vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
 .job-shot {
   white-space: nowrap;
   overflow: hidden;

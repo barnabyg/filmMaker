@@ -145,14 +145,27 @@ export function isH3Film(board: Storyboard) {
 }
 
 // Use one size across all workflows in a film.
-export function filmSize(board: Storyboard, preset: FilmPreset) {
+export function filmSize(
+  board: Storyboard,
+  preset: FilmPreset,
+  direct = false,
+) {
   if (board.h3Resolution && isH3Film(board))
     return h3Size(preset, board.h3Resolution) ?? { width: 0, height: 0 };
-  return presetSize(board, preset);
+  return presetSize(board, preset, direct);
 }
 
-export function presetSize(board: Storyboard, preset: FilmPreset) {
+export function presetSize(
+  board: Storyboard,
+  preset: FilmPreset,
+  direct = false,
+) {
   const profiles = filmProfiles(board);
+  // With no workflow selected, commit to a size all possible shots can use.
+  if (direct && !board.shots.length && !board.defaults?.profile) {
+    profiles.add(openingProfile.id);
+    profiles.add(h3Profile.id);
+  }
   return Array.from(profiles, (profile) => nativeSize(profile, preset)).reduce(
     (a, b) => (a.width <= b.width ? a : b),
   );

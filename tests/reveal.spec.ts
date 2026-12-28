@@ -1,5 +1,13 @@
 import { expect, type Page } from "@playwright/test";
-import { test, plan, beats, rider, type Studio } from "./planning-fixture.ts";
+import { h3Clip } from "./footage.ts";
+import {
+  test,
+  plan,
+  beats,
+  rider,
+  mockDraft,
+  type Studio,
+} from "./planning-fixture.ts";
 
 const scenario =
   "A cyclist receives a red box, opens it and finds a pocket watch.";
@@ -36,6 +44,160 @@ async function begin(page: Page, studio: Studio) {
 async function propose(page: Page) {
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
+}
+
+// Only the separately qualified Automatic path can replace a rejected still.
+async function beginAutomatic(page: Page, studio: Studio) {
+  await page.waitForURL(/project=/);
+  studio.environment.NODE_OPTIONS = "--import ./tests/automatic-fixture.ts";
+  await studio.restart();
+  await begin(page, studio);
+  await page.getByLabel("First cut mode").selectOption("automatic");
+}
+
+test("trimming a reviewed draft retains its reference warning through explicit approval", async ({
+  page,
+  studio,
+}, info) => {
+  await begin(page, studio);
+  const { generator } = studio;
+  await mockDraft(generator);
+  const final = await h3Clip(info.outputPath("final.mp4"), "1024x576", "green");
+  for (const slot of [5, 6]) generator.outputOverrides.set(slot, final);
+  generator.faults.unavailableQueue = true;
+  studio.inspect = (q) => (q.includes("pocket watch") ? visible : lid);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByLabel("First cut mode").selectOption("review");
+  await page.getByLabel("Review references, picture and sound").check();
+  await button("Make first cut").click();
+  await button("Review cut").click({ timeout: 60000 });
+  const draft = page.getByLabel("Draft player");
+  await expect(draft).toBeVisible({ timeout: 60000 });
+  const src = await draft.getAttribute("src");
+  await page.getByLabel("Trim end (frames)").fill("1");
+  await button("Apply trims").click();
+  await expect(draft).not.toHaveAttribute("src", src ?? "", { timeout: 30000 });
+  await expect(draft).toBeVisible();
+  await expect(page.getByLabel("Delivery result")).toContainText(
+    "Reference review · Fail",
+  );
+  expect(generator.submissions).toHaveLength(4);
+  await button("Render final").click();
+  const player = page.getByLabel("Film player");
+  await expect(player).toBeVisible({ timeout: 60000 });
+  const result = player.locator("..").getByLabel("Delivery result");
+  await expect(result).toContainText("Reference review · Fail");
+  await expect(result).toContainText("Picture · Inconclusive", {
+    timeout: 60000,
+  });
+  expect(generator.submissions).toHaveLength(6);
+});
+
+test("a malformed later answer cannot erase an observed early reveal", async ({
+  page,
+  studio,
+}) => {
+  await begin(page, studio);
+  await mockDraft(studio.generator);
+  studio.generator.faults.unavailableQueue = true;
+  studio.inspect = (q) =>
+    q.includes("pocket watch") ? visible : { answer: "yes", observation: "" };
+  await page.getByLabel("Review references, picture and sound").check();
+  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page
+    .getByRole("button", { name: "Review cut" })
+    .click({ timeout: 60000 });
+  await expect(page.getByLabel("Draft player")).toBeVisible({ timeout: 60000 });
+  const result = page.getByLabel("Delivery result");
+  await expect(result).toContainText("Reference review · Fail");
+  await expect(result).toContainText("A silver watch lies beside the box.");
+  await expect(result).toContainText(
+    "inconclusive · Expected a closed red lid",
+  );
+  expect(studio.generator.submissions).toHaveLength(4);
+});
+
+test("a restart during prompt writing reuses the completed reference review", async ({
+  page,
+  studio,
+}) => {
+  await begin(page, studio);
+  await mockDraft(studio.generator);
+  studio.generator.faults.unavailableQueue = true;
+  let inspections = 0;
+  let writing = false;
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  studio.reply = async (request) => {
+    if (request.stage === "expand" && !writing) {
+      writing = true;
+      await hold;
+    }
+    return watch(request);
+  };
+  studio.inspect = (q) => {
+    inspections++;
+    return q.includes("pocket watch") ? visible : lid;
+  };
+  await page.getByLabel("Review references, picture and sound").check();
+  await page.getByRole("button", { name: "Make first cut" }).click();
+  let completed = 0;
+  try {
+    await expect.poll(() => writing, { timeout: 60000 }).toBe(true);
+    completed = inspections;
+    expect(completed).toBeGreaterThan(0);
+    studio.inspect = () => {
+      inspections++;
+      return hidden;
+    };
+    await studio.restart();
+  } finally {
+    release();
+  }
+  await page.getByRole("button", { name: "Review & export" }).click();
+  await expect(page.getByLabel("Draft player")).toBeVisible({ timeout: 60000 });
+  expect(inspections).toBe(completed);
+  await expect(page.getByLabel("Delivery result")).toContainText(
+    "Reference review · Fail",
+  );
+  expect(studio.generator.submissions).toHaveLength(4);
+});
+
+for (const uncertain of [false, true]) {
+  test(`draft review keeps the original reference and records a ${uncertain ? "possible" : "confirmed"} early reveal`, async ({
+    page,
+    studio,
+  }) => {
+    await begin(page, studio);
+    await mockDraft(studio.generator);
+    studio.generator.faults.unavailableQueue = true;
+    studio.inspect = (q) =>
+      q.includes("pocket watch")
+        ? uncertain
+          ? { answer: "unknown", observation: "The contents are unclear." }
+          : visible
+        : lid;
+    await page.getByLabel("First cut mode").selectOption("review");
+    await page.getByLabel("Review references, picture and sound").check();
+    await page.getByRole("button", { name: "Make first cut" }).click();
+    const job = page.getByLabel("Film job", { exact: true });
+    await expect(job).toContainText("Ready for review", { timeout: 60000 });
+    await expect(job).toContainText(
+      uncertain ? "Reference review · Inconclusive" : "Reference review · Fail",
+    );
+    await expect(job).toContainText("Completed with warnings");
+    await expect(job).toContainText("pocket watch");
+    await page.getByRole("button", { name: "Review & export" }).click();
+    await expect(
+      page.getByRole("button", { name: "Render final" }),
+    ).toBeEnabled();
+    await expect(page.getByLabel("Draft player")).toBeVisible();
+    await expect(page.getByLabel("Film player")).toHaveCount(0);
+    expect(studio.generator.submissions).toHaveLength(4);
+  });
 }
 
 test("ordinary words for tools and markings do not trigger discovery screening", async ({
@@ -126,11 +288,11 @@ test("a clear early reveal regenerates only the offending setting and binds the 
   expect(images.every((bytes) => bytes.startsWith("iVBOR"))).toBe(true);
 });
 
-test("a repeated early reveal consumes one retry even across a studio restart", async ({
+test("Automatic limits a repeated early reveal to one retry across a studio restart", async ({
   page,
   studio,
 }) => {
-  await begin(page, studio);
+  await beginAutomatic(page, studio);
   studio.inspect = (q) => (q.includes("pocket watch") ? visible : lid);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
@@ -139,6 +301,7 @@ test("a repeated early reveal consumes one retry even across a studio restart", 
     if (attempt === 2) {
       await studio.restart();
       await button("Brief").click();
+      await page.getByLabel("First cut mode").selectOption("automatic");
       studio.reply = (req) => (req.stage === "outline" ? {} : watch(req));
     }
     await button("Make first cut").click();
@@ -188,11 +351,11 @@ for (const [name, second] of [
   });
 }
 
-test("a paused review rechecks the same still after restart and preserves the retry budget", async ({
+test("a paused Automatic review rechecks the same still after restart and preserves the retry budget", async ({
   page,
   studio,
 }) => {
-  await begin(page, studio);
+  await beginAutomatic(page, studio);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const job = page.getByLabel("Film job", { exact: true });
@@ -278,11 +441,11 @@ test("a definite rejection lets a later retry submit the unspent replacement", a
   expect(seen).toBe(4);
 });
 
-test("recovery collects the submitted replacement once and screens it before writing prompts", async ({
+test("Automatic recovery collects the submitted replacement once and screens it before writing prompts", async ({
   page,
   studio,
 }) => {
-  await begin(page, studio);
+  await beginAutomatic(page, studio);
   const { generator } = studio;
   generator.faults.holdHistory = 3;
   let seen = 0;

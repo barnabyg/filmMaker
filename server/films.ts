@@ -8,7 +8,9 @@ import { filmSize } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import {
   initialExport,
+  requiresNativeMedia,
   draftFormat,
+  cutTimeline,
   awaitingDecision,
   pendingPromotion,
   exportSettingsMessage,
@@ -32,10 +34,15 @@ import { projectImages } from "./assets.ts";
 import { resolveRuntime } from "../shared/timing.ts";
 import { promoteDraft } from "./promotion.ts";
 
-import { editorialDraft, editorialSettings } from "./editorial.ts";
+import {
+  editorialDraft,
+  editorialSettings,
+  nextDelivery,
+} from "./editorial.ts";
 import { continuationImpacts } from "./continuations.ts";
 import { nativeMediaProblem } from "./media.ts";
 import { assemble } from "./assemble.ts";
+import { interruptReviews, pictureAdvice, soundAdvice } from "./delivery.ts";
 import { activityFor } from "./render-progress.ts";
 import {
   readStoryboard,
@@ -185,10 +192,11 @@ export function films(projectId: string): FilmState {
 export function exportSettings(
   board: Storyboard,
   value: unknown = initialExport(board),
+  direct = false,
 ): ExportSettings {
   const settings = board.filmPreset
     ? {
-        ...filmSize(board, board.filmPreset),
+        ...filmSize(board, board.filmPreset, direct),
         fps: (value as ExportSettings)?.fps,
       }
     : (value as ExportSettings);
@@ -207,17 +215,28 @@ export function makeFirstCut(
   project: Project,
   board: Storyboard,
   requested: unknown,
-  reviewDraft: boolean,
-  automatic: boolean,
-  ceiling: unknown = 6,
+  {
+    mode,
+    ceiling = 6,
+    review,
+  }: {
+    mode: "draft" | "review" | "automatic" | "direct";
+    ceiling?: unknown;
+    review: boolean;
+  },
 ) {
   const { id } = project;
-  const target = exportSettings(board, requested);
-  const settings = draftFormat(board, target);
-  if (!settings) throw new FilmError("Choose a film aspect ratio in Brief.");
-  const option = automaticOption(availability(), board, settings, target);
-  if (automatic && option.reason) throw new FilmError(option.reason);
+  const direct = mode === "direct";
+  const automatic = mode === "automatic";
+  const target = exportSettings(board, requested, direct);
+  const settings = direct ? target : draftFormat(board, target);
+  if (!settings || !board.filmPreset)
+    throw new FilmError("Choose a film aspect ratio in Brief.");
   if (automatic) validateCeiling(ceiling);
+  const option = automatic
+    ? automaticOption(availability(), board, settings, target)
+    : undefined;
+  if (option?.reason) throw new FilmError(option.reason);
   const { blocker } = resolveRuntime(board.brief);
   if (blocker) throw new FilmError(blocker);
   if (!board.brief.scenario.trim())
@@ -236,18 +255,18 @@ export function makeFirstCut(
           ? saved
           : saveStoryboard(id, { ...board }),
       takeIds: [],
-      pass: "draft",
+      pass: direct ? undefined : "draft",
+      delivery: automatic ? undefined : { direct, review },
       firstCut: { stage: "Planning" },
-      automatic:
-        automatic && option.id
-          ? { qualification: option.id, startedAt: Date.now() }
-          : undefined,
+      automatic: option?.id
+        ? { qualification: option.id, startedAt: Date.now() }
+        : undefined,
       repair: automatic
         ? { ceiling: Number(ceiling), decisions: [] }
         : undefined,
-      reviewDraft,
+      reviewDraft: mode === "review",
       settings,
-      target,
+      target: direct ? undefined : target,
       status: "preparing",
     };
   });
@@ -305,6 +324,7 @@ async function prepareFirstCut(project: Project, cut: Cut) {
       });
     beforeTask();
     if (!cut.board.shots.length) {
+      const { delivery } = cut;
       const plan = await proposeTimed(
         project,
         cut.board,
@@ -312,6 +332,18 @@ async function prepareFirstCut(project: Project, cut: Cut) {
         cut.settings.fps,
         {
           prepareReferences: true,
+          referenceReview: !delivery
+            ? undefined
+            : !delivery.review
+              ? "skip"
+              : {
+                  completedBatch: delivery.references?.batch,
+                  record: (advice) => {
+                    delivery.references = advice;
+                    syncControls();
+                    save(cut);
+                  },
+                },
           onStage,
           saveReference,
         },
@@ -328,11 +360,16 @@ async function prepareFirstCut(project: Project, cut: Cut) {
         throw error;
       }
     }
-    await generateFilm(project, cut.board.revision, cut.target, {
-      draft: true,
-      preparing: cut.id,
-      review: cut.reviewDraft,
-    });
+    await generateFilm(
+      project,
+      cut.board.revision,
+      cut.target ?? cut.settings,
+      {
+        draft: !cut.delivery?.direct,
+        preparing: cut.id,
+        review: cut.reviewDraft,
+      },
+    );
   } catch (error) {
     syncControls();
     if (cut.cancelRequested) {
@@ -392,7 +429,7 @@ export async function generateFilm(
   requested: unknown,
   action?:
     | { cutId: unknown }
-    | { draft: true; preparing?: number; review?: boolean }
+    | { draft: boolean; preparing?: number; review?: boolean }
     | { correct: unknown; preview: boolean; seed: unknown },
 ): Promise<FilmState> {
   const board = readStoryboard(project.id);
@@ -430,11 +467,6 @@ export async function generateFilm(
   const format = current
     ? (current.target ?? current.settings)
     : (requested ?? previous?.target ?? previous?.settings);
-  const target = exportSettings(board, format);
-  const draft = base ? base.pass === "draft" : action && "draft" in action;
-  const reviewDraft =
-    base?.reviewDraft ?? (action && "draft" in action && action.review);
-  const settings = draft ? draftFormat(board, target) : target;
   const preparing =
     action &&
     "draft" in action &&
@@ -442,6 +474,17 @@ export async function generateFilm(
     action.preparing !== undefined
       ? newest
       : undefined;
+  const guided = preparing ?? (retry ? previous : undefined);
+  const delivery = guided?.delivery;
+  const target = guided?.delivery?.direct
+    ? guided.settings
+    : exportSettings(board, format);
+  const draft = base
+    ? base.pass === "draft"
+    : action && "draft" in action && action.draft;
+  const reviewDraft =
+    base?.reviewDraft ?? (action && "draft" in action && action.review);
+  const settings = draft ? draftFormat(board, target) : target;
   if (preparing?.automatic) {
     const option = automaticOption(availability(), board, settings, target);
     if (option.id !== preparing.automatic.qualification)
@@ -454,6 +497,17 @@ export async function generateFilm(
     throw new FilmError(
       "Choose and save a film aspect ratio before rendering a draft.",
     );
+  if (delivery?.direct) {
+    if (retry && previous?.board.revision !== board.revision)
+      throw new FilmError(
+        "The direct final plan changed. Check the saved storyboard and choose Generate film.",
+      );
+    const frames = cutTimeline({ board, settings }).at(-1)?.endFrame ?? 0;
+    if (Math.abs(frames - Math.round(board.brief.runtime * settings.fps)) > 1)
+      throw new FilmError(
+        "The direct final plan no longer matches the requested duration.",
+      );
+  }
   const sourceCut =
     retry &&
     base &&
@@ -467,7 +521,7 @@ export async function generateFilm(
     settings,
     undefined,
     sourceCut,
-    draft ? target : undefined,
+    draft || delivery?.direct ? target : undefined,
   );
   if (edit?.preview && current)
     return {
@@ -515,6 +569,7 @@ export async function generateFilm(
         takeIds,
         settings,
         pass: draft ? "draft" : undefined,
+        delivery,
         automatic: preparing?.automatic,
         repair: preparing?.repair,
         reviewDraft,
@@ -554,6 +609,7 @@ export function startRepair(
   validateCeiling(ceiling);
   return startCut(projectId, () => ({
     ...current,
+    delivery: undefined,
     media: undefined,
     finishedAt: undefined,
     status: "assembling",
@@ -896,6 +952,7 @@ export function assembleBoardEdit(
     settings: current.settings,
     pass: current.pass,
     reviewDraft: current.reviewDraft,
+    delivery: nextDelivery(current),
     target: current.target,
     takeIds: draft.takeIds,
     failedJobId: latest?.status === "failed" ? latest.id : undefined,
@@ -946,7 +1003,7 @@ async function complete(cut: Cut) {
   try {
     const selected = cut.takeIds.map(findTake);
     if (
-      (cut.pass || cut.approvedDraftId) &&
+      requiresNativeMedia(cut) &&
       selected.some((take) => take?.status === "rendering")
     )
       sampleVram(cut);
@@ -984,7 +1041,7 @@ async function complete(cut: Cut) {
             "Automatic qualification changed. Review the footage manually.",
         );
     }
-    if (cut.pass === "draft" || cut.approvedDraftId) {
+    if (requiresNativeMedia(cut)) {
       for (const [i, take] of takes.entries()) {
         const issue = nativeMediaProblem(take, cut.settings);
         if (issue) throw new FilmError(`Shot ${i + 1}: ${issue}`);
@@ -1049,6 +1106,8 @@ async function complete(cut: Cut) {
   }
   cut.finishedAt = Date.now();
   save(cut);
+  if (cut.status === "ready" && cut.delivery?.review)
+    void Promise.allSettled([pictureAdvice(cut), soundAdvice(cut)]);
   assembleBoardEdit(cut.projectId);
 }
 let working = false;
@@ -1077,6 +1136,7 @@ async function drainFilms() {
 }
 // The saved storyboard is the durable editorial intent. Reconcile a crash
 // between finalizing the frozen cut and scheduling the edited assembly.
+interruptReviews();
 for (const project of projects()) {
   const pending = latest(project.id);
   if (pending?.status === "preparing") {

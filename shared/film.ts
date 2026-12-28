@@ -2,6 +2,7 @@ import type { planningProfiles, Storyboard } from "./storyboard.ts";
 import type { IntervalReview, MotionRevision } from "./intervals.ts";
 import type { AudioEdit } from "./audio.ts";
 import type { Availability } from "./automatic.ts";
+import type { Verdict } from "./review-score.ts";
 import { isH3Film, presetSize } from "./production.ts";
 import { h3Profile } from "./h3.ts";
 import type { Continuation, Media, Take } from "./types.ts";
@@ -74,8 +75,21 @@ export interface ReferenceSubmission {
   promptId?: string;
   output?: { filename: string; subfolder: string };
 }
+export interface Advice {
+  verdict: Verdict;
+  notes: string[];
+}
+export interface Delivery {
+  direct: boolean;
+  review: boolean;
+  references?: Advice & { batch: string };
+  picture?: Advice;
+  sound?: Advice;
+}
 export interface Cut {
   id: number;
+  /** First-cut intent persists across preparation, video jobs and restart. */
+  delivery?: Delivery;
   automatic?: {
     qualification: string;
     startedAt: number;
@@ -157,6 +171,14 @@ export interface ContinuationImpact {
   downstream: boolean;
 }
 export type RepairRun = NonNullable<Cut["repair"]>;
+// Drafts, their approved finals and direct finals render at the cut's own size.
+export function requiresNativeMedia(cut: Cut) {
+  return !!(
+    cut.pass === "draft" ||
+    cut.approvedDraftId ||
+    cut.delivery?.direct
+  );
+}
 export function awaitingDecision(cut?: Cut) {
   return !!(
     cut?.automatic &&

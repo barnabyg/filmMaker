@@ -66,22 +66,30 @@ The studio listens on the loopback interface. Set `FILMMAKER_PORT` to change the
 
 ## Make a first cut from a scenario
 
-On the [configured Windows PC](docs/dedicated-comfyui.md), install the [local evaluators](docs/calibration.md) for discovery scenes. With a working storyboard planner and the Wan still and H3 workflows installed, run this command in PowerShell 7 from the repository root.
+On the [configured Windows PC](docs/dedicated-comfyui.md), with a working storyboard planner, Wan still and H3 workflows, FFmpeg and FFprobe, run this command in PowerShell 7 from the repository root. The example spends GPU time. Local creative review is optional.
 
 ```powershell
-./run.bat -WithReview
+./run.bat
 ```
 
 1. Create an empty project, open **Brief** and enter “A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.”
-2. Check the guided duration and both sizes. A fresh H3 project uses a 512 × 288 draft and a 1024 × 576 final target at 24 fps in this flow. Override the duration or open **Film format** to change the target and frame rate. The manual storyboard keeps its existing defaults.
-3. Choose **Draft only** or **Draft and review**, then select **Make first cut**. Once **Generate** shows the job, close the browser and leave the studio running. The studio saves the scenario, plans the shots, creates missing references and saves the editable storyboard. It checks both sizes and renders only the draft. [Automatic](docs/automatic.md) requires a qualified combination of workflow, formats and picture and sound checks. No live combination has qualified.
-4. Reopen the project. In **Review & export**, play or download the 20-second draft. In **Storyboard**, check that the submitted actions include extending the telescope and revealing the other ship. Inspect the footage to judge whether those actions are visible.
+2. Under **First cut mode**, choose **Direct final**. Check the target in **Film format**. A fresh H3 project defaults to 1024 × 576 at 24 fps. With **Automatic planning**, Direct final uses a size supported by all workflows and keeps it after planning. This choice commits to full render cost immediately.
+3. Select **Make first cut**. Once **Generate** shows the job, close the browser and leave the studio running. It saves the scenario, plans shots, prepares missing references and saves the editable storyboard. It renders once at final resolution without a draft or approval pause.
+4. Reopen the project. In **Review & export**, play the 20-second film and choose **Download film**. Expect a single final with a technical result, no draft player and no **Render final** button. In **Storyboard**, check the actual prompts for the extension and reveal. Check the footage to see how closely the performance follows the plan.
+
+For a cheaper first look choose **Draft only** or **Draft and review** instead. Both check the two formats and stop after the draft (512 × 288 by default for this example). The latter marks it ready for review. Only **Render final** authorises the selected draft and applied edits. [Automatic](docs/automatic.md) has separate qualification requirements. No live combination has qualified. **Generate film** remains available for a saved manual storyboard.
+
+### Reading the delivery result
+
+**Verified** covers MP4 decode, video and audio streams, dimensions, frame rate and duration within one output frame. It says nothing about artistic fidelity. **Completed with warnings** means the same technical checks passed with a reported problem or uncertainty. **Failed** means the job produced no valid delivery. Check the specific error in **Generate**. Previous playable cuts remain available.
+
+For local advice, install the [review models](docs/calibration.md), launch with `./run.bat -WithReview` and select **Review references, picture and sound** before starting. This is off by default. Applicable discovery and prop stills are checked before video. Picture and sound checks run after the film is playable. Check **Review findings** for warnings and times where available. Skipped and pending checks are labelled. An unavailable reviewer or interrupted assessment leaves uncertainty visible. Later scores keep earlier warnings for that cut. No personal scoring is required.
 
 For a first plan with an empty library, the studio reuses the first H3 portrait of each named character across poses, expressions and scene cuts. A planned change to appearance or costume allows a new portrait. Check the character thumbnails in **Storyboard**. Existing libraries and saved reference batches keep their assignments.
 
-For a discovery, the studio [checks references and sightlines](docs/pirate.md#check-a-reveal-without-making-video) before submitting video. It can replace an unsuitable generated image once. Uncertain evidence pauses the first cut. Use **Resume film** to check the same images again after fixing the local evaluator, or **Cancel preparation** to revise the brief.
+The studio checks the plan and submitted instructions, including visibility constraints, assigned references and dialogue. Missing files or incompatible inputs still stop rendering. In these three first-cut modes, creative findings cannot replace a reference, select a take, change an interval, request a retake or approve a final. The separate [timed proposal](docs/pirate.md#check-a-reveal-without-making-video) retains its stricter reference checks.
 
-After a restart, open **Generate** to follow the same job. During preparation, **Pause after active task** keeps the current image and waits for **Resume film**. **Cancel preparation** keeps completed images and stops the run permanently. If a reference submission is uncertain, check the displayed job ID or output prefix in ComfyUI and choose **Recheck reference**. This retrieves the original image without submitting it again. A cancelled job stays cancelled. If ComfyUI rejected the request, fix the reported problem and repeat **Make first cut** with the same brief and settings to reuse saved images. Once shots are saved, use **Retry draft** or edit the storyboard. A concurrent save stops preparation. **Make first cut** requires an empty storyboard so it cannot replace an existing plan or locked shots.
+After a restart, open **Generate** to follow the same job. During preparation, **Pause after active task** keeps the current image and waits for **Resume film**. **Cancel preparation** keeps completed images and stops the run permanently. If a reference submission is uncertain, check the displayed job ID or output prefix in ComfyUI and choose **Recheck reference**. This retrieves the original image without submitting it again. A cancelled job stays cancelled. If ComfyUI rejected the request, fix the reported problem and repeat **Make first cut** with the same brief and settings to reuse saved images. After a render failure, use **Retry film** for a Direct final or **Retry draft** for a draft. You can also edit the saved storyboard. A concurrent save stops preparation. **Make first cut** requires an empty storyboard so it cannot replace an existing plan or locked shots.
 
 Older studios saved the reference preparation stage without the image job ID. If you reopen a project interrupted at that stage, the studio stops. Check ComfyUI for unfinished images before choosing **Make first cut** again.
 

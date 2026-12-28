@@ -5,6 +5,14 @@ import type { Cut } from "../shared/film.ts";
 import { checkTiming } from "./sound-plan.ts";
 import { requireContinuity, StoryboardError } from "./storyboard.ts";
 
+// Reference evidence belongs to the original stills. Picture and sound
+// findings belong to a specific edit and must be obtained again.
+export function nextDelivery({ delivery }: Cut) {
+  if (!delivery) return;
+  const { direct, review, references } = delivery;
+  return { direct, review, references };
+}
+
 export function editorialSettings(cut?: Cut) {
   return {
     observedMotion: cut?.observedMotion,

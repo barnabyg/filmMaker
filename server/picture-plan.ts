@@ -13,7 +13,11 @@ import {
   saveGuidedReference,
   type SaveReference,
 } from "./reference-submission.ts";
-import { inspectReferences, type StillCheck } from "./reference-review.ts";
+import {
+  inspectReferences,
+  type StillCheck,
+  type ReferenceReview,
+} from "./reference-review.ts";
 import { StoryboardError } from "./storyboard.ts";
 import { h3Profile } from "../shared/h3.ts";
 import type { Beat } from "./timed-plan.ts";
@@ -25,7 +29,7 @@ db.exec(
   "CREATE TABLE IF NOT EXISTS reference_batches(project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,revision_key TEXT NOT NULL,outline TEXT NOT NULL)",
 );
 
-export const pictureGuide = `Also include scene (a short name) and pictures on each beat. Example: "scene":"Quay","pictures":[{"subject":"Captain","role":"Character","details":"Blue coat, brass buttons and red scarf, photographic"}]. Select only subjects visible on screen. Use stable subject names from state. Reuse each recurring portrait or location by copying its subject, role and details word for word across shots. Only change details when the story explicitly changes appearance or setting. The studio reuses a character portrait across cuts. For a new look, record a state change with attribute "appearance" or "costume" using the same subject name. Use the original portrait during a visible transformation and the new portrait afterwards. Put gestures, expressions, camera angles and changing prop positions in action and state. A Character portrait shows the face and costume against a plain background without props. Copy relevant library names and details exactly, adding any scene changes separated by a space. For new images supply concise still-image descriptions including visual style, clothing, distinctive features and relevant scene details. H3 needs one or two pictures, at most one Character (portrait) and one Setting (empty location); select the main character when several appear. Wan text uses []. Use continuePrevious:false for cuts. Wan opening uses one Opening image showing the exact starting composition or, for an unbroken move from the previous shot, continuePrevious:true and pictures:[]. Locked shots keep their own pictures.\n`;
+export const pictureGuide = `Also include scene (a short name) and pictures on each beat. Example: "scene":"Quay","pictures":[{"subject":"Captain","role":"Character","details":"Blue coat, brass buttons and red scarf, photographic"}]. Select only subjects visible on screen. Use stable subject names from state. Reuse each recurring portrait or location by copying its subject, role and details word for word across shots. Only change details when the story explicitly changes appearance or setting. The studio reuses a character portrait across cuts. For a new look, record a state change with attribute "appearance" or "costume" using the same subject name. Use the original portrait during a visible transformation and the new portrait afterwards. Keep gestures, expressions and changing prop positions in action and state. Preserve identity when the camera changes. A Character portrait shows the face and costume against a plain background without props. Copy relevant library names and details exactly, adding any scene changes separated by a space. For new images supply concise still-image descriptions including visual style, clothing, distinctive features and relevant scene details. H3 needs one or two pictures, at most one Character (portrait) and one Setting (empty location); select the main character when several appear. Wan text uses []. Use continuePrevious:false for cuts. Wan opening uses one Opening image showing the exact starting composition. Put the brief's shot size, angle and subject positions in its details. Keep subsequent camera and subject movement for the video prompt. For an unbroken move from the previous shot use continuePrevious:true and pictures:[]. A new viewpoint needs a cut. Locked shots keep their own pictures.\n`;
 
 export const portraitGuide = `Each beat has scene, portrait and setting. Use one object {"subject":"stable name","details":"visual description"} per slot, or null when absent. Never use arrays. Include at least one. For two people select ONE principal portrait. Keep the other person's appearance in state and action. A portrait is a single person against a plain background. Use a consistent name and identical details across beats unless costume or appearance changes. Settings show only the empty location or visible still life. For hands in a detail view give a portrait and track any handled object separately. Reuse catalog names and details when possible. Use cuts, never continuations.\n`;
 
@@ -253,6 +257,7 @@ export async function preparePictures(
   onGenerating?: (count: number) => void,
   save?: SaveReference,
   protect = false,
+  referenceReview?: ReferenceReview,
 ) {
   const revisionKey = createHash("sha256")
     .update(JSON.stringify([board, fps]))
@@ -396,8 +401,13 @@ export async function preparePictures(
           "Missing generated references. Check the project library.",
         );
     }
-    if (!screen) break;
-    const failures = await inspectReferences(projectId, checks, revisionKey);
+    if (!screen || referenceReview === "skip") break;
+    const failures = await inspectReferences(
+      projectId,
+      checks,
+      revisionKey,
+      referenceReview,
+    );
     if (!failures.length) break;
     for (const failure of failures) {
       const image = images.find((im) => im.id === failure.imageId);

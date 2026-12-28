@@ -4,7 +4,7 @@
 
 filmMaker should make the best short film it can from one scenario with the tools available. Explore what each workflow can express, use its strengths when planning, and document the limits. Stop an investigation when further work would amount to compensating for a generator or review model.
 
-This is the design direction for [spec #70](https://github.com/barnabyg/filmMaker/issues/70). The [current studio](../automatic.md) still has stricter review gates. This decision changes the acceptance criteria for future work. It does not qualify any workflow for Automatic.
+This is the design direction for [spec #70](https://github.com/barnabyg/filmMaker/issues/70). The [first-cut modes](../../README.md#make-a-first-cut-from-a-scenario) implement this approach. The separate [Automatic path](../automatic.md) retains stricter review gates. This decision does not qualify any workflow for Automatic.
 
 ## Why
 

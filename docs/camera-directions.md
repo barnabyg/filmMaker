@@ -4,6 +4,22 @@ Start with what the viewer needs to see. For a handover, keep both hands and the
 
 This [#110 study](https://github.com/barnabyg/filmMaker/issues/110) guides [planning and prompt writing](https://github.com/barnabyg/filmMaker/issues/111). It uses existing evidence only. The [design decision](adr/0002-use-demonstrated-capabilities.md) explains how to handle limitations.
 
+## Inspect a plan before rendering
+
+Use PowerShell 7 from the repository root on a [configured Windows PC](dedicated-comfyui.md) with Node 24.24+, npm, FFmpeg, FFprobe and a working [storyboard planner](../README.md#plan-and-edit-a-storyboard). Launch the studio and the dedicated generator with
+
+```powershell
+pwsh -File ./scripts/start-studio.ps1 -WithComfyUI
+```
+
+1. In a new project, keep MiniMax H3. Open the library and import `examples/cyclist/rider.jpg` as Character and `examples/cyclist/signal-box.jpg` as Location. Close the library.
+2. In **Brief**, enter “A 20-second film. In a medium side view the cyclist walks up to the workshop desk. Cut to a high-angle close-up of both hands as the cyclist sets down the helmet.” Choose **Plan timed beats** with **Create missing references with Wan** off. Apply the proposal. This checks planning without rendering media.
+3. Select each shot in **Storyboard**. Compare **Framing** under **Advanced shot inputs** with **Render prompt**. Look for the side view and then the high close-up in `detailed_description`, with references numbered in the order shown. Check the actions too. Save and reload to inspect the same inputs again.
+
+filmMaker carries planned framing into new H3 descriptions and Wan text prompts. A Wan opening still generated in the same job shares the video prompt. When an image or continuation is already assigned, inspect the image or source frame for composition and the prompt for movement. A planned still's details should describe the opening view. An angle change usually needs a cut.
+
+The planner can miss a direction. If it does, edit **Render prompt** or the assigned opening image before generating. **Framing** alone is a note after planning. The studio leaves saved prompts and approved draft inputs alone. These checks establish what the workflow receives. Only footage shows how the model interpreted it.
+
 ## Describe the same beat in three workflows
 
 The examples below are suggested wording for a handover. They have not been rendered. The local [model inventory](dedicated-comfyui.md#copy-the-weights) and [versioned graphs](../profiles) determine which inputs can actually be sent.
