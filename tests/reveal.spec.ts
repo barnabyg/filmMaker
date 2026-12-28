@@ -427,6 +427,11 @@ test("a definite rejection lets a later retry submit the unspent replacement", a
   await begin(page, studio);
   const { generator } = studio;
   generator.faults.rejectSubmission = 3;
+  let outlines = 0;
+  studio.reply = (request) => {
+    if (request.stage === "outline") outlines++;
+    return watch(request);
+  };
   let seen = 0;
   studio.inspect = (q) =>
     q.includes("pocket watch") ? (++seen <= 2 ? visible : hidden) : lid;
@@ -438,6 +443,7 @@ test("a definite rejection lets a later retry submit the unspent replacement", a
   await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
     { timeout: 30000 },
   );
+  expect(outlines).toBe(1);
   expect(generator.submissions).toHaveLength(4);
   expect(seen).toBe(4);
 });

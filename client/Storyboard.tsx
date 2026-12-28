@@ -429,6 +429,8 @@ export function Storyboard({
   }
   async function plan(guided: boolean) {
     const prepareReferences = guided && automaticImages(board, assets.images);
+    const planningImageIds =
+      board.planningImageIds ?? assets.images.map((image) => image.id);
     setOperation("planning");
     setPlanError("");
     setError("");
@@ -437,8 +439,7 @@ export function Storyboard({
         `${endpoint}/plan`,
         {
           ...board,
-          planningImageIds:
-            board.planningImageIds ?? assets.images.map((image) => image.id),
+          planningImageIds,
           ...(guided && {
             guided,
             prepareReferences,
@@ -452,8 +453,15 @@ export function Storyboard({
       navigate("Storyboard");
       setStatus("Review the proposed changes");
     } catch (e) {
+      // A failed batch may already have added stills. Keep the submitted
+      // selection stable so an unchanged retry resumes that batch.
+      if (prepareReferences && !board.planningImageIds)
+        edit({ ...board, planningImageIds });
+      else
+        setStatus(
+          dirty ? "Unsaved changes" : `Saved revision ${board.revision}`,
+        );
       setPlanError(e instanceof Error ? e.message : String(e));
-      setStatus(dirty ? "Unsaved changes" : `Saved revision ${board.revision}`);
     } finally {
       if (prepareReferences) await refreshImages();
       setOperation("idle");
