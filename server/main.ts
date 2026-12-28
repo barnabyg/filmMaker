@@ -444,18 +444,31 @@ async function projectRoute(
         );
       if (data.action === "accept-review")
         return json(res, acceptReview(project.id, data.cutId, data.revision));
-      if (data.action === "first-cut")
+      if (data.action === "first-cut") {
+        // Keep the existing request flags at the API boundary.
+        if (
+          data.direct === true &&
+          (data.reviewDraft === true || data.automatic === true)
+        )
+          throw new FilmError("Choose either Direct final or a draft mode.");
+        const mode =
+          data.direct === true
+            ? "direct"
+            : data.automatic === true
+              ? "automatic"
+              : data.reviewDraft === true
+                ? "review"
+                : "draft";
         return json(
           res,
           makeFirstCut(project, parseBoard(data), data.settings, {
-            reviewDraft: data.reviewDraft === true,
-            automatic: data.automatic === true,
+            mode,
             ceiling: data.ceiling,
-            direct: data.direct === true,
             review: data.review === true,
           }),
           202,
         );
+      }
       if (data.action === "recheck-reference")
         return json(res, recheckReference(project, data.cutId), 202);
       if (data.action === "cancel") {

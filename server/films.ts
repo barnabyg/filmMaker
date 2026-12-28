@@ -216,22 +216,18 @@ export function makeFirstCut(
   board: Storyboard,
   requested: unknown,
   {
-    reviewDraft,
-    automatic,
+    mode,
     ceiling = 6,
-    direct,
     review,
   }: {
-    reviewDraft: boolean;
-    automatic: boolean;
+    mode: "draft" | "review" | "automatic" | "direct";
     ceiling?: unknown;
-    direct: boolean;
     review: boolean;
   },
 ) {
   const { id } = project;
-  if (direct && (reviewDraft || automatic))
-    throw new FilmError("Choose either Direct final or a draft mode.");
+  const direct = mode === "direct";
+  const automatic = mode === "automatic";
   const target = exportSettings(board, requested, direct);
   const settings = direct ? target : draftFormat(board, target);
   if (!settings || !board.filmPreset)
@@ -268,7 +264,7 @@ export function makeFirstCut(
       repair: automatic
         ? { ceiling: Number(ceiling), decisions: [] }
         : undefined,
-      reviewDraft,
+      reviewDraft: mode === "review",
       settings,
       target: direct ? undefined : target,
       status: "preparing",

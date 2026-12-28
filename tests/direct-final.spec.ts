@@ -4,6 +4,35 @@ import { mockDraft, test, type Studio } from "./planning-fixture.ts";
 
 const scenario = "A cyclist enters the station and sits on the bench.";
 
+test("contradictory draft and direct requests never authorise video", async ({
+  page,
+  studio,
+}) => {
+  await page.waitForURL(/project=/);
+  const url = new URL(page.url());
+  const project = new URL(
+    `/api/projects/${url.searchParams.get("project")}`,
+    url,
+  );
+  const board = await (await page.request.get(`${project}/storyboard`)).json();
+  for (const flag of ["reviewDraft", "automatic"]) {
+    const response = await page.request.post(`${project}/films`, {
+      data: {
+        ...board,
+        brief: { ...board.brief, scenario },
+        action: "first-cut",
+        direct: true,
+        [flag]: true,
+      },
+    });
+    expect(response.ok()).toBeFalsy();
+    expect(await response.text()).toContain(
+      "Choose either Direct final or a draft mode",
+    );
+  }
+  expect(studio.generator.submissions).toHaveLength(0);
+});
+
 test("Direct final keeps the advertised size when the planner selects H3", async ({
   page,
   studio,
