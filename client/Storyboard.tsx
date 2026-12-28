@@ -38,6 +38,7 @@ import { InputInspector, type EditorScope } from "./InputInspector.tsx";
 import {
   type Binding,
   automaticImages,
+  selectedImageIds,
   effectiveInputs,
   isH3Film,
 } from "../shared/production.ts";
@@ -440,8 +441,7 @@ export function Storyboard({
   }
   async function plan(guided: boolean) {
     const prepareReferences = guided && automaticImages(board, assets.images);
-    const planningImageIds =
-      board.planningImageIds ?? assets.images.map((image) => image.id);
+    const planningImageIds = selectedImageIds(board, assets.images);
     setOperation("planning");
     setPlanError("");
     setError("");
@@ -547,8 +547,7 @@ export function Storyboard({
     try {
       const submitted = {
         ...candidate,
-        planningImageIds:
-          candidate.planningImageIds ?? assets.images.map((image) => image.id),
+        planningImageIds: selectedImageIds(candidate, assets.images),
         revision: saved.revision,
       };
       // A lost response must still match the explicit image selection saved by the server.
@@ -1381,10 +1380,7 @@ export function Storyboard({
                 createFormat={createFormat}
                 firstCut={firstCut}
                 automaticImages={automaticImages(board, assets.images)}
-                planningImageIds={
-                  board.planningImageIds ??
-                  assets.images.map((image) => image.id)
-                }
+                planningImageIds={selectedImageIds(board, assets.images)}
                 onImages={refreshImages}
                 onFirstCut={(next, submitted) => {
                   if (submitted) {

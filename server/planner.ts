@@ -52,6 +52,7 @@ import {
   effectiveInputs,
   inputRoles,
   planningImages,
+  selectedImageIds,
 } from "../shared/production.ts";
 import { randomUUID } from "node:crypto";
 import {
@@ -180,9 +181,7 @@ async function checkedPlanningImages(
   images: ImageAsset[],
 ) {
   const selected = planningImages(board, images);
-  const needed = new Set(
-    board.planningImageIds ?? selected.map((image) => image.id),
-  );
+  const needed = new Set(selectedImageIds(board, images));
   for (const shot of board.shots)
     if (shot.locked || shot.state?.preserve)
       for (const ref of effectiveInputs(board, shot).references)

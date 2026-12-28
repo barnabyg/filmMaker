@@ -4,7 +4,11 @@ import { automaticOption } from "../shared/automatic.ts";
 import { availability } from "./automatic.ts";
 import { checkRepair } from "./repairs.ts";
 import { randomInt } from "node:crypto";
-import { automaticImages, filmSize } from "../shared/production.ts";
+import {
+  automaticImages,
+  filmSize,
+  selectedImageIds,
+} from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import {
   initialExport,
@@ -299,7 +303,7 @@ export function makeFirstCut(
 ) {
   const { id } = project;
   const images = projectImages(id);
-  board.planningImageIds ??= images.map((image) => image.id);
+  board.planningImageIds = selectedImageIds(board, images);
   board.allowImageGeneration = automaticImages(board, images);
   const direct = mode === "direct";
   const automatic = mode === "automatic";

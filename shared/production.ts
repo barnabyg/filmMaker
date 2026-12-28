@@ -44,6 +44,10 @@ export function generatedCard({
 }
 export const inputRoles = ["Opening image", "Character", "Setting"] as const;
 // Projects saved before planning selection made the entire library available.
+export function selectedImageIds(board: Storyboard, images: ImageAsset[]) {
+  return board.planningImageIds ?? images.map((image) => image.id);
+}
+
 export function planningImages(board: Storyboard, images: ImageAsset[]) {
   if (!board.planningImageIds) return images;
   const selected = new Set(board.planningImageIds);
