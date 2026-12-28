@@ -41,13 +41,18 @@ import {
   type Correction,
 } from "./timed-plan.ts";
 import { openingProfile } from "../shared/opening.ts";
-import { shotTake } from "./production.ts";
+import { checkReferenceFiles, shotTake } from "./production.ts";
 import { findTake, rendering } from "./takes.ts";
 import { qwen } from "./qwen.ts";
 import type { Project, Take } from "../shared/types.ts";
 import { h3Profile } from "../shared/h3.ts";
 import type { ImageAsset } from "../shared/opening.ts";
-import { effectiveInputs, inputRoles } from "../shared/production.ts";
+import {
+  type ProductionSettings,
+  effectiveInputs,
+  inputRoles,
+  planningImages,
+} from "../shared/production.ts";
 import { randomUUID } from "node:crypto";
 import {
   views,
@@ -146,7 +151,7 @@ function checkBrief(
     !prepareReferences
   )
     throw new StoryboardError(
-      "MiniMax H3 needs at least one reference image. Choose Create missing references or import images in Storyboard.",
+      "MiniMax H3 needs at least one reference image. Select an image in Create, import one with Choose images or switch to Wan text in Planning options.",
     );
 }
 // Keep hand edits in place with the planner's existing lock semantics.
@@ -174,7 +179,21 @@ export async function propose(
   board: Storyboard,
   images: ImageAsset[],
 ): Promise<{ shots: Shot[] }> {
-  checkBrief(board, images);
+  const selected = planningImages(board, images);
+  checkBrief(board, selected);
+  const needed = new Set(
+    board.planningImageIds ?? selected.map((image) => image.id),
+  );
+  for (const shot of board.shots)
+    if (shot.locked || shot.state?.preserve)
+      for (const ref of effectiveInputs(board, shot).references)
+        needed.add(ref.imageId);
+  const required = images.filter((image) => needed.has(image.id));
+  if (required.length !== needed.size)
+    throw new StoryboardError(
+      "A selected or protected image is missing. Choose images again or replace the protected reference.",
+    );
+  await checkReferenceFiles(project.id, required);
   const result = await withPlanner("Planning shots", (target) =>
     requestPlan(project, planningBoard(board), images, target),
   );
@@ -895,6 +914,41 @@ function allowedProfiles(
   return profiles;
 }
 
+function planningContext(board: Storyboard, images: ImageAsset[]) {
+  const ids = new Set(images.map((image) => image.id));
+  function inputs(settings: ProductionSettings | undefined) {
+    return (
+      settings && {
+        ...settings,
+        references: settings.references?.filter((ref) => ids.has(ref.imageId)),
+      }
+    );
+  }
+  return {
+    defaults: inputs(board.defaults),
+    scenes:
+      board.scenes &&
+      Object.fromEntries(
+        Object.entries(board.scenes).map(([key, settings]) => [
+          key,
+          inputs(settings),
+        ]),
+      ),
+    effectiveInputs: board.shots.map((shot) => ({
+      id: shot.id,
+      ...inputs(effectiveInputs(board, shot)),
+    })),
+    shots: board.shots.map((shot) => ({
+      ...shot,
+      inputs: inputs(shot.inputs),
+      openingImageId:
+        shot.openingImageId && ids.has(shot.openingImageId)
+          ? shot.openingImageId
+          : undefined,
+    })),
+  };
+}
+
 async function requestPlan(
   project: Project,
   board: Storyboard,
@@ -903,9 +957,10 @@ async function requestPlan(
   expansion?: Expansion,
 ) {
   const { provider } = target;
-  const profiles = allowedProfiles(board, images);
+  const eligible = expansion ? images : planningImages(board, images);
+  const profiles = allowedProfiles(board, eligible);
   const catalog = new Map(
-    images.map((image, index) => [`ref${index + 1}`, image]),
+    eligible.map((image, index) => [`ref${index + 1}`, image]),
   );
   const localBeat =
     provider === "local" && expansion?.beats[0]?.moment
@@ -943,7 +998,7 @@ async function requestPlan(
         ? "Return compact JSON. Keep all requested shots, dialogue and required fields. Use short phrases for metadata and concise prompts."
         : "",
     ].join("\n");
-  const catalogCards = referenceCatalog(board, images);
+  const catalogCards = referenceCatalog(board, eligible);
   const context = {
     ...(expansion && { stage: "expand", ...expansion }),
     ...(localBeat &&
@@ -956,18 +1011,12 @@ async function requestPlan(
       }),
     brief: board.brief,
     profiles,
-    defaults: board.defaults,
-    scenes: board.scenes,
+    ...planningContext(board, eligible),
     references: localBeat?.references
       ? catalogCards.filter((c) =>
           localBeat.references?.some((r) => r.imageId === c.id),
         )
       : catalogCards,
-    effectiveInputs: board.shots.map((s) => ({
-      id: s.id,
-      ...effectiveInputs(board, s),
-    })),
-    shots: board.shots,
   };
   let repair: { problem: string; previous: unknown } | undefined;
   let concise = false;
@@ -1097,6 +1146,7 @@ function materialize(
 ): Shot[] {
   if (!Array.isArray(proposed) || proposed.length < 1 || proposed.length > 200)
     throw new StoryboardError("Planner must propose between 1 and 200 shots");
+  const eligible = new Set([...catalog.values()].map((image) => image.id));
   const existing = new Map(board.shots.map((s) => [s.id, s]));
   const ids: string[] = [];
   const shots: Shot[] = [];
@@ -1176,6 +1226,17 @@ function materialize(
           );
       }
       const shot = parseShot(proposal);
+      // Locked shots bypass materialization and keep their original bindings.
+      // Check the resolved inputs here, including defaults and legacy opening frames.
+      if (
+        !beats &&
+        effectiveInputs(board, shot).references.some(
+          (binding) => !eligible.has(binding.imageId),
+        )
+      )
+        throw Error(
+          "A reference is missing or excluded. Select it in Create or change the shot, scene or project references in Storyboard.",
+        );
       const required =
         board.scenes?.[shot.scene ?? ""]?.profile || board.defaults?.profile;
       if (required && shot.profile !== required)

@@ -70,6 +70,7 @@ export interface Storyboard {
   brief: Brief;
   defaults?: ProductionSettings;
   scenes?: Record<string, ProductionSettings>;
+  planningImageIds?: string[];
   library?: Record<string, ReferenceCard>;
   shots: Shot[];
 }

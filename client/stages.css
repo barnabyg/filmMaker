@@ -254,3 +254,31 @@ header nav small:not(:empty) {
     margin-left: 0;
   }
 }
+.planning-images {
+  width: 100%;
+}
+.planning-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 6px 0;
+}
+.planning-strip label {
+  flex: 0 0 8rem;
+  cursor: pointer;
+}
+.planning-strip img {
+  width: 100%;
+  height: 4rem;
+  object-fit: contain;
+  background: #11181c;
+}
+.planning-strip span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.planning-strip input {
+  vertical-align: middle;
+  margin-right: 6px;
+}

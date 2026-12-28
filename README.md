@@ -124,6 +124,8 @@ pwsh -File ./scripts/start-studio.ps1
 
 Open [the local studio](http://127.0.0.1:4173) and create a project. **Create** opens with **Scenario**, **Target runtime** and **Film format**. Expand **Planning options** for visual style, dialogue, the project workflow or timed beats. Choose **Save storyboard** to save a partial brief with no shots. Reopen the project to continue writing. A browser draft is a local recovery copy. Restoring it leaves the saved revision unchanged until you save.
 
+For a photo-led proposal, open **Choose images** on Create and import PNG or JPEG files. Give each image a descriptive name and details. Clear a thumbnail’s checkbox to leave it in the library but exclude it from **Plan shots**. Save the storyboard to retain your choices, including an empty selection. Older projects start with the whole library selected. Locked shots and protected edits keep their existing images. **Plan shots** uses names and descriptions and queues no image or video generation. Timed beats and first cuts can still use the whole library.
+
 To direct shots yourself, choose **Build storyboard manually**. Press Enter on **Add first shot** and type directly into **Render prompt**. Set the cut duration, then use **Add shot** to describe another shot or **Save storyboard** to keep the revision. No scenario or planner is required. Use **Create** to return to the same brief.
 
 Shot labels use a short excerpt of the action or prompt. During generation, **View prompt** opens the active shot in **Job details**. Expand any shot there to read the submitted text even after editing the storyboard. In **Review & export**, select a **Review shot** and expand **Prompt for shot** to read the prompt from the playable cut.

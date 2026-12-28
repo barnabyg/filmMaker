@@ -23,6 +23,7 @@ import { type Ref, useEffect, useRef, useState } from "react";
 export function FilmBrief({
   profile,
   changeProfile,
+  children,
   createFormat,
   manual,
   scenarioRef,
@@ -36,6 +37,7 @@ export function FilmBrief({
 }: {
   profile: string;
   changeProfile: (profile: string) => void;
+  children: React.ReactNode;
   createFormat: Ref<HTMLDivElement>;
   manual?: () => void;
   scenarioRef: Ref<HTMLTextAreaElement>;
@@ -51,6 +53,12 @@ export function FilmBrief({
   const [guided, setGuided] = useState(false);
   const [prepareReferences, setPrepareReferences] = useState(false);
   const target = resolveRuntime(brief);
+  const failure = error && (
+    <p role="alert">
+      {error} Retry with {guided ? "Plan timed beats" : "Plan shots"} or edit
+      manually in Storyboard.
+    </p>
+  );
   const wasReviewing = useRef(reviewing);
   useEffect(() => {
     if (error || (wasReviewing.current && !reviewing))
@@ -116,6 +124,7 @@ export function FilmBrief({
           {planning && !guided ? "Planning shots…" : "Plan shots"}
         </button>
       </div>
+      {!guided && failure}
       <details className="planning-options">
         <summary>Planning options</summary>
         <div className="shot-fields">
@@ -177,12 +186,8 @@ export function FilmBrief({
           </label>
         </div>
       </details>
-      {error && (
-        <p role="alert">
-          {error} Retry with {guided ? "Plan timed beats" : "Plan shots"} or
-          edit manually in Storyboard.
-        </p>
-      )}
+      {guided && failure}
+      {children}
       {!reviewing && <div ref={firstCut} className="first-cut" />}
     </section>
   );

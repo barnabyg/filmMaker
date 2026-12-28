@@ -54,6 +54,7 @@ import "./storyboard.css";
 import "./production.css";
 import "./readiness.css";
 import "./shot-editor.css";
+import { PlanningImages } from "./PlanningImages.tsx";
 import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
 import { useStoryboardChecks } from "./useStoryboardChecks.ts";
 const operationLabels = {
@@ -136,7 +137,13 @@ export function Storyboard({
     libraryTrigger.current?.focus({ preventScroll: true });
   }
   const [assetId, setAsset] = useState("");
-  const imports = useLibraryImport(assets, setAsset);
+  const imports = useLibraryImport(assets, (id) => {
+    setAsset(id);
+    if (stage === "Brief" && board.planningImageIds) {
+      const planningImageIds = [...board.planningImageIds, id];
+      flushSync(() => edit({ ...board, planningImageIds }));
+    }
+  });
   const [failedReference, setFailedReference] = useState("");
   function showReference(id: string) {
     setFailedReference("");
@@ -398,7 +405,12 @@ export function Storyboard({
         `${endpoint}/plan`,
         guided
           ? { ...board, guided, prepareReferences, settings: output }
-          : board,
+          : {
+              ...board,
+              planningImageIds:
+                board.planningImageIds ??
+                assets.images.map((image) => image.id),
+            },
       );
       setProposal(result);
       setStatus("Review the proposed changes");
@@ -477,6 +489,8 @@ export function Storyboard({
     try {
       const result = await api<Board>(endpoint, {
         ...board,
+        planningImageIds:
+          board.planningImageIds ?? assets.images.map((image) => image.id),
         revision: saved.revision,
       });
       invalidate();
@@ -779,7 +793,14 @@ export function Storyboard({
               plan={plan}
               error={planError}
               planning={operation === "planning"}
-            />
+            >
+              <PlanningImages
+                board={board}
+                assets={assets}
+                edit={edit}
+                openLibrary={openLibrary}
+              />
+            </FilmBrief>
             {board.defaults?.profile === h3Profile.id && !proposal && (
               <ReferenceCreator
                 board={board}

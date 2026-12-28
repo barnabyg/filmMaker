@@ -235,6 +235,18 @@ export function parseShot(value: unknown): Shot {
     locked: s.locked,
   };
 }
+function parsePlanningImages(value: unknown) {
+  if (value === undefined) return;
+  if (
+    !Array.isArray(value) ||
+    !value.every((id) => typeof id === "string" && /^[\w-]+$/.test(id))
+  )
+    throw new StoryboardError(
+      "Choose planning images from the project library.",
+    );
+  return [...new Set<string>(value)];
+}
+
 export function parseBoard(data: Record<string, unknown>): Storyboard {
   if (
     !Number.isSafeInteger(data.revision) ||
@@ -287,6 +299,7 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
         }) ?? {}
       );
     }),
+    planningImageIds: parsePlanningImages(data.planningImageIds),
     library: dictionary(data.library, parseCard),
     shots,
   };

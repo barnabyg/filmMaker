@@ -232,13 +232,21 @@ export function shotTake(
   return take;
 }
 export async function checkFiles(take: Take, verified = new Set<string>()) {
-  for (const image of [
-    take.openingImage,
-    ...(take.references ?? []).map((r) => r.image),
-  ])
+  return checkReferenceFiles(
+    take.projectId,
+    [take.openingImage, ...(take.references ?? []).map((r) => r.image)],
+    verified,
+  );
+}
+export async function checkReferenceFiles(
+  projectId: string,
+  images: (ImageAsset | undefined)[],
+  verified = new Set<string>(),
+) {
+  for (const image of images)
     if (image && !verified.has(image.id)) {
       try {
-        const bytes = await readFile(imagePath(take.projectId, image));
+        const bytes = await readFile(imagePath(projectId, image));
         if (createHash("sha256").update(bytes).digest("hex") !== image.sha256)
           throw Error("Image changed");
         verified.add(image.id);
