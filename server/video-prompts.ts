@@ -5,6 +5,7 @@ import {
 } from "../shared/h3.ts";
 import type { Binding } from "../shared/production.ts";
 import type { ImageAsset } from "../shared/opening.ts";
+import { includesPhrase } from "./phrases.ts";
 
 const markers = [
   "fully_preserved",
@@ -13,9 +14,28 @@ const markers = [
   "weak_reference",
 ];
 
+export const cameraGuide = `Preserve explicit camera directions from the brief, including unusual angles and deliberate changes of view at cuts. Otherwise choose the simplest view that keeps the important action visible through its result. In framing use concise English prose without tags. Give relevant shot size, camera height or angle, viewpoint and subject placement. Pair a camera term with visible landmarks such as both hands in frame. Avoid inventing exact percentages. Distinguish camera movement from subject motion. Keep the action and dialogue out of framing. Stage the same view in the prompt, respecting visibility, screen direction and assigned references.`;
+
+// Give the planned view its own line so it cannot count as action evidence.
+export function framingLine(framing: string) {
+  const view = framing.trim().replace(/\s+/g, " ");
+  return view && `${view}${/[.!?]$/.test(view) ? "" : "."}\n`;
+}
+
+export function withFraming(description: string, framing: string) {
+  const line = framingLine(framing);
+  if (!line || !description.trim()) return description;
+  if (/[<>]|\[shot\s+\d+\]|\(S\d+\)/i.test(line))
+    throw Error(
+      "Write framing as plain prose without reference or dialogue tags.",
+    );
+  const action = description.replace(/<d>[\s\S]*?<\/d>/gi, "");
+  return includesPhrase(action, framing) ? description : line + description;
+}
+
 export const wanGuide = `For Wan use inputs:{"references":[{"role":"Opening image","imageId":"ref1"}]} or inputs:{"references":[]}. Use a plain English prompt string for one continuous silent shot. No reference tokens, section headings, sound or dialogue instructions.
 wan-text@1: use inputs.references=[]. Describe subject and appearance, environment, action unfolding over time, camera framing and movement, light and style.
-wan-opening@1: use one Opening image matching the exact first frame, or [] for a generated still or continuation. With an existing frame focus on changes from it: subject and background motion, direction, speed and camera movement. Preserve the starting composition and identity. For a generated still first describe the opening composition as for Wan text, then develop the motion.`;
+wan-opening@1: use one Opening image matching the exact first frame, or [] for a generated still or continuation. For an assigned image or continuation, respect its composition and identity. Put the starting view in framing. In the prompt describe only changes from that frame: subject and background motion, direction, speed, and how the camera moves or holds. Use a cut for a new viewpoint. For a still generated together with the video, first describe the opening composition as for Wan text, then develop the motion.`;
 
 export function h3Guide(concise: boolean, timed = false) {
   const dialogue = timed
@@ -35,6 +55,7 @@ export function compileH3(
   catalog: Map<string, ImageAsset>,
   dialogue: string,
   assigned?: Binding[],
+  framing = "",
 ) {
   if (
     !draft ||
@@ -144,7 +165,7 @@ export function compileH3(
     `subject_definitions:\n${definitions.join("\n")}`,
     `summary: [reference generation] ${summary}`,
     `retention_analysis:\n${retention.join("\n")}`,
-    `detailed_description:\n${field(draft, "style")}\n[Shot 1] ${description}`,
+    `detailed_description:\n${field(draft, "style")}\n[Shot 1] ${withFraming(description, framing)}`,
     `overall_soundscape: ${field(draft, "soundscape")}`,
     `non_diegetic_music: ${field(draft, "music")}`,
   ].join("\n\n");

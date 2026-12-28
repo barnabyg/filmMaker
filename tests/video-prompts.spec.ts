@@ -9,6 +9,18 @@ const catalog = new Map(
   ]),
 );
 
+test("H3 framing stays visual, distinct from speech and reference syntax", () => {
+  const draft = cyclistPrompt("ref2", "ref1");
+  draft.description += " <Subject 1> (S1) says <d>[English] Low</d>";
+  const framed = (view: string) =>
+    compileH3(draft, catalog, "Low", undefined, view).prompt;
+  // Neither ‘follows’ nor the spoken line specifies the camera angle.
+  expect(framed("Low")).toMatch(/\[Shot 1\] Low\.\s+A slow pan/);
+  expect(framed("Slow pan").match(/slow pan/gi)).toHaveLength(1);
+  for (const marker of ["<Subject 3>", "[Shot 2]", "<d>"])
+    expect(() => framed(marker)).toThrow(/framing/i);
+});
+
 test("H3 numbers pictures by shot order and preserves spoken language", () => {
   const draft = cyclistPrompt("ref2", "ref1");
   draft.description += " <Subject 1> (S1) whispers <d>[French] Où es-tu ?</d>";

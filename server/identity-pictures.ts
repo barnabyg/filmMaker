@@ -8,7 +8,8 @@ import { h3Profile } from "../shared/h3.ts";
 import type { Picture } from "./references.ts";
 import type { Beat } from "./timed-plan.ts";
 import { StoryboardError } from "./storyboard.ts";
-import { checkConcealment, includesPhrase } from "./staging.ts";
+import { checkConcealment } from "./staging.ts";
+import { includesPhrase } from "./phrases.ts";
 
 export const identityGuide = `For each recurring person, place and important physical object, add one static continuity attribute named exactly "person identity", "setting identity" or "prop identity". Use the same subject name as its other properties and pictures. Give short, concrete, stable visible features. For example a prop identity could be rectangular red lacquer with a brass clasp. One name means exactly ONE object. Use these tracks only in views where the subject is visible. Keep owner, location, costume, lid, length, power and other changing properties separate. Give interiors such as lining their own property only when first visible. Never include hidden contents in an identity. Never describe an upcoming action in a reference. The studio can combine the visible props with the background in a single Setting photograph. In the reveal give the actual newly visible contents in the setting details.\n`;
 

@@ -64,10 +64,12 @@ import {
 } from "./planner-provider.ts";
 
 import {
+  cameraGuide,
   compileH3,
   h3Guide,
   h3PromptSchema,
   wanGuide,
+  withFraming,
 } from "./video-prompts.ts";
 
 const descriptiveFields = Object.keys(shotFields).filter((k) => k !== "prompt");
@@ -267,7 +269,8 @@ async function outlineBeats(
     ? await structured(
         target,
         "staging",
-        stagingGuide,
+        stagingGuide +
+          "\nChoose a view compatible with the brief's explicit camera directions. Avoid person when the face is deliberately out of frame.",
         {
           brief: board.brief,
           profiles,
@@ -591,12 +594,12 @@ export async function proposeTimed(
             shot: i + 1,
             required: beats[i].action,
             prompt: prepareReferences ? reviewPrompt(shot) : stagedAction(shot),
+            framing: shot.framing,
             conditions: beats[i].conditions,
             ...(prepareReferences && {
               moment: beats[i].moment,
               window: beats[i].window,
               visibility: beats[i].visibility,
-              framing: shot.framing,
             }),
             startFrame: beats[i].startFrame,
             endFrame: beats[i].endFrame,
@@ -909,6 +912,7 @@ async function requestPlan(
       expansion
         ? `Write ONLY one shot per supplied beat, in order. Return JSON {"shots":[...]} with these string fields: ${descriptiveFields.join(", ")}, profile. Include prompt, id (null for new), scene (null if none), inputs, continuation:null and duration in seconds. Use beat.profile and beat.duration exactly. Use the brief as film content. Preserve facts, dialogue and the adjacent state. Do not repeat adjacent actions. Include each beat.action verbatim in the visible prompt (H3 description), completed within its visible duration, even if the take is longer. startFrame is inclusive, endFrame exclusive at the supplied fps. Use catalog ids for references. If a correction is given, revise its prompt to show the missing action, keeping the other details.`
         : instructions,
+      cameraGuide,
       expansion
         ? `Stage each beat in line with its conditions. The studio inserts these visual facts into the prompt. Do not invent a change or repeat the list. Show a transformation only in its own beat. For a lengthening action show the short form, the hands pulling its sections apart and the visibly longer result. During later use start fully extended and do not repeat the movement. Put the decisive movement early within the visible interval and hold the result.${hasDiscovery(board) ? ` Keep the subject of a later reveal out of earlier backgrounds. Frame the observer against a plain backdrop, then clearly show the discovered subject in the reveal shot. Describe only what is visible now.` : ""}`
         : "",
@@ -1133,16 +1137,13 @@ function materialize(
               catalog,
               value.dialogue,
               beats?.[i]?.references,
+              value.framing,
             )
           : undefined;
-      const applied = value.state?.applied;
-      let prompt = h3?.prompt ?? value.prompt;
-      if (applied && typeof prompt === "string" && prompt.trim())
-        prompt = withContinuity(prompt, applied);
-      const shot = parseShot({
+      const proposal = {
         ...previous,
         ...value,
-        prompt,
+        prompt: h3?.prompt ?? value.prompt,
         inputs: h3
           ? { ...previous?.inputs, references: h3.references }
           : inputsOverride,
@@ -1152,7 +1153,24 @@ function materialize(
         continuation: link,
         openingImageId: previous?.openingImageId,
         loraStrength: previous?.loraStrength,
-      });
+      };
+      if (typeof proposal.prompt === "string" && proposal.prompt.trim()) {
+        // A continuation may link across groups, so its source ID only
+        // becomes available after every group has been expanded.
+        const hasOpening =
+          value.profile === openingProfile.id &&
+          (link ||
+            beats?.[i]?.continuePrevious ||
+            effectiveInputs(board, proposal).references.length);
+        if (!h3 && !hasOpening)
+          proposal.prompt = withFraming(proposal.prompt, proposal.framing);
+        if (value.state?.applied)
+          proposal.prompt = withContinuity(
+            proposal.prompt,
+            value.state.applied,
+          );
+      }
+      const shot = parseShot(proposal);
       const required =
         board.scenes?.[shot.scene ?? ""]?.profile || board.defaults?.profile;
       if (required && shot.profile !== required)

@@ -188,8 +188,12 @@ test("accept an evidenced paraphrase and repair only the shot with an unsupporte
         if (beat.shot === 1)
           result.shots[i].prompt =
             "Behind the helm, both gloved hands grip the wheel spokes.";
-        if (beat.shot === 3)
+        if (beat.shot === 3) {
+          // Framing can mention the requirement while the action contradicts it.
+          result.shots[i].framing =
+            "Close-up as the captain extends a telescope";
           result.shots[i].prompt = "The captain lifts the telescope.";
+        }
       }
     }
     return result;
@@ -417,7 +421,7 @@ test("fit a 40 s film across H3 groups and repair an action present only in the 
   await expect(page.getByText("Total cut length · 40 s")).toBeVisible();
   await page.getByRole("button", { name: /2\. enters the signal box/ }).click();
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
-    /\[Shot 1\] <Subject 1> enters the signal box.*outside.*inside\.[\r\n]+overall_soundscape:/,
+    /\[Shot 1\] .*?\bwide\b.*?<Subject 1> enters the signal box.*outside.*inside\.[\r\n]+overall_soundscape:/is,
   );
   const groups = requests.filter((r) => r.stage === "expand");
   expect(groups.map((r) => r.beats.map((b) => b.shot))).toEqual([
