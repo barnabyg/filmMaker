@@ -120,6 +120,10 @@ test("retry of a failed Same seed retake keeps its generated opening and seed", 
     await expect(retry).toBeEnabled({ timeout: 30000 });
     await page.reload();
     await expect(retry).toBeEnabled();
+    await click("Create");
+    await expect(
+      page.getByLabel("Allow automatic image generation"),
+    ).toBeChecked();
     await click("Review & export");
     await expect(
       page.getByRole("region", { name: "Selected cut" }),
@@ -136,7 +140,9 @@ test("retry of a failed Same seed retake keeps its generated opening and seed", 
       { timeout: 30000 },
     );
     const [first, failed, retried] = generator.submissions;
+    expect(generator.submissions).toHaveLength(3);
     expect(first["113"]).toBeDefined();
+    expect(retried["113"]).toBeUndefined();
     expect(retried["15"]?.inputs.image).toBe(failed["15"].inputs.image);
     expect(retried["10"].inputs.noise_seed).toBe(
       first["110"].inputs.noise_seed,
