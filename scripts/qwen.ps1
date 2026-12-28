@@ -29,7 +29,14 @@ if ($StudioPid -and $owners.Count -eq 0) { return }
 if ($owners.Count -ne 1) { throw "Expected one Qwen4 listener on port $Port." }
 $process = Get-Process -Id $owners[0]
 $listener = Get-CimInstance Win32_Process -Filter "ProcessId=$($process.Id)"
-if ($StudioPid -and $listener.ParentProcessId -ne $StudioPid) { return }
+if ($StudioPid -and $listener.ParentProcessId -ne $StudioPid) {
+    # Packaged KoboldCpp can launch a second copy to serve the model.
+    # Only follow that one hop with the same executable and temporary preset.
+    $launcher = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.ParentProcessId)"
+    if (!$launcher -or $launcher.ParentProcessId -ne $StudioPid -or
+        $launcher.ExecutablePath -ne $exe -or $launcher.CommandLine -cne $listener.CommandLine -or
+        $launcher.CreationDate -gt $listener.CreationDate) { return }
+}
 $command = $listener.CommandLine
 if ($process.Path -ne $exe -or $command -notmatch ('--config\s+"?(?:[^"]*[\\/])?' + [regex]::Escape($PresetName) + '"?(?:\s|$)') -or
     (Get-LocalModel) -ne "koboldcpp/$model") {
