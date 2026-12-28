@@ -2,6 +2,8 @@
 
 filmMaker saves projects and renders takes through a local ComfyUI instance. A take keeps the submitted prompt, seed, workflow version, resolved graph, and the retrieved MP4.
 
+For a short film from one scenario, see [how to choose a camera view for Wan and H3](docs/camera-directions.md). The [design decision](docs/adr/0002-use-demonstrated-capabilities.md) explains which outcomes filmMaker can verify and where the models can vary. The instructions below describe the current studio.
+
 To permanently remove a project, return to **Projects**, select **Delete** beside its name and confirm. This removes the storyboard, imported copies, takes and exports from the studio library and clears drafts in this browser. Original files outside the library and ComfyUI files are untouched. Finish saves and renders first, including paused films. Copy any exports you want to keep before deleting.
 
 For the complete 20-second mixed-model example, follow [The signal box](examples/cyclist/README.md). The example includes the three reference images, a Windows launcher, and the selective retake and restore procedure.

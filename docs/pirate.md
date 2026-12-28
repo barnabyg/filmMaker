@@ -1,5 +1,7 @@
 # Qualify a 20-second pirate film
 
+This page records the original trial and its existing driver. The [revised delivery criteria](adr/0002-use-demonstrated-capabilities.md#what-counts-as-delivery) keep the explicit approval and treat creative observations as advice. The driver still enforces the original checks.
+
 [Issue #88](https://github.com/barnabyg/filmMaker/issues/88) checks one prompt, automated evidence and one explicit decision to produce the final. It does not enable unattended promotion. The [paired study](h3-pairs-3090.md) did not establish that a successful draft predicts the final.
 
 See the [persistent identity study](persistent-identities.md) for the separate replay of the telescope and courier evidence.

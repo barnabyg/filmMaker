@@ -65,8 +65,10 @@ Changing only the framing instruction at seed 103001 produced a similar composit
 
 Total generation was 70.875 s. Render time includes submission and retrieval. The NVIDIA readings are sampled device totals, including other resident allocations. They do not measure the cost of the vision model alone. Neither the reserved early-hull controls nor the higher resolution have been tried. The control test places the sail-only or subtle hull view before a fixed contact time and the distinct ship after it. This tests order logic with fixed timestamps, leaving contact detection to the actual footage.
 
-## What still blocks the films
+## Limits of the original qualification
 
-For #88, first test the dark-band detector against independent extension, rigid movement, double tubes, occlusion and clipped ends. Reuse these seven takes for development only. Check near-eye gaps and clear close-ups against subtle early hulls before trusting absence. Then address the generated draw, lift framing and contact timing in isolation. Keep the unseen validation inputs separate. A different camera angle, reflective surface or background can defeat the narrow brass detector.
+The following prerequisites applied to the original attempt to certify story events. The [new delivery decision](adr/0002-use-demonstrated-capabilities.md) retires that requirement for #88 and #89. The study stopped as planned. No further telescope detector or independent validation run is scheduled.
 
-For #89, the timing checks and evidence logs can be reused. No result here validates a different prop, a new setting, continuity across cuts, draft-to-final transfer or a longer film. Both film qualifications remain blocked.
+For #88, the dark-band detector lacked independent validation on real extensions, rigid movement, double tubes, occlusion and clipped ends. Near-eye gaps, subtle early hulls, the generated draw, lift framing and contact timing also remained unresolved. These seven takes are development evidence only. A different camera angle, reflective surface or background can defeat the narrow brass detector.
+
+For #89, the timing checks and evidence logs can be reused. No result here validates a different prop, a new setting, continuity across cuts, draft-to-final transfer or a longer film.
