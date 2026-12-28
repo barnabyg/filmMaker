@@ -4,7 +4,7 @@
 
 [Issue #88](https://github.com/barnabyg/filmMaker/issues/88) checks one prompt, automated evidence and one explicit decision to produce the final. It does not enable unattended promotion. The [paired study](h3-pairs-3090.md) did not establish that a successful draft predicts the final.
 
-See the [persistent identity study](persistent-identities.md) for the separate replay of the telescope and courier evidence.
+The [28 December delivery trial](#delivery-trial-28-december-2026) produced an approved final with creative warnings. See the [persistent identity study](persistent-identities.md) for the separate replay of the telescope and courier evidence.
 
 ## Prepare the workstation
 
@@ -75,6 +75,50 @@ The driver checks the project, cut, selection, movie digest and any saved assess
 - Creative review is skipped by default. Add `-WithReview` to either action to run the optional local [temporal review](temporal-review.md) on that export. Its timecoded evidence is stored separately in `draft-score.json` or `final-score.json`. Failed, inconclusive or unavailable assessments cannot veto a technically valid cut, approve it or trigger a repair. Record what is visibly or audibly uncertain, including premature disclosure. Never infer story success from **verified**.
 - To replay a saved draft with the offline evaluators, use `-ReplayPirate` with its directory. This saves a separate replay. A failed prompt-writing stage with zero video submissions can be resumed with `-RetryPirate` and the same directory. The original attempt is archived. The existing optional `-RepairPirate` action is a separate experiment on eligible scored drafts. Keep first-pass findings and any edits separate. Do not rerender to improve a score for this study.
 
+## Delivery trial, 28 December 2026
+
+**Delivered with creative warnings.** #89 can proceed. Automatic remains unqualified. The revised question was whether one prompt could lead to a playable, explicitly approved final. The earlier trial and its stricter story judgement remain below.
+
+The RTX 3090 run used an empty library, the scenario above and the default 20 seconds. Chrome closed after submission and reopened on the active job. The first attempt generated five Wan stills, then stopped after 333.029 s because shot 1's framing contained tags. No video had been submitted. An attempted restart found the planner still occupying port 5001. The agent stopped the idle study planner and retried once with the same outline and stills. The driver now releases its own idle planner on that failure path. No one supplied shot instructions, changed a prompt or edited a take.
+
+Cut 2 played in Chrome. The library contained only the four draft takes. After inspecting the draft, the agent explicitly approved that selection once under the user's authorisation to run the renders. The receipt identifies cut 2 and its export digest. No one scored individual shots. Both optional automated reviews were skipped. The machine report describes technical checks. The observations below come from sampled frames and listening to the two exports.
+
+### Plan and submitted inputs
+
+| Time | Seed | Camera and action in the submitted prompt | References in order |
+| --- | ---: | --- | --- |
+| 0–5 s | 1988749036 | Wide eye-level profile at the wheel. Lift gaze and spot the sail ahead. | Captain, deck |
+| 5–10 s | 3892162700 | Chest-height detail of hands pulling the sections apart below the face from 5.5 to 9.5 s. | Captain, compact telescope |
+| 10–15 s | 845912083 | Frontal eye-level medium close-up on a neutral backdrop. The framing asks for the eyepiece at the eye while the action asks him to raise it. | Captain, extended telescope |
+| 15–20 s | 1649329909 | Telescope point of view. Magnify a centred vessel inside a circular vignette. | Ship |
+
+The same portrait occupied the Character slot three times. The deck, two different telescope stills and ship used Setting slots. All four H3 shots were independent, with no continuation or draft video input. The final used four new job IDs linked to the selected takes. Comparison against the submitted graphs confirmed seeds, full prompts, ordered image hashes, sampler settings and timing. Only the requested dimensions changed between passes.
+
+### What the exports show
+
+| Time | Draft | Final |
+| --- | --- | --- |
+| 0–5 s | The red-coated figure lifts his head to the right while a white sail is already behind him to the left. A dark speck under it could be a hull. The sighting and reveal order are uncertain. | The captain faces left and looks up before a small vessel appears at about 3 s. The sail and dark hull are both distinct by 4 s, revealing a ship before the look. |
+| 5–10 s | The hands move apart a little around 8–9 s. The short tube appears mounted. A full extension before the look is unclear. | The hands hold a compact tube below the face. The sections visibly slide apart around 7.5–9.5 s, before use. |
+| 10–15 s | The much longer handheld telescope is already extended at the cut and reaches the eye around 11.5 s. The coat and hat recur, but the backdrop changes abruptly and the face cannot be matched confidently to the profile. | He raises the instrument to his eye by 11 s. It jumps in scale and gains a sight. The grey backdrop follows the prompt but breaks the deck setting. The coat, hat and moustache recur. Facial identity remains uncertain. |
+| 15–20 s | The vignette opens on a distant ship. Its hull is clear by 17 s as the view tightens. | The circular view includes an extra dark-clad figure, deck and tube in the foreground. A multi-masted ship fills the view by 19.5 s. Its connection to the early vessel is unclear. |
+
+The draft has soft wind-like noise at 0–5 s, distinct clicks at 5–10 s, a whistle near 14 s and a louder rushing sound around 17–19 s. The final swells near 4 s, clicks sharply as the sections move around 8–10 s, becomes very quiet at 10–15 s and ends with a loud low whoosh around 17–19 s. Neither prompt set requested speech or music. Exact sound sources and synchronisation remain uncertain.
+
+### Delivery and cost
+
+The driver played and downloaded both cuts in Chrome. Each independently decoded to 480 H.264 frames at 24 fps with a 20.000 s AAC track. The draft remained available with the same digest after delivery.
+
+| Attempt | Export | Active time including checks | Generated video | Audio peak |
+| --- | --- | ---: | ---: | ---: |
+| Initial preparation | None | 333.029 s | 0 s | — |
+| Draft, cut 2 | 512 × 288, 20 s | 722.347 s | 40.5 s | −10.5 dBFS |
+| Final, cut 3 | 1024 × 576, 20 s | 5,112.567 s | 40.5 s | −3.1 dBFS |
+
+From the first job through final verification, 6,411.986 s elapsed (1 h 46 min 52 s), including the restart and approval gap. Active time was 6,167.943 s. These measurements exclude initial launcher startup and subsequent inspection. Peak sampled VRAM was 23.66 GiB. Eight 243-frame sources generated 81 s for 20 delivered seconds, a ratio of 4.05 to 1. The driver counted two interventions, one preparation retry and one approval. The refused launch and manual planner shutdown occurred outside the jobs. There were no video retries, optional edits or scoring runs.
+
+Keep the private exports, library, approval receipt and per-attempt evidence together. No additional renders were spent on creative corrections.
+
 ## Development replay for #88
 
 Before the fresh run, `-Reliability Development` replayed all twelve saved clips in 151.15 s. The original pirate draft failed appearance and continuity at 14 s. The portrait-reuse draft failed reveal order at 14 s, before the first sampled look at 16 s. Extension remained inconclusive in both. This replay submitted no renders and is excluded from the fresh qualification cost.
@@ -100,7 +144,7 @@ The 512 × 288 draft played for 20 s at 24 fps with 480 frames and an audio peak
 
 Two diagnostic replays took 101.200 s and 109.576 s. These were development checks after inspecting the film, separate from the qualification cost. The final `pirate@2` replay independently confirmed the visible face at 2.5 and 7 s and rejected visibility at 12 s. It therefore withheld the overall appearance, traits and continuity judgements. The `hull@2` rule excluded the contradictory 7.5 s answer. The early ship at 7 s still failed. The system preserved the original study and its score.
 
-This run cannot demonstrate the live approval or final path. Controlled studio tests exercise those steps, including a failed final after a passing draft, interrupted final recovery, separate exception review and a single-shot retake. The mixed failure and uncertainty in this trial made it ineligible for that retake. Keep #89 blocked.
+This run cannot demonstrate the live approval or final path. Controlled studio tests exercise those steps, including a failed final after a passing draft, interrupted final recovery, separate exception review and a single-shot retake. The mixed failure and uncertainty in this trial made it ineligible for that retake. At the time this kept #89 blocked. The 28 December trial above met the revised delivery criteria.
 
 ## RTX 3090 draft study, 26 December 2026
 
