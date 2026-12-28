@@ -143,11 +143,13 @@ export async function exportCut(
     }
   });
   // Use the same audibility floor as the H3 hardware qualification.
-  if (sound === "required" && !(peakDb > -50))
+  const audible = peakDb > -50;
+  if (sound === "required" && !audible)
     throw Error("Missing or silent soundtrack (peak at or below -50 dBFS).");
   return {
     media,
     peakDb,
+    audible,
     sha256: createHash("sha256")
       .update(await readFile(file))
       .digest("hex"),

@@ -578,10 +578,9 @@ async function run(
         environment.skipReview && !environment.reviewStartupError
           ? "skipped"
           : "pending",
-      warnings:
-        media.peakDb > -50
-          ? []
-          : ["Possibly silent soundtrack (peak at or below -50 dBFS)."],
+      warnings: media.audible
+        ? []
+        : ["Possibly silent soundtrack (peak at or below -50 dBFS)."],
       ...report(),
       elapsedMs,
       ...media,
