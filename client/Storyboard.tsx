@@ -1300,6 +1300,23 @@ export function Storyboard({
                       )}
                     </div>
                   </fieldset>
+                  <div className="board-actions">
+                    <button
+                      type="button"
+                      ref={backRef}
+                      onClick={() => activeCardRef.current?.focus()}
+                    >
+                      Back to shot {index + 1}
+                    </button>
+                    {moveControls(index)}
+                    <button
+                      type="button"
+                      id="board-unlock"
+                      onClick={() => updateShot({ locked: !shot.locked })}
+                    >
+                      {shot.locked ? "Unlock shot" : "Lock shot"}
+                    </button>
+                  </div>
                   {references}
                   <fieldset className="shot-fields" disabled={shot.locked}>
                     {shot.state && (
@@ -1352,23 +1369,6 @@ export function Storyboard({
                       </div>
                     </details>
                   </fieldset>
-                  <div className="board-actions">
-                    <button
-                      type="button"
-                      ref={backRef}
-                      onClick={() => activeCardRef.current?.focus()}
-                    >
-                      Back to shot {index + 1}
-                    </button>
-                    {moveControls(index)}
-                    <button
-                      type="button"
-                      id="board-unlock"
-                      onClick={() => updateShot({ locked: !shot.locked })}
-                    >
-                      {shot.locked ? "Unlock shot" : "Lock shot"}
-                    </button>
-                  </div>
                 </div>
               )}
             </aside>
