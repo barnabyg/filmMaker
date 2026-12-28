@@ -144,9 +144,11 @@ export function compileH3(
     if (!markers.includes(s.retention))
       throw Error(`Choose a valid retention marker for ${label}.`);
     references.push({ role, imageId: image.id });
-    definitions.push(
-      `${label} is ${field(s, "description").replace(/[.]+$/, "")} in ${pictureLabel(index)}.`,
-    );
+    const subject = field(s, "description").replace(/[.]+$/, "");
+    // Only expand a label already bound by the action. Use its original
+    // number so a dropped reference cannot change the camera's subject.
+    framing = framing.replaceAll(original, () => subject);
+    definitions.push(`${label} is ${subject} in ${pictureLabel(index)}.`);
     retention.push(
       `${label} (appears in [Shot 1]): ${s.retention} - ${field(s, "preserve")}`,
     );
@@ -178,7 +180,7 @@ export function compileH3(
     `overall_soundscape: ${field(draft, "soundscape")}`,
     `non_diegetic_music: ${field(draft, "music")}`,
   ].join("\n\n");
-  return { prompt, references };
+  return { prompt, references, framing };
 }
 
 export function h3PromptSchema(ids: string[]) {

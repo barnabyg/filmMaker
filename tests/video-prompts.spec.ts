@@ -23,6 +23,21 @@ test("H3 framing stays visual, distinct from speech and reference syntax", () =>
     expect(() => framed(marker)).toThrow(/framing/i);
 });
 
+test("H3 resolves framing labels from visible bindings before renumbering", () => {
+  const draft = cyclistPrompt("ref2", "ref1");
+  draft.summary = draft.description = "Light fills <Subject 2>.";
+  const framed = (view: string) =>
+    compileH3(draft, catalog, "", undefined, view);
+  const shot = framed("High angle on <Subject 2>");
+  expect(shot.framing).toBe("High angle on the station interior");
+  expect(shot.prompt).toContain(
+    "[Shot 1] High angle on the station interior.\nLight fills <Subject 1>.",
+  );
+  expect(shot.references).toEqual([{ role: "Setting", imageId: "station" }]);
+  for (const marker of ["<Subject 1>", "<Picture 2>", "(S1)"])
+    expect(() => framed(marker)).toThrow(/framing/i);
+});
+
 test("H3 numbers pictures by shot order and preserves spoken language", () => {
   const draft = cyclistPrompt("ref2", "ref1");
   draft.description += " <Subject 1> (S1) whispers <d>[French] Où es-tu ?</d>";

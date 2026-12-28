@@ -18,6 +18,8 @@ pwsh -File ./scripts/start-studio.ps1 -WithComfyUI
 
 filmMaker carries planned framing into new H3 descriptions and Wan text prompts. A Wan opening still generated in the same job shares the video prompt. When an image or continuation is already assigned, inspect the image or source frame for composition and the prompt for movement. A planned still's details should describe the opening view. An angle change usually needs a cut.
 
+H3 framing uses plain prose. If the planner names a visible reference by its subject label in the camera direction, filmMaker expands that label using its existing description before saving the shot. A camera direction cannot add a missing reference, introduce dialogue or start another shot.
+
 The planner can miss a direction. If it does, edit **Render prompt** or the assigned opening image before generating. **Framing** alone is a note after planning. The studio leaves saved prompts and approved draft inputs alone. These checks establish what the workflow receives. Only footage shows how the model interpreted it.
 
 ## Describe the same beat in three workflows

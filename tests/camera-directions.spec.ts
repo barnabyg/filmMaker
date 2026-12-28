@@ -33,7 +33,7 @@ test("H3 retains the planned two-shot and angle change through restart and an ap
     for (const shot of result.shots) {
       const transfer = shot.action === outline[0].action;
       shot.framing = transfer
-        ? "Medium two-shot in profile, courier left and watchmaker right"
+        ? "Medium two-shot in profile, courier left and <Subject 1> right"
         : "High-angle close-up of both hands";
       shot.subjects = "Watchmaker";
       shot.prompt.description = `${transfer ? "From the side, " : ""}<Subject 1> ${shot.action} at <Subject 2>.`;
