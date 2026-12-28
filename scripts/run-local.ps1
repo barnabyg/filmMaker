@@ -94,8 +94,23 @@ try {
     }
 
     if ($LongFilms) {
-        & npm.cmd run qualify:long
-        if ($LASTEXITCODE) { throw 'Long film stopped. Inspect the private study before starting another job.' }
+        # Bound the build and runner together, including child studio processes.
+        $runner = Start-ConsoleChild (Get-Command pwsh.exe).Source $PWD.Path @(
+            '-NoProfile', '-NonInteractive', '-Command', 'npm.cmd run qualify:long; exit $LASTEXITCODE'
+        )
+        try {
+            $hours = if ($env:FILMMAKER_LONG_CASE -in 'Cyclist', 'Courier') { 25 } else { 49 }
+            if (!$runner.WaitForExit($hours * 3600000)) {
+                throw 'Long film timed out. Inspect the private study before starting another job.'
+            }
+            if ($runner.ExitCode) { throw 'Long film stopped. Inspect the private study before starting another job.' }
+        } finally {
+            if (!$runner.HasExited) {
+                $runner.Kill($true)
+                $null = $runner.WaitForExit(60000)
+            }
+            $runner.Dispose()
+        }
         return
     }
     if ($ReplayPirate) {

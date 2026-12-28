@@ -241,7 +241,7 @@ export async function qualifyLongFilm(
           : evidence.generatedSeconds / deliveredSeconds,
     });
   } catch (error) {
-    if (!fixture && app && state?.latest?.firstCut)
+    if (!fixture && app)
       await releaseStudyPlanner(app.pid).catch((e) =>
         warnings.push(problem(e)),
       );
