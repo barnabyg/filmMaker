@@ -22,8 +22,8 @@ function replaceImage(
       if (binding.imageId === from) binding.imageId = to;
     }
   }
-  for (const number of affected) {
-    const shot = next.shots[number - 1];
+  for (const index of affected) {
+    const shot = next.shots[index];
     if (shot.openingImageId === from) shot.openingImageId = to;
     if (shot.state) shot.state.preserve = true;
   }
@@ -47,7 +47,7 @@ export function ReplaceReference({
   const [replacement, choose] = useState("");
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
-  const locked = affected.filter((number) => board.shots[number - 1].locked);
+  const locked = affected.filter((index) => board.shots[index].locked);
   const groups = referenceGroups(board).filter((refs) =>
     refs.some((r) => r.imageId === original),
   );
@@ -101,7 +101,8 @@ export function ReplaceReference({
             {locked.length ? (
               <p role="alert">
                 Unlock {locked.length === 1 ? "shot" : "shots"}{" "}
-                {locked.join(", ")} before replacing this image.
+                {locked.map((index) => index + 1).join(", ")} before replacing
+                this image.
               </p>
             ) : (
               <>

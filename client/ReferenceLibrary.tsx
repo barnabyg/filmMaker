@@ -71,7 +71,7 @@ export function ReferenceLibrary({
   }
   const affected = board.shots.flatMap((s, index) =>
     effectiveInputs(board, s).references.some((r) => r.imageId === selected)
-      ? [index + 1]
+      ? [index]
       : [],
   );
   return (
@@ -225,14 +225,14 @@ export function ReferenceLibrary({
           )}
           <h3>Shots using this reference</h3>
           {affected.length ? (
-            affected.map((number) => (
+            affected.map((index) => (
               <button
                 type="button"
                 className="usage-link"
-                key={number}
-                onClick={() => selectShot(board.shots[number - 1].id)}
+                key={board.shots[index].id}
+                onClick={() => selectShot(board.shots[index].id)}
               >
-                Edit shot {number}
+                Edit shot {index + 1}
               </button>
             ))
           ) : (
