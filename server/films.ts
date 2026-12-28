@@ -187,10 +187,11 @@ export function films(projectId: string): FilmState {
 export function exportSettings(
   board: Storyboard,
   value: unknown = initialExport(board),
+  direct = false,
 ): ExportSettings {
   const settings = board.filmPreset
     ? {
-        ...filmSize(board, board.filmPreset),
+        ...filmSize(board, board.filmPreset, direct),
         fps: (value as ExportSettings)?.fps,
       }
     : (value as ExportSettings);
@@ -226,7 +227,7 @@ export function makeFirstCut(
   const { id } = project;
   if (direct && (reviewDraft || automatic))
     throw new FilmError("Choose either Direct final or a draft mode.");
-  const target = exportSettings(board, requested);
+  const target = exportSettings(board, requested, direct);
   const settings = direct ? target : draftFormat(board, target);
   if (!settings || !board.filmPreset)
     throw new FilmError("Choose a film aspect ratio in Brief.");
@@ -462,13 +463,6 @@ export async function generateFilm(
   const format = current
     ? (current.target ?? current.settings)
     : (requested ?? previous?.target ?? previous?.settings);
-  const target = exportSettings(board, format);
-  const draft = base
-    ? base.pass === "draft"
-    : action && "draft" in action && action.draft;
-  const reviewDraft =
-    base?.reviewDraft ?? (action && "draft" in action && action.review);
-  const settings = draft ? draftFormat(board, target) : target;
   const preparing =
     action &&
     "draft" in action &&
@@ -476,6 +470,17 @@ export async function generateFilm(
     action.preparing !== undefined
       ? newest
       : undefined;
+  const guided = preparing ?? (retry ? previous : undefined);
+  const delivery = guided?.delivery;
+  const target = guided?.delivery?.direct
+    ? guided.settings
+    : exportSettings(board, format);
+  const draft = base
+    ? base.pass === "draft"
+    : action && "draft" in action && action.draft;
+  const reviewDraft =
+    base?.reviewDraft ?? (action && "draft" in action && action.review);
+  const settings = draft ? draftFormat(board, target) : target;
   if (preparing?.automatic) {
     const option = automaticOption(availability(), board, settings, target);
     if (option.id !== preparing.automatic.qualification)
@@ -484,8 +489,6 @@ export async function generateFilm(
           "Automatic qualification changed. Choose Draft and review.",
       );
   }
-  const delivery =
-    preparing?.delivery ?? (retry ? previous?.delivery : undefined);
   if (!settings)
     throw new FilmError(
       "Choose and save a film aspect ratio before rendering a draft.",

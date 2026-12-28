@@ -197,7 +197,7 @@ export function FilmStudio({
   const previous = latest?.target ?? latest?.settings ?? initialExport(board);
   const output = {
     ...(formatBoard.filmPreset
-      ? filmSize(formatBoard, formatBoard.filmPreset)
+      ? filmSize(formatBoard, formatBoard.filmPreset, direct)
       : previous),
     fps: rate ?? previous.fps,
   };
@@ -292,6 +292,7 @@ export function FilmStudio({
       <fieldset disabled={busy || disabled} aria-label="Film format settings">
         <FilmFormat
           board={formatBoard}
+          direct={direct}
           setPreset={(preset, resolution) => {
             setChosenFormat(true);
             setPreset(preset, resolution);
@@ -371,8 +372,10 @@ export function FilmStudio({
             {settings}
             {!board.defaults?.profile && (
               <p>
-                The planner may mix workflows. All shots use the smallest shared
-                preset. Confirm the resulting sizes in Generate.
+                The planner may mix workflows.{" "}
+                {direct
+                  ? "The displayed size works across all workflows and stays fixed after planning."
+                  : "All shots use the smallest shared preset. Confirm the resulting sizes in Generate."}
               </p>
             )}
             <label>

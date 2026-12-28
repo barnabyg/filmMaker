@@ -4,6 +4,24 @@ import { mockDraft, test, type Studio } from "./planning-fixture.ts";
 
 const scenario = "A cyclist enters the station and sits on the bench.";
 
+test("Direct final keeps the advertised size when the planner selects H3", async ({
+  page,
+  studio,
+}) => {
+  await page.getByLabel("Project workflow").selectOption("");
+  await prepare(page, studio);
+  await page.getByText("Film format", { exact: true }).click();
+  await page.getByLabel("Film frame rate").fill("24");
+  await expect(page.getByLabel("First cut settings")).toContainText(
+    "Final 1024 × 576",
+  );
+  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page.getByRole("button", { name: "Review & export" }).click();
+  await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
+  for (const graph of studio.generator.submissions.slice(2))
+    expect(graph["136"].inputs).toMatchObject({ width: 1024, height: 576 });
+});
+
 async function prepare(page: Page, studio: Studio) {
   await mockDraft(studio.generator, "1024x576");
   await page.getByRole("button", { name: "Brief", exact: true }).click();
