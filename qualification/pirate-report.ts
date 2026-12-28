@@ -88,6 +88,9 @@ export async function reportPirate(dir: string) {
           pass,
           report: path.relative(dir, path.join(folder, name)),
           cutId: run.cut?.id,
+          approved: run.approved === true,
+          retry:
+            !!run.previousAttempt || (pass === "final" && name !== reports[0]),
           repairedShot: run.repairedShot,
           outcome: score?.verdict ?? (run.sha256 ? "unscored" : run.status),
           technical: run.sha256 ? "verified" : run.status,
@@ -131,6 +134,10 @@ export async function reportPirate(dir: string) {
     evaluationMs,
     peakVramBytes,
     interventions,
+    approvals: attempts.filter((a) => a.approved).length,
+    retries: attempts.filter((a) => a.retry).length,
+    manualEdits: attempts.filter((a) => a.pass === "draft" && a.repairedShot)
+      .length,
     videoRenders: sources.size,
     generatedSeconds,
     deliveredSeconds,

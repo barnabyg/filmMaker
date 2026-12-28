@@ -403,10 +403,8 @@ async function run(
     takes.filter((t) => !repair?.first.cut.takeIds.includes(t.id));
   const report = () => ({
     ...stats,
-    interventions:
-      retry || repair || (draft && !alreadyApproved && existsSync(approvalFile))
-        ? 1
-        : 0,
+    interventions: draft || retry || repair ? 1 : 0,
+    approved: !!draft && !alreadyApproved && existsSync(approvalFile),
     elapsedMs: Date.now() - stats.startedAt,
     scenario: cut?.board.brief.scenario ?? scenario,
     environment,

@@ -718,7 +718,7 @@ scored(
     const finished = await load("final.json");
     expect(finished).toMatchObject({
       status: "delivered",
-      interventions: 0,
+      interventions: 1,
       generatedSeconds: 20.25,
       deliveredSeconds: 20,
       cut: { approvedDraftId: run.cut.id },
@@ -745,7 +745,9 @@ scored(
       deliveredSeconds: 20,
       decision: "completed with warnings",
       warnings: expect.arrayContaining(["final · reveal"]),
-      interventions: 1,
+      interventions: 3,
+      approvals: 1,
+      retries: 2,
     });
     await expect(promote()).rejects.toThrow(/already/);
     expect(generator.submissions).toHaveLength(6);
@@ -846,7 +848,9 @@ scored(
     expect((await load("approval.json")).warnings).toContain("reveal");
     const cost = await load("study.json");
     expect(cost).toMatchObject({
-      interventions: 1,
+      interventions: 2,
+      approvals: 1,
+      retries: 1,
       decision: "completed with warnings",
       warnings: expect.arrayContaining(["draft · reveal"]),
       generatedPerDeliveredSecond: 2.025,
