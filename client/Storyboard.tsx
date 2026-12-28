@@ -30,7 +30,7 @@ import type { Take } from "../shared/types.ts";
 import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { useLibraryImport } from "./LibraryImport.tsx";
-import { ShotReferences } from "./ShotReferences.tsx";
+import { ShotReferences, assignmentTitle } from "./ShotReferences.tsx";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
 import { h3Profile } from "../shared/h3.ts";
@@ -135,7 +135,14 @@ export function Storyboard({
       setPickerRole(undefined);
       setLibraryOpen(false);
     });
-    libraryTrigger.current?.focus({ preventScroll: true });
+    if (libraryTrigger.current?.isConnected)
+      libraryTrigger.current.focus({ preventScroll: true });
+    else if (pickerRole)
+      reviewRef.current
+        ?.querySelector<HTMLButtonElement>(
+          `[aria-label="${assignmentTitle(pickerRole, proposedIndex)}"]`,
+        )
+        ?.focus();
   }
   const [assetId, setAsset] = useState("");
   const imports = useLibraryImport(assets, (id) => {
@@ -161,7 +168,30 @@ export function Storyboard({
   const [proposal, setProposal] = useState<{
     shots: Shot[];
     brief?: Brief;
+    base: Board;
+    id: string;
   } | null>(null);
+  const [proposedIndex, setProposedIndex] = useState(0);
+  const proposedBoard = proposal && { ...board, shots: proposal.shots };
+  const reviewingBoard = editing && proposedBoard;
+  const stale = !!proposal && proposal.base !== board;
+  function updateProposal(id: string, changes: Partial<Shot>) {
+    if (!proposal) return;
+    setError("");
+    setSaveError("");
+    setProposal({
+      ...proposal,
+      shots: proposal.shots.map((s) =>
+        s.id === id && !s.locked
+          ? {
+              ...s,
+              ...changes,
+              state: s.state && { ...s.state, preserve: true },
+            }
+          : s,
+      ),
+    });
+  }
   const [dirty, setDirty] = useState(false);
   const draftKey = projectDraftKey(projectId);
   const [saved, setSaved] = useState<Board>();
@@ -227,7 +257,6 @@ export function Storyboard({
     else clearMatchingDraft();
     setDirty(changed);
     setPlanError("");
-    setProposal(null);
     setStatus(changed ? "Unsaved changes" : `Saved revision ${next.revision}`);
     setError("");
   }
@@ -285,7 +314,7 @@ export function Storyboard({
   const reviewRef = useRef<HTMLElement>(null);
   function openBrief() {
     flushSync(() => navigate("Brief"));
-    (reviewRef.current ?? scenarioRef.current)?.focus();
+    scenarioRef.current?.focus();
   }
   const activeCardRef = useRef<HTMLButtonElement>(null);
   const railRef = useRef<HTMLOListElement>(null);
@@ -418,7 +447,9 @@ export function Storyboard({
           }),
         },
       );
-      setProposal(result);
+      setProposedIndex(0);
+      setProposal({ ...result, base: board, id: crypto.randomUUID() });
+      navigate("Storyboard");
       setStatus("Review the proposed changes");
     } catch (e) {
       setPlanError(e instanceof Error ? e.message : String(e));
@@ -483,7 +514,7 @@ export function Storyboard({
       setOperation("idle");
     }
   }
-  async function save() {
+  async function save(candidate = board) {
     if (!saved) return;
     if (
       replacesRevision &&
@@ -496,9 +527,9 @@ export function Storyboard({
     setOperation("saving");
     try {
       const submitted = {
-        ...board,
+        ...candidate,
         planningImageIds:
-          board.planningImageIds ?? assets.images.map((image) => image.id),
+          candidate.planningImageIds ?? assets.images.map((image) => image.id),
         revision: saved.revision,
       };
       // A lost response must still match the explicit image selection saved by the server.
@@ -506,7 +537,10 @@ export function Storyboard({
         persistDraft(
           JSON.stringify({ ...submitted, revision: board.revision }),
         );
-      const result = await api<Board>(endpoint, submitted);
+      const result = await api<Board>(
+        endpoint,
+        proposal ? { ...submitted, acceptProposal: true } : submitted,
+      );
       invalidate();
       clearMatchingDraft();
       setSaved(result);
@@ -516,6 +550,10 @@ export function Storyboard({
       setError("");
       return true;
     } catch (e) {
+      if (proposal) {
+        setError(e instanceof Error ? e.message : String(e));
+        return false;
+      }
       if (e instanceof ApiError && e.target) {
         setError("");
         report(e);
@@ -527,6 +565,27 @@ export function Storyboard({
     } finally {
       setOperation("idle");
     }
+  }
+  async function acceptProposal() {
+    if (!proposal || stale) return;
+    if (
+      !(await save({
+        ...board,
+        shots: proposal.shots,
+        brief: proposal.brief ?? board.brief,
+      }))
+    )
+      return;
+    flushSync(() => {
+      setProposal(null);
+      select(
+        proposal.shots.some((s) => s.id === selection)
+          ? selection
+          : proposal.shots[0].id,
+      );
+      setPreview("shot");
+    });
+    focusEditor();
   }
   async function continueToRender() {
     const result = await preflight();
@@ -655,8 +714,14 @@ export function Storyboard({
   const [firstCut, setFirstCut] = useState<HTMLDivElement | null>(null);
   const showDetails = correction && !disabled && !proposal;
   const checkSummary =
-    proposal && stage !== "Brief" ? (
-      <button type="button" onClick={openBrief}>
+    proposal && !editing ? (
+      <button
+        type="button"
+        onClick={() => {
+          flushSync(() => navigate("Storyboard"));
+          reviewRef.current?.focus();
+        }}
+      >
         Review proposal
       </button>
     ) : (
@@ -745,17 +810,37 @@ export function Storyboard({
           pickerRole={pickerRole}
           closeButton={closeButton}
           close={closeLibrary}
-          board={board}
-          edit={edit}
+          board={reviewingBoard || board}
+          proposed={!!reviewingBoard}
+          edit={
+            reviewingBoard
+              ? (next) => edit({ ...board, library: next.library })
+              : edit
+          }
           assets={assets}
           selected={assetId}
           select={setAsset}
-          selectShot={openShot}
+          selectShot={
+            reviewingBoard
+              ? (id) => {
+                  closeLibrary();
+                  document.getElementById(`proposal-${id}`)?.focus();
+                }
+              : openShot
+          }
           imports={imports}
-          shot={editing ? shot : undefined}
+          shot={
+            reviewingBoard
+              ? reviewingBoard.shots[proposedIndex]
+              : editing
+                ? shot
+                : undefined
+          }
           update={(changes) => {
             setScope("shot");
-            updateShot(changes);
+            if (reviewingBoard)
+              updateProposal(reviewingBoard.shots[proposedIndex].id, changes);
+            else updateShot(changes);
           }}
         />
       )}
@@ -793,7 +878,11 @@ export function Storyboard({
         <div hidden={stage !== "Brief"} className="planning-stage">
           <fieldset disabled={disabled}>
             <FilmBrief
-              manual={!board.shots.length ? returnToStoryboard : undefined}
+              manual={
+                !proposal && !board.shots.length
+                  ? returnToStoryboard
+                  : undefined
+              }
               createFormat={setCreateFormat}
               profile={board.defaults?.profile ?? ""}
               changeProfile={(profile) =>
@@ -801,6 +890,8 @@ export function Storyboard({
               }
               firstCut={setFirstCut}
               scenarioRef={scenarioRef}
+              existing={!!board.shots.length}
+              stale={stale}
               reviewing={!!proposal}
               brief={board.brief}
               change={(brief) => edit({ ...board, brief })}
@@ -826,40 +917,54 @@ export function Storyboard({
                 setOperation={setOperation}
               />
             )}
-            {proposal && (
-              <PlanReview
-                reviewRef={reviewRef}
-                shots={proposal.shots}
-                board={board}
-                assets={assets}
-                cut={cut}
-                output={output}
-                takes={takes}
-                brief={proposal.brief ?? board.brief}
-                apply={() =>
-                  openShot(
-                    proposal.shots.some((s) => s.id === selection)
-                      ? selection
-                      : proposal.shots[0].id,
-                    proposal.shots,
-                    proposal.brief,
-                  )
-                }
-                discard={() => {
-                  setProposal(null);
-                  setStatus(
-                    dirty
-                      ? "Unsaved changes"
-                      : `Saved revision ${board.revision}`,
-                  );
-                }}
-              />
-            )}
           </fieldset>
         </div>
+        {proposal && (
+          <fieldset
+            hidden={!editing}
+            disabled={disabled}
+            className="proposal-stage"
+          >
+            <PlanReview
+              key={proposal.id}
+              error={error}
+              reviewRef={reviewRef}
+              shots={proposal.shots}
+              board={board}
+              assets={assets}
+              cut={cut}
+              output={output}
+              takes={takes}
+              brief={proposal.brief ?? board.brief}
+              stale={stale}
+              assign={(trigger, index, role, imageId) => {
+                setProposedIndex(index);
+                openLibrary(trigger, role);
+                const assigned = effectiveInputs(
+                  board,
+                  proposal.shots[index],
+                ).references.find((r) => r.role === role)?.imageId;
+                setAsset(imageId ?? assigned ?? assets.images[0]?.id ?? "");
+              }}
+              editBrief={openBrief}
+              update={updateProposal}
+              apply={acceptProposal}
+              discard={() => {
+                navigate("Brief");
+                setError("");
+                setProposal(null);
+                setStatus(
+                  dirty
+                    ? "Unsaved changes"
+                    : `Saved revision ${board.revision}`,
+                );
+              }}
+            />
+          </fieldset>
+        )}
         <fieldset
           disabled={disabled}
-          hidden={!editing}
+          hidden={!editing || !!proposal}
           className="storyboard-overview"
         >
           <div className="production-pane preview-pane">
@@ -1057,7 +1162,9 @@ export function Storyboard({
         </fieldset>
         <div
           hidden={
-            !editing && stage !== "Review & export" && stage !== "Generate"
+            (!editing || !!proposal) &&
+            stage !== "Review & export" &&
+            stage !== "Generate"
           }
           ref={tools}
           onScroll={(event) =>
@@ -1333,7 +1440,9 @@ export function Storyboard({
             </p>
           </div>
         )}
-        {(editing || stage === "Brief" || stage === "Review & export") && (
+        {((editing && !proposal) ||
+          stage === "Brief" ||
+          stage === "Review & export") && (
           <>
             <div className="generation-state" data-blocked={!!blocker}>
               <span>Storyboard check</span>
@@ -1353,7 +1462,7 @@ export function Storyboard({
                 className={
                   dirty && !editing && stage !== "Brief" ? "primary" : undefined
                 }
-                onClick={save}
+                onClick={() => save()}
               >
                 Save storyboard
               </button>
@@ -1394,7 +1503,7 @@ export function Storyboard({
           </p>
         )}
         {submissionFailure && <p role="alert">{submissionFailure}</p>}
-        {error && <p role="alert">{error}</p>}
+        {error && !reviewingBoard && <p role="alert">{error}</p>}
       </section>
     </section>
   );

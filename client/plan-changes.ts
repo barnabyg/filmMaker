@@ -212,7 +212,7 @@ export function comparePlan(
       };
     },
   );
-  const promptIds = proposals.filter((p) => p.promptChanged).map((p) => p.s.id);
+  const promptIds = shots.map((shot) => shot.id);
   const removed = original.filter(
     (prev) => !shots.some((next) => prev.id === next.id),
   );

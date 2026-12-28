@@ -178,7 +178,7 @@ test("protect locked shots and cancel or replace a planned setting from the libr
   await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await click("Plan timed beats");
-  await click("Apply proposal");
+  await click("Use this plan");
   await click("Lock shot");
   await click("Open library");
   await page
@@ -194,7 +194,7 @@ test("protect locked shots and cancel or replace a planned setting from the libr
   await click("Unlock shot");
   await click("Save storyboard");
   const status = page.getByLabel("Storyboard status");
-  await expect(status).toHaveText("Saved revision 1");
+  await expect(status).toHaveText("Saved revision 2");
   await click("Open library");
   await click("Station");
   let resumeUpload = () => {};
@@ -230,11 +230,11 @@ test("protect locked shots and cancel or replace a planned setting from the libr
     await expect(dialog.getByAltText("Replacement reference")).toBeVisible();
     await click(action);
     if (action === "Cancel")
-      await expect(status).toHaveText("Saved revision 1");
+      await expect(status).toHaveText("Saved revision 2");
   }
   await click("Close library");
   await click("Save storyboard");
-  await expect(status).toHaveText("Saved revision 2");
+  await expect(status).toHaveText("Saved revision 3");
   await page.reload();
   await click("Open library");
   await click("signal-box.jpg");

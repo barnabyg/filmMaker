@@ -53,7 +53,7 @@ export async function planCyclist(
   await expect(
     page.getByRole("region", { name: "Proposed changes" }),
   ).toContainText("3 shots · 20 s proposed");
-  await page.getByRole("button", { name: "Apply proposal" }).click();
+  await page.getByRole("button", { name: "Use this plan" }).click();
   await page.getByText("Advanced shot inputs", { exact: true }).click();
   for (const [index, profile, duration] of [
     [1, "wan-opening@1", "5"],
@@ -99,12 +99,6 @@ export async function planCyclist(
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "3 shots ready",
     { timeout: 30000 },
-  );
-  await page
-    .getByRole("button", { name: "Save storyboard", exact: true })
-    .click();
-  await expect(page.getByLabel("Storyboard status")).toContainText(
-    "Saved revision",
   );
   await page.getByText("Film format", { exact: true }).click();
   await page.getByLabel("Film frame rate").fill("24");

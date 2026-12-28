@@ -1,3 +1,14 @@
+import {
+  ShotReferences,
+  assignmentRoles,
+  assignmentTitle,
+} from "./ShotReferences.tsx";
+import { referenceUsage } from "./referenceUsage.ts";
+import {
+  automaticImages,
+  planningImages,
+  type Binding,
+} from "../shared/production.ts";
 import { shotTitle } from "./shotTitle.ts";
 import {
   comparePlan,
@@ -33,6 +44,8 @@ export function FilmBrief({
   plan,
   planning,
   reviewing,
+  existing,
+  stale,
   error,
 }: {
   profile: string;
@@ -47,14 +60,17 @@ export function FilmBrief({
   plan: (guided: boolean) => void;
   planning: boolean;
   reviewing: boolean;
+  existing: boolean;
+  stale: boolean;
   error: string;
 }) {
   const planButton = useRef<HTMLButtonElement | null>(null);
   const [guided, setGuided] = useState(false);
   const target = resolveRuntime(brief);
+  const planLabel = existing ? "Propose changes" : "Plan shots";
   const failure = error && (
     <p role="alert">
-      {error} Retry with {guided ? "Plan timed beats" : "Plan shots"} or edit
+      {error} Retry with {guided ? "Plan timed beats" : planLabel} or edit
       manually in Storyboard.
     </p>
   );
@@ -109,18 +125,24 @@ export function FilmBrief({
         </div>
       </div>
       <div ref={createFormat} />
+      {stale && (
+        <p role="alert">
+          Proposal out of date. Plan again to replace it or return to Storyboard
+          to discard it.
+        </p>
+      )}
       <div className="board-actions">
         <button
           type="button"
           className={reviewing ? undefined : "primary"}
-          disabled={reviewing || !brief.scenario.trim()}
+          disabled={(reviewing && !stale) || !brief.scenario.trim()}
           onClick={(e) => {
             planButton.current = e.currentTarget;
             setGuided(false);
             plan(false);
           }}
         >
-          {planning && !guided ? "Planning shots…" : "Plan shots"}
+          {planning && !guided ? "Planning shots…" : planLabel}
         </button>
       </div>
       {!guided && failure}
@@ -165,7 +187,11 @@ export function FilmBrief({
         <div className="board-actions">
           <button
             type="button"
-            disabled={reviewing || !brief.scenario.trim() || !!target.blocker}
+            disabled={
+              (reviewing && !stale) ||
+              !brief.scenario.trim() ||
+              !!target.blocker
+            }
             onClick={(e) => {
               planButton.current = e.currentTarget;
               setGuided(true);
@@ -233,7 +259,12 @@ export function PlanReview({
   output,
   takes,
   reviewRef,
+  error,
   brief,
+  stale,
+  assign,
+  editBrief,
+  update,
   apply,
   discard,
 }: ReviewContext & {
@@ -241,13 +272,28 @@ export function PlanReview({
   board: Storyboard;
   assets: ReturnType<typeof useProjectImages>;
   reviewRef: React.RefObject<HTMLElement | null>;
+  error: string;
   brief: Brief;
+  stale: boolean;
+  assign: (
+    trigger: HTMLButtonElement,
+    index: number,
+    role: Binding["role"],
+    imageId?: string,
+  ) => void;
+  editBrief: () => void;
+  update: (id: string, changes: Partial<Shot>) => void;
   apply: () => void;
   discard: () => void;
 }) {
+  const failure = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     reviewRef.current?.focus();
   }, [reviewRef]);
+  useEffect(() => {
+    if (error) failure.current?.focus();
+  }, [error]);
+  const [editing, setEditing] = useState("");
   const [expanded, setExpanded] = useState<string[]>([]);
   const panel = useRef<HTMLElement>(null);
   function showPrompts(ids: string[]) {
@@ -260,6 +306,20 @@ export function PlanReview({
     takes,
   });
   const images = new Map(assets.images.map((image) => [image.id, image]));
+  const proposed = { ...board, shots };
+  const usage = referenceUsage(proposed);
+  const unused = planningImages(board, assets.images).filter(
+    (asset) => !usage.has(asset.id),
+  );
+  const targets = proposals.flatMap(({ s }, i) =>
+    s.locked
+      ? []
+      : assignmentRoles(s.profile, s).map((role) => ({ role, index: i })),
+  );
+  const [target, setTarget] = useState(0);
+  const choice = targets[target] ?? targets[0];
+  const name = (id: string) =>
+    board.library?.[id]?.name || images.get(id)?.name;
   function references(label: string, shot: ReviewShot) {
     const bindings = shot.references;
     return (
@@ -295,7 +355,7 @@ export function PlanReview({
   }
   return (
     <section ref={panel} className="plan-review" aria-label="Proposed changes">
-      <h3>Proposed changes</h3>
+      <h3>Proposed · Storyboard</h3>
       <p>
         {shots.length} shots ·{" "}
         {Number(shots.reduce((n, s) => n + s.duration, 0).toFixed(3))} s
@@ -327,8 +387,16 @@ export function PlanReview({
             </button>
           </>
         )}
-        <button type="button" className="primary" onClick={apply}>
-          Apply proposal
+        <button type="button" onClick={editBrief}>
+          Edit brief
+        </button>
+        <button
+          type="button"
+          className="primary"
+          onClick={apply}
+          disabled={stale || proposals.some((p) => !!shotIssue(p.s))}
+        >
+          Use this plan
         </button>
         <button type="button" onClick={discard}>
           Discard proposal
@@ -340,6 +408,59 @@ export function PlanReview({
         aria-label="Shot changes"
         ref={reviewRef}
       >
+        {error && (
+          <p role="alert" ref={failure} tabIndex={-1}>
+            {error}
+          </p>
+        )}
+        {stale && (
+          <p role="alert">
+            Proposal out of date. Edit brief and plan again before accepting.
+          </p>
+        )}
+        {unused.length > 0 && (
+          <section
+            className="unused-images"
+            aria-label="Unused selected images"
+          >
+            <strong>Selected but unused in this proposal</strong>
+            {choice ? (
+              <label>
+                Assign to
+                <select
+                  value={target}
+                  onChange={(e) => setTarget(Number(e.target.value))}
+                >
+                  {targets.map(({ role, index }, i) => (
+                    <option key={assignmentTitle(role, index)} value={i}>
+                      Shot {index + 1} · {role}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p>
+                No unlocked shot takes images. Edit the brief to change
+                workflow.
+              </p>
+            )}
+            {unused.map(({ id }) =>
+              choice ? (
+                <button
+                  type="button"
+                  key={id}
+                  onClick={(e) =>
+                    assign(e.currentTarget, choice.index, choice.role, id)
+                  }
+                >
+                  Assign {name(id)}
+                </button>
+              ) : (
+                <span key={id}>{name(id)} </span>
+              ),
+            )}
+          </section>
+        )}
         <ol>
           {proposals.map((proposal, i) => {
             const { s, prior, old, changes, promptChanged, referencesChanged } =
@@ -347,7 +468,7 @@ export function PlanReview({
             const open = expanded.includes(s.id);
             const words = s.prompt.match(/\S+/g)?.length ?? 0;
             return (
-              <li key={s.id}>
+              <li key={s.id} id={`proposal-${s.id}`} tabIndex={-1}>
                 <strong>
                   Shot {i + 1} · {shotTitle(s)}
                 </strong>
@@ -378,6 +499,7 @@ export function PlanReview({
                     ? ` · previously shot ${prior.index + 1}`
                     : ""}
                 </p>
+                {s.state?.preserve && <p>Protected hand edit</p>}
                 <dl>
                   {!changes.includes("transition") && (
                     <div>
@@ -402,39 +524,94 @@ export function PlanReview({
                       </div>
                     ))}
                 </dl>
-                {referencesChanged && (
+                {(referencesChanged ||
+                  assignmentRoles(s.profile, s).length > 0) && (
                   <div className="review-references">
-                    {old && references("Previous references", old)}
-                    {references("Proposed references", s)}
+                    {old &&
+                      referencesChanged &&
+                      references("Previous references", old)}
+                    <section aria-label="Proposed references">
+                      <h4>Proposed references</h4>
+                      {!s.references.length &&
+                        !s.continuation &&
+                        s.profile === openingProfile.id && (
+                          <small>
+                            {automaticImages(board, assets.images)
+                              ? "Opening image generated from prompt at render time."
+                              : "Choose an opening image before rendering. Automatic generation is off."}
+                          </small>
+                        )}
+                      <div className="reference-heading">
+                        <ShotReferences
+                          proposed
+                          board={proposed}
+                          shot={shots[i]}
+                          endpoint={assets.endpoint}
+                          name={name}
+                          open={(trigger, role) => assign(trigger, i, role)}
+                        />
+                      </div>
+                    </section>
                   </div>
                 )}
-                {promptChanged && (
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() =>
+                    setExpanded(
+                      open
+                        ? expanded.filter((id) => id !== s.id)
+                        : [...expanded, s.id],
+                    )
+                  }
+                >
+                  <span aria-hidden="true">{open ? "▾" : "▸"} </span>Shot{" "}
+                  {i + 1} render prompt · {words}{" "}
+                  {words === 1 ? "word" : "words"}
+                </button>
+                {open && (
+                  <>
+                    {old && promptChanged && (
+                      <PromptValue label="Previous prompt" text={old.prompt} />
+                    )}
+                    <PromptValue label="Proposed prompt" text={s.prompt} />
+                  </>
+                )}
+                {!s.locked && (
                   <>
                     <button
                       type="button"
-                      aria-expanded={open}
-                      onClick={() =>
-                        setExpanded(
-                          open
-                            ? expanded.filter((id) => id !== s.id)
-                            : [...expanded, s.id],
-                        )
-                      }
+                      onClick={() => setEditing(editing === s.id ? "" : s.id)}
                     >
-                      <span aria-hidden="true">{open ? "▾" : "▸"} </span>Shot{" "}
-                      {i + 1} render prompt · {words}{" "}
-                      {words === 1 ? "word" : "words"}
+                      {editing === s.id ? "Finish editing" : "Edit"} shot{" "}
+                      {i + 1}
                     </button>
-                    {open && (
-                      <>
-                        {old && (
-                          <PromptValue
-                            label="Previous prompt"
-                            text={old.prompt}
+                    {editing === s.id && (
+                      <div className="shot-fields">
+                        <label>
+                          Shot {i + 1} duration (seconds)
+                          <input
+                            type="number"
+                            step="any"
+                            value={s.duration || ""}
+                            onChange={(e) =>
+                              update(s.id, { duration: Number(e.target.value) })
+                            }
                           />
-                        )}
-                        <PromptValue label="Proposed prompt" text={s.prompt} />
-                      </>
+                        </label>
+                        <label>
+                          Shot {i + 1} prompt
+                          <textarea
+                            aria-label={`Shot ${i + 1} prompt`}
+                            rows={6}
+                            maxLength={12000}
+                            value={s.prompt}
+                            onChange={(e) =>
+                              update(s.id, { prompt: e.target.value })
+                            }
+                          />
+                        </label>
+                      </div>
                     )}
                   </>
                 )}

@@ -1,5 +1,152 @@
 import { expect } from "@playwright/test";
 import { test, plan, beats } from "./planning-fixture.ts";
+import { readFile, rename } from "node:fs/promises";
+import { generateFilm, startStudio } from "./studio.ts";
+import { playFilm } from "./cyclist.ts";
+import { footage } from "./footage.ts";
+
+for (const mobile of [false, true]) {
+  test(`Correct a workshop setting by keyboard before rendering offline · ${mobile ? "phone" : "desktop"}`, async ({
+    page,
+    services,
+  }, info) => {
+    if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const { generator } = services;
+    const library = info.outputPath("workshop");
+    let app = await startStudio(library, generator.url, {
+      FILMMAKER_PLANNER_BASE_URL: services.planner,
+    });
+    try {
+      await page.goto(app.url);
+      await page.getByLabel("Project name").fill("Workshop");
+      await button("Create project").press("Enter");
+      const scenario =
+        "Sarah walks towards her workshop and sits inside by the bench.";
+      if (!mobile) await page.getByLabel("Scenario").fill(scenario);
+      await expect(button("Choose images")).toBeEnabled();
+      await button("Choose images").press("Enter");
+      const photos = await Promise.all(
+        ["rider", "approach", "signal-box"].map(async (file, i) => ({
+          name: ["Sarah.jpg", "Exterior.jpg", "Interior.jpg"][i],
+          mimeType: "image/jpeg",
+          buffer: await readFile(`examples/cyclist/${file}.jpg`),
+        })),
+      );
+      await page
+        .getByLabel("Import reference")
+        .setInputFiles([...photos, photo("Holiday.png")]);
+      await expect(button("Holiday.png")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(button("Choose images")).toBeFocused();
+      if (mobile) await page.getByLabel("Scenario").fill(scenario);
+      await page.getByLabel("Target runtime").fill("20");
+      await page.getByLabel("Plan with Holiday.png").press("Space");
+      await expect(page.getByLabel("Scenario")).toHaveValue(scenario);
+      const submitted: string[][] = [];
+      services.reply = (req) => {
+        submitted.push(req.references.map((r) => r.name).sort());
+        const outline = beats.map((beat, i) => ({
+          ...beat,
+          action: i
+            ? "Sarah sits at the bench"
+            : "Sarah approaches the workshop",
+          pictures: [
+            { ...beats[0].pictures[0], subject: "Sarah.jpg" },
+            { ...beats[0].pictures[1], subject: "Interior.jpg" },
+          ],
+        }));
+        return plan({ ...req, beats: outline }, outline);
+      };
+      await button("Plan shots").press("Enter");
+      const review = page.getByLabel("Shot changes");
+      await expect(review).toBeFocused();
+      expect(submitted).toEqual([
+        ["Exterior.jpg", "Interior.jpg", "Sarah.jpg"],
+      ]);
+      await expect(
+        review.getByRole("img", { name: "Interior.jpg" }),
+      ).toHaveCount(2);
+      const assign = button("Assign Exterior.jpg");
+      await expect(assign).toBeVisible();
+      await page
+        .getByLabel("Assign to")
+        .selectOption({ label: "Shot 1 · Setting" });
+      await assign.press("Enter");
+      await button("Use as setting").press("Enter");
+      await expect(button("Choose setting for shot 1")).toBeFocused();
+      await expect(assign).toHaveCount(0);
+      await expect(
+        review
+          .getByRole("listitem")
+          .first()
+          .getByRole("img", { name: "Exterior.jpg" }),
+      ).toBeVisible();
+      expect(await review.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
+        true,
+      );
+      if (mobile) {
+        const imageUrl = await review
+          .getByRole("img", { name: "Exterior.jpg" })
+          .getAttribute("src");
+        const source = `${library}/${new URL(page.url()).searchParams.get("project")}/images/${imageUrl?.split("/").at(-1)}.jpg`;
+        const moved = info.outputPath("moved.jpg");
+        await rename(source, moved);
+        await button("Use this plan").press("Enter");
+        await expect(page.getByRole("alert")).toContainText(
+          /missing.*Exterior.jpg/i,
+        );
+        await expect(button("Choose setting for shot 1")).toContainText(
+          "Exterior.jpg",
+        );
+        await rename(moved, source);
+      }
+      await button("Use this plan").press("Enter");
+      await expect(page.getByLabel("Storyboard status")).toHaveText(
+        "Saved revision 1",
+      );
+      expect(generator.submissions).toHaveLength(0);
+      const query = new URL(page.url()).search;
+      await app.stop();
+      app = await startStudio(library, generator.url, {
+        FILMMAKER_PLANNER_BASE_URL: "http://127.0.0.1:1/v1",
+      });
+      await page.goto(app.url + query);
+      await expect(button("Choose setting for shot 1")).toContainText(
+        "Exterior.jpg",
+      );
+      generator.outputOverrides.set(1, footage("blue", 10, true));
+      generator.outputOverrides.set(2, footage("red", 10, true));
+      await generateFilm(page);
+      await playFilm(page);
+      expect(generator.submissions).toHaveLength(2);
+      for (const [i, graph] of generator.submissions.entries()) {
+        for (const [slot, expected] of [
+          ["137", photos[0]],
+          ["139", photos[i + 1]],
+        ] as const) {
+          expect(
+            generator.inputs
+              .get(String(graph[slot].inputs.image))
+              ?.equals(expected.buffer),
+          ).toBe(true);
+        }
+      }
+      const downloaded = page.waitForEvent("download");
+      await page.getByRole("link", { name: "Download film" }).click();
+      const bytes = await readFile(await (await downloaded).path());
+      const media = await page
+        .getByLabel("Film player")
+        .evaluate((v: HTMLVideoElement) => v.currentSrc);
+      expect(bytes.equals(await (await page.request.get(media)).body())).toBe(
+        true,
+      );
+    } finally {
+      await app.stop();
+    }
+  });
+}
 
 function photo(name: string) {
   return {
@@ -64,7 +211,7 @@ test("Create plans the workshop from only the selected photographs after reopeni
   await expect(review.getByRole("img", { name: "Sarah.png" })).toHaveCount(2);
   for (const name of ["Exterior.png", "Interior.png"])
     await expect(review.getByRole("img", { name })).toBeVisible();
-  await button("Apply proposal").click();
+  await button("Use this plan").click();
   await page.getByText("Advanced shot inputs", { exact: true }).click();
   await button("Lock shot").click();
   await button("Create").click();
@@ -72,7 +219,7 @@ test("Create plans the workshop from only the selected photographs after reopeni
   await expect(page.getByText(/Protected shot 1 keeps/)).toContainText(
     "Exterior.png",
   );
-  await button("Plan shots").click();
+  await button("Propose changes").click();
   await expect(review).toContainText("Sarah approaches");
   expect(sent.at(-1)).toEqual(["Interior.png", "Sarah.png"]);
   expect(studio.generator.submissions).toHaveLength(0);

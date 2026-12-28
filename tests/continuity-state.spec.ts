@@ -140,10 +140,7 @@ test("cyclist enters across groups", async ({ page, plan }) => {
       "A cyclist parks, enters a signal box, lights the lamp and looks back at the bicycle.",
     );
   await page.getByRole("button", { name: "Plan timed beats" }).click();
-  await page.getByRole("button", { name: "Apply proposal" }).click();
-  await page
-    .getByRole("button", { name: "Save storyboard", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Use this plan" }).click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision 1",
   );
@@ -221,10 +218,7 @@ test("red box returns", async ({ page, plan }) => {
   await expect(shots.last()).toContainText(
     /Discontinuity.*One year later the courier has bought it back/s,
   );
-  await page.getByRole("button", { name: "Apply proposal" }).click();
-  await page
-    .getByRole("button", { name: "Save storyboard", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Use this plan" }).click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision 1",
   );
@@ -258,8 +252,7 @@ test("reordering the handover keeps the last playable cut when ownership conflic
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Plan timed beats").click();
-  await button("Apply proposal").click();
-  await button("Save storyboard").click();
+  await button("Use this plan").click();
   const status = page.getByLabel("Storyboard status");
   await expect(status).toContainText("Saved revision 1");
   await renderPlan(page);
@@ -300,7 +293,7 @@ test("reverse angle on one shot", async ({ page, plan }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Plan timed beats").click();
-  await button("Apply proposal").click();
+  await button("Use this plan").click();
   const prompt = page.getByLabel("Render prompt", { exact: true });
   const first = await prompt.inputValue();
   await button("Lock shot").click();
@@ -322,7 +315,7 @@ test("reverse angle on one shot", async ({ page, plan }) => {
   await expect(status).toContainText(/shot 3.*prompt.*stale/i);
   await button("Save storyboard").click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
-    "Saved revision 1",
+    "Saved revision 2",
   );
   await page.reload();
   await expect(status).toContainText(/shot 3.*prompt.*stale/i);
@@ -341,7 +334,7 @@ test("reverse angle on one shot", async ({ page, plan }) => {
   await button("Create").click();
   await page.getByText("Planning options", { exact: true }).click();
   await button("Plan timed beats").click();
-  await button("Apply proposal").click();
+  await button("Use this plan").click();
   await page.getByRole("button", { name: /1\. Cyclist approaches/ }).click();
   await expect(prompt).toHaveValue(first);
   await expect(prompt).toBeDisabled();

@@ -224,8 +224,7 @@ test("repair a Wan assignment, retain repeats and an off-screen speaker across a
       /Shot 3.*off.screen.*French.*Merci beaucoup !/,
     );
     await expect(review.getByRole("alert")).toHaveCount(0);
-    await button("Apply proposal").click();
-    await button("Save storyboard").click();
+    await button("Use this plan").click();
     await expect(page.getByLabel("Storyboard status")).toContainText(
       `Saved revision ${revision}`,
     );
@@ -303,8 +302,7 @@ test("audio review locates missing and partial lines in the cut and plays both s
       "A courier says “This is yours,” twice. “This is yours,” and a watchmaker replies “Merci beaucoup !”",
     );
   await button("Plan timed beats").click();
-  await button("Apply proposal").click();
-  await button("Save storyboard").click();
+  await button("Use this plan").click();
   const { generator } = studio;
   generator.outputOverrides.set(1, footage("blue", 5, false));
   generator.outputOverrides.set(
@@ -420,8 +418,7 @@ test.describe("local transcription", () => {
         "The courier says “This is yours,” “This is yours,” and hears “Merci beaucoup !”",
       );
     await button("Plan timed beats").click();
-    await button("Apply proposal").click();
-    await button("Save storyboard").click();
+    await button("Use this plan").click();
     studio.generator.outputOverrides.set(1, footage("blue", 5, false));
     studio.generator.outputOverrides.set(
       2,
@@ -541,8 +538,7 @@ test("a reloaded plan rejects a prompt that drops the repeated line before rende
     .getByLabel("Scenario")
     .fill("A courier repeats “Mine!” “Mine!” A voice replies “No.”");
   await button("Plan timed beats").click();
-  await button("Apply proposal").click();
-  await button("Save storyboard").click();
+  await button("Use this plan").click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision 1",
   );
@@ -603,7 +599,7 @@ test("a locked performance survives replanning and blocks a conflicting line", a
     "The courier says “Take it.” “Please.” The watchmaker replies “Merci.”",
   );
   await button("Plan timed beats").click();
-  await button("Apply proposal").click();
+  await button("Use this plan").click();
   await page.getByRole("button", { name: /2\. hands over/ }).click();
   await button("Lock shot").click();
   await button("Create").click();

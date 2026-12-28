@@ -39,7 +39,7 @@ test("repair a missing first location before creating the planned references", a
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
+    page.getByRole("button", { name: "Use this plan" }),
   ).toBeVisible();
   expect(outlines).toBe(2);
   expect(studio.generator.submissions).toHaveLength(2);
@@ -100,7 +100,7 @@ test("a new film keeps one portrait across gestures and cuts until a costume cha
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
+    page.getByRole("button", { name: "Use this plan" }),
   ).toBeVisible();
   expect(ids).toHaveLength(4);
   expect(ids).not.toContain("");
@@ -117,9 +117,9 @@ async function planStation(page: Page) {
   await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 10000 },
+  );
 }
 
 test("keep an explicitly assigned setting when the generated description omits only its label", async ({
@@ -210,9 +210,9 @@ test("reject a prompt that quietly assigns a different picture", async ({
   await expect(
     page.getByRole("alert").filter({ hasText: /Shot 2.*Character.*Cyclist/ }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Use this plan" })).toHaveCount(
+    0,
+  );
   expect(studio.generator.submissions).toHaveLength(2);
 });
 
@@ -259,8 +259,8 @@ test("a Wan opening still starts a continuous move across prompt groups", async 
   await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
-  await expect(button("Apply proposal")).toBeVisible();
-  await button("Apply proposal").click();
+  await expect(button("Use this plan")).toBeVisible();
+  await button("Use this plan").click();
   await expect(
     page.getByText("Opening image · Station entrance", { exact: true }),
   ).toBeVisible();
@@ -293,8 +293,8 @@ test("a Wan opening still starts a continuous move across prompt groups", async 
   ).toBeVisible();
   await button("Create").click();
   await button("Plan timed beats").click();
-  await expect(button("Apply proposal")).toBeVisible();
-  await button("Apply proposal").click();
+  await expect(button("Use this plan")).toBeVisible();
+  await button("Use this plan").click();
   await expect(
     page.getByText("Opening image · approach.jpg", { exact: true }),
   ).toBeVisible();
@@ -339,7 +339,7 @@ test("guided planning rechecks an ambiguous reference on retry after restart", a
   generator.faults.dropResponse = false;
   generator.faults.revealHistory = true;
   await button("Plan timed beats").click();
-  await expect(button("Apply proposal")).toBeVisible({ timeout: 30000 });
+  await expect(button("Use this plan")).toBeVisible({ timeout: 30000 });
   expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
     expect.stringContaining(rider.details),
     expect.stringContaining(station.details),
@@ -389,16 +389,15 @@ test("save the first assigned image even when the second fails", async ({
   await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
-  await expect(button("Apply proposal")).toBeVisible();
+  await expect(button("Use this plan")).toBeVisible();
   expect(studio.generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
     expect.stringContaining(rider.details),
     expect.stringContaining(station.details),
   ]);
-  await button("Apply proposal").click();
+  await button("Use this plan").click();
   await expect(
     page.getByText("Setting · Station", { exact: true }),
   ).toBeVisible();
-  await button("Save storyboard").click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision 2",
   );
@@ -465,12 +464,14 @@ test("use the matching portrait among unrelated images and bind places in pictur
   for (let pass = 0; pass < 2; pass++) {
     if (pass) await button("Create").click();
     await button("Plan timed beats").click();
-    await expect(button("Apply proposal")).toBeVisible({ timeout: 30000 });
+    await expect(button("Use this plan")).toBeVisible({ timeout: 30000 });
     const pier = page.getByLabel("Shot changes").getByRole("listitem").nth(1);
     const proposed = pier.getByLabel("Proposed references");
     if (pass) {
       await expect(pier).toContainText("Retained");
-      await expect(proposed).toHaveCount(0);
+      await expect(proposed).toContainText(
+        /1 · Setting.*Harbour.*2 · Character.*Cyclist/s,
+      );
     } else {
       await expect(proposed).toContainText(
         /1 · Setting.*Harbour.*2 · Character.*Cyclist/s,
@@ -485,7 +486,7 @@ test("use the matching portrait among unrelated images and bind places in pictur
         expect.stringContaining(harbour.details),
       ],
     );
-    await button("Apply proposal").click();
+    await button("Use this plan").click();
     await page
       .getByRole("button", { name: /2\. Pier · waits at the harbour/ })
       .click();
@@ -503,9 +504,8 @@ test("use the matching portrait among unrelated images and bind places in pictur
     await expect(page.getByLabel("Reference category")).toHaveValue("Location");
     await button("Close library").click();
   }
-  await button("Save storyboard").click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
-    "Saved revision 1",
+    "Saved revision 2",
   );
   const { generator } = studio;
   generator.outputOverrides.set(3, footage("blue", 10, true));

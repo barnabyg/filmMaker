@@ -128,7 +128,7 @@ test("a handover reuses the exterior across angles, with a separate revealed int
   await propose(page);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await expect(button("Apply proposal")).toBeVisible({ timeout: 15000 });
+  await expect(button("Use this plan")).toBeVisible({ timeout: 15000 });
   const prompts = studio.generator.submissions.map((g) =>
     String(g["5"].inputs.text),
   );
@@ -139,8 +139,7 @@ test("a handover reuses the exterior across angles, with a separate revealed int
   expect(prompts.slice(0, 3).join(" ")).not.toMatch(/watch\b|velvet/i);
   expect(prompts[3]).toContain(exterior);
   expect(prompts[3]).toMatch(/velvet/);
-  await button("Apply proposal").click();
-  await button("Save storyboard").click();
+  await button("Use this plan").click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision 1",
   );
@@ -224,9 +223,9 @@ test("a different box at the reveal cannot be approved by independent still chec
       .getByRole("alert")
       .filter({ hasText: /Red box.*identity|identity.*Red box/i }),
   ).toBeVisible({ timeout: 12000 });
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Use this plan" })).toHaveCount(
+    0,
+  );
 });
 
 test("the selected box, owner and opening state survive a selective repair and final render", async ({
@@ -311,9 +310,9 @@ test("a prop insert cannot replace the established scene with future motion in t
     1,
   );
   await propose(page);
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 20000 },
+  );
   const prompts = studio.generator.submissions.map((g) =>
     String(g["5"].inputs.text),
   );
@@ -429,7 +428,7 @@ for (const captain of [false, true]) {
           : "A cyclist parks a bicycle outside, switches on a lamp inside, reads, and returns to the bicycle.",
       );
       await expect(
-        page.getByRole("button", { name: "Apply proposal" }),
+        page.getByRole("button", { name: "Use this plan" }),
       ).toBeVisible({ timeout: 20000 });
       const prompts = studio.generator.submissions.map((g) =>
         String(g["5"].inputs.text),
@@ -504,8 +503,7 @@ test("a locked first appearance anchors the comparison when replanning the revea
   const { shots } = (await (await initial).json()) as Storyboard;
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Apply proposal").click();
-  await button("Save storyboard").click();
+  await button("Use this plan").click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision 1",
   );

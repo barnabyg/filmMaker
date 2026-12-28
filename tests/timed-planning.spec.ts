@@ -144,10 +144,7 @@ test("resolve guided runtime from an edit, a clear scenario duration or the defa
 });
 
 async function saveProposal(page: Page) {
-  await page.getByRole("button", { name: "Apply proposal" }).click();
-  await page
-    .getByRole("button", { name: "Save storyboard", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Use this plan" }).click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision 1",
   );
@@ -209,7 +206,7 @@ test("accept an evidenced paraphrase and repair only the shot with an unsupporte
     );
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
+    page.getByRole("button", { name: "Use this plan" }),
   ).toBeVisible();
   expect(
     requests.filter((r) => r.correction).map((r) => r.beats[0].shot),

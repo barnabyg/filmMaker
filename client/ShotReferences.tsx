@@ -20,8 +20,10 @@ export function ShotReferences({
   endpoint,
   name,
   open,
+  proposed = false,
 }: {
   board: Storyboard;
+  proposed?: boolean;
   shot: Shot;
   endpoint: string;
   name: (id: string) => string | undefined;
@@ -86,11 +88,16 @@ export function ShotReferences({
             disabled={shot.locked}
             onClick={(e) => open(e.currentTarget, role)}
           >
-            {id && <img src={`${endpoint}/${id}`} alt="" />}
+            {id && (
+              <img src={`${endpoint}/${id}`} alt={proposed ? name(id) : ""} />
+            )}
             {id && profile === h3Profile.id && (
               <small>{pictureLabel(slot)}</small>
             )}
-            <span>{label}</span>
+            <span>
+              {proposed && id && `${slot + 1} · `}
+              {label}
+            </span>
           </button>
         );
       })}

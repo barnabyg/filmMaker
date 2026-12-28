@@ -16,7 +16,12 @@
   gap: 16px;
   align-items: start;
 }
-.planning-stage .plan-review {
+.proposal-stage {
+  grid-column: 1 / -1;
+  min-height: 0;
+  min-width: 0;
+}
+.proposal-stage .plan-review {
   display: grid;
   grid-template-rows: auto auto auto minmax(0, 1fr);
   margin: 0;
@@ -33,13 +38,36 @@
 .plan-review .board-actions {
   margin: 0 0 12px;
 }
+.unused-images {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border-left: 3px solid #ffda99;
+  background: #282923;
+  margin-block: 8px;
+}
+.unused-images label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.plan-review .shot-fields {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 12px;
+}
+.plan-review label {
+  min-width: 0;
+}
 .shot-changes {
   overflow: auto;
   padding-inline: 8px;
   background: #11181c;
   border-radius: 4px;
 }
-.shot-changes ol {
+.plan-review .shot-changes ol {
   padding: 0;
   list-style: none;
 }
@@ -214,9 +242,6 @@ header nav small:not(:empty) {
   .planning-stage > fieldset:has(.reference-creator) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .planning-stage > fieldset:has(.plan-review) {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  }
 }
 @media (min-width: 560px) {
   .planning-stage .brief .shot-fields {
@@ -232,7 +257,7 @@ header nav small:not(:empty) {
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
   }
-  .planning-stage .plan-review {
+  .proposal-stage .plan-review {
     height: 100%;
   }
   .planning-stage .brief > .shot-fields {

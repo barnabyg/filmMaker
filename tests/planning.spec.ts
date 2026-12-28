@@ -109,12 +109,12 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
                   prompt:
                     i === 2 ? "Go" : "A distant train approaches. ".repeat(100),
                 }),
-                ...(i === 1 && {
+                ...(i < 2 && {
                   profile: "h3-ref2va@1",
                   inputs: null,
                   prompt: {
                     ...cyclistPrompt("ref1", "ref2"),
-                    description: longDescription,
+                    ...(i === 1 && { description: longDescription }),
                   },
                 }),
                 dialogue: i === 29 ? "The last line." : "",
@@ -184,7 +184,9 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.getByLabel("Visual style").fill("Night photography");
     await page.getByLabel("Supplied dialogue").fill(line);
     expect(calls).toBe(0);
-    const plan = page.getByRole("button", { name: "Plan shots" });
+    const plan = page.getByRole("button", {
+      name: /^(Plan shots|Propose changes)$/,
+    });
     await plan.click();
     await expect(
       page.getByRole("region", { name: "Proposed changes" }),
@@ -205,7 +207,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await plan.press("Enter");
     const review = page.getByRole("region", { name: "Proposed changes" });
     const changes = review.getByRole("region", { name: "Shot changes" });
-    const apply = review.getByRole("button", { name: "Apply proposal" });
+    const apply = review.getByRole("button", { name: "Use this plan" });
     const discard = review.getByRole("button", { name: "Discard proposal" });
     await expect(changes).toBeFocused();
     for (const { width, height } of promptViewports) {
@@ -325,7 +327,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       "Use rider portrait and station interior references",
     );
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
-    await expect(review).toBeHidden();
+    await expect(review).toBeVisible();
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();
@@ -348,9 +350,9 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       actions[0],
     );
     await expect(page.getByLabel("Storyboard status")).toHaveText(
-      "Unsaved changes",
+      "Saved revision 1",
     );
-    expect(submissions).toEqual([]);
+    expect(submissions).toEqual([expect.stringMatching(/\/storyboard$/)]);
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
     await page.getByText("Advanced shot inputs", { exact: true }).click();
     await expect(page.getByLabel("Shot dialogue")).toHaveValue(line);
@@ -360,9 +362,9 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       .click();
     await expect(
       page.getByRole("status", { name: "Storyboard status" }),
-    ).toHaveText(/Saved revision 1/);
+    ).toHaveText(/Saved revision 2/);
     await page.getByRole("button", { name: "Create", exact: true }).click();
-    await page.getByRole("button", { name: "Plan shots" }).click();
+    await page.getByRole("button", { name: "Propose changes" }).click();
     await expect(review).toContainText("Pedal past the gate");
     await expect(review).not.toContainText("Replace locked action");
     await expect(review).toContainText("Coast to the door");
@@ -403,16 +405,21 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(changes).toContainText(
       "Remove shot 2 · Brake beside the station",
     );
-    await expect(changes.getByRole("button")).toHaveCount(0);
     await expect(
-      review.getByRole("button", { name: "Expand all prompts" }),
-    ).toHaveCount(0);
+      changes.getByRole("button", { name: "Edit shot 2" }),
+    ).toBeEnabled();
+    const expandRetained = review.getByRole("button", {
+      name: "Expand all prompts",
+    });
+    await expect(expandRetained).toBeEnabled();
+    await expandRetained.click();
+    await expect(changes.getByLabel("Proposed prompt")).toHaveCount(2);
     await discard.click();
     planner.close();
     await once(planner, "close");
     await plan.press("Enter");
     await expect(
-      page.getByRole("alert").filter({ hasText: "Retry with Plan shots" }),
+      page.getByRole("alert").filter({ hasText: "Retry with Propose changes" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page

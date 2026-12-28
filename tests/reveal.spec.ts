@@ -219,9 +219,9 @@ test("ordinary words for tools and markings do not trigger discovery screening",
       "A carpenter uses a saw to cut wood. A hidden camera films his shirt with red spots.",
     );
   await propose(page);
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 30000 },
+  );
   expect(inspections).toBe(0);
 });
 
@@ -245,9 +245,9 @@ test("an explicitly empty background can be confirmed without excusing a missing
       ? hidden
       : { answer: "yes", observation: "Wooden counter, no objects visible." };
   await propose(page);
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 30000 },
+  );
 });
 
 test("a clear early reveal regenerates only the offending setting and binds the checked replacement", async ({
@@ -276,9 +276,9 @@ test("a clear early reveal regenerates only the offending setting and binds the 
     return watch(request);
   };
   await propose(page);
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 30000 },
+  );
   expect(studio.generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
     expect.stringContaining("a closed red lid"),
     expect.stringContaining(rider.details),
@@ -435,9 +435,9 @@ test("a definite rejection lets a later retry submit the unspent replacement", a
     page.getByRole("alert").filter({ hasText: /Generator rejected shot/ }),
   ).toBeVisible({ timeout: 30000 });
   await page.getByRole("button", { name: "Plan timed beats" }).click();
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 30000 },
+  );
   expect(generator.submissions).toHaveLength(4);
   expect(seen).toBe(4);
 });
@@ -618,7 +618,7 @@ for (const premature of [false, true]) {
       await propose(page);
       const result = premature
         ? page.getByRole("alert").filter({ hasText: /Shot 1 must show/ })
-        : page.getByRole("button", { name: "Apply proposal" });
+        : page.getByRole("button", { name: "Use this plan" });
       await expect(result).toBeVisible({ timeout: 30000 });
       expect(reviews[0]).toMatchObject({
         visibility: {

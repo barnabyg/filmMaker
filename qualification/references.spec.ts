@@ -96,8 +96,7 @@ test("Wan stills release GPU memory before local planning for MiniMax H3", async
     await expect(
       page.getByRole("region", { name: "Proposed changes" }),
     ).toContainText("MiniMax H3");
-    await button("Apply proposal").click();
-    await button("Save storyboard").click();
+    await button("Use this plan").click();
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       /Saved revision 1/,
     );

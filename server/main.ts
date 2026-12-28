@@ -49,7 +49,12 @@ import {
 } from "./films.ts";
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
-import { propose, proposeTimed, draftReferencePrompts } from "./planner.ts";
+import {
+  propose,
+  proposeTimed,
+  draftReferencePrompts,
+  checkProposal,
+} from "./planner.ts";
 import { createReferences, resumeGuidedReference } from "./references.ts";
 import { koboldConfiguration } from "./kobold.ts";
 import { subscribeActivity } from "./activity.ts";
@@ -292,7 +297,14 @@ async function projectRoute(
       );
     } else if (req.method === "GET") json(res, readStoryboard(id));
     else {
-      const board = saveStoryboard(id, await body(req, 4 * 1024 * 1024));
+      const data = await body(req, 4 * 1024 * 1024);
+      if (data.acceptProposal === true)
+        await checkProposal(
+          { id, name: "" },
+          parseBoard(data),
+          projectImages(id),
+        );
+      const board = saveStoryboard(id, data);
       assembleBoardEdit(id, board);
       json(res, board);
     }

@@ -95,7 +95,7 @@ test("a ship cutaway repairs a generic H3 prompt and renders only the sea refere
       shots: [{ inputs: { references: [{ role: "Setting" }] } }],
     });
     expect(problems).toHaveLength(1);
-    await button("Apply proposal").click();
+    await button("Use this plan").click();
     const prompt = await page
       .getByLabel("Render prompt", { exact: true })
       .inputValue();
@@ -103,7 +103,6 @@ test("a ship cutaway repairs a generic H3 prompt and renders only the sea refere
       /^subject_definitions:\s*<Subject 1> is the open ocean in <Picture 1>\.[\s\S]*summary: \[reference generation\][\s\S]*retention_analysis:[\s\S]*partially_preserved - Keep the blue swell[\s\S]*detailed_description:\s*Realistic daylight\.\s*\[Shot 1\] Track[\s\S]*overall_soundscape: Wind and breaking waves\.\s*non_diegetic_music: None\.$/,
     );
     expect(prompt).not.toMatch(/Character|Picture 2|captain/i);
-    await button("Save storyboard").click();
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       /Saved revision 1/,
     );

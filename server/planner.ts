@@ -1308,6 +1308,25 @@ function materialize(
   return validateProposal(project, board, images, shots);
 }
 
+// The filmmaker can edit a proposal after planning. Recheck resolved inputs
+// before saving, even if the planner and generator have since disconnected.
+export async function checkProposal(
+  project: Project,
+  board: Storyboard,
+  images: ImageAsset[],
+) {
+  validateProposal(project, board, images, board.shots);
+  const used = new Set(
+    board.shots.flatMap((shot) =>
+      effectiveInputs(board, shot).references.map((r) => r.imageId),
+    ),
+  );
+  await checkReferenceFiles(
+    project.id,
+    images.filter((image) => used.has(image.id)),
+  );
+}
+
 function validateProposal(
   project: Project,
   board: Storyboard,

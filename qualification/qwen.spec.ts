@@ -84,7 +84,7 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
     await expect(activity).toContainText("Idle");
     console.log("Wan video ready, Qwen4 offline");
     await plan();
-    await page.getByRole("button", { name: "Apply proposal" }).click();
+    await page.getByRole("button", { name: "Use this plan" }).click();
   } finally {
     await studio.stop();
   }

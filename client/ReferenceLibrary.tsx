@@ -30,6 +30,7 @@ export function ReferenceLibrary({
   close,
   shot,
   pickerRole,
+  proposed = false,
   update,
 }: {
   endpoint: string;
@@ -42,6 +43,7 @@ export function ReferenceLibrary({
   selectShot: (id: string) => void;
   shot?: Shot;
   pickerRole?: Binding["role"];
+  proposed?: boolean;
   update: (s: Partial<Shot>) => void;
   closeButton: React.RefObject<HTMLButtonElement | null>;
   close: () => void;
@@ -149,7 +151,7 @@ export function ReferenceLibrary({
               {!usage.has(i.id) && " · Unused"}
             </small>
             {usage.has(i.id) && (
-              <small>{`Used in shots ${usage
+              <small>{`${proposed ? "Proposed for" : "Used in"} shots ${usage
                 .get(i.id)
                 ?.map(({ index }) => index + 1)
                 .join(", ")}`}</small>
@@ -164,7 +166,7 @@ export function ReferenceLibrary({
             src={`${assets.endpoint}/${selected}`}
             alt={card.name || asset.name}
           />
-          {!pickerRole && (
+          {!proposed && !pickerRole && (
             <ReplaceReference
               board={board}
               assets={assets}
@@ -265,7 +267,7 @@ export function ReferenceLibrary({
             current={shot?.scene}
             change={change}
           />
-          <h3>Shots using this reference</h3>
+          <h3>{proposed ? "Proposed shots" : "Shots"} using this reference</h3>
           {affected.length ? (
             uses.map(({ index, label }) => (
               <div key={label}>
@@ -275,7 +277,7 @@ export function ReferenceLibrary({
                   className="usage-link"
                   onClick={() => selectShot(board.shots[index].id)}
                 >
-                  Edit shot {index + 1}
+                  {proposed ? "View proposed" : "Edit"} shot {index + 1}
                 </button>
               </div>
             ))
