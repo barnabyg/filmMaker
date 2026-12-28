@@ -76,7 +76,7 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
   const restore = page.getByRole("button", { name: "Restore draft" });
   await expect(restore).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "Render", exact: true }).click();
-  await expect(restore).toBeHidden();
+  await expect(restore).toBeVisible();
   const generate = page.getByRole("button", { name: "Generate film" });
   await expect(generate).toBeDisabled();
   await expect(generate).toHaveAccessibleDescription(/restore or discard/i);

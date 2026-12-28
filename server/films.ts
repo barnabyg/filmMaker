@@ -16,10 +16,11 @@ import {
   exportSettingsMessage,
   invalidExportField,
   type Cut,
+  type CutSummary,
   type ExportSettings,
   type FilmState,
 } from "../shared/film.ts";
-import type { Project, Take } from "../shared/types.ts";
+import type { Project, ProjectSummary, Take } from "../shared/types.ts";
 import { InputError } from "./http.ts";
 import { prepareShots } from "./film-shot.ts";
 import { proposeTimed } from "./planner.ts";
@@ -124,13 +125,84 @@ function requireResolved(projectId: string) {
     );
 }
 
-export function films(projectId: string): FilmState {
+export function projectSummary(project: Project): ProjectSummary {
+  const job = generationJob(latest(project.id));
+  if (job) {
+    const active = {
+      preparing: job.firstCut?.stage ?? "Preparing",
+      rendering: "Rendering",
+      assembling: "Assembling",
+      failed: "Job interrupted",
+      ready: pendingPromotion(job) ? "Preparing final" : "",
+      review: "",
+      cancelled: "",
+    }[job.status];
+    const blocked = unresolved(project.id);
+    if (active || blocked)
+      return {
+        ...project,
+        resume: "render",
+        status: blocked
+          ? "Needs attention"
+          : job.cancelRequested
+            ? "Cancelling"
+            : job.pauseRequested
+              ? "Paused"
+              : active,
+      };
+  }
+  const board = readStoryboard(project.id);
+  const current =
+    job?.status === "ready" || awaitingDecision(job)
+      ? job
+      : job && latestPlayable(project.id)[0];
+  if (current && current.board.revision >= board.revision)
+    return {
+      ...project,
+      resume: "review",
+      status: `${current.pass === "draft" ? "Draft" : "Final"} cut ${current.id} · Revision ${current.board.revision}${job?.status === "review" ? " · Review" : ""}`,
+    };
+  return board.shots.length
+    ? {
+        ...project,
+        resume: "storyboard",
+        status: `Storyboard · Revision ${board.revision}`,
+      }
+    : { ...project, resume: "setup", status: "Set up your film" };
+}
+
+// Only requested when comparing cuts. Keep storyboards and take lists out of the response.
+export function cutHistory(projectId: string): CutSummary[] {
+  return db
+    .prepare(
+      "SELECT id, record FROM cuts WHERE project_id=? AND status='ready' ORDER BY id DESC",
+    )
+    .all(projectId)
+    .map((row) => {
+      const { id, pass, board, settings, media, delivery, status } =
+        fromRow(row);
+      return {
+        id,
+        pass,
+        revision: board.revision,
+        settings,
+        media,
+        delivery,
+        status,
+      };
+    });
+}
+
+function latestPlayable(projectId: string) {
   const finished = latest(projectId, "film"),
     renderedDraft = latest(projectId, "draft");
-  const [current, retained] =
-    (renderedDraft?.id ?? 0) > (finished?.id ?? 0)
-      ? [renderedDraft, finished]
-      : [finished, renderedDraft];
+  return (renderedDraft?.id ?? 0) > (finished?.id ?? 0)
+    ? [renderedDraft, finished]
+    : [finished, renderedDraft];
+}
+
+export function films(projectId: string): FilmState {
+  const [current, retained] = latestPlayable(projectId);
   const candidates: NonNullable<FilmState["candidates"]> = Object.create(null);
   const rows = db
     .prepare(`

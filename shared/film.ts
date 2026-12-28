@@ -211,6 +211,11 @@ export function remainingRetakes(
       .length
   );
 }
+export type CutSummary = Pick<
+  Cut,
+  "id" | "pass" | "settings" | "media" | "delivery" | "status"
+> & { revision: number };
+
 export interface FilmState {
   automatic?: Availability;
   correction?: {

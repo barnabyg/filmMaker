@@ -1,5 +1,6 @@
 import type { Cut } from "../shared/film.ts";
-import { useCallback, useRef, useState } from "react";
+import type { ProjectSummary } from "../shared/types.ts";
+import { useRef, useState } from "react";
 import "./stages.css";
 
 const stages = ["Brief", "Storyboard", "Generate", "Review & export"] as const;
@@ -10,11 +11,14 @@ const labels = {
   "Review & export": "Review & export",
 };
 type Stage = (typeof stages)[number];
-export function useStages() {
-  const [selected = "Brief", select] = useState<Stage>();
-  const resumeStoryboard = useCallback(() => {
-    select((current) => current ?? "Storyboard");
-  }, []);
+const destinations: Record<ProjectSummary["resume"], Stage> = {
+  setup: "Brief",
+  storyboard: "Storyboard",
+  render: "Generate",
+  review: "Review & export",
+};
+export function useStages(resume: ProjectSummary["resume"] = "setup") {
+  const [selected = destinations[resume], select] = useState<Stage>();
   const [testing, setTesting] = useState(false);
   const [cut, setCut] = useState<Cut>();
   const [jobStatus, setJobStatus] = useState("");
@@ -32,7 +36,6 @@ export function useStages() {
   return {
     stage: testing ? ("Standalone test render" as const) : selected,
     navigate,
-    resumeStoryboard,
     cut,
     setCut,
     jobStatus,
@@ -77,11 +80,5 @@ export function useStages() {
 }
 export type Navigation = Pick<
   ReturnType<typeof useStages>,
-  | "resumeStoryboard"
-  | "stage"
-  | "navigate"
-  | "cut"
-  | "setCut"
-  | "setJobStatus"
-  | "librarySlot"
+  "stage" | "navigate" | "cut" | "setCut" | "setJobStatus" | "librarySlot"
 >;

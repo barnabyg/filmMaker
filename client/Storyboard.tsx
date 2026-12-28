@@ -185,7 +185,6 @@ export function Storyboard({
     api<Board>(endpoint)
       .then(async (saved) => {
         if (controller.signal.aborted) return;
-        if (saved.shots.length) navigation.resumeStoryboard();
         setBoard(saved);
         setSaved(saved);
         try {
@@ -203,7 +202,7 @@ export function Storyboard({
       .catch((e) => setError(String(e)))
       .finally(() => setOperation("idle"));
     return () => controller.abort();
-  }, [endpoint, draftKey, navigation.resumeStoryboard]);
+  }, [endpoint, draftKey]);
   const index = Math.max(
     0,
     board.shots.findIndex((s) => s.id === selection),
@@ -223,20 +222,22 @@ export function Storyboard({
     setBoard(next);
     const serialized = JSON.stringify(next);
     const changed = serialized !== savedSnapshot;
-    try {
-      if (changed) {
-        if (!draftSlot.current) throw new Error("Draft storage unavailable");
-        storedDraft.current = writeDraft(draftSlot.current, serialized);
-        setRecoveryError(false);
-      } else clearMatchingDraft();
-    } catch {
-      setRecoveryError(true);
-    }
+    if (changed) persistDraft(serialized);
+    else clearMatchingDraft();
     setDirty(changed);
     setPlanError("");
     setProposal(null);
     setStatus(changed ? "Unsaved changes" : `Saved revision ${next.revision}`);
     setError("");
+  }
+  function persistDraft(serialized: string) {
+    try {
+      if (!draftSlot.current) throw new Error("Draft storage unavailable");
+      storedDraft.current = writeDraft(draftSlot.current, serialized);
+      setRecoveryError(false);
+    } catch {
+      setRecoveryError(true);
+    }
   }
   function updateShot(changes: Partial<Shot>) {
     if (
@@ -467,6 +468,8 @@ export function Storyboard({
         invalidate();
         setBoard(draft);
         setDirty(true);
+        if (stage === "Review & export" || stage === "Generate")
+          navigate(draft.shots.length ? "Storyboard" : "Brief");
         setStatus("Unsaved changes");
       } else clearMatchingDraft();
       setDraft(null);
@@ -487,12 +490,18 @@ export function Storyboard({
     setSaveError("");
     setOperation("saving");
     try {
-      const result = await api<Board>(endpoint, {
+      const submitted = {
         ...board,
         planningImageIds:
           board.planningImageIds ?? assets.images.map((image) => image.id),
         revision: saved.revision,
-      });
+      };
+      // A lost response must still match the explicit image selection saved by the server.
+      if (dirty && !proposal && !board.planningImageIds)
+        persistDraft(
+          JSON.stringify({ ...submitted, revision: board.revision }),
+        );
+      const result = await api<Board>(endpoint, submitted);
       invalidate();
       clearMatchingDraft();
       setSaved(result);
@@ -745,7 +754,7 @@ export function Storyboard({
           }}
         />
       )}
-      {draft && (editing || stage === "Brief") && (
+      {draft && stage !== "Standalone test render" && (
         <section aria-label="Storyboard draft">
           <p aria-live="polite">
             Unsaved browser draft based on revision {draft.revision}. Saved

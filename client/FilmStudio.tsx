@@ -2,6 +2,7 @@ import { FilmFormat } from "./FilmFormat.tsx";
 import { automaticOption } from "../shared/automatic.ts";
 import { VisualReview } from "./VisualReview.tsx";
 import { DeliveryResult } from "./DeliveryResult.tsx";
+import { CutHistory } from "./CutHistory.tsx";
 import { CutRepairs } from "./CutRepairs.tsx";
 import { CorrectionPreview } from "./CorrectionPreview.tsx";
 import { resolveRuntime } from "../shared/timing.ts";
@@ -621,9 +622,18 @@ export function FilmStudio({
             {[current, retained].map(
               (cut) =>
                 cut && (
-                  <div key={cut.id}>
+                  <section
+                    key={cut.id}
+                    aria-label={
+                      cut === current ? "Selected cut" : "Retained cut"
+                    }
+                  >
                     <h2>
-                      {(starting || monitoring) && cut === current
+                      {(busy ||
+                        latest?.status === "failed" ||
+                        revision > cut.board.revision ||
+                        dirty) &&
+                      cut === current
                         ? "Previous cut"
                         : cut.pass === "draft"
                           ? "Draft cut"
@@ -631,6 +641,18 @@ export function FilmStudio({
                             ? "Current cut"
                             : "Last finished film"}
                     </h2>
+                    {cut === current && latest?.status === "failed" && (
+                      <p>
+                        Job {latest.id} failed. Download still uses cut {cut.id}
+                        .
+                      </p>
+                    )}
+                    {cut === current && revision > cut.board.revision && (
+                      <p>Revision {revision} is not in this download.</p>
+                    )}
+                    {cut === current && dirty && (
+                      <p>Unsaved changes are not in this download.</p>
+                    )}
                     <video
                       ref={cut === current ? player : undefined}
                       aria-label={
@@ -646,7 +668,9 @@ export function FilmStudio({
                     <p className="readout">
                       Cut {cut.id} · storyboard revision {cut.board.revision} ·{" "}
                       {cut.settings.width} × {cut.settings.height} ·{" "}
-                      {cut.settings.fps} fps
+                      {cut.settings.fps} fps ·{" "}
+                      {cut.pass === "draft" ? "Draft" : "Final"}
+                      {cut === current && " · Selected"}
                     </p>
                     {cut.target && (
                       <p>
@@ -674,8 +698,15 @@ export function FilmStudio({
                         </a>
                       </p>
                     )}
-                  </div>
+                  </section>
                 ),
+            )}
+            {current && (
+              <CutHistory
+                key={`history-${current.id}`}
+                endpoint={endpoint}
+                currentId={current.id}
+              />
             )}
             {current && (
               <VisualReview

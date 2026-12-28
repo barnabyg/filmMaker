@@ -52,6 +52,9 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
     .toBe(6);
   const reopened = await context.newPage();
   await reopened.goto(url);
+  await reopened
+    .getByRole("button", { name: "Storyboard", exact: true })
+    .click();
   await expect(
     reopened.getByText("Character · Captain", { exact: true }),
   ).toBeVisible();
@@ -362,6 +365,8 @@ test("Make first cut stops for a concurrent locked storyboard without submitting
     await other.goto(page.url());
     const edit = (name: string) =>
       other.getByRole("button", { name, exact: true });
+    await expect(edit("Render")).toHaveAttribute("aria-current", "step");
+    await edit("Create").click();
     await edit("Build storyboard manually").click();
     await edit("Add first shot").click();
     await other
@@ -382,6 +387,8 @@ test("Make first cut stops for a concurrent locked storyboard without submitting
   });
   await expect(alert).not.toContainText("Make first cut");
   await page.reload();
+  await expect(button("Render")).toHaveAttribute("aria-current", "step");
+  await button("Storyboard").click();
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
     "Keep my opening.",
   );

@@ -77,9 +77,35 @@ test("a five-second shot slides with its sound inside a ten-second take without 
       if (Math.abs(audio.readInt16LE(i)) > 4000) marker.push(i / 16000);
     expect(marker[0]).toBeCloseTo(0.5, 2);
     expect(marker.at(-1)).toBeCloseTo(0.75, 2);
-    await page.reload();
-    await button("Review & export").click();
+    await page.goto(studio.url);
+    await expect(page.getByRole("listitem")).toContainText(
+      "Final cut 2 · Revision 1",
+    );
+    await page.getByRole("link", { name: "Count the frames" }).click();
+    await expect(button("Review & export")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
     await expect(offset).toHaveValue("32");
+    const selected = page.getByRole("region", { name: "Selected cut" });
+    await expect(selected).toContainText("Final");
+    await expect(selected).toContainText("Technical checks passed");
+    await expect(
+      selected.getByRole("link", { name: "Download film" }),
+    ).toHaveAttribute("href", "/api/films/2/media");
+    await page.getByText("Earlier cuts", { exact: true }).click();
+    await page
+      .getByLabel("Compare with")
+      .selectOption({ label: "Final cut 1 · Revision 1" });
+    const earlier = page.getByLabel("Earlier cut player");
+    await expect(earlier).toHaveAttribute("src", String(original));
+    await expect
+      .poll(() => earlier.evaluate((v: HTMLVideoElement) => v.videoWidth))
+      .toBe(512);
+    await expect(
+      page.getByRole("link", { name: "Download cut 1" }),
+    ).toHaveAttribute("href", String(original));
+    await page.getByText("Earlier cuts", { exact: true }).click();
     expect(generator.submissions).toHaveLength(2);
     const preview = page.getByLabel("Take comparison player");
     const displayedFrame = () =>

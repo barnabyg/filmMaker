@@ -36,6 +36,57 @@ async function makeFilm(
   return new URL(page.url()).search;
 }
 
+test("review offers browser recovery and distinguishes the saved edits from the download", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  try {
+    await makeFilm(page, studio.url);
+    await expect(button("Review cut")).toBeVisible({ timeout: 30000 });
+    await button("Storyboard").click();
+    const prompt = page.getByLabel("Render prompt", { exact: true });
+    await prompt.fill("Steady green light");
+    await page.reload();
+    await expect(button("Review & export")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    await expect(button("Restore draft")).toBeVisible();
+    await button("Restore draft").click();
+    await expect(prompt).toHaveValue("Steady green light");
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    // Choose Review while the storyboard request is still in flight.
+    await page.route(
+      "**/storyboard",
+      async (route) => {
+        await expect(button("Storyboard")).toHaveAttribute(
+          "aria-current",
+          "step",
+        );
+        await button("Review & export").click();
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await page.reload();
+    const selected = page.getByRole("region", { name: "Selected cut" });
+    await expect(selected).toContainText("Revision 2 is not in this download");
+    await expect(
+      selected.getByRole("link", { name: "Download film" }),
+    ).toHaveAttribute("href", "/api/films/1/media");
+    expect(generator.submissions).toHaveLength(1);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
 test("retry of a failed Same seed retake keeps its generated opening and seed", async ({
   page,
 }, info) => {
@@ -67,6 +118,18 @@ test("retry of a failed Same seed retake keeps its generated opening and seed", 
     await click("Render");
     const retry = page.getByRole("button", { name: "Retry film" });
     await expect(retry).toBeEnabled({ timeout: 30000 });
+    await page.reload();
+    await expect(retry).toBeEnabled();
+    await click("Review & export");
+    await expect(
+      page.getByRole("region", { name: "Selected cut" }),
+    ).toContainText("Job 2 failed");
+    await expect(page.getByLabel("Film player")).toHaveAttribute(
+      "src",
+      "/api/films/1/media",
+    );
+    expect(generator.submissions).toHaveLength(2);
+    await click("Render");
     await retry.click();
     await expect(page.getByRole("region", { name: "Film job" })).toContainText(
       "Retakes ready",
@@ -204,6 +267,13 @@ test("restart after the generator accepts a shot recovers the queued render and 
   try {
     const project = await makeFilm(page, studio.url);
     await expect.poll(() => generator.submissions.length).toBe(1);
+    await page.goto(studio.url);
+    await expect(page.getByRole("listitem")).toContainText("Rendering");
+    await page.getByRole("link", { name: "Restored edit" }).click();
+    await expect(
+      page.getByRole("region", { name: "Rendering monitor" }),
+    ).toBeVisible();
+    expect(generator.submissions).toHaveLength(1);
     const contender = await startStudio(library, generator.url).catch(
       () => undefined,
     );

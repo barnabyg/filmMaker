@@ -30,6 +30,8 @@ import { promoteDraft } from "./promotion.ts";
 import { filmPath, previewPath } from "./assemble.ts";
 import {
   films,
+  projectSummary,
+  cutHistory,
   acceptReview,
   makeFirstCut,
   startRepair,
@@ -221,7 +223,7 @@ async function projectRoute(
   if (images) return serveImages(images, url, req, res);
   if (url.pathname === "/api/projects") {
     if (req.method === "GET") {
-      json(res, projects());
+      json(res, projects().map(projectSummary));
       return;
     }
     if (req.method === "POST") {
@@ -432,7 +434,12 @@ async function projectRoute(
       return;
     }
     if (req.method === "GET") {
-      json(res, films(project.id));
+      json(
+        res,
+        url.searchParams.has("history")
+          ? cutHistory(project.id)
+          : films(project.id),
+      );
       return;
     }
     if (req.method === "POST") {
