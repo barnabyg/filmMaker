@@ -85,23 +85,23 @@ Cut 2 played in Chrome. The library contained only the four draft takes. After i
 
 ### Plan and submitted inputs
 
-| Time | Seed | Camera and action in the submitted prompt | References in order |
-| --- | ---: | --- | --- |
-| 0–5 s | 1988749036 | Wide eye-level profile at the wheel. Lift gaze and spot the sail ahead. | Captain, deck |
-| 5–10 s | 3892162700 | Chest-height detail of hands pulling the sections apart below the face from 5.5 to 9.5 s. | Captain, compact telescope |
-| 10–15 s | 845912083 | Frontal eye-level medium close-up on a neutral backdrop. The framing asks for the eyepiece at the eye while the action asks him to raise it. | Captain, extended telescope |
-| 15–20 s | 1649329909 | Telescope point of view. Magnify a centred vessel inside a circular vignette. | Ship |
+| Time    |       Seed | Camera and action in the submitted prompt                                                                                                    | References in order         |
+| ------- | ---------: | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| 0–5 s   | 1988749036 | Wide eye-level profile at the wheel. Lift gaze and spot the sail ahead.                                                                      | Captain, deck               |
+| 5–10 s  | 3892162700 | Chest-height detail of hands pulling the sections apart below the face from 5.5 to 9.5 s.                                                    | Captain, compact telescope  |
+| 10–15 s |  845912083 | Frontal eye-level medium close-up on a neutral backdrop. The framing asks for the eyepiece at the eye while the action asks him to raise it. | Captain, extended telescope |
+| 15–20 s | 1649329909 | Telescope point of view. Magnify a centred vessel inside a circular vignette.                                                                | Ship                        |
 
 The same portrait occupied the Character slot three times. The deck, two different telescope stills and ship used Setting slots. All four H3 shots were independent, with no continuation or draft video input. The final used four new job IDs linked to the selected takes. Comparison against the submitted graphs confirmed seeds, full prompts, ordered image hashes, sampler settings and timing. Only the requested dimensions changed between passes.
 
 ### What the exports show
 
-| Time | Draft | Final |
-| --- | --- | --- |
-| 0–5 s | The red-coated figure lifts his head to the right while a white sail is already behind him to the left. A dark speck under it could be a hull. The sighting and reveal order are uncertain. | The captain faces left and looks up before a small vessel appears at about 3 s. The sail and dark hull are both distinct by 4 s, revealing a ship before the look. |
-| 5–10 s | The hands move apart a little around 8–9 s. The short tube appears mounted. A full extension before the look is unclear. | The hands hold a compact tube below the face. The sections visibly slide apart around 7.5–9.5 s, before use. |
+| Time    | Draft                                                                                                                                                                                                                     | Final                                                                                                                                                                                                                     |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0–5 s   | The red-coated figure lifts his head to the right while a white sail is already behind him to the left. A dark speck under it could be a hull. The sighting and reveal order are uncertain.                               | The captain faces left and looks up before a small vessel appears at about 3 s. The sail and dark hull are both distinct by 4 s, revealing a ship before the look.                                                        |
+| 5–10 s  | The hands move apart a little around 8–9 s. The short tube appears mounted. A full extension before the look is unclear.                                                                                                  | The hands hold a compact tube below the face. The sections visibly slide apart around 7.5–9.5 s, before use.                                                                                                              |
 | 10–15 s | The much longer handheld telescope is already extended at the cut and reaches the eye around 11.5 s. The coat and hat recur, but the backdrop changes abruptly and the face cannot be matched confidently to the profile. | He raises the instrument to his eye by 11 s. It jumps in scale and gains a sight. The grey backdrop follows the prompt but breaks the deck setting. The coat, hat and moustache recur. Facial identity remains uncertain. |
-| 15–20 s | The vignette opens on a distant ship. Its hull is clear by 17 s as the view tightens. | The circular view includes an extra dark-clad figure, deck and tube in the foreground. A multi-masted ship fills the view by 19.5 s. Its connection to the early vessel is unclear. |
+| 15–20 s | The vignette opens on a distant ship. Its hull is clear by 17 s as the view tightens.                                                                                                                                     | The circular view includes an extra dark-clad figure, deck and tube in the foreground. A multi-masted ship fills the view by 19.5 s. Its connection to the early vessel is unclear.                                       |
 
 The draft has soft wind-like noise at 0–5 s, distinct clicks at 5–10 s, a whistle near 14 s and a louder rushing sound around 17–19 s. The final swells near 4 s, clicks sharply as the sections move around 8–10 s, becomes very quiet at 10–15 s and ends with a loud low whoosh around 17–19 s. Neither prompt set requested speech or music. Exact sound sources and synchronisation remain uncertain.
 
@@ -109,11 +109,11 @@ The draft has soft wind-like noise at 0–5 s, distinct clicks at 5–10 s, a wh
 
 The driver played and downloaded both cuts in Chrome. Each independently decoded to 480 H.264 frames at 24 fps with a 20.000 s AAC track. The draft remained available with the same digest after delivery.
 
-| Attempt | Export | Active time including checks | Generated video | Audio peak |
-| --- | --- | ---: | ---: | ---: |
-| Initial preparation | None | 333.029 s | 0 s | — |
-| Draft, cut 2 | 512 × 288, 20 s | 722.347 s | 40.5 s | −10.5 dBFS |
-| Final, cut 3 | 1024 × 576, 20 s | 5,112.567 s | 40.5 s | −3.1 dBFS |
+| Attempt             | Export           | Active time including checks | Generated video | Audio peak |
+| ------------------- | ---------------- | ---------------------------: | --------------: | ---------: |
+| Initial preparation | None             |                    333.029 s |             0 s |          — |
+| Draft, cut 2        | 512 × 288, 20 s  |                    722.347 s |          40.5 s | −10.5 dBFS |
+| Final, cut 3        | 1024 × 576, 20 s |                  5,112.567 s |          40.5 s |  −3.1 dBFS |
 
 From the first job through final verification, 6,411.986 s elapsed (1 h 46 min 52 s), including the restart and approval gap. Active time was 6,167.943 s. These measurements exclude initial launcher startup and subsequent inspection. Peak sampled VRAM was 23.66 GiB. Eight 243-frame sources generated 81 s for 20 delivered seconds, a ratio of 4.05 to 1. The driver counted two interventions, one preparation retry and one approval. The refused launch and manual planner shutdown occurred outside the jobs. There were no video retries, optional edits or scoring runs.
 
