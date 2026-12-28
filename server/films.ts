@@ -8,6 +8,7 @@ import { filmSize } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import {
   initialExport,
+  requiresNativeMedia,
   draftFormat,
   cutTimeline,
   awaitingDecision,
@@ -1006,7 +1007,7 @@ async function complete(cut: Cut) {
   try {
     const selected = cut.takeIds.map(findTake);
     if (
-      (cut.pass || cut.approvedDraftId || cut.delivery?.direct) &&
+      requiresNativeMedia(cut) &&
       selected.some((take) => take?.status === "rendering")
     )
       sampleVram(cut);
@@ -1044,7 +1045,7 @@ async function complete(cut: Cut) {
             "Automatic qualification changed. Review the footage manually.",
         );
     }
-    if (cut.pass === "draft" || cut.approvedDraftId || cut.delivery?.direct) {
+    if (requiresNativeMedia(cut)) {
       for (const [i, take] of takes.entries()) {
         const issue = nativeMediaProblem(take, cut.settings);
         if (issue) throw new FilmError(`Shot ${i + 1}: ${issue}`);

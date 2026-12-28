@@ -4,6 +4,7 @@ import { type Ref, useImperativeHandle, useRef } from "react";
 import "./film-job.css";
 import {
   pendingPromotion,
+  requiresNativeMedia,
   remainingRenders,
   type Cut,
   type FilmState,
@@ -227,7 +228,7 @@ export function FilmJob({
             ? elapsed((cut.finishedAt ?? Date.now()) - start)
             : "Unavailable"}
         </p>
-        {(cut.pass || cut.approvedDraftId || cut.delivery?.direct) && (
+        {requiresNativeMedia(cut) && (
           <p>
             Peak VRAM · {memory(automatic?.peakVram ?? cut.peakVram)}
             {automatic && cut.repair && (
@@ -379,26 +380,23 @@ export function FilmJob({
           Close job details
         </button>
         <h3>Film job · revision {cut.board.revision}</h3>
-        {!automatic &&
-          (cut.pass || cut.approvedDraftId || cut.delivery?.direct) && (
-            <>
-              <p>Peak VRAM sampled on device during rendering</p>
-              {approvedDraft && (
-                <p>
-                  Draft ·{" "}
-                  {approvedDraft.startedAt && approvedDraft.finishedAt
-                    ? elapsed(
-                        approvedDraft.finishedAt - approvedDraft.startedAt,
-                      )
-                    : "Unavailable"}{" "}
-                  · Peak VRAM{" "}
-                  {memory(
-                    approvedDraft.automatic?.peakVram ?? approvedDraft.peakVram,
-                  )}
-                </p>
-              )}
-            </>
-          )}
+        {!automatic && requiresNativeMedia(cut) && (
+          <>
+            <p>Peak VRAM sampled on device during rendering</p>
+            {approvedDraft && (
+              <p>
+                Draft ·{" "}
+                {approvedDraft.startedAt && approvedDraft.finishedAt
+                  ? elapsed(approvedDraft.finishedAt - approvedDraft.startedAt)
+                  : "Unavailable"}{" "}
+                · Peak VRAM{" "}
+                {memory(
+                  approvedDraft.automatic?.peakVram ?? approvedDraft.peakVram,
+                )}
+              </p>
+            )}
+          </>
+        )}
         {automatic && cut.repair && (
           <>
             <p>

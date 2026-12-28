@@ -171,6 +171,14 @@ export interface ContinuationImpact {
   downstream: boolean;
 }
 export type RepairRun = NonNullable<Cut["repair"]>;
+// Drafts, their approved finals and direct finals render at the cut's own size.
+export function requiresNativeMedia(cut: Cut) {
+  return !!(
+    cut.pass === "draft" ||
+    cut.approvedDraftId ||
+    cut.delivery?.direct
+  );
+}
 export function awaitingDecision(cut?: Cut) {
   return !!(
     cut?.automatic &&
