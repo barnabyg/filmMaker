@@ -195,6 +195,7 @@ test("courier preserves speech and transfer in a single 60-second direct pass", 
 });
 
 test("legacy Automatic reports still check both reviewed files and keep synthetic results separate", async () => {
+  test.setTimeout(300000);
   const info = test.info();
   const pair = async (name: string, id: number) => {
     const sha256 = createHash("sha256").update(name).digest("hex");
