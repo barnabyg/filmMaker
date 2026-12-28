@@ -75,6 +75,29 @@ const test = base.extend<{ propose: (shots: object[]) => Promise<void> }>({
   },
 });
 
+test("changing planning workflow keeps a locked shot's inherited workflow", async ({
+  page,
+  propose,
+}) => {
+  void propose;
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Add first shot").click();
+  await page.getByLabel("Render prompt", { exact: true }).fill("Train at dusk");
+  await button("Lock shot").click();
+  await button("Create").click();
+  await page.getByText("Planning options", { exact: true }).click();
+  await page.getByLabel("Planning workflow").selectOption("wan-opening@1");
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await page.reload();
+  await button("Storyboard").click();
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await expect(page.getByLabel("Planned workflow")).toHaveValue("wan-text@1");
+});
+
 test("acceptance saves once, retains corrections after failure and blocks stale replans", async ({
   page,
   propose,

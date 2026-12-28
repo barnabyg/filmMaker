@@ -269,6 +269,17 @@ export function Storyboard({
       setRecoveryError(true);
     }
   }
+  function changePlanningWorkflow(profile: string) {
+    const next = { ...board, defaults: { ...board.defaults, profile } };
+    const shots = board.shots.map((shot) => {
+      if (!shot.locked && !shot.state?.preserve) return shot;
+      const previous = effectiveInputs(board, shot).profile;
+      return previous === effectiveInputs(next, shot).profile
+        ? shot
+        : { ...shot, profile: previous };
+    });
+    edit({ ...next, shots });
+  }
   function updateShot(changes: Partial<Shot>) {
     if (
       shot.state &&
@@ -893,9 +904,7 @@ export function Storyboard({
               }
               createFormat={setCreateFormat}
               profile={board.defaults?.profile ?? ""}
-              changeProfile={(profile) =>
-                edit({ ...board, defaults: { ...board.defaults, profile } })
-              }
+              changeProfile={changePlanningWorkflow}
               firstCut={setFirstCut}
               scenarioRef={scenarioRef}
               existing={!!board.shots.length}
