@@ -47,7 +47,7 @@ The studio opens in your browser on port 4173 by default. If filmMaker cannot fi
 
 Paste the full path to a trusted Windows portable installation containing `ComfyUI/main.py` and `python_embeded/python.exe`. Choose **Save and check models**. Copy any [missing weights](docs/dedicated-comfyui.md#copy-the-weights) into the listed folders under `ComfyUI/models` and choose **Check again**. This checks for non-empty files on disk, without checking their contents or external model paths.
 
-The folder is saved for your Windows account in `%LOCALAPPDATA%/filmMaker/portable.txt`, separately from your projects. After renders finish, stop the launcher with Enter and run it again to start the selected copy on port 8189. Stop any separately started copy on that port before switching. Starting the studio alone still uses `COMFYUI_URL` or the default address.
+The folder is saved for your Windows account in `%LOCALAPPDATA%/filmMaker/portable.txt`, separately from your projects. If the launcher opened without a valid folder, saving starts ComfyUI on port 8189. Wait for **ComfyUI is connected**. If startup fails, check the launcher window, correct the problem and save again. To switch an already running installation, let renders finish, stop the launcher with Enter and run it again. Stop any separately started copy on that port before switching. Starting the studio alone still uses `COMFYUI_URL` or the default address.
 
 ## Render a standalone test take
 
@@ -424,7 +424,7 @@ To check assembly recovery, trim a shot in a completed film, select **Apply trim
 
 ## Verification
 
-From the repository root, install dependencies and Playwright Chromium, then run the canonical checks. FFmpeg and FFprobe must be on PATH.
+From the repository root, install dependencies and Playwright Chromium, then run the canonical checks. FFmpeg and FFprobe must be on PATH. On Windows, the launcher tests also use PowerShell 7 and Python 3 (`pwsh.exe` and `python` on PATH) to run a temporary generator on an isolated port.
 
 ```powershell
 npm.cmd ci && npx.cmd playwright install chromium && npm.cmd run verify

@@ -31,6 +31,7 @@ export interface KoboldConfiguration {
 
 export interface Configuration {
   portable: string;
+  connected?: boolean;
   environmentOverride?: boolean;
   problem: string;
   models: { file: string; present: boolean }[];

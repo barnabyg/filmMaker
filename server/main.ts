@@ -1,5 +1,6 @@
 import { nativePresets, nativeSize } from "../shared/native.ts";
 import { awaitingDecision } from "../shared/film.ts";
+import { connectOnSave } from "./connect-comfyui.ts";
 import { configuration, saveConfiguration } from "./configuration.ts";
 import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
 import { prepareShots } from "./film-shot.ts";
@@ -163,8 +164,16 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       return json(res, { error: "Use GET or POST" }, 405);
     }
     if (req.method === "GET") return json(res, await configuration());
-    if (req.method === "POST")
-      return json(res, await saveConfiguration((await body(req)).portable));
+    if (req.method === "POST") {
+      const result = await saveConfiguration((await body(req)).portable);
+      try {
+        if (await connectOnSave(result.portable)) result.connected = true;
+      } catch {
+        result.problem =
+          "Folder saved, but ComfyUI could not start. Check the launcher window and save again to retry.";
+      }
+      return json(res, result);
+    }
   }
   if (url.pathname === "/api/installed-loras" && req.method === "GET")
     return json(
