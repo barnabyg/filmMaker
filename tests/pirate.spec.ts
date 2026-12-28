@@ -1,6 +1,9 @@
 import { expect } from "@playwright/test";
 import { writeFileSync } from "node:fs";
-import { runQualification } from "./run-qualification.ts";
+import {
+  qualificationWorkspace,
+  runQualification,
+} from "./run-qualification.ts";
 import { reportPirate } from "../qualification/pirate-report.ts";
 import { assessTimeline, type Evidence } from "../qualification/temporal.ts";
 import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -463,7 +466,8 @@ scored(
     services.reply = piratePlan;
     await movingDraft(generator, 4);
     const ids = ["1798318597505", "1798320946795", "1798377561932"];
-    const parent = info.outputPath("workspace", "projects", "pirate");
+    const root = await qualificationWorkspace(info);
+    const parent = path.join(root, "projects", "pirate");
     await mkdir(parent, { recursive: true });
     const first = path.join(parent, ids[0]);
     await pirateDraft(first, env);
@@ -483,7 +487,7 @@ scored(
         FILMMAKER_VISION_MODEL: observer.model,
         FILMMAKER_VISION_PORT: String(observer.port),
       },
-      info.outputPath("workspace"),
+      root,
     );
     const [folder] = await readdir(output);
     const report = path.join(output, folder);
@@ -498,7 +502,7 @@ scored(
         FILMMAKER_VISION_MODEL: observer.model,
         FILMMAKER_VISION_PORT: String(observer.port),
       },
-      info.outputPath("workspace"),
+      root,
     );
     const [motionFolder] = await readdir(motionOutput);
     const motion = JSON.parse(
