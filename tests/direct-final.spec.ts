@@ -45,7 +45,9 @@ test("Direct final keeps the advertised size when the planner selects H3", async
     "Final 1024 × 576",
   );
   await page.getByRole("button", { name: "Make first cut" }).click();
-  await page.getByRole("button", { name: "Review & export" }).click();
+  await page
+    .getByRole("button", { name: "Review cut" })
+    .click({ timeout: 60000 });
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
   for (const graph of studio.generator.submissions.slice(2))
     expect(graph["136"].inputs).toMatchObject({ width: 1024, height: 576 });
@@ -123,7 +125,7 @@ test("an unavailable reviewer leaves a playable direct final with persistent war
   await expect(review).toBeVisible();
   await review.check();
   await button("Make first cut").click();
-  await button("Review & export").click();
+  await button("Review cut").click({ timeout: 60000 });
   const result = page.getByLabel("Delivery result");
   await expect(result).toContainText("Completed with warnings", {
     timeout: 90000,

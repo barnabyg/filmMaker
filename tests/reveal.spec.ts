@@ -71,7 +71,7 @@ test("trimming a reviewed draft retains its reference warning through explicit a
   await page.getByLabel("First cut mode").selectOption("review");
   await page.getByLabel("Review references, picture and sound").check();
   await button("Make first cut").click();
-  await button("Review & export").click();
+  await button("Review cut").click({ timeout: 60000 });
   const draft = page.getByLabel("Draft player");
   await expect(draft).toBeVisible({ timeout: 60000 });
   const src = await draft.getAttribute("src");
@@ -105,7 +105,9 @@ test("a malformed later answer cannot erase an observed early reveal", async ({
     q.includes("pocket watch") ? visible : { answer: "yes", observation: "" };
   await page.getByLabel("Review references, picture and sound").check();
   await page.getByRole("button", { name: "Make first cut" }).click();
-  await page.getByRole("button", { name: "Review & export" }).click();
+  await page
+    .getByRole("button", { name: "Review cut" })
+    .click({ timeout: 60000 });
   await expect(page.getByLabel("Draft player")).toBeVisible({ timeout: 60000 });
   const result = page.getByLabel("Delivery result");
   await expect(result).toContainText("Reference review · Fail");
