@@ -17,6 +17,8 @@ test("H3 framing stays visual, distinct from speech and reference syntax", () =>
   // Neither ‘follows’ nor the spoken line specifies the camera angle.
   expect(framed("Low")).toMatch(/\[Shot 1\] Low\.\s+A slow pan/);
   expect(framed("Slow pan").match(/slow pan/gi)).toHaveLength(1);
+  draft.description += " The cyclist opens the door wide.";
+  expect(framed("Wide")).toMatch(/\[Shot 1\] Wide\.\s+A slow pan/);
   for (const marker of ["<Subject 3>", "[Shot 2]", "<d>"])
     expect(() => framed(marker)).toThrow(/framing/i);
 });

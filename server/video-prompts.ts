@@ -5,7 +5,7 @@ import {
 } from "../shared/h3.ts";
 import type { Binding } from "../shared/production.ts";
 import type { ImageAsset } from "../shared/opening.ts";
-import { includesPhrase } from "./phrases.ts";
+import { words } from "./phrases.ts";
 
 const markers = [
   "fully_preserved",
@@ -29,8 +29,17 @@ export function withFraming(description: string, framing: string) {
     throw Error(
       "Write framing as plain prose without reference or dialogue tags.",
     );
-  const action = description.replace(/<d>[\s\S]*?<\/d>/gi, "");
-  return includesPhrase(action, framing) ? description : line + description;
+  // Only deduplicate an opening direction. An action such as "opens the
+  // door wide" or a spoken line can contain the same words as the view.
+  const view = words(framing);
+  const opening = words(description.split("<d>")[0]).replace(
+    /^(?:a|an|the) /,
+    "",
+  );
+  const alreadyFramed =
+    description.startsWith(line) ||
+    (view.includes(" ") && `${opening} `.startsWith(`${view} `));
+  return alreadyFramed ? description : line + description;
 }
 
 export const wanGuide = `For Wan use inputs:{"references":[{"role":"Opening image","imageId":"ref1"}]} or inputs:{"references":[]}. Use a plain English prompt string for one continuous silent shot. No reference tokens, section headings, sound or dialogue instructions.
