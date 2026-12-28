@@ -54,7 +54,7 @@ export function automaticImages(board: Storyboard, images: ImageAsset[]) {
   return (
     board.allowImageGeneration ??
     (board.defaults?.profile !== textProfile.id &&
-      images.every((image) => image.generated))
+      images.every((image) => image.generated || image.generatedForTake))
   );
 }
 

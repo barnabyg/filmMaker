@@ -17,12 +17,21 @@ export function imagePath(projectId: string, asset: ImageAsset) {
   );
 }
 export function projectImages(projectId: string): ImageAsset[] {
+  // Combined Wan graphs store the opening under the take ID, including
+  // older renders without the standalone still generator's metadata.
   return db
     .prepare(
-      "SELECT record FROM image_assets WHERE project_id=? ORDER BY rowid",
+      `SELECT a.record, t.id AS generatedForTake
+       FROM image_assets a LEFT JOIN takes t
+         ON t.id=a.id AND t.project_id=a.project_id
+       WHERE a.project_id=? ORDER BY a.rowid`,
     )
     .all(projectId)
-    .map((row) => JSON.parse(String(row.record)));
+    .map((row) => {
+      const image: ImageAsset = JSON.parse(String(row.record));
+      if (row.generatedForTake) image.generatedForTake = true;
+      return image;
+    });
 }
 export async function importImage(
   projectId: string,
