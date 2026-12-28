@@ -5,15 +5,15 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import template from "../profiles/h3-ref2va-v1.json" with { type: "json" };
 import { capturePairs } from "./h3-pairs.ts";
+import { configuredPortable } from "./local-studio.ts";
 
 const backend = "http://127.0.0.1:8189";
-const root = "C:/ai/ComfyUI_windows_portable/ComfyUI/models";
 const hour = 60 * 60 * 1000;
 const gpu = process.env.FILMMAKER_STUDY_GPU ?? "RTX 4090";
 if (gpu !== "RTX 4090" && gpu !== "RTX 3090")
   throw Error("FILMMAKER_STUDY_GPU must be RTX 4090 or RTX 3090.");
 
-async function modelVersions() {
+async function modelVersions(root: string) {
   const versions: Record<string, string> = {};
   const timeout = AbortSignal.timeout(hour);
   for (const file of [
@@ -52,7 +52,8 @@ test(`review H3 draft and final pairs on the dedicated ${gpu}`, async ({
     !system.comfyui_version
   )
     throw Error(`Expected ${gpu} and ComfyUI version information.`);
-  const weights = await modelVersions();
+  const root = path.join(await configuredPortable(), "ComfyUI/models");
+  const weights = await modelVersions(root);
   const queue = await (
     await request.get(`${backend}/queue`, { failOnStatusCode: true })
   ).json();

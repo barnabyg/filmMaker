@@ -290,7 +290,11 @@ export function ConfigurationPage() {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void check(report?.portable && !error ? undefined : folder);
+          void check(
+            report?.environmentOverride || (report?.portable && !error)
+              ? undefined
+              : folder,
+          );
         }}
       >
         <label>
@@ -299,7 +303,7 @@ export function ConfigurationPage() {
             required
             disabled={busy}
             value={folder}
-            placeholder="C:/ComfyUI_windows_portable"
+            readOnly={report?.environmentOverride}
             onChange={(event) => {
               setFolder(event.target.value);
               setReport(undefined);
@@ -308,15 +312,22 @@ export function ConfigurationPage() {
             }}
           />
         </label>
-        <span>
-          Paste the path to the folder containing <code>ComfyUI</code> and{" "}
-          <code>python_embeded</code>. Only use an installation you trust. The
-          Windows launcher runs its Python executable.
-        </span>
+        {report?.environmentOverride ? (
+          <span>
+            Using FILMMAKER_COMFYUI_PORTABLE. Unset it and restart to use the
+            saved folder.
+          </span>
+        ) : (
+          <span>
+            Paste the path to the folder containing <code>ComfyUI</code> and{" "}
+            <code>python_embeded</code>. Only use an installation you trust. The
+            Windows launcher runs its Python executable.
+          </span>
+        )}
         <button disabled={busy} type="submit">
           {busy
             ? "Checking…"
-            : report?.portable && !error
+            : report?.environmentOverride || (report?.portable && !error)
               ? "Check again"
               : "Save and check models"}
         </button>

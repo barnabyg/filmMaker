@@ -1,11 +1,22 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { portable, qwen } from "../server/workstation.ts";
+import { qwen } from "../server/workstation.ts";
+import { configuration } from "../server/configuration.ts";
 import type { PlannerConfiguration } from "../shared/configuration.ts";
 import { get } from "./first-cut.ts";
 
 const backend = "http://127.0.0.1:8189";
 const kobold = { ...qwen, manage: true };
+
+export async function configuredPortable() {
+  const { portable, problem } = await configuration();
+  if (!portable || problem)
+    throw Error(
+      problem ||
+        "Set the ComfyUI portable folder in Configuration before qualifying.",
+    );
+  return portable;
+}
 
 export async function requireManagedPlanner(url: string) {
   const config = await get<PlannerConfiguration>(
@@ -55,7 +66,7 @@ export async function dedicatedGenerator() {
     system: { comfyui_version: system.comfyui_version },
     node: process.version,
     kobold,
-    portable,
+    portable: await configuredPortable(),
   };
 }
 
@@ -65,7 +76,7 @@ export async function prepareLocalLibrary(library: string) {
   for (const [file, value] of [
     ["kobold.json", JSON.stringify(kobold)],
     ["planner.txt", "local"],
-    ["portable.txt", portable],
+    ["portable.txt", await configuredPortable()],
   ]) {
     await writeFile(path.join(config, file), value, { flag: "wx" });
   }
