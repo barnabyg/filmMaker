@@ -33,7 +33,11 @@ import { projectImages } from "./assets.ts";
 import { resolveRuntime } from "../shared/timing.ts";
 import { promoteDraft } from "./promotion.ts";
 
-import { editorialDraft, editorialSettings } from "./editorial.ts";
+import {
+  editorialDraft,
+  editorialSettings,
+  nextDelivery,
+} from "./editorial.ts";
 import { continuationImpacts } from "./continuations.ts";
 import { nativeMediaProblem } from "./media.ts";
 import { assemble } from "./assemble.ts";
@@ -948,6 +952,7 @@ export function assembleBoardEdit(
     settings: current.settings,
     pass: current.pass,
     reviewDraft: current.reviewDraft,
+    delivery: nextDelivery(current),
     target: current.target,
     takeIds: draft.takeIds,
     failedJobId: latest?.status === "failed" ? latest.id : undefined,

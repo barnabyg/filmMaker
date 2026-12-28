@@ -4,7 +4,7 @@ import { availability } from "./automatic.ts";
 import type { Project, Take } from "../shared/types.ts";
 import { selectFinalTakes } from "./final-takes.ts";
 import { checkGraph, inventory, type Inventory } from "./capabilities.ts";
-import { editorialSettings } from "./editorial.ts";
+import { editorialSettings, nextDelivery } from "./editorial.ts";
 import { FilmError, films, startCut } from "./films.ts";
 import { finalGraph, type WorkflowGraph } from "./generator.ts";
 import { checkFiles } from "./production.ts";
@@ -89,11 +89,7 @@ export async function promoteDraft(
       board,
       settings: target,
       approvedDraftId: current.id,
-      delivery: current.delivery && {
-        direct: false,
-        review: current.delivery.review,
-        references: current.delivery.references,
-      },
+      delivery: nextDelivery(current),
       automatic:
         current.automatic && run?.passed
           ? {

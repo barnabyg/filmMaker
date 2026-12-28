@@ -1,5 +1,5 @@
 import { checkTake, inventory } from "./capabilities.ts";
-import { editorialDraft } from "./editorial.ts";
+import { editorialDraft, nextDelivery } from "./editorial.ts";
 import { checkTiming } from "./sound-plan.ts";
 import { editMix } from "./mix.ts";
 import { readStoryboard } from "./storyboard.ts";
@@ -206,6 +206,7 @@ export async function editFilm(
       settings,
       pass: current.pass,
       reviewDraft: current.reviewDraft,
+      delivery: nextDelivery(current),
       target: current.target,
       correctedFrom: current.correctedFrom,
       takeIds,

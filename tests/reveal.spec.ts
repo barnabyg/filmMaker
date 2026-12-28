@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { h3Clip } from "./footage.ts";
 import {
   test,
   plan,
@@ -53,6 +54,45 @@ async function beginAutomatic(page: Page, studio: Studio) {
   await begin(page, studio);
   await page.getByLabel("First cut mode").selectOption("automatic");
 }
+
+test("trimming a reviewed draft retains its reference warning through explicit approval", async ({
+  page,
+  studio,
+}, info) => {
+  await begin(page, studio);
+  const { generator } = studio;
+  await mockDraft(generator);
+  const final = await h3Clip(info.outputPath("final.mp4"), "1024x576", "green");
+  for (const slot of [5, 6]) generator.outputOverrides.set(slot, final);
+  generator.faults.unavailableQueue = true;
+  studio.inspect = (q) => (q.includes("pocket watch") ? visible : lid);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByLabel("First cut mode").selectOption("review");
+  await page.getByLabel("Review references, picture and sound").check();
+  await button("Make first cut").click();
+  await button("Review & export").click();
+  const draft = page.getByLabel("Draft player");
+  await expect(draft).toBeVisible({ timeout: 60000 });
+  const src = await draft.getAttribute("src");
+  await page.getByLabel("Trim end (frames)").fill("1");
+  await button("Apply trims").click();
+  await expect(draft).not.toHaveAttribute("src", src ?? "", { timeout: 30000 });
+  await expect(draft).toBeVisible();
+  await expect(page.getByLabel("Delivery result")).toContainText(
+    "Reference review · Fail",
+  );
+  expect(generator.submissions).toHaveLength(4);
+  await button("Render final").click();
+  const player = page.getByLabel("Film player");
+  await expect(player).toBeVisible({ timeout: 60000 });
+  const result = player.locator("..").getByLabel("Delivery result");
+  await expect(result).toContainText("Reference review · Fail");
+  await expect(result).toContainText("Picture · Inconclusive", {
+    timeout: 60000,
+  });
+  expect(generator.submissions).toHaveLength(6);
+});
 
 for (const uncertain of [false, true]) {
   test(`draft review keeps the original reference and records a ${uncertain ? "possible" : "confirmed"} early reveal`, async ({
