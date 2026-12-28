@@ -17,6 +17,14 @@ export function PlanningImages({
   edit: (board: Storyboard) => void;
   openLibrary: (button: HTMLButtonElement) => void;
 }) {
+  if (!assets.ready)
+    return (
+      <p role="status">
+        {assets.error
+          ? "Reference images unavailable."
+          : "Loading reference images…"}
+      </p>
+    );
   const selected = new Set(
     planningImages(board, assets.images).map((image) => image.id),
   );
@@ -72,7 +80,7 @@ export function PlanningImages({
           </p>
         </>
       )}
-      <label>
+      <label className="image-permission">
         <input
           type="checkbox"
           checked={automaticImages(board, assets.images)}

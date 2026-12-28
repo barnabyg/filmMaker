@@ -660,6 +660,7 @@ export function Storyboard({
   }
   function generationBlocker() {
     if (busy) return busy;
+    if (!assets.ready) return assets.error || "Loading reference images…";
     if (!savedSnapshot) return error || "Loading storyboard.";
     if (draft) return "Restore or discard the storyboard draft.";
     if (proposal) return "Apply or discard the proposed shots.";
@@ -726,7 +727,8 @@ export function Storyboard({
         : issue;
   const separateInspector =
     !shot || (shot.locked && scope.startsWith("scene:"));
-  const disabled = !!busy || !saved || !!draft;
+  const briefDisabled = !!busy || !saved || !!draft;
+  const disabled = briefDisabled || !assets.ready;
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const [createFormat, setCreateFormat] = useState<HTMLDivElement | null>(null);
   const [firstCut, setFirstCut] = useState<HTMLDivElement | null>(null);
@@ -822,6 +824,14 @@ export function Storyboard({
           </button>,
           navigation.librarySlot,
         )}
+      {assets.error && (
+        <p role="alert">
+          {assets.error}{" "}
+          <button type="button" onClick={assets.retry}>
+            Retry loading images
+          </button>
+        </p>
+      )}
       {libraryOpen && (
         <ReferenceLibrary
           endpoint={endpoint}
@@ -894,8 +904,9 @@ export function Storyboard({
       )}
       <div ref={layout} className="production-layout" data-stage={stage}>
         <div hidden={stage !== "Brief"} className="planning-stage">
-          <fieldset disabled={disabled}>
+          <fieldset disabled={briefDisabled}>
             <FilmBrief
+              imagesReady={assets.ready}
               manual={
                 !proposal && !board.shots.length
                   ? returnToStoryboard
@@ -923,17 +934,19 @@ export function Storyboard({
                 />
               }
             >
-              {board.defaults?.profile === h3Profile.id && !proposal && (
-                <ReferenceCreator
-                  board={board}
-                  assets={assets}
-                  endpoint={endpoint}
-                  edit={edit}
-                  creating={operation === "references"}
-                  drafting={operation === "drafting"}
-                  setOperation={setOperation}
-                />
-              )}
+              {assets.ready &&
+                board.defaults?.profile === h3Profile.id &&
+                !proposal && (
+                  <ReferenceCreator
+                    board={board}
+                    assets={assets}
+                    endpoint={endpoint}
+                    edit={edit}
+                    creating={operation === "references"}
+                    drafting={operation === "drafting"}
+                    setOperation={setOperation}
+                  />
+                )}
             </FilmBrief>
           </fieldset>
         </div>
@@ -1379,7 +1392,11 @@ export function Storyboard({
                 board={board}
                 createFormat={createFormat}
                 firstCut={firstCut}
-                automaticImages={automaticImages(board, assets.images)}
+                automaticImages={
+                  assets.ready
+                    ? automaticImages(board, assets.images)
+                    : undefined
+                }
                 planningImageIds={selectedImageIds(board, assets.images)}
                 onImages={refreshImages}
                 onFirstCut={(next, submitted) => {

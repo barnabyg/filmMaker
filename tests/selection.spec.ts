@@ -238,6 +238,58 @@ test("Create plans the workshop from only the selected photographs after reopeni
   expect(sent.at(-1)).toEqual(["Interior.png", "Sarah.png"]);
   expect(studio.generator.submissions).toHaveLength(0);
 });
+test("a delayed or unavailable library cannot overwrite a legacy project's photo selection", async ({
+  page,
+  studio,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Open library").click();
+  await page.getByLabel("Import reference").setInputFiles(photo("legacy.png"));
+  await expect(button("legacy.png")).toBeVisible();
+  await button("Close library").click();
+  let fail!: () => void;
+  const failure = new Promise<void>((resolve) => {
+    fail = resolve;
+  });
+  await page.route(
+    "**/images",
+    async (route) => {
+      await failure;
+      await route.fulfill({ status: 503, json: { error: "Photos offline" } });
+    },
+    { times: 1 },
+  );
+  await page.reload();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 0",
+  );
+  const scenario = page.getByLabel("Scenario");
+  await scenario.fill("A rider arrives.");
+  await expect(button("Save storyboard")).toBeDisabled();
+  await expect(button("Plan shots")).toBeDisabled();
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
+  await expect(button("Render draft")).toBeDisabled();
+  fail();
+  await expect(page.getByRole("alert")).toContainText("Photos offline");
+  await expect(button("Save storyboard")).toBeDisabled();
+  await expect(button("Render draft")).toBeDisabled();
+  await button("Retry loading images").click();
+  await expect(page.getByLabel("Plan with legacy.png")).toBeChecked();
+  await expect(
+    page.getByLabel("Allow automatic image generation"),
+  ).not.toBeChecked();
+  await expect(scenario).toHaveValue("A rider arrives.");
+  await expect(button("Render draft")).toBeEnabled();
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await page.reload();
+  await expect(page.getByLabel("Plan with legacy.png")).toBeChecked();
+  expect(studio.generator.submissions).toHaveLength(0);
+});
+
 test("An empty selection survives reopening and only new Create imports start checked", async ({
   page,
   studio,

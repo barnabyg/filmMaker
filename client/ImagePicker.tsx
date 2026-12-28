@@ -3,27 +3,28 @@ import type { ImageAsset } from "../shared/opening.ts";
 import type { Take } from "../shared/types.ts";
 import { api } from "./api.ts";
 
-export function useProjectImages(
-  projectId: string | undefined,
-  onError: (message: string) => void,
-  takes: Take[],
-) {
+export function useProjectImages(projectId: string | undefined, takes: Take[]) {
   const [images, setImages] = useState<ImageAsset[]>([]);
+  const [loaded, setLoaded] = useState("");
+  const [error, setError] = useState("");
   const endpoint = projectId ? `/api/projects/${projectId}/images` : "";
   useEffect(() => {
-    if (!endpoint) return;
+    if (!endpoint || error) return;
     let active = true;
     void api<ImageAsset[]>(endpoint)
       .then((items) => {
-        if (active) setImages(items);
+        if (active) {
+          setImages(items);
+          setLoaded(endpoint);
+        }
       })
       .catch((error) => {
-        if (active) onError(String(error));
+        if (active) setError(String(error));
       });
     return () => {
       active = false;
     };
-  }, [endpoint, onError]);
+  }, [endpoint, error]);
 
   const available = new Map(images.map((image) => [image.id, image]));
   // The initial library snapshot can predate a finished take. Match the
@@ -39,6 +40,9 @@ export function useProjectImages(
       available.set(openingImage.id, openingImage);
   }
   return {
+    ready: !!endpoint && loaded === endpoint,
+    error,
+    retry: () => setError(""),
     images: [...available.values()],
     endpoint,
     onImport: (asset: ImageAsset) =>

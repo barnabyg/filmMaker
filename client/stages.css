@@ -330,7 +330,12 @@ header nav small:not(:empty) {
 .planning-stage .brief .board-actions label {
   width: auto;
 }
+.planning-images .image-permission {
+  display: flex;
+  align-items: center;
+}
 .planning-images input[type="checkbox"] {
+  flex: none;
   width: auto;
   vertical-align: middle;
   margin-right: 6px;

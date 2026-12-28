@@ -100,7 +100,7 @@ export function FilmStudio({
   board: Storyboard;
   createFormat: HTMLDivElement | null;
   firstCut: HTMLDivElement | null;
-  automaticImages: boolean;
+  automaticImages: boolean | undefined;
   planningImageIds: string[];
   onFirstCut: (saved: Storyboard, submitted?: Storyboard) => void;
   onImages: () => void;
@@ -479,9 +479,11 @@ export function FilmStudio({
             )}
             <p>
               Save the brief and plan shots.{" "}
-              {automaticImages
-                ? "Wan can generate missing portraits, settings or opening frames before video."
-                : "Use selected images only. No new stills."}{" "}
+              {automaticImages === undefined
+                ? "Waiting for reference images."
+                : automaticImages
+                  ? "Wan can generate missing portraits, settings or opening frames before video."
+                  : "Use selected images only. No new stills."}{" "}
               {passes[mode].summary}
             </p>
             <button
@@ -563,11 +565,13 @@ export function FilmStudio({
             )}
             <p>
               No take reuse for a new pass.{" "}
-              {stillCount
-                ? automaticImages
-                  ? `Generate ${stillCount} opening ${stillCount === 1 ? "still" : "stills"}.`
-                  : "Missing opening images. Automatic image generation is off."
-                : "No new stills."}
+              {automaticImages === undefined
+                ? "Waiting for reference images."
+                : stillCount
+                  ? automaticImages
+                    ? `Generate ${stillCount} opening ${stillCount === 1 ? "still" : "stills"}.`
+                    : "Missing opening images. Automatic image generation is off."
+                  : "No new stills."}
             </p>
             {draft && (
               <p>

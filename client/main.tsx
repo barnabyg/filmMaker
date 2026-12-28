@@ -54,7 +54,7 @@ function App() {
   const takeState = useProjectTakes(project?.id, setError);
   const { header, back, jobStatus, ...navigation } = useStages(project?.resume);
   const [operation, setOperation] = useState("");
-  const assets = useProjectImages(project?.id, setError, takeState.takes);
+  const assets = useProjectImages(project?.id, takeState.takes);
   return (
     <>
       <header>

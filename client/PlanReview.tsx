@@ -36,6 +36,7 @@ export function FilmBrief({
   changeProfile,
   children,
   images,
+  imagesReady,
   createFormat,
   manual,
   scenarioRef,
@@ -53,6 +54,7 @@ export function FilmBrief({
   changeProfile: (profile: string) => void;
   children: React.ReactNode;
   images: React.ReactNode;
+  imagesReady: boolean;
   createFormat: Ref<HTMLDivElement>;
   manual?: () => void;
   scenarioRef: Ref<HTMLTextAreaElement>;
@@ -175,7 +177,9 @@ export function FilmBrief({
             <button
               type="button"
               className={reviewing ? undefined : "primary"}
-              disabled={(reviewing && !stale) || !brief.scenario.trim()}
+              disabled={
+                !imagesReady || (reviewing && !stale) || !brief.scenario.trim()
+              }
               onClick={(e) => {
                 planButton.current = e.currentTarget;
                 setGuided(false);
@@ -231,6 +235,7 @@ export function FilmBrief({
             <button
               type="button"
               disabled={
+                !imagesReady ||
                 (reviewing && !stale) ||
                 !brief.scenario.trim() ||
                 !!target.blocker
