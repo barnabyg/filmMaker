@@ -8,7 +8,7 @@ node --input-type=module -e "import {longPrompt} from './tests/long-prompt.ts'; 
 pwsh -File ./scripts/start-studio.ps1
 ```
 
-1. Open [Studio](http://127.0.0.1:4173), create a project and choose **Wan 2.2 · Text to video**. Add three shots. Paste the sample into **Render prompt** for the first two and use **Departure** for the third. Save the storyboard, choose **Generate**, then **Generate film**.
+1. Open [Studio](http://127.0.0.1:4173), create a project and choose **Wan 2.2 · Text to video**. Add three shots. Paste the sample into **Render prompt** for the first two and use **Departure** for the third. Save the storyboard, choose **Render**, then **Generate film**.
 2. While shot 1 renders, press Enter on **View prompt**. Check that **Prompt for shot 1** is expanded and focused. Select text, including the dialogue and the final music section. Expand shot 3 with Space and leave shot 1 open. At 390 × 844, 683 × 384, 1366 × 768 and 1920 × 1080, the Xs should wrap and no horizontal scrolling should be needed.
 3. When shot 2 starts, both prompts should remain open. Press Escape. Focus should return to **Job details**. Play shot 1 from the queue. The job bar should fit on desktop, with vertical scrolling available on small screens.
-4. Edit shot 1 in **Storyboard** without saving. Return to **Generate** and check that **Job details** still shows the original sample under shot 1. After shot 2 finishes, choose **Follow latest** to switch from shot 1 to the latest completed take.
+4. Edit shot 1 in **Storyboard** without saving. Return to **Render** and check that **Job details** still shows the original sample under shot 1. After shot 2 finishes, choose **Follow latest** to switch from shot 1 to the latest completed take.

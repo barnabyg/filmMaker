@@ -89,7 +89,7 @@ test("Direct final keeps the advertised size when the planner selects H3", async
 
 async function prepare(page: Page, studio: Studio) {
   await mockDraft(studio.generator, "1024x576");
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByLabel("Scenario").fill(scenario);
   await page.getByLabel("First cut mode").selectOption("direct");
 }
@@ -110,7 +110,7 @@ test("one brief delivers a direct final after browser closure and restart", asyn
       .poll(() => generator.submissions.length, { timeout: 60000 })
       .toBe(3);
     await studio.restart();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
       "Direct final",
     );
@@ -149,7 +149,7 @@ test("an unavailable reviewer leaves a playable direct final with persistent war
 }) => {
   studio.environment.FILMMAKER_VISION_MODEL = "";
   await expect(
-    page.getByRole("button", { name: "Brief", exact: true }),
+    page.getByRole("button", { name: "Create", exact: true }),
   ).toBeVisible();
   await studio.restart();
   await prepare(page, studio);
@@ -265,7 +265,7 @@ test("cancelling a direct final leaves the second video unsubmitted after restar
   }
   await expect(job).toContainText("Film cancelled", { timeout: 60000 });
   await studio.restart();
-  await button("Generate").click();
+  await button("Render").click();
   await expect(job).toContainText("Direct final · Film cancelled");
   expect(generator.submissions).toHaveLength(3);
 });

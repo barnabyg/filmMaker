@@ -160,6 +160,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Cyclist");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await importReferences(page);
     const submissions: string[] = [];
     page.on("request", (req) => {
@@ -179,6 +180,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
         "A cyclist brakes outside a station, then enters the waiting room.",
       );
     await page.getByLabel("Target runtime").fill("20");
+    await page.getByText("Planning options", { exact: true }).click();
     await page.getByLabel("Visual style").fill("Night photography");
     await page.getByLabel("Supplied dialogue").fill(line);
     expect(calls).toBe(0);
@@ -190,7 +192,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.getByRole("button", { name: "Discard proposal" }).click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("");
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     response = "invalid";
     await plan.press("Enter");
     const failure = page.getByRole("alert").filter({ hasText: /Shot 1/i });
@@ -327,7 +329,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     const generate = page.getByRole("button", { name: "Generate film" });
     await expect(generate).toBeDisabled();
     await expect(generate).toHaveAccessibleDescription(/apply or discard/i);
@@ -359,7 +361,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(
       page.getByRole("status", { name: "Storyboard status" }),
     ).toHaveText(/Saved revision 1/);
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await page.getByRole("button", { name: "Plan shots" }).click();
     await expect(review).toContainText("Pedal past the gate");
     await expect(review).not.toContainText("Replace locked action");
@@ -426,7 +428,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(
       page.getByRole("button", { name: /2\. Brake beside the station/ }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.getByLabel("Supplied dialogue")).toHaveValue(line);
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
@@ -539,6 +541,7 @@ test("switch planners across restarts without sharing credentials or falling bac
     await expect(header).toContainText("Qwen4 loaded");
     await page.getByLabel("Project name").fill("Local film");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     const plan = page.getByRole("button", { name: "Plan shots" });
     await page.getByRole("button", { name: "Plan from a brief" }).click();
     await page.getByLabel("Scenario").fill("A cyclist.");
@@ -551,7 +554,7 @@ test("switch planners across restarts without sharing credentials or falling bac
     expect(requests.some((r) => r.url === "/v1/chat/completions")).toBe(false);
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await plan.click();
     await expect(header).toContainText("Planning shots");
     await expect(header).toContainText("Qwen4-35B");
@@ -667,6 +670,7 @@ test("local planning retries a truncated four-shot H3 proposal with concise desc
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Four shots");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await importReferences(page);
     await page.getByRole("button", { name: "Plan from a brief" }).click();
     await page

@@ -45,7 +45,7 @@ test("H3 retains the planned two-shot and angle change through restart and an ap
   for (const n of [5, 6]) generator.outputOverrides.set(n, final);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Brief").click();
+  await button("Create").click();
   await page
     .getByLabel("Scenario")
     .fill(
@@ -131,7 +131,7 @@ test("Wan takes the view from the opening still and continuation, then composes 
   const video = await wanClip(info.outputPath("draft.mp4"), "512:288");
   for (const n of [2, 3, 4, 5]) generator.outputOverrides.set(n, video);
   await page.getByLabel("Project workflow").selectOption("");
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(

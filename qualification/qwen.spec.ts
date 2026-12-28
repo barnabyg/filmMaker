@@ -22,6 +22,7 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Qwen4 GPU handoff");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Plan from a brief" }).click();
 
@@ -29,7 +30,7 @@ test("a Wan render releases Qwen4 until the next local plan", async ({
     const activity = page.getByRole("status", { name: "Studio status" });
     await expect(activity).toContainText("Local · Qwen4 35B");
     const plan = async () => {
-      await page.getByRole("button", { name: "Brief", exact: true }).click();
+      await page.getByRole("button", { name: "Create", exact: true }).click();
       await page
         .getByLabel("Scenario")
         .fill(

@@ -70,6 +70,7 @@ test("a ship cutaway repairs a generic H3 prompt and renders only the sea refere
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Voyage");
     await button("Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await button("Open library").click();
     for (const [name, file] of [
       ["captain.jpg", "rider.jpg"],

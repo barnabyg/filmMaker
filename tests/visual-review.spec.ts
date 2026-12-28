@@ -72,7 +72,7 @@ async function draft(
   await page.goto(`${url}?project=${id}`);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Generate").click();
+  await button("Render").click();
   await button("Draft only").click();
   await button("Review cut").click({ timeout: 60000 });
   return { button, endpoint };

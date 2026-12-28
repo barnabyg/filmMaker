@@ -86,8 +86,12 @@ const test = base.extend<{ plan: Plan }>({
       await page.goto(studio.url);
       await page.getByLabel("Project name").fill("Continuity");
       await page.getByRole("button", { name: "Create project" }).click();
+      await page
+        .getByRole("button", { name: "Storyboard", exact: true })
+        .click();
       await page.getByLabel("Project workflow").selectOption("wan-text@1");
       await page.getByRole("button", { name: "Plan from a brief" }).click();
+      await page.getByText("Planning options", { exact: true }).click();
       await use(plan);
     } finally {
       await studio.stop();
@@ -334,7 +338,8 @@ test("reverse angle on one shot", async ({ page, plan }) => {
   await update.click();
   await expect(prompt).toHaveValue(/left/);
   await expect(status).toContainText("Workflow ready");
-  await button("Brief").click();
+  await button("Create").click();
+  await page.getByText("Planning options", { exact: true }).click();
   await button("Plan timed beats").click();
   await button("Apply proposal").click();
   await page.getByRole("button", { name: /1\. Cyclist approaches/ }).click();

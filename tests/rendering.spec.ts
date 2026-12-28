@@ -40,8 +40,9 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
       page.getByRole("button", { name, exact: true });
     await page.getByLabel("Project name").fill("Night train");
     await button("Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
-    await button("Generate").click();
+    await button("Render").click();
     await button("Go to storyboard").click();
     for (const prompt of [first, second, "Departure"]) {
       await button("Add shot").click();
@@ -134,7 +135,7 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Edited later");
-    await button("Generate").press("Enter");
+    await button("Render").press("Enter");
     await expect(page.getByLabel("Film job")).toContainText(
       "Unsaved edits excluded",
     );

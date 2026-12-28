@@ -12,7 +12,7 @@ With the [Windows studio prerequisites](../README.md#check-the-studio-prerequisi
 pwsh -File ./scripts/start-studio.ps1 -WithComfyUI
 ```
 
-Open [the studio](http://127.0.0.1:4173), create an empty project, choose **Brief** and enter “A cyclist enters the station and sits on the bench.” Check **First cut mode**. Expect **Automatic** to be disabled with the missing evidence explained. **Draft only** and **Draft and review** remain available. Change the frame rate or aspect ratio and check again. No render is needed for this check. For a single pass, save a storyboard and use **Generate film**.
+Open [the studio](http://127.0.0.1:4173), create an empty project, choose **Create** and enter “A cyclist enters the station and sits on the bench.” Check **First cut mode**. Expect **Automatic** to be disabled with the missing evidence explained. **Draft only** and **Draft and review** remain available. Change the frame rate or aspect ratio and check again. No render is needed for this check. For a single pass, save a storyboard and use **Generate film**.
 
 ## Qualification
 

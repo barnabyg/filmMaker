@@ -52,10 +52,13 @@ const test = base.extend<{ propose: (shots: object[]) => Promise<void> }>({
       await page.goto(studio.url);
       await page.getByLabel("Project name").fill("Cyclist");
       await page.getByRole("button", { name: "Create project" }).click();
+      await page
+        .getByRole("button", { name: "Storyboard", exact: true })
+        .click();
       await page.getByLabel("Project workflow").selectOption("");
       await use(async (shots) => {
         plan = shots;
-        await page.getByRole("button", { name: "Brief", exact: true }).click();
+        await page.getByRole("button", { name: "Create", exact: true }).click();
         await page
           .getByLabel("Scenario")
           .fill("A cyclist arrives at the station.");

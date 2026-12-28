@@ -38,10 +38,11 @@ function watch(request: Parameters<typeof plan>[0]) {
 }
 async function begin(page: Page, studio: Studio) {
   studio.reply = watch;
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByLabel("Scenario").fill(scenario);
 }
 async function propose(page: Page) {
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
 }
@@ -300,7 +301,7 @@ test("Automatic limits a repeated early reveal to one retry across a studio rest
   for (const attempt of [1, 2]) {
     if (attempt === 2) {
       await studio.restart();
-      await button("Brief").click();
+      await button("Create").click();
       await page.getByLabel("First cut mode").selectOption("automatic");
       studio.reply = (req) => (req.stage === "outline" ? {} : watch(req));
     }
@@ -368,7 +369,7 @@ test("a paused Automatic review rechecks the same still after restart and preser
     timeout: 30000,
   });
   await studio.restart();
-  await button("Generate").click();
+  await button("Render").click();
   await expect(job).toContainText(/visibility uncertain/);
   expect(studio.generator.submissions).toHaveLength(2);
   studio.inspect = (q) => (q.includes("pocket watch") ? visible : lid);
@@ -463,7 +464,7 @@ test("Automatic recovery collects the submitted replacement once and screens it 
           ? {}
           : watch(req);
     await studio.restart();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
   } finally {
     generator.release();
   }

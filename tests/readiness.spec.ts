@@ -15,6 +15,7 @@ test("Generate can submit a saved revision without a planner", async ({
     );
     await page.getByLabel("Project name").fill("Departure");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Add first shot" }).click();
     await page.getByLabel("Render prompt", { exact: true }).fill("Red light");
@@ -23,9 +24,9 @@ test("Generate can submit a saved revision without a planner", async ({
       page.getByRole("button", { name, exact: true });
     const generate = button("Generate film");
     for (const stage of [
-      "Brief",
+      "Create",
       "Review & export",
-      "Standalone test render",
+      "Test render",
       "Storyboard",
     ]) {
       await button(stage).click();
@@ -42,7 +43,7 @@ test("Generate can submit a saved revision without a planner", async ({
       "Red light",
     );
     await button("Continue to render").press("Enter");
-    await expect(button("Generate")).toHaveAttribute("aria-current", "step");
+    await expect(button("Render")).toHaveAttribute("aria-current", "step");
     await expect(page.getByLabel("Film summary")).toContainText(
       "Saved revision 1",
     );
@@ -110,7 +111,7 @@ test("export controls explain invalid settings, incomplete shots and pending che
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Night");
     await page.getByRole("button", { name: "Create project" }).click();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     const check = page.getByRole("button", { name: "Check storyboard" });
     await expect(check).toBeDisabled();
     await expect(check).toHaveAccessibleDescription(/add a shot/i);
@@ -125,7 +126,7 @@ test("export controls explain invalid settings, incomplete shots and pending che
       name: "Save storyboard",
     });
     await page.getByRole("button", { name: "Add first shot" }).click();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await expect(generate).toHaveAccessibleDescription(/Shot 1.*prompt/i);
     const details = page.getByRole("button", {
       name: "Generation details",
@@ -145,18 +146,18 @@ test("export controls explain invalid settings, incomplete shots and pending che
       await route.continue();
     });
     await page.getByLabel("Render prompt", { exact: true }).fill("Dusk");
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await expect(generate).toHaveAccessibleDescription(/checking/i);
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(save).toBeEnabled();
     resume();
     await save.click();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await expect(generate).toBeEnabled();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByText("Film format", { exact: true }).click();
     await page.getByLabel("Film frame rate").fill("121");
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await expect(generate).toBeDisabled();
     await expect(generate).toHaveAccessibleDescription(/a whole frame rate/i);
     await page.getByText("Film format", { exact: true }).click();
@@ -183,6 +184,7 @@ test("an export save failure keeps the editable prompt and explains the retry", 
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Platform");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Add first shot" }).click();
     const prompt = page.getByLabel("Render prompt", { exact: true });
@@ -201,7 +203,7 @@ test("an export save failure keeps the editable prompt and explains the retry", 
       name: "Save storyboard",
     });
     await save.click();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     const generate = page.getByRole("button", { name: "Generate film" });
     await expect(generate).toHaveAccessibleDescription(
       /storage is temporarily unavailable.*retry/i,
@@ -232,6 +234,7 @@ test("a generator change discovered at submission can be rechecked after the wor
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Crossing");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Add first shot" }).click();
     await page
@@ -239,7 +242,7 @@ test("a generator change discovered at submission can be rechecked after the wor
       .fill("Empty crossing");
     const controls = page.getByRole("region", { name: "Storyboard controls" });
     await controls.getByRole("button", { name: "Save storyboard" }).click();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     const generate = page.getByRole("button", { name: "Generate film" });
     await expect(generate).toBeEnabled();
     generator.faults.missingNode = "UNETLoader";
@@ -270,7 +273,7 @@ test("a generator change discovered at submission can be rechecked after the wor
     await expect(failure).toBeVisible();
     await expect(prompt).toHaveValue("Edited during submission");
     await expect(prompt).not.toHaveAttribute("aria-invalid", "true");
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await page.getByRole("button", { name: "Check storyboard" }).click();
     await expect(failure).toBeHidden();
     await expect(generate).toHaveAccessibleDescription(/save.*storyboard/i);

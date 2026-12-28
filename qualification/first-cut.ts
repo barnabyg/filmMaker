@@ -50,7 +50,6 @@ export async function firstCut(
     await page.goto(url);
     await page.getByLabel("Project name").fill(name);
     await page.getByRole("button", { name: "Create project" }).click();
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
     await page.getByLabel("Scenario").fill(scenario);
     if (options.runtime !== undefined)
       await page.getByLabel("Target runtime").fill(String(options.runtime));

@@ -101,8 +101,12 @@ const test = base.extend<{ brief: Fixture }>({
       await page.goto(studio.url);
       await page.getByLabel("Project name").fill("A short film");
       await page.getByRole("button", { name: "Create project" }).click();
+      await page
+        .getByRole("button", { name: "Storyboard", exact: true })
+        .click();
       await page.getByLabel("Project workflow").selectOption("wan-text@1");
       await page.getByRole("button", { name: "Plan from a brief" }).click();
+      await page.getByText("Planning options", { exact: true }).click();
       await use(fixture);
     } finally {
       await studio.stop();
@@ -345,12 +349,12 @@ test("fit a 40 s film across H3 groups and repair an action present only in the 
   });
   await expect(button("rider.png")).toBeVisible();
   await button("Close library").click();
-  await button("Generate").click();
+  await button("Render").click();
   const rate = page.getByLabel("Film frame rate");
   if (!(await rate.isVisible()))
     await page.getByText("Film format", { exact: true }).click();
   await rate.fill("24");
-  await button("Brief").click();
+  await button("Create").click();
   const actions = [
     "parks outside",
     "enters the signal box",
@@ -439,7 +443,7 @@ test("fit a 40 s film across H3 groups and repair an action present only in the 
     startFrame: 648,
     endFrame: 960,
   });
-  await button("Brief").click();
+  await button("Create").click();
   await expect(page.getByLabel("Target runtime")).toHaveValue("40");
   expect(submissions).toEqual([]);
 });
@@ -501,7 +505,8 @@ test("retry only a truncated group in a one-minute film and stop on impossible l
   await page
     .getByRole("button", { name: "Lock selected shots", exact: true })
     .click();
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Target runtime").fill("20");
   const before = requests.length;
   await plan.click();
@@ -568,7 +573,8 @@ test("a locked action conflict blocks a replan before any unlocked repairs", asy
   await saveProposal(page);
   await page.getByRole("button", { name: /2\. extends a telescope/ }).click();
   await page.getByRole("button", { name: "Lock shot", exact: true }).click();
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByText("Planning options", { exact: true }).click();
   edited = true;
   await scenario.fill(
     "The captain spots a flag, lowers a telescope and sees a ship.",

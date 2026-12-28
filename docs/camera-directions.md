@@ -13,7 +13,7 @@ pwsh -File ./scripts/start-studio.ps1 -WithComfyUI
 ```
 
 1. In a new project, keep MiniMax H3. Open the library and import `examples/cyclist/rider.jpg` as Character and `examples/cyclist/signal-box.jpg` as Location. Close the library.
-2. In **Brief**, enter “A 20-second film. In a medium side view the cyclist walks up to the workshop desk. Cut to a high-angle close-up of both hands as the cyclist sets down the helmet.” Choose **Plan timed beats** with **Create missing references with Wan** off. Apply the proposal. This checks planning without rendering media.
+2. In **Create**, enter “A 20-second film. In a medium side view the cyclist walks up to the workshop desk. Cut to a high-angle close-up of both hands as the cyclist sets down the helmet.” Open **Planning options** and choose **Plan timed beats** with **Create missing references with Wan** off. Apply the proposal. This checks planning without rendering media.
 3. Select each shot in **Storyboard**. Compare **Framing** under **Advanced shot inputs** with **Render prompt**. Look for the side view and then the high close-up in `detailed_description`, with references numbered in the order shown. Check the actions too. Save and reload to inspect the same inputs again.
 
 filmMaker carries planned framing into new H3 descriptions and Wan text prompts. A Wan opening still generated in the same job shares the video prompt. When an image or continuation is already assigned, inspect the image or source frame for composition and the prompt for movement. A planned still's details should describe the opening view. An angle change usually needs a cut.

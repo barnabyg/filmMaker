@@ -82,7 +82,7 @@ async function savedFilm(
   });
   expect(saved.ok()).toBeTruthy();
   await page.goto(`${url}?project=${id}`);
-  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  await page.getByRole("button", { name: "Render", exact: true }).click();
   return endpoint;
 }
 
@@ -367,7 +367,7 @@ test("failed final submission keeps both cuts and retries just that approved sho
     await button("Review cut").click({ timeout: 60000 });
     const film = page.getByLabel("Film player");
     const previous = await film.getAttribute("src");
-    await button("Generate").click();
+    await button("Render").click();
     await button("Draft only").click();
     await button("Review cut").click({ timeout: 60000 });
     const playing = page.getByLabel("Draft player");
@@ -377,7 +377,7 @@ test("failed final submission keeps both cuts and retries just that approved sho
     );
     await button("Render final").click();
     const data = (await approval).postDataJSON();
-    await button("Generate").click();
+    await button("Render").click();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
       "Generator rejected shot",
       { timeout: 60000 },
@@ -388,7 +388,7 @@ test("failed final submission keeps both cuts and retries just that approved sho
     await button("Review & export").click();
     await expect(film).toHaveAttribute("src", String(previous));
     await expect(playing).toHaveAttribute("src", String(retained));
-    await button("Generate").click();
+    await button("Render").click();
     await button("Retry final").click();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
       "1024 × 576",
@@ -422,7 +422,7 @@ test("failed final submission keeps both cuts and retries just that approved sho
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 2",
     );
-    await button("Generate").click();
+    await button("Render").click();
     await button("Preview corrections").click();
     await expect(
       page.getByLabel("Correction preview").getByRole("listitem"),
@@ -480,7 +480,7 @@ test("draft corrections ignore a reference rename and send changed picture bytes
         ).ok(),
       ).toBeTruthy();
       await page.reload();
-      await button("Generate").click();
+      await button("Render").click();
       await button("Preview corrections").click();
     };
     const board = original.board;
@@ -535,7 +535,7 @@ test("draft corrections ignore a reference rename and send changed picture bytes
       "src",
       `/api/films/${renamed.id}/media`,
     );
-    await button("Generate").click();
+    await button("Render").click();
     await button("Retry draft").click();
     await expect
       .poll(async () => (await current()).board.revision, { timeout: 60000 })
@@ -573,7 +573,7 @@ test("matching draft and final sizes need one pass even after retrying a failed 
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 2",
     );
-    await button("Generate").click();
+    await button("Render").click();
     await expect(page.getByLabel("Film summary")).toContainText("Same size");
     await button("Draft only").click();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
@@ -660,7 +660,7 @@ test("aligned custom H3 targets keep their own aspect ratio and a chosen 16 fps"
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 2",
     );
-    await button("Generate").click();
+    await button("Render").click();
     await button("Draft only").click();
     await button("Review cut").click({ timeout: 60000 });
     await expect
@@ -675,7 +675,7 @@ test("aligned custom H3 targets keep their own aspect ratio and a chosen 16 fps"
       )
       .toEqual([512, 384, 8]);
     await page.reload();
-    await button("Generate").click();
+    await button("Render").click();
     await expect(summary).toContainText("Final 1152 × 864 · 16 fps · 4:3");
     await page.getByText("Film format", { exact: true }).click();
     await page.getByLabel("Width (px)").fill("288");
@@ -810,7 +810,7 @@ test("a legacy mixed film stays playable through a portrait draft and trim", asy
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 2",
     );
-    await button("Generate").click();
+    await button("Render").click();
     const summary = page.getByLabel("Film summary");
     await expect(summary).toContainText("Draft 288 × 512 · 9:16");
     await expect(summary).toContainText("Final 576 × 1024 · 16 fps · 9:16");

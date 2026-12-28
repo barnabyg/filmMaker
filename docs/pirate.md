@@ -20,7 +20,7 @@ Use the workstation prerequisites above. From the repository root in PowerShell 
 ./run.bat -WithReview
 ```
 
-In a new project choose **Plan from a brief**, enter the 20-second scenario below, check **Create missing references with Wan** and choose **Plan timed beats**. This makes stills only. Expect a proposal with the clue before the reveal, or a specific blocking reason. Check the proposed pictures and the direction the captain is facing. A second example is “A courier hands a watchmaker a red box and leaves. The watchmaker opens it and finds a pocket watch.” The watch should stay out of earlier backgrounds.
+In **Create**, enter the 20-second scenario below. Open **Planning options**, check **Create missing references with Wan** and choose **Plan timed beats**. This makes stills only. Expect a proposal with the clue before the reveal, or a specific blocking reason. Check the proposed pictures and the direction the captain is facing. A second example is “A courier hands a watchmaker a red box and leaves. The watchmaker opens it and finds a pocket watch.” The watch should stay out of earlier backgrounds.
 
 [Issue #96](https://github.com/barnabyg/filmMaker/issues/96) covers **Make first cut** and timed proposals with automatic references. The planner recognises common English discovery verbs such as “spots”, “sees” and “finds”. It names one protected discovery and its first permitted shot, then specifies the required action, optional details and viewpoint per shot. The prompt check covers camera direction, subject descriptions, action, background and appended continuity. It allows one correction of affected prompts. Implicit discoveries, multiple independent reveals, other languages and manually edited shots can escape these checks.
 
@@ -58,7 +58,7 @@ The driver selects **Draft and review**, keeps the 20-second default and enters 
 
 > A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.
 
-No references, shot instructions, workflow changes or prompt corrections are supplied. Chrome closes when the job is accepted and reopens to check the same job in **Generate**. The driver checks playback and downloads `draft.mp4` at 512 × 288. Expect **awaiting approval** with no final jobs. Leave the directory untouched if declining or postponing the final.
+No references, shot instructions, workflow changes or prompt corrections are supplied. Chrome closes when the job is accepted and reopens to check the same job in **Render**. The driver checks playback and downloads `draft.mp4` at 512 × 288. Expect **awaiting approval** with no final jobs. Leave the directory untouched if declining or postponing the final.
 
 Watch that file. To approve the expense of a separate 1024 × 576 render of that exact selection, supply the printed study directory to this action.
 

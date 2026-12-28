@@ -7,7 +7,7 @@ test("Automatic explains missing evidence and rejects client qualification befor
   page,
   studio,
 }) => {
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(
     page
       .getByLabel("First cut mode")
@@ -58,7 +58,7 @@ test("Automatic requires the recorded profile, size, rate and calibrated evaluat
       INVALID: invalid,
     });
     await studio.restart();
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     if (invalid) {
       await expect(choice).toBeDisabled();
       await expect(page.getByText(/Automatic unavailable/i)).toBeVisible();
@@ -97,7 +97,7 @@ async function startAutomatic(
   const repairs = draft.filter((d) => d.status === "performance").length;
   for (let n = 3; n <= 7 + repairs; n++)
     studio.generator.outputOverrides.set(n, n <= 4 + repairs ? small : large);
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits on the bench.");

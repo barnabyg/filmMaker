@@ -115,6 +115,7 @@ function deliveryPlan(studio: Studio, insert = false) {
 async function propose(page: Page, scenario = courier) {
   await page.getByRole("button", { name: "Plan from a brief" }).click();
   await page.getByLabel("Scenario").fill(scenario);
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
 }
@@ -254,7 +255,7 @@ test("the selected box, owner and opening state survive a selective repair and f
   const final = await h3Clip(info.outputPath("final.mp4"), "1024x576", "blue");
   for (let i = 5; i <= 13; i++)
     generator.outputOverrides.set(i, i < 10 ? draft : final);
-  await button("Brief").click();
+  await button("Create").click();
   await page.getByLabel("Scenario").fill(courier);
   await button("Make first cut").click();
   await expect(page.getByLabel("Film job", { exact: true })).toContainText(
@@ -534,7 +535,8 @@ test("a locked first appearance anchors the comparison when replanning the revea
           answer: q.includes("contradiction") ? "yes" : "no",
           observation: "A round tin replaces the rectangular box.",
         };
-  await button("Brief").click({ timeout: 15000 });
+  await button("Create").click({ timeout: 15000 });
+  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Create missing references with Wan")
     .check({ timeout: 15000 });

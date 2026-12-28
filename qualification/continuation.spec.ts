@@ -19,6 +19,7 @@ test("two adjacent Wan shots show the cyclist stopping and dismounting at the st
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Station arrival");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     const prompts = [
       "Locked-off wide shot at dusk outside the brick railway station. The cyclist in the yellow raincoat rides the bicycle the last metre toward the green door, squeezes the brakes and comes to a full stop. The front wheel stops turning. The cyclist remains astride the stationary bicycle with one foot on the pavement.",
       "Continuous locked-off wide shot. Begin from this exact view of the stopped cyclist and stationary bicycle beside the green station door. Keeping both hands on the handlebars, the cyclist swings their right leg over the rear wheel, places both feet on the pavement, and stands beside the bicycle. Keep the bicycle stationary throughout the dismount.",

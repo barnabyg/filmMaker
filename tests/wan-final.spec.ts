@@ -42,7 +42,7 @@ const test = base.extend<{
         });
         expect(response.ok(), await response.text()).toBeTruthy();
         await page.reload();
-        await button("Generate").click();
+        await button("Render").click();
       };
       const first = {
         ...blankShot(),

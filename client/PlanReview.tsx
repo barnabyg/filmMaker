@@ -13,6 +13,7 @@ import { h3Profile } from "../shared/h3.ts";
 import { CheckField } from "./CheckField.tsx";
 import {
   takeTiming,
+  planningProfiles,
   shotIssue,
   type Brief,
   type Shot,
@@ -20,6 +21,10 @@ import {
 } from "../shared/storyboard.ts";
 import { type Ref, useEffect, useRef, useState } from "react";
 export function FilmBrief({
+  profile,
+  changeProfile,
+  createFormat,
+  manual,
   scenarioRef,
   firstCut,
   brief,
@@ -29,6 +34,10 @@ export function FilmBrief({
   reviewing,
   error,
 }: {
+  profile: string;
+  changeProfile: (profile: string) => void;
+  createFormat: Ref<HTMLDivElement>;
+  manual?: () => void;
   scenarioRef: Ref<HTMLTextAreaElement>;
   firstCut: Ref<HTMLDivElement>;
   brief: Brief;
@@ -50,7 +59,14 @@ export function FilmBrief({
   }, [error, reviewing]);
   return (
     <section className="production-pane brief">
-      <h2>Film brief</h2>
+      <div className="board-actions">
+        <h2>Film brief</h2>
+        {manual && (
+          <button type="button" onClick={manual}>
+            Build storyboard manually
+          </button>
+        )}
+      </div>
       <div className="shot-fields">
         <label>
           Scenario
@@ -84,25 +100,69 @@ export function FilmBrief({
           </p>
           {target.blocker && <p>{target.blocker}</p>}
         </div>
-        <label>
-          Visual style
-          <textarea
-            value={brief.style}
-            rows={2}
-            maxLength={12000}
-            onChange={(e) => change({ ...brief, style: e.target.value })}
-          />
-        </label>
-        <label>
-          Supplied dialogue
-          <textarea
-            value={brief.dialogue}
-            rows={2}
-            maxLength={12000}
-            onChange={(e) => change({ ...brief, dialogue: e.target.value })}
-          />
-        </label>
       </div>
+      <div ref={createFormat} />
+      <details className="planning-options">
+        <summary>Planning options</summary>
+        <div className="shot-fields">
+          <label>
+            Visual style
+            <textarea
+              value={brief.style}
+              rows={2}
+              maxLength={12000}
+              onChange={(e) => change({ ...brief, style: e.target.value })}
+            />
+          </label>
+          <label>
+            Supplied dialogue
+            <textarea
+              value={brief.dialogue}
+              rows={2}
+              maxLength={12000}
+              onChange={(e) => change({ ...brief, dialogue: e.target.value })}
+            />
+          </label>
+          <label>
+            Planning workflow
+            <select
+              value={profile}
+              onChange={(e) => changeProfile(e.target.value)}
+            >
+              <option value="">
+                Automatic planning · Wan text for manual shots
+              </option>
+              {planningProfiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="board-actions">
+          <button
+            type="button"
+            disabled={reviewing || !brief.scenario.trim() || !!target.blocker}
+            onClick={(e) => {
+              planButton.current = e.currentTarget;
+              setGuided(true);
+              plan(true, prepareReferences);
+            }}
+          >
+            {planning && guided ? "Planning timed beats…" : "Plan timed beats"}
+          </button>
+          <label>
+            <input
+              type="checkbox"
+              checked={prepareReferences}
+              disabled={reviewing}
+              onChange={(e) => setPrepareReferences(e.target.checked)}
+            />
+            Create missing references with Wan when planning timed beats
+          </label>
+        </div>
+      </details>
       {error && (
         <p role="alert">
           {error} Retry with {guided ? "Plan timed beats" : "Plan shots"} or
@@ -122,26 +182,6 @@ export function FilmBrief({
         >
           {planning && !guided ? "Planning shots…" : "Plan shots"}
         </button>
-        <button
-          type="button"
-          disabled={reviewing || !brief.scenario.trim() || !!target.blocker}
-          onClick={(e) => {
-            planButton.current = e.currentTarget;
-            setGuided(true);
-            plan(true, prepareReferences);
-          }}
-        >
-          {planning && guided ? "Planning timed beats…" : "Plan timed beats"}
-        </button>
-        <label>
-          <input
-            type="checkbox"
-            checked={prepareReferences}
-            disabled={reviewing}
-            onChange={(e) => setPrepareReferences(e.target.checked)}
-          />
-          Create missing references with Wan when planning timed beats
-        </label>
       </div>
       {!reviewing && <div ref={firstCut} className="first-cut" />}
     </section>

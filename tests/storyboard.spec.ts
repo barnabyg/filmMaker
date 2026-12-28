@@ -10,6 +10,7 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Night shift");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Storyboard" })).toBeVisible(
       { timeout: 3000 },
     );

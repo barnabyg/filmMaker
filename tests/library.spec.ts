@@ -20,13 +20,13 @@ for (const viewport of [
       const scenario = page.getByLabel("Scenario");
       const trigger = button("References");
       for (const stage of [
-        "Brief",
-        "Generate",
+        "Create",
+        "Render",
         "Review & export",
         "Storyboard",
       ]) {
         await button(stage).click();
-        if (stage === "Brief")
+        if (stage === "Create")
           await scenario.fill("Sarah enters the workshop.");
         await expect(trigger).toBeEnabled();
         await trigger.press("Enter");
@@ -63,7 +63,7 @@ for (const viewport of [
       await expect(local).toBeFocused();
       expect(await local.boundingBox()).toEqual(before);
       await expect(prompt).toHaveValue("Sarah opens the green door.");
-      await button("Brief").click();
+      await button("Create").click();
       await expect(scenario).toHaveValue("Sarah enters the workshop.");
     } finally {
       await studio.stop();
@@ -81,7 +81,7 @@ test("retry one failed photo and reopen an images-only project", async ({
       page.getByRole("button", { name, exact: true });
     await page.getByLabel("Project name").fill("Workshop");
     await button("Create project").click();
-    await button("Brief").click();
+    await button("Create").click();
     await button("References").click();
     await page.route(
       "**/images?name=rider.jpg",

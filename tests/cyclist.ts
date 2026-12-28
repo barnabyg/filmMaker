@@ -8,6 +8,7 @@ export async function planCyclist(page: Page, url: string) {
   await page.goto(url);
   await page.getByLabel("Project name").fill("The signal box");
   await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await page.getByRole("button", { name: "Open library" }).click();
   for (const [name, category, details] of [
     [
@@ -32,6 +33,7 @@ export async function planCyclist(page: Page, url: string) {
   await page.getByRole("button", { name: "Close library" }).click();
   await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Scenario").fill(scenario);
   await page.getByLabel("Target runtime").fill("20");
   await page

@@ -43,6 +43,7 @@ function aspect(size: ExportSettings) {
 export function FilmStudio({
   board,
   firstCut,
+  createFormat,
   onFirstCut,
   onImages,
   setPreset,
@@ -68,6 +69,7 @@ export function FilmStudio({
   saveMessage,
 }: {
   board: Storyboard;
+  createFormat: HTMLDivElement | null;
   firstCut: HTMLDivElement | null;
   onFirstCut: (saved: Storyboard, submitted?: Storyboard) => void;
   onImages: () => void;
@@ -363,6 +365,9 @@ export function FilmStudio({
   );
   return (
     <section aria-label="Film export">
+      {stage === "Brief" &&
+        createFormat &&
+        createPortal(settings, createFormat)}
       {guided &&
         createPortal(
           <>
@@ -376,13 +381,12 @@ export function FilmStudio({
                 Final {outputLabel} · {aspect(output)}
               </output>
             )}
-            {settings}
             {!board.defaults?.profile && (
               <p>
                 The planner may mix workflows.{" "}
                 {direct
                   ? "The displayed size works across all workflows and stays fixed after planning."
-                  : "All shots use the smallest shared preset. Confirm the resulting sizes in Generate."}
+                  : "All shots use the smallest shared preset. Confirm the resulting sizes in Render."}
               </p>
             )}
             <label>
@@ -738,7 +742,7 @@ export function FilmStudio({
               Review affected continuations
             </button>
           )}
-          {stage !== "Generate" && !guided && settings}
+          {stage !== "Generate" && stage !== "Brief" && settings}
           {reviewing && (current || latest?.repair) && (
             <CutRepairs
               undo={() =>

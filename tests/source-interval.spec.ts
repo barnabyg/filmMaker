@@ -19,6 +19,7 @@ test("a five-second shot slides with its sound inside a ten-second take without 
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     await button("Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await button("Add shot").click();
     await page.getByLabel("Render prompt", { exact: true }).fill("Clock ticks");
@@ -176,7 +177,7 @@ test("a five-second shot slides with its sound inside a ten-second take without 
     await expect(offset).toHaveValue("32");
     await expect.poll(displayedFrame).toBe(48);
     expect(generator.submissions).toHaveLength(3);
-    await button("Generate").click();
+    await button("Render").click();
     await page.getByRole("button", { name: /^2\. Clock ticks/ }).click();
     await expect
       .poll(() =>

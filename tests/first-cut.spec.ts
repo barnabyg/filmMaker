@@ -25,7 +25,7 @@ test("Make first cut renders the pirate draft after the filmmaker closes the bro
   await pirateClips(generator);
   const scenario =
     "A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.";
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   const url = page.url();
   await page.getByLabel("Scenario").fill(scenario);
   await expect(page.getByText(/Guided target.*20 s.*scenario/)).toBeVisible();
@@ -104,7 +104,7 @@ test("Make first cut waits for review and promotes the saved draft after restart
   for (const n of [5, 6]) generator.outputOverrides.set(n, final);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Brief").click();
+  await button("Create").click();
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits on the bench.");
@@ -144,7 +144,7 @@ test("Make first cut waits for review and promotes the saved draft after restart
     });
   }
   await expect(page.getByLabel("Draft player")).toBeVisible();
-  await button("Generate").click();
+  await button("Render").click();
   await expect(job).toContainText(/Elapsed.*Peak VRAM · 4 KiB/);
   await button("Job details").click();
   await expect(page.getByRole("dialog")).toContainText(
@@ -217,7 +217,7 @@ test("mixed cyclist first cut retries the failed final source and opens on its d
     await wanClip(info.outputPath("approach.mp4"), "1024:576"),
   );
   await page.getByLabel("Project workflow").selectOption("");
-  await button("Brief").click();
+  await button("Create").click();
   await page
     .getByLabel("Scenario")
     .fill("A cyclist brakes, dismounts and sits on a bench.");
@@ -242,7 +242,7 @@ test("mixed cyclist first cut retries the failed final source and opens on its d
   expect(draft.target).toEqual({ width: 1024, height: 576, fps: 24 });
   expect(submissions).toHaveLength(5);
   await button("Render final").click();
-  await button("Generate").click();
+  await button("Render").click();
   await expect(button("Retry final")).toBeEnabled({ timeout: 60000 });
   const failed = (await state()).latest;
   expect(submissions).toHaveLength(7);
@@ -303,7 +303,7 @@ test("Make first cut keeps the brief, output and completed references when the n
     page.getByRole("button", { name, exact: true });
   generator.faults.rejectSetting = true;
   const scenario = "A cyclist enters the station and sits on the bench.";
-  await button("Brief").click();
+  await button("Create").click();
   await page.getByLabel("Scenario").fill(scenario);
   await page.getByText("Film format", { exact: true }).click();
   await page.getByLabel("Aspect ratio").selectOption("portrait");
@@ -314,16 +314,16 @@ test("Make first cut keeps the brief, output and completed references when the n
   await button("Make first cut").click();
   const job = page.getByLabel("Film job", { exact: true });
   await expect(job).toContainText(
-    /Preparing references.*Setting generation failed.*Brief.*Make first cut/s,
+    /Preparing references.*Setting generation failed.*Create.*Make first cut/s,
     { timeout: 30000 },
   );
   await button("Storyboard").click();
   await button("Open library").click();
   await expect(button("Cyclist")).toBeVisible();
   await studio.restart();
-  await button("Generate").click();
+  await button("Render").click();
   await expect(job).toContainText(/Setting generation failed/);
-  await button("Brief").click();
+  await button("Create").click();
   await expect(page.getByLabel("Scenario")).toHaveValue(scenario);
   await expect(page.getByLabel("First cut settings")).toContainText(
     /Draft 288 × 512.*Final 576 × 1024.*16 fps/,
@@ -350,7 +350,7 @@ test("Make first cut stops for a concurrent locked storyboard without submitting
   generator.faults.holdFirst = true;
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Brief").click();
+  await button("Create").click();
   await page.getByLabel("Scenario").fill("A cyclist arrives.");
   try {
     await button("Make first cut").click();
@@ -362,6 +362,7 @@ test("Make first cut stops for a concurrent locked storyboard without submitting
     await other.goto(page.url());
     const edit = (name: string) =>
       other.getByRole("button", { name, exact: true });
+    await edit("Build storyboard manually").click();
     await edit("Add first shot").click();
     await other
       .getByLabel("Render prompt", { exact: true })
@@ -385,7 +386,7 @@ test("Make first cut stops for a concurrent locked storyboard without submitting
     "Keep my opening.",
   );
   await expect(button("Unlock shot")).toBeVisible();
-  await button("Brief").click();
+  await button("Create").click();
   await expect(button("Make first cut")).toHaveCount(0);
   expect(generator.submissions.every((graph) => !!graph["113"])).toBe(true);
 });
@@ -400,7 +401,7 @@ test("Make first cut recovers the accepted reference after a studio restart with
     page.getByRole("button", { name, exact: true });
   const scenario = "A cyclist enters a station.";
   await mockDraft(generator);
-  await button("Brief").click();
+  await button("Create").click();
   await page.getByLabel("Scenario").fill(scenario);
   try {
     await button("Make first cut").click();
@@ -410,7 +411,7 @@ test("Make first cut recovers the accepted reference after a studio restart with
     studio.reply = (request) =>
       request.stage === "outline" ? {} : plan(request);
     await studio.restart();
-    await button("Generate").click();
+    await button("Render").click();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
       /Preparing references/,
     );
@@ -434,7 +435,7 @@ test("an interrupted legacy reference batch requires review before retry", async
   generator.faults.holdFirst = true;
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Brief").click();
+  await button("Create").click();
   await page.getByLabel("Scenario").fill("A cyclist enters a station.");
   try {
     await button("Make first cut").click();
@@ -451,7 +452,7 @@ test("an interrupted legacy reference batch requires review before retry", async
         db.close();
       }
     });
-    await button("Generate").click();
+    await button("Render").click();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
       "Check ComfyUI for unfinished work",
     );
@@ -470,7 +471,7 @@ test("a lost reference submission can only recheck the original job after restar
   await mockDraft(generator);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Brief").click();
+  await button("Create").click();
   await page.getByLabel("Scenario").fill("A cyclist enters a station.");
   await button("Make first cut").click();
   await expect(page.getByLabel("Film job", { exact: true })).toContainText(
@@ -478,7 +479,7 @@ test("a lost reference submission can only recheck the original job after restar
     { timeout: 30000 },
   );
   await studio.restart();
-  await button("Brief").click();
+  await button("Create").click();
   await expect(button("Make first cut")).toBeDisabled();
   const url = new URL(page.url());
   const endpoint = `${url.origin}/api/projects/${url.searchParams.get("project")}`;
@@ -490,7 +491,7 @@ test("a lost reference submission can only recheck the original job after restar
   );
   expect(duplicate.ok()).toBeFalsy();
   expect(await duplicate.text()).toContain("Recheck");
-  await button("Generate").click();
+  await button("Render").click();
   expect(generator.submissions).toHaveLength(1);
   generator.faults.dropResponse = false;
   generator.faults.revealHistory = true;
@@ -510,7 +511,7 @@ test("pause finishes only the active reference and resumes after restart", async
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const job = page.getByLabel("Film job", { exact: true });
-  await button("Brief").click();
+  await button("Create").click();
   await page.getByLabel("Scenario").fill("A cyclist enters a station.");
   await button("Make first cut").click();
   try {
@@ -521,14 +522,14 @@ test("pause finishes only the active reference and resumes after restart", async
     await button("Pause after active task").click();
     await expect(job).toContainText("Pausing");
     await studio.restart();
-    await button("Generate").click();
+    await button("Render").click();
     await expect(job).toContainText("Pausing");
   } finally {
     generator.releaseFirst();
   }
   await expect(job).toContainText("Paused", { timeout: 30000 });
   await studio.restart();
-  await button("Generate").click();
+  await button("Render").click();
   await expect(job).toContainText("Paused");
   await expect(job).toContainText("1 of 2 references ready");
   expect(generator.submissions).toHaveLength(1);
@@ -547,7 +548,7 @@ test("cancel during a reference survives restart and keeps only the active image
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const job = page.getByLabel("Film job", { exact: true });
-  await button("Brief").click();
+  await button("Create").click();
   await page.getByLabel("Scenario").fill("A cyclist enters a station.");
   await button("Make first cut").click();
   try {
@@ -559,14 +560,14 @@ test("cancel during a reference survives restart and keeps only the active image
     await button("Cancel preparation").click();
     await expect(job).toContainText("Cancelling");
     await studio.restart();
-    await button("Generate").click();
+    await button("Render").click();
     await expect(job).toContainText("Cancelling");
   } finally {
     generator.releaseFirst();
   }
   await expect(job).toContainText("Film cancelled", { timeout: 30000 });
   await studio.restart();
-  await button("Generate").click();
+  await button("Render").click();
   await expect(job).toContainText("Film cancelled");
   await expect(button("Resume film")).toHaveCount(0);
   await button("Storyboard").click();

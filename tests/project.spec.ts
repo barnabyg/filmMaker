@@ -17,8 +17,18 @@ test("a filmmaker can create a project and return to it", async ({
     await expect(
       page.getByRole("heading", { name: "Signal box" }),
     ).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await expect(button("Create")).toHaveAttribute("aria-current", "step");
+    await expect(button("Build storyboard manually")).toBeInViewport({
+      ratio: 1,
+    });
+    await button("Build storyboard manually").click();
+    await expect(button("Add first shot")).toBeFocused();
     await page.goto(studio.url);
     await page.getByRole("link", { name: "Signal box" }).click();
+    await button("Build storyboard manually").click();
     await expect(page.getByLabel("Project workflow")).toHaveValue(
       "h3-ref2va@1",
     );
@@ -30,6 +40,13 @@ test("a filmmaker can create a project and return to it", async ({
     await expect(
       page.getByLabel("Planned workflow").locator("option:checked"),
     ).toHaveText("Inherit · MiniMax H3 · Ref2VA");
+    await page
+      .getByLabel("Render prompt", { exact: true })
+      .fill("Train approaches");
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 1",
+    );
     await openStandaloneTestRender(page);
     await expect(page.getByLabel("Shot prompt")).toBeVisible();
   } finally {
@@ -37,6 +54,52 @@ test("a filmmaker can create a project and return to it", async ({
   }
 });
 
+test("Create saves an unfinished brief before any shots", async ({
+  page,
+}, info) => {
+  const studio = await startStudio(info.outputPath("library"));
+  try {
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Unfinished");
+    await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByLabel("Scenario").fill("Train arrives");
+    await page.getByLabel("Target runtime").fill("20");
+    await expect(page.getByText("Film format", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Visual style")).toBeHidden();
+    await page.getByText("Planning options", { exact: true }).click();
+    await page.getByLabel("Visual style").fill("Noir");
+    await page.getByLabel("Supplied dialogue").fill("Where are we?");
+    await page.getByLabel("Planning workflow").selectOption("wan-text@1");
+    await expect(
+      page.getByRole("button", { name: "Plan timed beats" }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 1",
+    );
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: "Scenario" })).toHaveValue(
+      "Train arrives",
+    );
+    await expect(page.getByLabel("Target runtime")).toHaveValue("20");
+    await page.getByText("Planning options", { exact: true }).click();
+    await expect(page.getByLabel("Visual style")).toHaveValue("Noir");
+    await expect(page.getByLabel("Supplied dialogue")).toHaveValue(
+      "Where are we?",
+    );
+    await expect(page.getByLabel("Planning workflow")).toHaveValue(
+      "wan-text@1",
+    );
+    await page
+      .getByRole("button", { name: "Build storyboard manually" })
+      .click();
+    await expect(page.getByLabel("Project workflow")).toHaveValue("wan-text@1");
+  } finally {
+    await studio.stop();
+  }
+});
 test("deletion protects running jobs and removes only the confirmed project", async ({
   page,
 }, info) => {
@@ -52,6 +115,7 @@ test("deletion protects running jobs and removes only the confirmed project", as
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Outtakes");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     await page.getByLabel("Render prompt", { exact: true }).fill("Red light");

@@ -41,6 +41,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Station");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     const add = page.getByRole("button", { name: "Add shot", exact: true });
     const workflow = page.getByLabel("Planned workflow");
     const prompt = page.getByRole("textbox", {
@@ -82,7 +83,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
     const film = page.getByLabel("Film player");
     await expect(film).toBeVisible({ timeout: 60000 });
     await page
-      .getByRole("button", { name: "Standalone test render", exact: true })
+      .getByRole("button", { name: "Test render", exact: true })
       .click();
     await expect(page.getByText(/Source frame 7 of take/)).toBeVisible();
     await page
@@ -166,6 +167,7 @@ test("a failed source holds its continuation and independent shots can finish", 
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Missing frame");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     for (const [index, prompt] of [
       "Damaged source",
@@ -202,7 +204,7 @@ test("a failed source holds its continuation and independent shots can finish", 
         hasText: /Source take .* is failed. Frame 4 is unavailable/,
       }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await page.getByRole("button", { name: "Job details" }).click();
     const shots = page
       .getByRole("region", { name: "Film job" })

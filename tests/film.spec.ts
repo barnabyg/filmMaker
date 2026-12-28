@@ -24,6 +24,7 @@ async function exportWhileAway(
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Rain and thunder");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     const firstPrompt = pause ? longPrompt : "Silent red light";
     for (const prompt of [firstPrompt, "Blue bell rings"]) {
@@ -52,9 +53,9 @@ async function exportWhileAway(
     await expect(page.getByText("Saved revision 2")).toBeVisible();
     const progress = page.getByRole("region", { name: "Film job" });
     if (pause) {
-      await page.getByRole("button", { name: "Brief", exact: true }).click();
+      await page.getByRole("button", { name: "Create", exact: true }).click();
       const generate = page.getByRole("button", {
-        name: "Generate",
+        name: "Render",
         exact: true,
       });
       await expect(generate).toHaveAccessibleDescription("Rendering 1 of 2");
@@ -122,7 +123,7 @@ async function exportWhileAway(
     if (!pause) {
       await page.reload();
       const generate = page.getByRole("button", {
-        name: "Generate",
+        name: "Render",
         exact: true,
       });
       await expect(generate).toHaveAccessibleDescription("Rendering 1 of 2");
@@ -151,7 +152,7 @@ async function exportWhileAway(
       if (pause) {
         const job = reopened.getByRole("region", { name: "Film job" });
         const generate = reopened.getByRole("button", {
-          name: "Generate",
+          name: "Render",
           exact: true,
         });
         await expect(generate).toHaveAccessibleDescription("Paused", {
@@ -174,6 +175,9 @@ async function exportWhileAway(
           await other.goto(studio.url);
           await other.getByLabel("Project name").fill("Separate project");
           await other.getByRole("button", { name: "Create project" }).click();
+          await other
+            .getByRole("button", { name: "Storyboard", exact: true })
+            .click();
           await other.getByLabel("Project workflow").selectOption("wan-text@1");
           await other
             .getByRole("button", { name: "Add shot", exact: true })
@@ -220,7 +224,7 @@ async function exportWhileAway(
         reopened.getByText(/Cut \d+ · storyboard revision 2/),
       ).toBeVisible({ timeout: 15000 });
       await expect(
-        reopened.getByRole("button", { name: "Generate", exact: true }),
+        reopened.getByRole("button", { name: "Render", exact: true }),
       ).toHaveAccessibleDescription("");
       if (pause) {
         const cut = reopened.getByRole("region", { name: "Cut editor" });
@@ -350,6 +354,7 @@ test("a failed replacement leaves the last verified film playable", async ({
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Revisions");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
     const prompt = page.getByRole("textbox", {
@@ -388,7 +393,7 @@ test("a failed replacement leaves the last verified film playable", async ({
       .click();
     await expect(player).toHaveAttribute("src", original);
     const generate = page.getByRole("button", {
-      name: "Generate",
+      name: "Render",
       exact: true,
     });
     await expect(generate).toHaveAccessibleDescription("Needs attention", {

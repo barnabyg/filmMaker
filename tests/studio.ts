@@ -11,14 +11,14 @@ export function fixtureVision(planner: string) {
 }
 
 export async function generateFilm(page: Page) {
-  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  await page.getByRole("button", { name: "Render", exact: true }).click();
   await page
     .getByRole("button", { name: "Generate film", exact: true })
     .click();
 }
 
 export async function openStandaloneTestRender(page: Page) {
-  await page.getByText("Standalone test render", { exact: true }).click();
+  await page.getByText("Test render", { exact: true }).click();
 }
 
 export async function restartInGenerate(
@@ -32,7 +32,7 @@ export async function restartInGenerate(
   const restarted = await startStudio(library, backend);
   try {
     await page.goto(restarted.url + query);
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     return restarted;
   } catch (error) {
     await restarted.stop();

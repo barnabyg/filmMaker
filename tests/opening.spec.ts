@@ -176,6 +176,7 @@ test("a shot can override a project opening and compare the saved reference with
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     await button("Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await button("Open library").click();
     const upload = page.getByLabel("Import reference");
     await upload.setInputFiles("examples/cyclist/rider.jpg");

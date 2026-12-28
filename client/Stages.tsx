@@ -1,11 +1,20 @@
 import type { Cut } from "../shared/film.ts";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import "./stages.css";
 
 const stages = ["Brief", "Storyboard", "Generate", "Review & export"] as const;
+const labels = {
+  Brief: "Create",
+  Storyboard: "Storyboard",
+  Generate: "Render",
+  "Review & export": "Review & export",
+};
 type Stage = (typeof stages)[number];
 export function useStages() {
-  const [selected, select] = useState<Stage>("Storyboard");
+  const [selected = "Brief", select] = useState<Stage>();
+  const resumeStoryboard = useCallback(() => {
+    select((current) => current ?? "Storyboard");
+  }, []);
   const [testing, setTesting] = useState(false);
   const [cut, setCut] = useState<Cut>();
   const [jobStatus, setJobStatus] = useState("");
@@ -16,12 +25,14 @@ export function useStages() {
     setTesting(false);
   }
   function toggleTest() {
+    select(selected);
     setTesting(!testing);
     if (testing) trigger.current?.focus();
   }
   return {
     stage: testing ? ("Standalone test render" as const) : selected,
     navigate,
+    resumeStoryboard,
     cut,
     setCut,
     jobStatus,
@@ -34,12 +45,12 @@ export function useStages() {
             <button
               key={name}
               type="button"
-              aria-label={name}
+              aria-label={labels[name]}
               aria-describedby={name === "Generate" ? "film-status" : undefined}
               aria-current={!testing && selected === name ? "step" : undefined}
               onClick={() => navigate(name)}
             >
-              {name}
+              {labels[name]}
               {name === "Review & export" && cut && !jobStatus && (
                 <small aria-hidden="true">Cut ready</small>
               )}
@@ -53,18 +64,24 @@ export function useStages() {
           aria-pressed={testing}
           onClick={toggleTest}
         >
-          Standalone test render
+          Test render
         </button>
       </>
     ),
     back: (
       <button type="button" onClick={toggleTest}>
-        Back to {selected}
+        Back to {labels[selected]}
       </button>
     ),
   };
 }
 export type Navigation = Pick<
   ReturnType<typeof useStages>,
-  "stage" | "navigate" | "cut" | "setCut" | "setJobStatus" | "librarySlot"
+  | "resumeStoryboard"
+  | "stage"
+  | "navigate"
+  | "cut"
+  | "setCut"
+  | "setJobStatus"
+  | "librarySlot"
 >;

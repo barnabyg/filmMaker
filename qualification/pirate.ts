@@ -350,7 +350,7 @@ async function retryPrompts(url: string, previous: Cut, timeoutMs?: number) {
   expect(await get<Take[]>(`${project}/takes`)).toEqual([]);
   return withBrowser(async (page) => {
     await page.goto(`${url}?project=${previous.projectId}`);
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.getByLabel("Scenario")).toHaveValue(
       previous.board.brief.scenario,
     );
@@ -450,9 +450,7 @@ async function run(
     if (!draft && !repair) {
       await withBrowser(async (page) => {
         await page.goto(`${app.url}?project=${job.projectId}`);
-        await page
-          .getByRole("button", { name: "Generate", exact: true })
-          .click();
+        await page.getByRole("button", { name: "Render", exact: true }).click();
         await expect(
           page.getByLabel("Film job", { exact: true }),
         ).toBeVisible();

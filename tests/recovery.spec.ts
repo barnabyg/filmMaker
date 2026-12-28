@@ -21,6 +21,7 @@ async function makeFilm(
   await page.goto(url);
   await page.getByLabel("Project name").fill("Restored edit");
   await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await page.getByLabel("Project workflow").selectOption("wan-text@1");
   for (const prompt of prompts) {
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
@@ -47,6 +48,7 @@ test("retry of a failed Same seed retake keeps its generated opening and seed", 
       page.getByRole("button", { name, exact: true }).click();
     await page.getByLabel("Project name").fill("Yellow bicycle");
     await click("Create project");
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-opening@1");
     await click("Add shot");
     await page
@@ -62,7 +64,7 @@ test("retry of a failed Same seed retake keeps its generated opening and seed", 
     await page.getByLabel("Retake seed").selectOption("same");
     generator.outputOverrides.set(2, Buffer.from("broken"));
     await click("Render 1 marked shot");
-    await click("Generate");
+    await click("Render");
     const retry = page.getByRole("button", { name: "Retry film" });
     await expect(retry).toBeEnabled({ timeout: 30000 });
     await retry.click();
@@ -116,7 +118,7 @@ test("retry after automatic reassembly uses the failed replacement's completed t
       .poll(async () => (await state()).current.takeIds, { timeout: 30000 })
       .toEqual([...original.takeIds].reverse());
     await page.reload();
-    await tab("Generate");
+    await tab("Render");
     await expect(retry).toBeEnabled();
     await retry.click();
     await expect(page.getByRole("button", { name: "Review cut" })).toBeVisible({
@@ -286,7 +288,7 @@ test("an unconfirmed submission can be checked again against history without dup
     await expect(recheck).toBeVisible({ timeout: 20000 });
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     const generate = page.getByRole("button", {
-      name: "Generate",
+      name: "Render",
       exact: true,
     });
     await expect(generate).toHaveAccessibleDescription("Needs attention");
@@ -317,7 +319,7 @@ test("an unconfirmed submission can be checked again against history without dup
     );
     generator.faults.revealHistory = true;
     await page.reload();
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(generate).toHaveAccessibleDescription("Needs attention");
     await generate.click();
     const job = page.getByRole("region", { name: "Film job" });
@@ -465,7 +467,7 @@ test("interrupting assembly keeps the complete film playable and publishes the t
       await page.getByLabel("Trim start (frames)").fill("4");
       await page.getByRole("button", { name: "Apply trims" }).click();
       await expect(
-        page.getByRole("button", { name: "Generate", exact: true }),
+        page.getByRole("button", { name: "Render", exact: true }),
       ).toHaveAccessibleDescription("Assembling");
       await killed;
     } finally {

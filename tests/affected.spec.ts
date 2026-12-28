@@ -11,6 +11,7 @@ async function cyclist(page: Page, url: string, extra: Shot[] = []) {
   await page.goto(url);
   await page.getByLabel("Project name").fill("Cyclist at the station");
   await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Add shot", exact: true }),
   ).toBeVisible();
@@ -116,7 +117,7 @@ test("corrections follow the changed source through a chain while protecting loc
       expect(saved.ok()).toBeTruthy();
       board.revision = (await saved.json()).revision;
       await page.reload();
-      await button("Generate").click();
+      await button("Render").click();
       await button("Preview corrections").click();
     }
     await preview();
@@ -203,11 +204,11 @@ test("retry waits for saved edits and rebuilds a changed source and its continua
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Cyclist turns");
-    await tab("Generate");
+    await tab("Render");
     await expect(retry).toBeDisabled();
     await tab("Storyboard");
     await tab("Save storyboard");
-    await tab("Generate");
+    await tab("Render");
     const stale = await page.request.post(`${endpoint}/films`, {
       data: {
         action: "retry",
@@ -317,7 +318,7 @@ test("a cyclist source replacement can keep or rebuild the dismount while the in
     await effects
       .getByRole("button", { name: "Regenerate affected continuations" })
       .click();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await expect(page.getByText(/Film failed · Shot 2/)).toBeVisible({
       timeout: 60000,
     });
@@ -326,7 +327,7 @@ test("a cyclist source replacement can keep or rebuild the dismount while the in
       .click();
     await expect(film).toHaveAttribute("src", previous ?? "");
     expect(await media(previous ?? "")).toEqual(complete);
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await page.getByRole("button", { name: "Retry film" }).click();
     await page
       .getByRole("button", { name: "Review & export", exact: true })
@@ -556,7 +557,7 @@ test("sliding a trimmed source changes only the continuations following its disp
     await expect(effects).toContainText("supplies frame 20");
     generator.outputOverrides.set(5, Buffer.from("failed transfer"));
     await button("Regenerate affected continuations").click();
-    await button("Generate").click();
+    await button("Render").click();
     await expect(button("Retry film")).toBeEnabled({ timeout: 60000 });
     await button("Retry film").click();
     await button("Review & export").click();

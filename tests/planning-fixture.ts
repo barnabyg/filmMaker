@@ -218,6 +218,9 @@ export const test = base.extend<{
       await page.goto(app.url);
       await page.getByLabel("Project name").fill("Arrival");
       await page.getByRole("button", { name: "Create project" }).click();
+      await page
+        .getByRole("button", { name: "Storyboard", exact: true })
+        .click();
       await use(studio);
     } finally {
       services.generator.release();

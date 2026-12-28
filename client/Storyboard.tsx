@@ -171,6 +171,7 @@ export function Storyboard({
     api<Board>(endpoint)
       .then(async (saved) => {
         if (controller.signal.aborted) return;
+        if (saved.shots.length) navigation.resumeStoryboard();
         setBoard(saved);
         setSaved(saved);
         try {
@@ -188,7 +189,7 @@ export function Storyboard({
       .catch((e) => setError(String(e)))
       .finally(() => setOperation("idle"));
     return () => controller.abort();
-  }, [endpoint, draftKey]);
+  }, [endpoint, draftKey, navigation.resumeStoryboard]);
   const index = Math.max(
     0,
     board.shots.findIndex((s) => s.id === selection),
@@ -614,6 +615,7 @@ export function Storyboard({
     !shot || (shot.locked && scope.startsWith("scene:"));
   const disabled = !!busy || !saved || !!draft;
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const [createFormat, setCreateFormat] = useState<HTMLDivElement | null>(null);
   const [firstCut, setFirstCut] = useState<HTMLDivElement | null>(null);
   const showDetails = correction && !disabled && !proposal;
   const checkSummary =
@@ -716,8 +718,8 @@ export function Storyboard({
       {draft && (editing || stage === "Brief") && (
         <section aria-label="Storyboard draft">
           <p aria-live="polite">
-            Unsaved draft based on revision {draft.revision}. Saved revision{" "}
-            {board.revision} is open.
+            Unsaved browser draft based on revision {draft.revision}. Saved
+            revision {board.revision} is open.
           </p>
           {draft.revision !== board.revision && (
             <p>
@@ -747,6 +749,12 @@ export function Storyboard({
         <div hidden={stage !== "Brief"} className="planning-stage">
           <fieldset disabled={disabled}>
             <FilmBrief
+              manual={!board.shots.length ? returnToStoryboard : undefined}
+              createFormat={setCreateFormat}
+              profile={board.defaults?.profile ?? ""}
+              changeProfile={(profile) =>
+                edit({ ...board, defaults: { ...board.defaults, profile } })
+              }
               firstCut={setFirstCut}
               scenarioRef={scenarioRef}
               reviewing={!!proposal}
@@ -1193,6 +1201,7 @@ export function Storyboard({
             <section className="production-pane project-settings">
               <FilmStudio
                 board={board}
+                createFormat={createFormat}
                 firstCut={firstCut}
                 onImages={refreshImages}
                 onFirstCut={(next, submitted) => {

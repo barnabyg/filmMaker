@@ -231,7 +231,7 @@ export function makeFirstCut(
   const target = exportSettings(board, requested, direct);
   const settings = direct ? target : draftFormat(board, target);
   if (!settings || !board.filmPreset)
-    throw new FilmError("Choose a film aspect ratio in Brief.");
+    throw new FilmError("Choose a film aspect ratio in Create.");
   if (automatic) validateCeiling(ceiling);
   const option = automatic
     ? automaticOption(availability(), board, settings, target)
@@ -240,7 +240,7 @@ export function makeFirstCut(
   const { blocker } = resolveRuntime(board.brief);
   if (blocker) throw new FilmError(blocker);
   if (!board.brief.scenario.trim())
-    throw new FilmError("Enter a scenario in Brief.");
+    throw new FilmError("Enter a scenario in Create.");
   const state = startCut(id, () => {
     const saved = readStoryboard(id);
     if (board.shots.length || saved.shots.length)
@@ -419,7 +419,7 @@ function failPreparation(cut: Cut, error: unknown) {
       "The storyboard changed. Reload to view the latest saved revision.";
   else if (!cut.board.shots.length)
     cut.error +=
-      " Return to Brief and choose Make first cut to retry with saved references.";
+      " Return to Create and choose Make first cut to retry with saved references.";
   save(cut);
 }
 
@@ -677,12 +677,12 @@ export function acceptReview(
 export function requireAvailableReferences(projectId: string) {
   if (guidedReference(projectId))
     throw new FilmError(
-      "Recheck the original image in Brief with Create missing references with Wan and Plan timed beats.",
+      "Recheck the original image in Create with Create missing references with Wan and Plan timed beats.",
     );
   const pending = latest(projectId);
   if (pending?.status === "preparing")
     throw new FilmError(
-      "Wait for the current first cut or cancel preparation in Generate.",
+      "Wait for the current first cut or cancel preparation in Render.",
     );
   if (pending?.firstCut?.reference)
     throw new FilmError(

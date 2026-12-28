@@ -14,6 +14,9 @@ const test = base.extend<{ project: Page }>({
         await page.goto(studio.url);
         await page.getByLabel("Project name").fill("Night train");
         await page.getByRole("button", { name: "Create project" }).click();
+        await page
+          .getByRole("button", { name: "Storyboard", exact: true })
+          .click();
         await expect(
           page.getByRole("status", { name: "Storyboard status" }),
         ).toContainText("Saved revision 0");
@@ -62,16 +65,23 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
     "aria-current",
     "step",
   );
-  await stage("Brief").press("Space");
+  await stage("Create").press("Space");
   await expect(scenario).toHaveValue("A passenger boards the night train.");
   await scenario.press("Tab");
   await expect(page.getByLabel("Target runtime")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByText("Film format", { exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByText("Planning options", { exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Visual style")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Supplied dialogue")).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(stage("Plan shots")).toBeFocused();
+  await expect(page.getByLabel("Planning workflow")).toBeFocused();
   expect(requests).toHaveLength(0);
 });
 
@@ -199,7 +209,7 @@ test("on a laptop the prompt, duration and save action stay together while setti
   await expect(
     page.getByLabel("Cut duration (seconds)", { exact: true }),
   ).toBeInViewport({ ratio: 1 });
-  const brief = page.getByRole("button", { name: "Brief", exact: true });
+  const brief = page.getByRole("button", { name: "Create", exact: true });
   const scenario = page.getByLabel("Scenario");
   await brief.click();
   await scenario.fill("Steam rises above the platform.");
@@ -272,9 +282,9 @@ for (const viewport of [
       await expect(status).toHaveText("Unsaved changes");
       await expectWorkspace();
       for (const name of [
-        "Brief",
+        "Create",
         "Review & export",
-        "Standalone test render",
+        "Test render",
         "Storyboard",
       ]) {
         const stage = page.getByRole("button", { name, exact: true });
@@ -287,11 +297,11 @@ for (const viewport of [
             height: document.documentElement.scrollHeight,
           })),
         ).toEqual(viewport);
-        if (name === "Brief")
+        if (name === "Create")
           await expect(
             page.getByRole("button", { name: "Plan shots" }),
           ).toBeInViewport({ ratio: 1 });
-        if (name === "Standalone test render")
+        if (name === "Test render")
           await expect(page.getByLabel("Shot prompt")).toBeInViewport({
             ratio: 1,
           });
@@ -351,7 +361,7 @@ for (const viewport of [
       await expect(page.getByLabel("Shot dialogue")).toBeInViewport({
         ratio: 1,
       });
-      await page.getByText("Standalone test render", { exact: true }).click();
+      await page.getByText("Test render", { exact: true }).click();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(viewport.width);

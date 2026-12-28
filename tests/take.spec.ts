@@ -137,15 +137,13 @@ test("an empty storyboard keeps standalone footage in the take monitor", async (
         .getByRole("region", { name: "Take monitor" })
         .getByLabel("Take player"),
     ).toBeVisible();
-    await page
-      .getByRole("button", { name: "Back to Storyboard" })
-      .press("Enter");
+    await page.getByRole("button", { name: "Back to Create" }).press("Enter");
     await expect(
-      page.getByRole("button", { name: "Standalone test render" }),
+      page.getByRole("button", { name: "Test render" }),
     ).toBeFocused();
     await expect(page.getByLabel("Selected shot preview")).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Add first shot" }),
+      page.getByRole("button", { name: "Build storyboard manually" }),
     ).toBeVisible();
   } finally {
     await studio.stop();

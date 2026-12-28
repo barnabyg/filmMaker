@@ -142,8 +142,8 @@ test("local planning from a single brief without live generation", async ({
         await page.goto(studio.url);
         await page.getByLabel("Project name").fill(`Trial ${i + 1}`);
         await page.getByRole("button", { name: "Create project" }).click();
-        await page.getByRole("button", { name: "Plan from a brief" }).click();
         await page.getByLabel("Scenario").fill(scenario);
+        await page.getByText("Planning options", { exact: true }).click();
         await page.getByLabel("Create missing references with Wan").check();
         const response = page.waitForResponse(
           (r) => r.url().endsWith("/plan"),
