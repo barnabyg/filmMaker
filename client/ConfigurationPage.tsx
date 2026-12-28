@@ -267,7 +267,7 @@ export function ConfigurationPage() {
       );
       setFolder(data.portable);
       setReport(data);
-      if (portable !== undefined) setSaved(true);
+      setSaved(portable !== undefined && !data.problem);
       setError(data.problem);
     } catch (e) {
       setError((e as Error).message);
@@ -318,7 +318,7 @@ export function ConfigurationPage() {
           <span>
             Paste the path to the folder containing <code>ComfyUI</code> and{" "}
             <code>python_embeded</code>. Only use an installation you trust. The
-            Windows launcher runs its Python executable.
+            Windows launcher may start its Python executable when you save.
           </span>
         )}
         <button disabled={busy} type="submit">
@@ -329,10 +329,18 @@ export function ConfigurationPage() {
               : "Save and check models"}
         </button>
       </form>
-      {error && <p role="alert">{error}</p>}
-      {saved && (
+      {busy && folder && (
         <p role="status">
-          Folder saved. Restart run.bat to use this installation.
+          Checking the installation. ComfyUI may take a few minutes to start.
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {saved && report && (
+        <p role="status">
+          Folder saved.{" "}
+          {report?.connected
+            ? "ComfyUI is connected."
+            : "Restart run.bat to use this installation."}
         </p>
       )}
       {models.length > 0 && (

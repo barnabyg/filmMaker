@@ -1,40 +1,13 @@
 #Requires -Version 7.0
-param([string]$NodePath, [int]$StudioPort, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [string]$Reliability, [switch]$Pirate, [string]$ReplayPirate, [switch]$LongFilms)
+param([string]$NodePath, [int]$StudioPort, [int]$GeneratorPort = 8189, [switch]$NoBrowser, [switch]$WithReview, [switch]$CalibrateReview, [string]$ScoreH3Pairs, [string]$Reliability, [switch]$Pirate, [string]$ReplayPirate, [switch]$LongFilms)
 
 $ErrorActionPreference = 'Stop'
 $portable = & $NodePath "$PSScriptRoot/../server/configuration.ts"
 if ($LASTEXITCODE -ne 0) { throw 'Could not read the ComfyUI configuration.' }
-$env:COMFYUI_URL = 'http://127.0.0.1:8189'
+$env:COMFYUI_URL = "http://127.0.0.1:$GeneratorPort"
 $studioUrl = "http://127.0.0.1:$StudioPort"
 
-function Start-ConsoleChild($executable, $directory, [string[]]$arguments) {
-    # Inherit the launcher's console so closing its window also closes both apps.
-    $info = [Diagnostics.ProcessStartInfo]::new($executable)
-    $info.UseShellExecute = $false
-    $info.WorkingDirectory = $directory
-    foreach ($argument in $arguments) { $info.ArgumentList.Add($argument) }
-    [Diagnostics.Process]::Start($info)
-}
-
-function Wait-ForService($process, $url) {
-    $deadline = [DateTime]::UtcNow.AddMinutes(5)
-    while ([DateTime]::UtcNow -lt $deadline) {
-        if ($process.HasExited) { throw "$($url) exited during startup (code $($process.ExitCode))." }
-        try {
-            Invoke-RestMethod -Uri $url -TimeoutSec 3 -NoProxy -ErrorAction Stop | Out-Null
-            return
-        } catch [Microsoft.PowerShell.Commands.HttpResponseException], [System.Net.Http.HttpRequestException], [System.Threading.Tasks.TaskCanceledException] {
-            Start-Sleep -Milliseconds 500
-        }
-    }
-    throw "Timed out waiting for $url."
-}
-
-function Get-ListenerProcess($port) {
-    $connection = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue |
-        Where-Object LocalAddress -in '127.0.0.1', '0.0.0.0', '::' | Select-Object -First 1
-    if ($connection) { Get-Process -Id $connection.OwningProcess -ErrorAction Stop }
-}
+. "$PSScriptRoot/local-services.ps1"
 
 $ownedGenerator = $null
 $studio = $null
@@ -72,26 +45,7 @@ try {
             Write-Warning "Optional review unavailable. $env:FILMMAKER_PIRATE_REVIEW_ERROR"
         }
     }
-    $generator = Get-ListenerProcess 8189
-    if (!$portable -and $generator) {
-        throw 'Stop the existing service on port 8189 before configuring ComfyUI.'
-    }
-    if ($portable) {
-        $python = (Get-Item -LiteralPath "$portable/python_embeded/python.exe").FullName
-        if ($generator) {
-            if ($generator.Path -ne $python) { throw "Port 8189 belongs to another program. Expected $python." }
-            Write-Host 'Using the already-running dedicated ComfyUI.'
-        } else {
-            Write-Host 'Starting the dedicated ComfyUI on port 8189...'
-            $ownedGenerator = Start-ConsoleChild $python $portable @(
-                '-s', 'ComfyUI/main.py', '--windows-standalone-build', '--listen', '127.0.0.1',
-                '--port', '8189', '--disable-auto-launch'
-            )
-            $generator = $ownedGenerator
-        }
-        Wait-ForService $generator "$env:COMFYUI_URL/system_stats"
-        if ((Get-ListenerProcess 8189).Id -ne $generator.Id) { throw 'The ComfyUI listener changed during startup.' }
-    }
+    $ownedGenerator = Start-DedicatedGenerator $portable $GeneratorPort
 
     if ($LongFilms) {
         # Bound the build and runner together, including child studio processes.
@@ -183,6 +137,7 @@ try {
         & "$PSScriptRoot/calibrate-review.ps1" -NodePath $NodePath
         return
     }
+    $env:FILMMAKER_START_COMFYUI = if (!$portable) { '1' } else { $null }
     $studio = Start-ConsoleChild $NodePath (Split-Path $PSScriptRoot -Parent) @('server/main.ts')
     Wait-ForService $studio "$studioUrl/api/projects"
     if ((Get-ListenerProcess $StudioPort).Id -ne $studio.Id) { throw "Another process is using $studioUrl." }
