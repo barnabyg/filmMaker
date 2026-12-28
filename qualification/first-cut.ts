@@ -39,7 +39,7 @@ export async function firstCut(
   url: string,
   name: string,
   scenario: string,
-  mode: string,
+  mode: "Draft for approval" | "Final now",
   options: {
     timeoutMs?: number;
     runtime?: number;
@@ -50,10 +50,10 @@ export async function firstCut(
     await page.goto(url);
     await page.getByLabel("Project name").fill(name);
     await page.getByRole("button", { name: "Create project" }).click();
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
     await page.getByLabel("Scenario").fill(scenario);
     if (options.runtime !== undefined)
       await page.getByLabel("Target runtime").fill(String(options.runtime));
+    await page.getByRole("radio", { name: "Make a first cut" }).check();
     await page.getByLabel("First cut mode").selectOption({ label: mode });
     if (options.format) {
       const { preset, width, height } = options.format;
@@ -63,7 +63,11 @@ export async function firstCut(
         `Final ${width} × ${height}`,
       );
     }
-    return submitFilm(page, "Make first cut", options.timeoutMs);
+    return submitFilm(
+      page,
+      mode === "Final now" ? "Render final now" : "Render draft for approval",
+      options.timeoutMs,
+    );
   });
 }
 

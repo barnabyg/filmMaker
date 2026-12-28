@@ -115,6 +115,7 @@ function deliveryPlan(studio: Studio, insert = false) {
 async function propose(page: Page, scenario = courier) {
   await page.getByRole("button", { name: "Plan from a brief" }).click();
   await page.getByLabel("Scenario").fill(scenario);
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
 }
@@ -127,7 +128,7 @@ test("a handover reuses the exterior across angles, with a separate revealed int
   await propose(page);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await expect(button("Apply proposal")).toBeVisible({ timeout: 15000 });
+  await expect(button("Use this plan")).toBeVisible({ timeout: 15000 });
   const prompts = studio.generator.submissions.map((g) =>
     String(g["5"].inputs.text),
   );
@@ -138,8 +139,7 @@ test("a handover reuses the exterior across angles, with a separate revealed int
   expect(prompts.slice(0, 3).join(" ")).not.toMatch(/watch\b|velvet/i);
   expect(prompts[3]).toContain(exterior);
   expect(prompts[3]).toMatch(/velvet/);
-  await button("Apply proposal").click();
-  await button("Save storyboard").click();
+  await button("Use this plan").click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision 1",
   );
@@ -223,9 +223,9 @@ test("a different box at the reveal cannot be approved by independent still chec
       .getByRole("alert")
       .filter({ hasText: /Red box.*identity|identity.*Red box/i }),
   ).toBeVisible({ timeout: 12000 });
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Use this plan" })).toHaveCount(
+    0,
+  );
 });
 
 test("the selected box, owner and opening state survive a selective repair and final render", async ({
@@ -254,9 +254,10 @@ test("the selected box, owner and opening state survive a selective repair and f
   const final = await h3Clip(info.outputPath("final.mp4"), "1024x576", "blue");
   for (let i = 5; i <= 13; i++)
     generator.outputOverrides.set(i, i < 10 ? draft : final);
-  await button("Brief").click();
+  await button("Create").click();
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("Scenario").fill(courier);
-  await button("Make first cut").click();
+  await button("Render draft").click();
   await expect(page.getByLabel("Film job", { exact: true })).toContainText(
     "Film complete",
     { timeout: 90000 },
@@ -310,9 +311,9 @@ test("a prop insert cannot replace the established scene with future motion in t
     1,
   );
   await propose(page);
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 20000 },
+  );
   const prompts = studio.generator.submissions.map((g) =>
     String(g["5"].inputs.text),
   );
@@ -428,7 +429,7 @@ for (const captain of [false, true]) {
           : "A cyclist parks a bicycle outside, switches on a lamp inside, reads, and returns to the bicycle.",
       );
       await expect(
-        page.getByRole("button", { name: "Apply proposal" }),
+        page.getByRole("button", { name: "Use this plan" }),
       ).toBeVisible({ timeout: 20000 });
       const prompts = studio.generator.submissions.map((g) =>
         String(g["5"].inputs.text),
@@ -503,8 +504,7 @@ test("a locked first appearance anchors the comparison when replanning the revea
   const { shots } = (await (await initial).json()) as Storyboard;
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Apply proposal").click();
-  await button("Save storyboard").click();
+  await button("Use this plan").click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision 1",
   );
@@ -534,7 +534,8 @@ test("a locked first appearance anchors the comparison when replanning the revea
           answer: q.includes("contradiction") ? "yes" : "no",
           observation: "A round tin replaces the rectangular box.",
         };
-  await button("Brief").click({ timeout: 15000 });
+  await button("Create").click({ timeout: 15000 });
+  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Create missing references with Wan")
     .check({ timeout: 15000 });

@@ -21,6 +21,7 @@ async function makeFilm(
   await page.goto(url);
   await page.getByLabel("Project name").fill("Restored edit");
   await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await page.getByLabel("Project workflow").selectOption("wan-text@1");
   for (const prompt of prompts) {
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
@@ -35,6 +36,57 @@ async function makeFilm(
   return new URL(page.url()).search;
 }
 
+test("review offers browser recovery and distinguishes the saved edits from the download", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  try {
+    await makeFilm(page, studio.url);
+    await expect(button("Review cut")).toBeVisible({ timeout: 30000 });
+    await button("Storyboard").click();
+    const prompt = page.getByLabel("Render prompt", { exact: true });
+    await prompt.fill("Steady green light");
+    await page.reload();
+    await expect(button("Review & export")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    await expect(button("Restore draft")).toBeVisible();
+    await button("Restore draft").click();
+    await expect(prompt).toHaveValue("Steady green light");
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    // Choose Review while the storyboard request is still in flight.
+    await page.route(
+      "**/storyboard",
+      async (route) => {
+        await expect(button("Storyboard")).toHaveAttribute(
+          "aria-current",
+          "step",
+        );
+        await button("Review & export").click();
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await page.reload();
+    const selected = page.getByRole("region", { name: "Selected cut" });
+    await expect(selected).toContainText("Revision 2 is not in this download");
+    await expect(
+      selected.getByRole("link", { name: "Download film" }),
+    ).toHaveAttribute("href", "/api/films/1/media");
+    expect(generator.submissions).toHaveLength(1);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+  }
+});
+
 test("retry of a failed Same seed retake keeps its generated opening and seed", async ({
   page,
 }, info) => {
@@ -47,6 +99,7 @@ test("retry of a failed Same seed retake keeps its generated opening and seed", 
       page.getByRole("button", { name, exact: true }).click();
     await page.getByLabel("Project name").fill("Yellow bicycle");
     await click("Create project");
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-opening@1");
     await click("Add shot");
     await page
@@ -62,16 +115,34 @@ test("retry of a failed Same seed retake keeps its generated opening and seed", 
     await page.getByLabel("Retake seed").selectOption("same");
     generator.outputOverrides.set(2, Buffer.from("broken"));
     await click("Render 1 marked shot");
-    await click("Generate");
+    await click("Render");
     const retry = page.getByRole("button", { name: "Retry film" });
     await expect(retry).toBeEnabled({ timeout: 30000 });
+    await page.reload();
+    await expect(retry).toBeEnabled();
+    await click("Create");
+    await expect(
+      page.getByLabel("Allow automatic image generation"),
+    ).toBeChecked();
+    await click("Review & export");
+    await expect(
+      page.getByRole("region", { name: "Selected cut" }),
+    ).toContainText("Job 2 failed");
+    await expect(page.getByLabel("Film player")).toHaveAttribute(
+      "src",
+      "/api/films/1/media",
+    );
+    expect(generator.submissions).toHaveLength(2);
+    await click("Render");
     await retry.click();
     await expect(page.getByRole("region", { name: "Film job" })).toContainText(
       "Retakes ready",
       { timeout: 30000 },
     );
     const [first, failed, retried] = generator.submissions;
+    expect(generator.submissions).toHaveLength(3);
     expect(first["113"]).toBeDefined();
+    expect(retried["113"]).toBeUndefined();
     expect(retried["15"]?.inputs.image).toBe(failed["15"].inputs.image);
     expect(retried["10"].inputs.noise_seed).toBe(
       first["110"].inputs.noise_seed,
@@ -116,7 +187,7 @@ test("retry after automatic reassembly uses the failed replacement's completed t
       .poll(async () => (await state()).current.takeIds, { timeout: 30000 })
       .toEqual([...original.takeIds].reverse());
     await page.reload();
-    await tab("Generate");
+    await tab("Render");
     await expect(retry).toBeEnabled();
     await retry.click();
     await expect(page.getByRole("button", { name: "Review cut" })).toBeVisible({
@@ -202,6 +273,13 @@ test("restart after the generator accepts a shot recovers the queued render and 
   try {
     const project = await makeFilm(page, studio.url);
     await expect.poll(() => generator.submissions.length).toBe(1);
+    await page.goto(studio.url);
+    await expect(page.getByRole("listitem")).toContainText("Rendering");
+    await page.getByRole("link", { name: "Restored edit" }).click();
+    await expect(
+      page.getByRole("region", { name: "Rendering monitor" }),
+    ).toBeVisible();
+    expect(generator.submissions).toHaveLength(1);
     const contender = await startStudio(library, generator.url).catch(
       () => undefined,
     );
@@ -286,7 +364,7 @@ test("an unconfirmed submission can be checked again against history without dup
     await expect(recheck).toBeVisible({ timeout: 20000 });
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     const generate = page.getByRole("button", {
-      name: "Generate",
+      name: "Render",
       exact: true,
     });
     await expect(generate).toHaveAccessibleDescription("Needs attention");
@@ -310,14 +388,14 @@ test("an unconfirmed submission can be checked again against history without dup
       expect(await response.text()).toContain("Recheck");
     }
     await expect(
-      page.getByRole("button", { name: "Generate film", exact: true }),
+      page.getByRole("button", { name: "Render final now", exact: true }),
     ).toBeDisabled();
     await expect(page.getByRole("button", { name: "Retry film" })).toHaveCount(
       0,
     );
     generator.faults.revealHistory = true;
     await page.reload();
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(generate).toHaveAccessibleDescription("Needs attention");
     await generate.click();
     const job = page.getByRole("region", { name: "Film job" });
@@ -465,7 +543,7 @@ test("interrupting assembly keeps the complete film playable and publishes the t
       await page.getByLabel("Trim start (frames)").fill("4");
       await page.getByRole("button", { name: "Apply trims" }).click();
       await expect(
-        page.getByRole("button", { name: "Generate", exact: true }),
+        page.getByRole("button", { name: "Render", exact: true }),
       ).toHaveAccessibleDescription("Assembling");
       await killed;
     } finally {

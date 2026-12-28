@@ -40,8 +40,9 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
       page.getByRole("button", { name, exact: true });
     await page.getByLabel("Project name").fill("Night train");
     await button("Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
-    await button("Generate").click();
+    await button("Render").click();
     await button("Go to storyboard").click();
     for (const prompt of [first, second, "Departure"]) {
       await button("Add shot").click();
@@ -50,8 +51,11 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     await button("Save storyboard").click();
     generator.faults.holdFirst = true;
     generator.faults.holdSecond = true;
-    await button("Continue to generation").click();
-    await button("Generate film").click();
+    await button("Continue to render").click();
+    await expect(
+      page.getByLabel("Film generation", { exact: true }),
+    ).toBeFocused();
+    await button("Render final now").click();
     const monitor = page.getByRole("region", { name: "Rendering monitor" });
     const preview = monitor.getByRole("region", { name: "Shot preview" });
     async function measure() {
@@ -131,8 +135,7 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Edited later");
-    await button("Continue to generation").press("Enter");
-    await expect(monitor).toBeFocused();
+    await button("Render").press("Enter");
     await expect(page.getByLabel("Film job")).toContainText(
       "Unsaved edits excluded",
     );

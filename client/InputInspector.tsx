@@ -1,3 +1,4 @@
+import { h3Profile, swapPictureLabels } from "../shared/h3.ts";
 import { CheckField } from "./CheckField.tsx";
 import { useState } from "react";
 import {
@@ -74,7 +75,44 @@ export function InputInspector({
         p.profile !== undefined ? { profile: p.profile } : { inputs: next },
       );
   }
+  const affected = board.shots.flatMap((current, index) => {
+    if (
+      active === "shot" ||
+      current.inputs?.references ||
+      current.openingImageId
+    )
+      return [];
+    if (
+      active === "scene"
+        ? current.scene !== scene
+        : board.scenes?.[current.scene ?? ""]?.references
+    )
+      return [];
+    return [{ number: index + 1, locked: current.locked }];
+  });
+  const protectedReferences = affected.some((s) => s.locked);
   const references = settings.references ?? [];
+  function reverseInputs() {
+    const next = { ...settings, references: [...references].reverse() };
+    const reorder = (current: Shot) =>
+      effectiveInputs(board, current).profile === h3Profile.id
+        ? { ...current, prompt: swapPictureLabels(current.prompt) }
+        : current;
+    if (active === "shot") {
+      update({ inputs: next, prompt: reorder(shot).prompt });
+      return;
+    }
+    const inheritedBy = new Set(affected.map((s) => s.number));
+    edit({
+      ...board,
+      ...(active === "project"
+        ? { defaults: next }
+        : { scenes: { ...board.scenes, [scene]: next } }),
+      shots: board.shots.map((s, i) =>
+        inheritedBy.has(i + 1) ? reorder(s) : s,
+      ),
+    });
+  }
   const loras = settings.loras ?? [];
   const names = (id: string) =>
     board.library?.[id]?.name ||
@@ -162,8 +200,20 @@ export function InputInspector({
           ))}
         </select>
       </CheckField>
+      {affected.length > 0 && (
+        <small>
+          Reference changes affect {affected.length === 1 ? "shot" : "shots"}{" "}
+          {affected
+            .map((s) => s.number + (s.locked ? " (locked)" : ""))
+            .join(", ")}
+          .
+          {protectedReferences &&
+            " Unlock affected shots before changing defaults."}
+        </small>
+      )}
       <CheckField field="references" label="Reference overrides">
         <select
+          disabled={protectedReferences}
           value={settings.references === undefined ? "inherit" : "custom"}
           onChange={(e) =>
             change({
@@ -187,6 +237,7 @@ export function InputInspector({
               label={`${role} input`}
             >
               <select
+                disabled={protectedReferences}
                 value={references.find((r) => r.role === role)?.imageId ?? ""}
                 onChange={(e) => {
                   const next = references.filter((r) => r.role !== role);
@@ -206,10 +257,11 @@ export function InputInspector({
               </select>
             </CheckField>
           ))}
-          {references.length > 1 && (
+          {references.length === 2 && (
             <button
               type="button"
-              onClick={() => change({ references: [...references].reverse() })}
+              disabled={protectedReferences}
+              onClick={reverseInputs}
             >
               Reverse input order
             </button>

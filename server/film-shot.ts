@@ -2,7 +2,11 @@ import { nativeMediaProblem } from "./media.ts";
 import { isDeepStrictEqual } from "node:util";
 import { existsSync } from "node:fs";
 import { requireContinuity } from "./storyboard.ts";
-import { effectiveInputs, inputTarget } from "../shared/production.ts";
+import {
+  automaticImages,
+  effectiveInputs,
+  inputTarget,
+} from "../shared/production.ts";
 import { openingProfile } from "../shared/opening.ts";
 import type { Shot, Storyboard } from "../shared/storyboard.ts";
 import type { Project, Take } from "../shared/types.ts";
@@ -198,6 +202,16 @@ export async function prepareShots(
       if (compatible && previous) {
         take.openingImage ??= previous.openingImage;
       }
+      if (
+        take.profile === openingProfile.id &&
+        !take.openingImage &&
+        !take.continuation &&
+        !automaticImages(board, images)
+      )
+        throw new InputError(
+          "Choose an opening image. Automatic image generation is off. Import a frame, allow generation in Create or switch to Wan text.",
+          { field: "references" },
+        );
       await checkTake(take, catalog, verified);
       if (
         target &&

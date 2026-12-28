@@ -16,6 +16,7 @@ test("retry only the missing setting after the second still fails", async ({
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     await button("Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await button("Plan from a brief").click();
     await page.getByLabel("Scenario").fill("A rider arrives at the station.");
     await button("Create missing references").click();
@@ -106,6 +107,9 @@ for (const imported of [false, true]) {
       const button = (name: string) =>
         page.getByRole("button", { name, exact: true });
       await button("Create project").click();
+      await page
+        .getByRole("button", { name: "Storyboard", exact: true })
+        .click();
       await expect(page.getByLabel("Project workflow")).toHaveValue(
         "h3-ref2va@1",
       );
@@ -122,6 +126,7 @@ for (const imported of [false, true]) {
       await page
         .getByLabel("Scenario")
         .fill("A cyclist approaches a signal box.");
+      await page.getByText("Planning options", { exact: true }).click();
       await page.getByLabel("Visual style").fill("Watercolour");
       const plan = button("Plan shots");
       const position = await plan.boundingBox();
@@ -271,7 +276,7 @@ for (const imported of [false, true]) {
         { role: "Setting", imageId: images[imported ? 0 : 1].id },
       ]);
       await page.reload();
-      await button("Open library").click();
+      await button("References").click();
       await expect(button("Character reference.png")).toBeVisible();
       await expect(
         button(imported ? "signal-box.jpg" : "Setting reference.png"),

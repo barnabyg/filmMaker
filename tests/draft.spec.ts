@@ -25,6 +25,7 @@ const test = base.extend({
 async function createProject(page: Page, name: string) {
   await page.getByLabel("Project name").fill(name);
   await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 0",
   );
@@ -45,7 +46,7 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",
   );
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByLabel("Scenario").fill("Last train of the night");
   await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await page.getByText("Advanced shot inputs", { exact: true }).click();
@@ -74,9 +75,9 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
   ).toBeVisible();
   const restore = page.getByRole("button", { name: "Restore draft" });
   await expect(restore).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "Generate", exact: true }).click();
-  await expect(restore).toBeHidden();
-  const generate = page.getByRole("button", { name: "Generate film" });
+  await page.getByRole("button", { name: "Render", exact: true }).click();
+  await expect(restore).toBeVisible();
+  const generate = page.getByRole("button", { name: "Render final now" });
   await expect(generate).toBeDisabled();
   await expect(generate).toHaveAccessibleDescription(/restore or discard/i);
   await page.getByRole("button", { name: "Go to storyboard" }).press("Enter");
@@ -103,7 +104,7 @@ test("restoring a draft recovers shot order, prompts, brief and inherited settin
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
     "Dark ticket office",
   );
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByLabel("Scenario")).toHaveValue(
     "Last train of the night",
   );

@@ -7,7 +7,8 @@ test("Automatic explains missing evidence and rejects client qualification befor
   page,
   studio,
 }) => {
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await expect(
     page
       .getByLabel("First cut mode")
@@ -58,7 +59,8 @@ test("Automatic requires the recorded profile, size, rate and calibrated evaluat
       INVALID: invalid,
     });
     await studio.restart();
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await page.getByRole("radio", { name: "Make a first cut" }).check();
     if (invalid) {
       await expect(choice).toBeDisabled();
       await expect(page.getByText(/Automatic unavailable/i)).toBeVisible();
@@ -97,14 +99,17 @@ async function startAutomatic(
   const repairs = draft.filter((d) => d.status === "performance").length;
   for (let n = 3; n <= 7 + repairs; n++)
     studio.generator.outputOverrides.set(n, n <= 4 + repairs ? small : large);
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits on the bench.");
   await page.getByLabel("First cut mode").selectOption("automatic");
   await expect(page.getByLabel("Extra video render limit")).toBeVisible();
   await page.getByLabel("Extra video render limit").fill(String(limit));
-  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page
+    .getByRole("button", { name: "Start automatic review and repair" })
+    .click();
 }
 
 test("Automatic checks both passes and publishes one verified final with the selected draft seeds", async ({

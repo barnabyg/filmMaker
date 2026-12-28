@@ -109,12 +109,12 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
                   prompt:
                     i === 2 ? "Go" : "A distant train approaches. ".repeat(100),
                 }),
-                ...(i === 1 && {
+                ...(i < 2 && {
                   profile: "h3-ref2va@1",
                   inputs: null,
                   prompt: {
                     ...cyclistPrompt("ref1", "ref2"),
-                    description: longDescription,
+                    ...(i === 1 && { description: longDescription }),
                   },
                 }),
                 dialogue: i === 29 ? "The last line." : "",
@@ -160,6 +160,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Cyclist");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await importReferences(page);
     const submissions: string[] = [];
     page.on("request", (req) => {
@@ -179,10 +180,13 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
         "A cyclist brakes outside a station, then enters the waiting room.",
       );
     await page.getByLabel("Target runtime").fill("20");
+    await page.getByText("Planning options", { exact: true }).click();
     await page.getByLabel("Visual style").fill("Night photography");
     await page.getByLabel("Supplied dialogue").fill(line);
     expect(calls).toBe(0);
-    const plan = page.getByRole("button", { name: "Plan shots" });
+    const plan = page.getByRole("button", {
+      name: /^(Plan shots|Propose changes)$/,
+    });
     await plan.click();
     await expect(
       page.getByRole("region", { name: "Proposed changes" }),
@@ -190,7 +194,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page.getByRole("button", { name: "Discard proposal" }).click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("");
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     response = "invalid";
     await plan.press("Enter");
     const failure = page.getByRole("alert").filter({ hasText: /Shot 1/i });
@@ -203,7 +207,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await plan.press("Enter");
     const review = page.getByRole("region", { name: "Proposed changes" });
     const changes = review.getByRole("region", { name: "Shot changes" });
-    const apply = review.getByRole("button", { name: "Apply proposal" });
+    const apply = review.getByRole("button", { name: "Use this plan" });
     const discard = review.getByRole("button", { name: "Discard proposal" });
     await expect(changes).toBeFocused();
     for (const { width, height } of promptViewports) {
@@ -323,12 +327,12 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       "Use rider portrait and station interior references",
     );
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
-    await expect(review).toBeHidden();
+    await expect(review).toBeVisible();
     await page
       .getByRole("button", { name: "Review & export", exact: true })
       .click();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
-    const generate = page.getByRole("button", { name: "Generate film" });
+    await page.getByRole("button", { name: "Render", exact: true }).click();
+    const generate = page.getByRole("button", { name: "Render final now" });
     await expect(generate).toBeDisabled();
     await expect(generate).toHaveAccessibleDescription(/apply or discard/i);
     await page.getByRole("button", { name: "Review proposal" }).press("Enter");
@@ -346,9 +350,9 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       actions[0],
     );
     await expect(page.getByLabel("Storyboard status")).toHaveText(
-      "Unsaved changes",
+      "Saved revision 1",
     );
-    expect(submissions).toEqual([]);
+    expect(submissions).toEqual([expect.stringMatching(/\/storyboard$/)]);
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
     await page.getByText("Advanced shot inputs", { exact: true }).click();
     await expect(page.getByLabel("Shot dialogue")).toHaveValue(line);
@@ -358,9 +362,9 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       .click();
     await expect(
       page.getByRole("status", { name: "Storyboard status" }),
-    ).toHaveText(/Saved revision 1/);
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
-    await page.getByRole("button", { name: "Plan shots" }).click();
+    ).toHaveText(/Saved revision 2/);
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await page.getByRole("button", { name: "Propose changes" }).click();
     await expect(review).toContainText("Pedal past the gate");
     await expect(review).not.toContainText("Replace locked action");
     await expect(review).toContainText("Coast to the door");
@@ -401,16 +405,21 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(changes).toContainText(
       "Remove shot 2 · Brake beside the station",
     );
-    await expect(changes.getByRole("button")).toHaveCount(0);
     await expect(
-      review.getByRole("button", { name: "Expand all prompts" }),
-    ).toHaveCount(0);
+      changes.getByRole("button", { name: "Edit shot 2" }),
+    ).toBeEnabled();
+    const expandRetained = review.getByRole("button", {
+      name: "Expand all prompts",
+    });
+    await expect(expandRetained).toBeEnabled();
+    await expandRetained.click();
+    await expect(changes.getByLabel("Proposed prompt")).toHaveCount(2);
     await discard.click();
     planner.close();
     await once(planner, "close");
     await plan.press("Enter");
     await expect(
-      page.getByRole("alert").filter({ hasText: "Retry with Plan shots" }),
+      page.getByRole("alert").filter({ hasText: "Retry with Propose changes" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page
@@ -426,7 +435,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(
       page.getByRole("button", { name: /2\. Brake beside the station/ }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.getByLabel("Supplied dialogue")).toHaveValue(line);
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
@@ -539,6 +548,7 @@ test("switch planners across restarts without sharing credentials or falling bac
     await expect(header).toContainText("Qwen4 loaded");
     await page.getByLabel("Project name").fill("Local film");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     const plan = page.getByRole("button", { name: "Plan shots" });
     await page.getByRole("button", { name: "Plan from a brief" }).click();
     await page.getByLabel("Scenario").fill("A cyclist.");
@@ -551,7 +561,7 @@ test("switch planners across restarts without sharing credentials or falling bac
     expect(requests.some((r) => r.url === "/v1/chat/completions")).toBe(false);
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await plan.click();
     await expect(header).toContainText("Planning shots");
     await expect(header).toContainText("Qwen4-35B");
@@ -667,6 +677,7 @@ test("local planning retries a truncated four-shot H3 proposal with concise desc
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Four shots");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await importReferences(page);
     await page.getByRole("button", { name: "Plan from a brief" }).click();
     await page

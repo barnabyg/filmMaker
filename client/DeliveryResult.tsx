@@ -1,9 +1,19 @@
 import type { Advice, Cut } from "../shared/film.ts";
 import { verdictLabels } from "../shared/review-score.ts";
 
-export function DeliveryResult({ cut }: { cut: Cut }) {
+export function DeliveryResult({
+  cut,
+}: {
+  cut: Pick<Cut, "delivery" | "status" | "media">;
+}) {
   const delivery = cut.delivery;
-  if (!delivery) return null;
+  if (!delivery)
+    return cut.status === "ready" ? (
+      <p className="readout">
+        {cut.media?.frames ? `${cut.media.frames} frames · ` : ""}
+        No technical report saved · Optional review history unavailable
+      </p>
+    ) : null;
   const { references, picture, sound, review } = delivery;
   const ready = cut.status === "ready" && cut.media;
   const failed = cut.status === "failed";

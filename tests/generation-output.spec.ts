@@ -14,6 +14,7 @@ test("Generate summarises the draft and submits the shared output for the saved 
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Night train");
     await button("Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     for (const prompt of ["A signal turns green", "The train leaves"]) {
       await button("Add shot").click();
@@ -24,17 +25,20 @@ test("Generate summarises the draft and submits the shared output for the saved 
       "Saved revision 1",
     );
     await page.setViewportSize({ width: 360, height: 740 });
-    await button("Generate").press("Enter");
+    await button("Render").press("Enter");
     const summary = page.getByRole("region", { name: "Film summary" });
     await expect(summary).toContainText("Night train");
     await expect(summary).toContainText("Saved revision 1");
     await expect(summary).toContainText("2 shots · 2 s");
     await expect(summary).toContainText("512 × 288 · 16 fps");
+    await expect(summary).toContainText("No new stills");
+    await expect(summary).toContainText("No take reuse");
+    await expect(summary).toContainText("full render cost");
     await button("Storyboard").click();
     await page
       .getByLabel("Cut duration (seconds)", { exact: true })
       .fill("0.75");
-    await button("Generate").click();
+    await button("Render").click();
     await expect(summary).toContainText("Unsaved draft");
     await expect(summary).toContainText("Saved revision 1");
     await expect(summary).toContainText("2 shots · 1.75 s");
@@ -62,25 +66,25 @@ test("Generate summarises the draft and submits the shared output for the saved 
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 2",
     );
-    await button("Generate").click();
+    await button("Render").click();
     await expect(summary).not.toContainText("Unsaved draft");
     await expect(summary).toContainText("Saved revision 2");
     await expect(summary).toContainText("288 × 512 · 32 fps");
-    await expect(button("Generate film")).toBeEnabled();
-    await button("Generate film").press("Enter");
+    await expect(button("Render final now")).toBeEnabled();
+    await button("Render final now").press("Enter");
     await button("Review & export").click();
     const cut = page.getByText(
       /Cut \d+ · storyboard revision 2 · 288 × 512 · 32 fps/,
     );
     await expect(cut).toBeVisible({ timeout: 60000 });
     await page.reload();
-    await button("Generate").click();
+    await button("Render").click();
     await expect(button("Prepare another run")).toBeVisible();
     await button("Prepare another run").press("Enter");
     await expect(
       page.getByRole("region", { name: "Film generation" }),
     ).toBeFocused();
-    await expect(button("Generate film")).toBeInViewport();
+    await expect(button("Render final now")).toBeInViewport();
     await expect(summary).toContainText("288 × 512 · 32 fps");
     await page.getByText("Film format", { exact: true }).click();
     await rate.fill("25");

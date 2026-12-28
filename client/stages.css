@@ -16,7 +16,12 @@
   gap: 16px;
   align-items: start;
 }
-.planning-stage .plan-review {
+.proposal-stage {
+  grid-column: 1 / -1;
+  min-height: 0;
+  min-width: 0;
+}
+.proposal-stage .plan-review {
   display: grid;
   grid-template-rows: auto auto auto minmax(0, 1fr);
   margin: 0;
@@ -33,13 +38,36 @@
 .plan-review .board-actions {
   margin: 0 0 12px;
 }
+.unused-images {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border-left: 3px solid #ffda99;
+  background: #282923;
+  margin-block: 8px;
+}
+.unused-images label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.plan-review .shot-fields {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 12px;
+}
+.plan-review label {
+  min-width: 0;
+}
 .shot-changes {
   overflow: auto;
   padding-inline: 8px;
   background: #11181c;
   border-radius: 4px;
 }
-.shot-changes ol {
+.plan-review .shot-changes ol {
   padding: 0;
   list-style: none;
 }
@@ -124,9 +152,15 @@
 .planning-stage .shot-fields {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
-.brief .shot-fields > :first-child,
+.brief > .shot-fields > :first-child,
 .brief-runtime {
   grid-column: 1 / -1;
+}
+.planning-options {
+  width: 100%;
+}
+.planning-options > div {
+  margin-top: 12px;
 }
 .brief-runtime label {
   display: flex;
@@ -135,6 +169,15 @@
 }
 .brief-runtime input[type="number"] {
   width: 7rem;
+}
+.brief .board-actions input[type="radio"] {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: #98e3cb;
+}
+.brief .board-actions legend {
+  margin-bottom: 8px;
 }
 .first-cut {
   display: grid;
@@ -165,7 +208,7 @@
 .production-tools > fieldset:first-child:not([hidden]) {
   margin-bottom: 16px;
 }
-header nav + button {
+.library-slot {
   margin-left: auto;
 }
 header nav {
@@ -205,11 +248,8 @@ header nav small:not(:empty) {
     grid-template-columns: minmax(0, 1.85fr) minmax(22rem, 1fr);
   }
 
-  .planning-stage > fieldset:has(.reference-creator) {
+  .planning-stage > fieldset {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .planning-stage > fieldset:has(.plan-review) {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
 }
 @media (min-width: 560px) {
@@ -226,14 +266,14 @@ header nav small:not(:empty) {
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
   }
-  .planning-stage .plan-review {
+  .proposal-stage .plan-review {
     height: 100%;
   }
-  .planning-stage .shot-fields:has(textarea) {
+  .planning-stage .brief > .shot-fields {
     flex: 1 1 0;
   }
-  .planning-stage .brief .shot-fields {
-    grid-template-rows: 1fr auto 1fr;
+  .planning-stage .brief > .shot-fields {
+    grid-template-rows: 1fr auto;
   }
   .planning-stage label:has(textarea) {
     grid-template-rows: auto minmax(4rem, 1fr);
@@ -244,7 +284,59 @@ header nav small:not(:empty) {
   }
 }
 @media (max-width: 959px) {
-  header nav + button {
+  .library-slot {
     margin-left: 0;
   }
+}
+.planning-side {
+  scroll-padding-block: 16px;
+  min-width: 0;
+  overflow: auto;
+}
+.planning-stage .board-actions {
+  margin-block: 0;
+}
+.planning-images {
+  width: 100%;
+}
+.planning-side > .planning-images {
+  margin-bottom: 16px;
+}
+.planning-side .production-pane {
+  align-items: stretch;
+}
+.planning-strip {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 6px 0;
+}
+.planning-strip label {
+  flex: 0 0 8rem;
+  cursor: pointer;
+}
+.planning-strip img {
+  width: 100%;
+  height: 4rem;
+  object-fit: contain;
+  background: #11181c;
+}
+.planning-strip span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.planning-stage .brief .board-actions label {
+  width: auto;
+}
+.planning-images .image-permission {
+  display: flex;
+  align-items: center;
+}
+.planning-images input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  vertical-align: middle;
+  margin-right: 6px;
 }

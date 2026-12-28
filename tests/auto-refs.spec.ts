@@ -35,10 +35,11 @@ test("repair a missing first location before creating the planned references", a
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits down.");
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
+    page.getByRole("button", { name: "Use this plan" }),
   ).toBeVisible();
   expect(outlines).toBe(2);
   expect(studio.generator.submissions).toHaveLength(2);
@@ -95,10 +96,11 @@ test("a new film keeps one portrait across gestures and cuts until a costume cha
   await page
     .getByLabel("Scenario")
     .fill("A cyclist sits down, removes a coat and waves.");
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
+    page.getByRole("button", { name: "Use this plan" }),
   ).toBeVisible();
   expect(ids).toHaveLength(4);
   expect(ids).not.toContain("");
@@ -112,11 +114,12 @@ async function planStation(page: Page) {
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits on a bench.");
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 10000 },
+  );
 }
 
 test("keep an explicitly assigned setting when the generated description omits only its label", async ({
@@ -179,6 +182,7 @@ test("stop an impossible H3 assignment before spending time generating images", 
   studio.reply = (req) => plan(req, outline);
   await page.getByRole("button", { name: "Plan from a brief" }).click();
   await page.getByLabel("Scenario").fill("The cyclist meets the porter.");
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(
@@ -200,14 +204,15 @@ test("reject a prompt that quietly assigns a different picture", async ({
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits down.");
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: /Shot 2.*Character.*Cyclist/ }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Use this plan" })).toHaveCount(
+    0,
+  );
   expect(studio.generator.submissions).toHaveLength(2);
 });
 
@@ -251,10 +256,11 @@ test("a Wan opening still starts a continuous move across prompt groups", async 
   await page
     .getByLabel("Scenario")
     .fill("Follow a cyclist through the station in one unbroken move.");
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
-  await expect(button("Apply proposal")).toBeVisible();
-  await button("Apply proposal").click();
+  await expect(button("Use this plan")).toBeVisible();
+  await button("Use this plan").click();
   await expect(
     page.getByText("Opening image · Station entrance", { exact: true }),
   ).toBeVisible();
@@ -285,10 +291,10 @@ test("a Wan opening still starts a continuous move across prompt groups", async 
   await expect(
     page.getByText("Opening image · approach.jpg", { exact: true }),
   ).toBeVisible();
-  await button("Brief").click();
+  await button("Create").click();
   await button("Plan timed beats").click();
-  await expect(button("Apply proposal")).toBeVisible();
-  await button("Apply proposal").click();
+  await expect(button("Use this plan")).toBeVisible();
+  await button("Use this plan").click();
   await expect(
     page.getByText("Opening image · approach.jpg", { exact: true }),
   ).toBeVisible();
@@ -303,7 +309,7 @@ test("guided planning rechecks an ambiguous reference on retry after restart", a
   generator.faults.dropResponse = true;
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Brief").click();
+  await button("Create").click();
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits down.");
@@ -313,7 +319,8 @@ test("guided planning rechecks an ambiguous reference on retry after restart", a
     "Saved revision 1",
   );
   const guided = async () => {
-    await button("Brief").click();
+    await button("Create").click();
+    await page.getByText("Planning options", { exact: true }).click();
     await page.getByLabel("Create missing references with Wan").check();
     await button("Plan timed beats").click();
   };
@@ -332,7 +339,7 @@ test("guided planning rechecks an ambiguous reference on retry after restart", a
   generator.faults.dropResponse = false;
   generator.faults.revealHistory = true;
   await button("Plan timed beats").click();
-  await expect(button("Apply proposal")).toBeVisible({ timeout: 30000 });
+  await expect(button("Use this plan")).toBeVisible({ timeout: 30000 });
   expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
     expect.stringContaining(rider.details),
     expect.stringContaining(station.details),
@@ -355,13 +362,15 @@ test("save the first assigned image even when the second fails", async ({
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision 1",
   );
-  await button("Brief").click();
+  await button("Create").click();
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
   await expect(
     page.getByRole("alert").filter({ hasText: /Setting generation failed/ }),
   ).toBeVisible({ timeout: 30000 });
   await studio.restart();
+  await button("Storyboard").click();
   await button("Open library").click();
   await button("Cyclist").click();
   await expect(page.getByLabel("Reference category")).toHaveValue("Character");
@@ -376,19 +385,19 @@ test("save the first assigned image even when the second fails", async ({
   studio.generator.faults.rejectSetting = false;
   // A fresh outline might describe the pictures differently after restart.
   studio.reply = (req) => (req.stage === "outline" ? {} : plan(req));
-  await button("Brief").click();
+  await button("Create").click();
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
-  await expect(button("Apply proposal")).toBeVisible();
+  await expect(button("Use this plan")).toBeVisible();
   expect(studio.generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
     expect.stringContaining(rider.details),
     expect.stringContaining(station.details),
   ]);
-  await button("Apply proposal").click();
+  await button("Use this plan").click();
   await expect(
     page.getByText("Setting · Station", { exact: true }),
   ).toBeVisible();
-  await button("Save storyboard").click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision 2",
   );
@@ -450,16 +459,19 @@ test("use the matching portrait among unrelated images and bind places in pictur
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station then waits at the harbour.");
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   for (let pass = 0; pass < 2; pass++) {
-    if (pass) await button("Brief").click();
+    if (pass) await button("Create").click();
     await button("Plan timed beats").click();
-    await expect(button("Apply proposal")).toBeVisible({ timeout: 30000 });
+    await expect(button("Use this plan")).toBeVisible({ timeout: 30000 });
     const pier = page.getByLabel("Shot changes").getByRole("listitem").nth(1);
     const proposed = pier.getByLabel("Proposed references");
     if (pass) {
       await expect(pier).toContainText("Retained");
-      await expect(proposed).toHaveCount(0);
+      await expect(proposed).toContainText(
+        /1 · Setting.*Harbour.*2 · Character.*Cyclist/s,
+      );
     } else {
       await expect(proposed).toContainText(
         /1 · Setting.*Harbour.*2 · Character.*Cyclist/s,
@@ -474,7 +486,7 @@ test("use the matching portrait among unrelated images and bind places in pictur
         expect.stringContaining(harbour.details),
       ],
     );
-    await button("Apply proposal").click();
+    await button("Use this plan").click();
     await page
       .getByRole("button", { name: /2\. Pier · waits at the harbour/ })
       .click();
@@ -492,9 +504,8 @@ test("use the matching portrait among unrelated images and bind places in pictur
     await expect(page.getByLabel("Reference category")).toHaveValue("Location");
     await button("Close library").click();
   }
-  await button("Save storyboard").click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
-    "Saved revision 1",
+    "Saved revision 2",
   );
   const { generator } = studio;
   generator.outputOverrides.set(3, footage("blue", 10, true));

@@ -208,7 +208,12 @@ export function shotTake(
   if (profile === h3Profile.id) {
     take.references = resolveReferences(references, images, shot.prompt);
   } else if (profile === openingProfile.id) {
-    if (shot.continuation || references.length === 0) return take;
+    if (!references.length) return take;
+    if (shot.continuation)
+      throw new InputError(
+        "A continuation uses its source frame. Omit reference images or change the transition to Cut.",
+        { field: "references" },
+      );
     if (references.length !== 1 || references[0].role !== "Opening image")
       throw new InputError(
         "Choose one opening image for the Wan opening workflow",
@@ -227,13 +232,21 @@ export function shotTake(
   return take;
 }
 export async function checkFiles(take: Take, verified = new Set<string>()) {
-  for (const image of [
-    take.openingImage,
-    ...(take.references ?? []).map((r) => r.image),
-  ])
+  return checkReferenceFiles(
+    take.projectId,
+    [take.openingImage, ...(take.references ?? []).map((r) => r.image)],
+    verified,
+  );
+}
+export async function checkReferenceFiles(
+  projectId: string,
+  images: (ImageAsset | undefined)[],
+  verified = new Set<string>(),
+) {
+  for (const image of images)
     if (image && !verified.has(image.id)) {
       try {
-        const bytes = await readFile(imagePath(take.projectId, image));
+        const bytes = await readFile(imagePath(projectId, image));
         if (createHash("sha256").update(bytes).digest("hex") !== image.sha256)
           throw Error("Image changed");
         verified.add(image.id);

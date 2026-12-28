@@ -18,6 +18,7 @@ async function firstCut(
   await page.goto(url);
   await page.getByLabel("Project name").fill("Take comparisons");
   await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await page.getByLabel("Project workflow").selectOption("wan-text@1");
   for (const prompt of prompts) {
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
@@ -77,7 +78,7 @@ test("preview corrections compares a saved prompt with the selected takes and re
       .getByLabel("Render prompt", { exact: true })
       .fill("Train arrives at the west platform");
     await button("Save storyboard").click();
-    await button("Generate").click();
+    await button("Render").click();
     await expect(button("Preview corrections")).toBeEnabled();
     await button("Preview corrections").click();
     const plan = page.getByRole("region", { name: "Correction preview" });
@@ -119,7 +120,7 @@ test("preview corrections compares a saved prompt with the selected takes and re
     await expect
       .poll(async () => (await current()).takeIds, { timeout: 60000 })
       .toEqual(initial.takeIds);
-    await button("Generate").click();
+    await button("Render").click();
     await button("Preview corrections").click();
     await expect(plan.getByRole("listitem").nth(2)).toHaveText(
       /Shot 3.*Render.*prompt/i,
@@ -477,7 +478,7 @@ test("a failed automatic batch retains the playable cut and its successful candi
       await page.getByLabel(`Retake shot ${n}`, { exact: true }).check();
     await page.getByLabel("After batch succeeds").selectOption("automatic");
     await page.getByRole("button", { name: "Render 2 marked shots" }).click();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await expect(page.getByText(/Film failed · Shot 2/)).toBeVisible({
       timeout: 60000,
     });
@@ -616,7 +617,7 @@ test("a standalone test take plays without changing the storyboard or current cu
     const film = page.getByLabel("Film player");
     const original = await film.getAttribute("src");
     if (!original) throw Error("Missing completed cut");
-    const workbench = page.getByText("Standalone test render", { exact: true });
+    const workbench = page.getByText("Test render", { exact: true });
     await expect(workbench).toBeVisible();
     await workbench.focus();
     await page.keyboard.press("Enter");
@@ -690,6 +691,7 @@ test("film format settings stay reachable before the first cut and focus invalid
       page.getByRole("button", { name, exact: true });
     await page.getByLabel("Project name").fill("Train");
     await button("Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await button("Add shot").click();
     await page

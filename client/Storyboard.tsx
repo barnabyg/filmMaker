@@ -14,7 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   blankShot,
   blankStoryboard,
@@ -29,11 +29,19 @@ import {
 import type { Take } from "../shared/types.ts";
 import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
+import { useLibraryImport } from "./LibraryImport.tsx";
+import { ShotReferences, assignmentTitle } from "./ShotReferences.tsx";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
 import { h3Profile } from "../shared/h3.ts";
 import { InputInspector, type EditorScope } from "./InputInspector.tsx";
-import { effectiveInputs, isH3Film } from "../shared/production.ts";
+import {
+  type Binding,
+  automaticImages,
+  selectedImageIds,
+  effectiveInputs,
+  isH3Film,
+} from "../shared/production.ts";
 import { h3Size } from "../shared/native.ts";
 import type { useProjectImages } from "./ImagePicker.tsx";
 import { api, ApiError } from "./api.ts";
@@ -48,6 +56,7 @@ import "./storyboard.css";
 import "./production.css";
 import "./readiness.css";
 import "./shot-editor.css";
+import { PlanningImages } from "./PlanningImages.tsx";
 import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
 import { useStoryboardChecks } from "./useStoryboardChecks.ts";
 const operationLabels = {
@@ -118,17 +127,32 @@ export function Storyboard({
     invalidate,
     report,
   } = useStoryboardChecks(endpoint, board);
+  const [pickerRole, setPickerRole] = useState<Binding["role"]>();
   const [libraryOpen, setLibraryOpen] = useState(false);
   const libraryTrigger = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   function closeLibrary() {
     flushSync(() => {
+      setPickerRole(undefined);
       setLibraryOpen(false);
-      setPreview("shot");
     });
-    libraryTrigger.current?.focus();
+    if (libraryTrigger.current?.isConnected)
+      libraryTrigger.current.focus({ preventScroll: true });
+    else if (pickerRole)
+      reviewRef.current
+        ?.querySelector<HTMLButtonElement>(
+          `[aria-label="${assignmentTitle(pickerRole, proposedIndex)}"]`,
+        )
+        ?.focus();
   }
   const [assetId, setAsset] = useState("");
+  const imports = useLibraryImport(assets, (id) => {
+    setAsset(id);
+    if (stage === "Brief" && board.planningImageIds) {
+      const planningImageIds = [...board.planningImageIds, id];
+      flushSync(() => edit({ ...board, planningImageIds }));
+    }
+  });
   const [failedReference, setFailedReference] = useState("");
   function showReference(id: string) {
     setFailedReference("");
@@ -145,7 +169,30 @@ export function Storyboard({
   const [proposal, setProposal] = useState<{
     shots: Shot[];
     brief?: Brief;
+    base: Board;
+    id: string;
   } | null>(null);
+  const [proposedIndex, setProposedIndex] = useState(0);
+  const proposedBoard = proposal && { ...board, shots: proposal.shots };
+  const reviewingBoard = editing && proposedBoard;
+  const stale = !!proposal && proposal.base !== board;
+  function updateProposal(id: string, changes: Partial<Shot>) {
+    if (!proposal) return;
+    setError("");
+    setSaveError("");
+    setProposal({
+      ...proposal,
+      shots: proposal.shots.map((s) =>
+        s.id === id && !s.locked
+          ? {
+              ...s,
+              ...changes,
+              state: s.state && { ...s.state, preserve: true },
+            }
+          : s,
+      ),
+    });
+  }
   const [dirty, setDirty] = useState(false);
   const draftKey = projectDraftKey(projectId);
   const [saved, setSaved] = useState<Board>();
@@ -207,20 +254,32 @@ export function Storyboard({
     setBoard(next);
     const serialized = JSON.stringify(next);
     const changed = serialized !== savedSnapshot;
+    if (changed) persistDraft(serialized);
+    else clearMatchingDraft();
+    setDirty(changed);
+    setPlanError("");
+    setStatus(changed ? "Unsaved changes" : `Saved revision ${next.revision}`);
+    setError("");
+  }
+  function persistDraft(serialized: string) {
     try {
-      if (changed) {
-        if (!draftSlot.current) throw new Error("Draft storage unavailable");
-        storedDraft.current = writeDraft(draftSlot.current, serialized);
-        setRecoveryError(false);
-      } else clearMatchingDraft();
+      if (!draftSlot.current) throw new Error("Draft storage unavailable");
+      storedDraft.current = writeDraft(draftSlot.current, serialized);
+      setRecoveryError(false);
     } catch {
       setRecoveryError(true);
     }
-    setDirty(changed);
-    setPlanError("");
-    setProposal(null);
-    setStatus(changed ? "Unsaved changes" : `Saved revision ${next.revision}`);
-    setError("");
+  }
+  function changePlanningWorkflow(profile: string) {
+    const next = { ...board, defaults: { ...board.defaults, profile } };
+    const shots = board.shots.map((shot) => {
+      if (!shot.locked && !shot.state?.preserve) return shot;
+      const previous = effectiveInputs(board, shot).profile;
+      return previous === effectiveInputs(next, shot).profile
+        ? shot
+        : { ...shot, profile: previous };
+    });
+    edit({ ...next, shots });
   }
   function updateShot(changes: Partial<Shot>) {
     if (
@@ -267,7 +326,7 @@ export function Storyboard({
   const reviewRef = useRef<HTMLElement>(null);
   function openBrief() {
     flushSync(() => navigate("Brief"));
-    (reviewRef.current ?? scenarioRef.current)?.focus();
+    scenarioRef.current?.focus();
   }
   const activeCardRef = useRef<HTMLButtonElement>(null);
   const railRef = useRef<HTMLOListElement>(null);
@@ -294,10 +353,6 @@ export function Storyboard({
   function returnToStoryboard() {
     flushSync(() => navigate("Storyboard"));
     if (draft) restoreRef.current?.focus();
-    else if (libraryOpen)
-      (
-        document.getElementById("reference-name") ?? closeButton.current
-      )?.focus();
     else if (shot) focusEditor();
     else firstShotRef.current?.focus();
   }
@@ -306,6 +361,7 @@ export function Storyboard({
       if (shots) edit({ ...board, shots, brief });
       if (!editing) navigate("Storyboard");
       setLibraryOpen(false);
+      setPickerRole(undefined);
       select(id);
       setFailedReference("");
       setPreview("shot");
@@ -383,22 +439,40 @@ export function Storyboard({
       .then((images) => images.forEach(assets.onImport))
       .catch((e) => setError(String(e)));
   }
-  async function plan(guided: boolean, prepareReferences = false) {
+  async function plan(guided: boolean) {
+    const prepareReferences = guided && automaticImages(board, assets.images);
+    const planningImageIds = selectedImageIds(board, assets.images);
     setOperation("planning");
     setPlanError("");
     setError("");
     try {
       const result = await api<{ shots: Shot[]; brief?: Brief }>(
         `${endpoint}/plan`,
-        guided
-          ? { ...board, guided, prepareReferences, settings: output }
-          : board,
+        {
+          ...board,
+          planningImageIds,
+          ...(guided && {
+            guided,
+            prepareReferences,
+            allowImageGeneration: prepareReferences,
+            settings: output,
+          }),
+        },
       );
-      setProposal(result);
+      setProposedIndex(0);
+      setProposal({ ...result, base: board, id: crypto.randomUUID() });
+      navigation.navigateIfUnchanged("Storyboard");
       setStatus("Review the proposed changes");
     } catch (e) {
+      // A failed batch may already have added stills. Keep the submitted
+      // selection stable so an unchanged retry resumes that batch.
+      if (prepareReferences && !board.planningImageIds)
+        edit({ ...board, planningImageIds });
+      else
+        setStatus(
+          dirty ? "Unsaved changes" : `Saved revision ${board.revision}`,
+        );
       setPlanError(e instanceof Error ? e.message : String(e));
-      setStatus(dirty ? "Unsaved changes" : `Saved revision ${board.revision}`);
     } finally {
       if (prepareReferences) await refreshImages();
       setOperation("idle");
@@ -410,10 +484,11 @@ export function Storyboard({
     setError("");
     try {
       const result = await check();
-      if (result)
+      if (result && "shots" in result)
         setStatus(
           `${result.shots} shots ready · ${dirty ? "Unsaved changes" : `Saved revision ${board.revision}`}`,
         );
+      return result;
     } finally {
       setOperation("idle");
     }
@@ -448,6 +523,8 @@ export function Storyboard({
         invalidate();
         setBoard(draft);
         setDirty(true);
+        if (stage === "Review & export" || stage === "Generate")
+          navigate(draft.shots.length ? "Storyboard" : "Brief");
         setStatus("Unsaved changes");
       } else clearMatchingDraft();
       setDraft(null);
@@ -456,7 +533,7 @@ export function Storyboard({
       setOperation("idle");
     }
   }
-  async function save() {
+  async function save(candidate = board) {
     if (!saved) return;
     if (
       replacesRevision &&
@@ -468,10 +545,20 @@ export function Storyboard({
     setSaveError("");
     setOperation("saving");
     try {
-      const result = await api<Board>(endpoint, {
-        ...board,
+      const submitted = {
+        ...candidate,
+        planningImageIds: selectedImageIds(candidate, assets.images),
         revision: saved.revision,
-      });
+      };
+      // A lost response must still match the explicit image selection saved by the server.
+      if (dirty && !proposal && !board.planningImageIds)
+        persistDraft(
+          JSON.stringify({ ...submitted, revision: board.revision }),
+        );
+      const result = await api<Board>(
+        endpoint,
+        proposal ? { ...submitted, acceptProposal: true } : submitted,
+      );
       invalidate();
       clearMatchingDraft();
       setSaved(result);
@@ -479,18 +566,55 @@ export function Storyboard({
       setBoard(result);
       setStatus(`Saved revision ${result.revision}`);
       setError("");
+      return true;
     } catch (e) {
+      if (proposal) {
+        setError(e instanceof Error ? e.message : String(e));
+        return false;
+      }
       if (e instanceof ApiError && e.target) {
         setError("");
         report(e);
       } else setError(String(e));
-      setSaveError(`${e} Retry with Save storyboard.`);
+      setSaveError(`${e} Retry saving the storyboard.`);
       if (e instanceof ApiError && e.status === 409) {
         await checkSavedRevision(dirty ? board : null);
       }
     } finally {
       setOperation("idle");
     }
+  }
+  async function acceptProposal() {
+    if (!proposal || stale) return;
+    if (
+      !(await save({
+        ...board,
+        shots: proposal.shots,
+        brief: proposal.brief ?? board.brief,
+      }))
+    )
+      return;
+    flushSync(() => {
+      setProposal(null);
+      select(
+        proposal.shots.some((s) => s.id === selection)
+          ? selection
+          : proposal.shots[0].id,
+      );
+      setPreview("shot");
+    });
+    focusEditor();
+  }
+  async function continueToRender() {
+    const result = await preflight();
+    if (!result) return;
+    if ("target" in result) {
+      correct(result.target);
+      return;
+    }
+    if (dirty && !(await save())) return;
+    flushSync(() => navigate("Generate"));
+    document.getElementById("film-generation")?.focus();
   }
   const resolved = shot && effectiveInputs(board, shot);
   const profile = planningProfiles.find((p) => p.id === resolved?.profile);
@@ -502,6 +626,8 @@ export function Storyboard({
     );
   function correct(target: CheckTarget) {
     flushSync(() => {
+      // The failed check must release the disabled editor before focus moves.
+      setOperation("idle");
       const localOutput =
         target.field.startsWith("export-") &&
         (stage === "Review & export" || stage === "Generate");
@@ -515,7 +641,7 @@ export function Storyboard({
       if (target.scene) setScope(`scene:${target.scene}`);
       else if (target.scope) setScope(target.scope);
       if (target.assetId) {
-        showReference(target.assetId);
+        setAsset(target.assetId);
       }
     });
     let field =
@@ -534,6 +660,7 @@ export function Storyboard({
   }
   function generationBlocker() {
     if (busy) return busy;
+    if (!assets.ready) return assets.error || "Loading reference images…";
     if (!savedSnapshot) return error || "Loading storyboard.";
     if (draft) return "Restore or discard the storyboard draft.";
     if (proposal) return "Apply or discard the proposed shots.";
@@ -579,8 +706,7 @@ export function Storyboard({
   const take = shot && shotTakes.get(shot.id);
   const readyTake = take?.status === "ready" ? take : undefined;
   const previewUrl = useMemo(() => cutPreview(cut), [cut]);
-  const picture =
-    libraryOpen && assetId ? assetId : (resolved?.references[0]?.imageId ?? "");
+  const picture = resolved?.references[0]?.imageId ?? "";
   function referenceName(id: string) {
     return (
       board.library?.[id]?.name ||
@@ -601,13 +727,21 @@ export function Storyboard({
         : issue;
   const separateInspector =
     !shot || (shot.locked && scope.startsWith("scene:"));
-  const disabled = !!busy || !saved || !!draft;
+  const briefDisabled = !!busy || !saved || !!draft;
+  const disabled = briefDisabled || !assets.ready;
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const [createFormat, setCreateFormat] = useState<HTMLDivElement | null>(null);
   const [firstCut, setFirstCut] = useState<HTMLDivElement | null>(null);
   const showDetails = correction && !disabled && !proposal;
   const checkSummary =
-    proposal && stage !== "Brief" ? (
-      <button type="button" onClick={openBrief}>
+    proposal && !editing ? (
+      <button
+        type="button"
+        onClick={() => {
+          flushSync(() => navigate("Storyboard"));
+          reviewRef.current?.focus();
+        }}
+      >
         Review proposal
       </button>
     ) : (
@@ -622,6 +756,16 @@ export function Storyboard({
       )
     );
   const checkDisabled = disabled || !board.shots.length || !!proposal;
+  const continueButton = (
+    <button
+      type="button"
+      className="primary"
+      disabled={checkDisabled}
+      onClick={continueToRender}
+    >
+      {dirty ? "Save & continue to render" : "Continue to render"}
+    </button>
+  );
   const checkButton = (
     <button
       type="button"
@@ -633,38 +777,106 @@ export function Storyboard({
       Check storyboard
     </button>
   );
+  function openLibrary(trigger: HTMLButtonElement, role?: Binding["role"]) {
+    setPickerRole(role);
+    libraryTrigger.current = trigger;
+    setAsset(
+      (editing &&
+        resolved?.references.find((r) => !role || r.role === role)?.imageId) ||
+        assetId ||
+        assets.images[0]?.id ||
+        "",
+    );
+    setLibraryOpen(true);
+  }
   const references = (
     <div className="reference-heading">
       <strong>References</strong>
       <button
         type="button"
-        ref={libraryTrigger}
-        onClick={() => {
-          flushSync(() => {
-            showReference(
-              resolved?.references[0]?.imageId ?? (shot ? "" : assetId),
-            );
-            setLibraryOpen(true);
-          });
-          closeButton.current?.focus();
-        }}
+        aria-haspopup="dialog"
+        onClick={(event) => openLibrary(event.currentTarget)}
       >
         Open library
       </button>
-      {resolved?.references.map(({ role, imageId }) => (
-        <span key={role}>
-          {role} · {referenceName(imageId) || "Reference unavailable"}
-        </span>
-      ))}
+      {shot && (
+        <ShotReferences
+          board={board}
+          shot={shot}
+          endpoint={assets.endpoint}
+          name={referenceName}
+          open={openLibrary}
+        />
+      )}
     </div>
   );
   const content = (
     <section className="production storyboard">
-      {draft && (editing || stage === "Brief") && (
+      {navigation.librarySlot &&
+        createPortal(
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            disabled={disabled}
+            onClick={(event) => openLibrary(event.currentTarget)}
+          >
+            References
+          </button>,
+          navigation.librarySlot,
+        )}
+      {assets.error && (
+        <p role="alert">
+          {assets.error}{" "}
+          <button type="button" onClick={assets.retry}>
+            Retry loading images
+          </button>
+        </p>
+      )}
+      {libraryOpen && (
+        <ReferenceLibrary
+          endpoint={endpoint}
+          pickerRole={pickerRole}
+          closeButton={closeButton}
+          close={closeLibrary}
+          board={reviewingBoard || board}
+          proposed={!!reviewingBoard}
+          edit={
+            reviewingBoard
+              ? (next) => edit({ ...board, library: next.library })
+              : edit
+          }
+          assets={assets}
+          selected={assetId}
+          select={setAsset}
+          selectShot={
+            reviewingBoard
+              ? (id) => {
+                  closeLibrary();
+                  document.getElementById(`proposal-${id}`)?.focus();
+                }
+              : openShot
+          }
+          imports={imports}
+          shot={
+            reviewingBoard
+              ? reviewingBoard.shots[proposedIndex]
+              : editing
+                ? shot
+                : undefined
+          }
+          update={(changes) => {
+            setScope("shot");
+            if (reviewingBoard)
+              updateProposal(reviewingBoard.shots[proposedIndex].id, changes);
+            else updateShot(changes);
+          }}
+        />
+      )}
+      {draft && stage !== "Standalone test render" && (
         <section aria-label="Storyboard draft">
           <p aria-live="polite">
-            Unsaved draft based on revision {draft.revision}. Saved revision{" "}
-            {board.revision} is open.
+            Unsaved browser draft based on revision {draft.revision}. Saved
+            revision {board.revision} is open.
           </p>
           {draft.revision !== board.revision && (
             <p>
@@ -692,62 +904,98 @@ export function Storyboard({
       )}
       <div ref={layout} className="production-layout" data-stage={stage}>
         <div hidden={stage !== "Brief"} className="planning-stage">
-          <fieldset disabled={disabled}>
+          <fieldset disabled={briefDisabled}>
             <FilmBrief
+              imagesReady={assets.ready}
+              manual={
+                !proposal && !board.shots.length
+                  ? returnToStoryboard
+                  : undefined
+              }
+              createFormat={setCreateFormat}
+              profile={board.defaults?.profile ?? ""}
+              changeProfile={changePlanningWorkflow}
               firstCut={setFirstCut}
               scenarioRef={scenarioRef}
+              existing={!!board.shots.length}
+              stale={stale}
               reviewing={!!proposal}
               brief={board.brief}
               change={(brief) => edit({ ...board, brief })}
               plan={plan}
               error={planError}
               planning={operation === "planning"}
-            />
-            {board.defaults?.profile === h3Profile.id && !proposal && (
-              <ReferenceCreator
-                board={board}
-                assets={assets}
-                endpoint={endpoint}
-                edit={edit}
-                creating={operation === "references"}
-                drafting={operation === "drafting"}
-                setOperation={setOperation}
-              />
-            )}
-            {proposal && (
-              <PlanReview
-                reviewRef={reviewRef}
-                shots={proposal.shots}
-                board={board}
-                assets={assets}
-                cut={cut}
-                output={output}
-                takes={takes}
-                brief={proposal.brief ?? board.brief}
-                apply={() =>
-                  openShot(
-                    proposal.shots.some((s) => s.id === selection)
-                      ? selection
-                      : proposal.shots[0].id,
-                    proposal.shots,
-                    proposal.brief,
-                  )
-                }
-                discard={() => {
-                  setProposal(null);
-                  setStatus(
-                    dirty
-                      ? "Unsaved changes"
-                      : `Saved revision ${board.revision}`,
-                  );
-                }}
-              />
-            )}
+              images={
+                <PlanningImages
+                  board={board}
+                  assets={assets}
+                  edit={edit}
+                  openLibrary={openLibrary}
+                />
+              }
+            >
+              {assets.ready &&
+                board.defaults?.profile === h3Profile.id &&
+                !proposal && (
+                  <ReferenceCreator
+                    board={board}
+                    assets={assets}
+                    endpoint={endpoint}
+                    edit={edit}
+                    creating={operation === "references"}
+                    drafting={operation === "drafting"}
+                    setOperation={setOperation}
+                  />
+                )}
+            </FilmBrief>
           </fieldset>
         </div>
+        {proposal && (
+          <fieldset
+            hidden={!editing}
+            disabled={disabled}
+            className="proposal-stage"
+          >
+            <PlanReview
+              key={proposal.id}
+              error={error}
+              reviewRef={reviewRef}
+              shots={proposal.shots}
+              board={board}
+              assets={assets}
+              cut={cut}
+              output={output}
+              takes={takes}
+              brief={proposal.brief ?? board.brief}
+              stale={stale}
+              assign={(trigger, index, role, imageId) => {
+                setProposedIndex(index);
+                openLibrary(trigger, role);
+                const assigned = effectiveInputs(
+                  board,
+                  proposal.shots[index],
+                ).references.find((r) => r.role === role)?.imageId;
+                setAsset(imageId ?? assigned ?? assets.images[0]?.id ?? "");
+              }}
+              editBrief={openBrief}
+              update={updateProposal}
+              apply={acceptProposal}
+              discard={() => {
+                navigate("Brief");
+                setError("");
+                setProposal(null);
+                setStatus(
+                  dirty
+                    ? "Unsaved changes"
+                    : `Saved revision ${board.revision}`,
+                );
+              }}
+            />
+          </fieldset>
+        )}
         <fieldset
           disabled={disabled}
-          hidden={!editing}
+          hidden={!editing || !!proposal}
           className="storyboard-overview"
         >
           <div className="production-pane preview-pane">
@@ -945,7 +1193,9 @@ export function Storyboard({
         </fieldset>
         <div
           hidden={
-            !editing && stage !== "Review & export" && stage !== "Generate"
+            (!editing || !!proposal) &&
+            stage !== "Review & export" &&
+            stage !== "Generate"
           }
           ref={tools}
           onScroll={(event) =>
@@ -956,7 +1206,6 @@ export function Storyboard({
           <fieldset hidden={!editing} disabled={disabled}>
             <aside
               className="production-pane production-inspector"
-              hidden={libraryOpen}
               aria-label="Storyboard inspector"
             >
               {!shot && (
@@ -1064,6 +1313,23 @@ export function Storyboard({
                       )}
                     </div>
                   </fieldset>
+                  <div className="board-actions">
+                    <button
+                      type="button"
+                      ref={backRef}
+                      onClick={() => activeCardRef.current?.focus()}
+                    >
+                      Back to shot {index + 1}
+                    </button>
+                    {moveControls(index)}
+                    <button
+                      type="button"
+                      id="board-unlock"
+                      onClick={() => updateShot({ locked: !shot.locked })}
+                    >
+                      {shot.locked ? "Unlock shot" : "Lock shot"}
+                    </button>
+                  </div>
                   {references}
                   <fieldset className="shot-fields" disabled={shot.locked}>
                     {shot.state && (
@@ -1116,50 +1382,22 @@ export function Storyboard({
                       </div>
                     </details>
                   </fieldset>
-                  <div className="board-actions">
-                    <button
-                      type="button"
-                      ref={backRef}
-                      onClick={() => activeCardRef.current?.focus()}
-                    >
-                      Back to shot {index + 1}
-                    </button>
-                    {moveControls(index)}
-                    <button
-                      type="button"
-                      id="board-unlock"
-                      onClick={() => updateShot({ locked: !shot.locked })}
-                    >
-                      {shot.locked ? "Unlock shot" : "Lock shot"}
-                    </button>
-                  </div>
                 </div>
               )}
             </aside>
-            {libraryOpen && (
-              <ReferenceLibrary
-                closeButton={closeButton}
-                close={closeLibrary}
-                board={board}
-                edit={edit}
-                assets={assets}
-                selected={assetId}
-                select={showReference}
-                selectShot={openShot}
-                onError={setError}
-                shot={shot}
-                update={(changes) => {
-                  setScope("shot");
-                  updateShot(changes);
-                }}
-              />
-            )}
           </fieldset>
           <fieldset disabled={disabled && stage !== "Generate"}>
             <section className="production-pane project-settings">
               <FilmStudio
                 board={board}
+                createFormat={createFormat}
                 firstCut={firstCut}
+                automaticImages={
+                  assets.ready
+                    ? automaticImages(board, assets.images)
+                    : undefined
+                }
+                planningImageIds={selectedImageIds(board, assets.images)}
                 onImages={refreshImages}
                 onFirstCut={(next, submitted) => {
                   if (submitted) {
@@ -1170,7 +1408,7 @@ export function Storyboard({
                       return;
                     clearMatchingDraft();
                     setDirty(false);
-                    navigate("Generate");
+                    navigation.navigateIfUnchanged("Generate");
                   } else if (disabled || dirty || proposal) return;
                   invalidate();
                   setBoard(next);
@@ -1217,6 +1455,7 @@ export function Storyboard({
                     ? `Saving this restored draft replaces saved revision ${saved.revision}.`
                     : "")
                 }
+                continueButton={continueButton}
                 check={checkButton}
               />
             </section>
@@ -1233,43 +1472,37 @@ export function Storyboard({
             </p>
           </div>
         )}
-        {(editing || stage === "Brief" || stage === "Review & export") && (
+        {((editing && !proposal) ||
+          stage === "Brief" ||
+          stage === "Review & export") && (
           <>
-            <div className="generation-state" data-blocked={!!blocker}>
-              <span>Storyboard check</span>
-              <div
-                role="status"
-                id="generation-readiness"
-                aria-label="Workflow check"
-              >
-                {blocker || workflowCheck}
+            {(stage !== "Brief" || board.shots.length > 0 || !!proposal) && (
+              <div className="generation-state" data-blocked={!!blocker}>
+                <span>Storyboard check</span>
+                <div
+                  role="status"
+                  id="generation-readiness"
+                  aria-label="Workflow check"
+                >
+                  {blocker || workflowCheck}
+                </div>
+                {checkSummary}
               </div>
-              {checkSummary}
-            </div>
+            )}
             <div className="generation-actions">
               <button
                 type="button"
                 disabled={disabled || !!proposal}
-                className={dirty && stage !== "Brief" ? "primary" : undefined}
-                onClick={save}
+                className={
+                  dirty && !editing && stage !== "Brief" ? "primary" : undefined
+                }
+                onClick={() => save()}
               >
                 Save storyboard
               </button>
-              {checkButton}
-              {editing && (
-                <button
-                  type="button"
-                  className={
-                    !dirty && board.shots.length ? "primary" : undefined
-                  }
-                  onClick={() => {
-                    flushSync(() => navigate("Generate"));
-                    document.getElementById("film-generation")?.focus();
-                  }}
-                >
-                  Continue to generation
-                </button>
-              )}
+              {(stage !== "Brief" || board.shots.length > 0) && checkButton}
+              {(editing || (stage === "Brief" && board.shots.length > 0)) &&
+                continueButton}
             </div>
           </>
         )}
@@ -1304,7 +1537,7 @@ export function Storyboard({
           </p>
         )}
         {submissionFailure && <p role="alert">{submissionFailure}</p>}
-        {error && <p role="alert">{error}</p>}
+        {error && !reviewingBoard && <p role="alert">{error}</p>}
       </section>
     </section>
   );

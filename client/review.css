@@ -8,13 +8,11 @@
   [data-stage="Storyboard"] .project-settings {
     padding-block: 12px;
   }
-  [data-stage="Storyboard"] .production-tools:not(:has(.reference-library)) {
+  [data-stage="Storyboard"] .production-tools {
     display: grid;
     grid-template-rows: minmax(0, 1fr) fit-content(40%);
   }
-  [data-stage="Storyboard"]
-    .production-tools:not(:has(.reference-library))
-    > fieldset {
+  [data-stage="Storyboard"] .production-tools > fieldset {
     min-height: 0;
     grid-template-rows: minmax(0, 1fr);
   }
@@ -141,6 +139,10 @@
   }
   .review-grid {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr);
+  }
+  .current-cut video {
+    max-height: max(8rem, 100dvh - 34rem);
+    object-fit: contain;
   }
   .cut-editor {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -2,10 +2,12 @@ import { FilmFormat } from "./FilmFormat.tsx";
 import { automaticOption } from "../shared/automatic.ts";
 import { VisualReview } from "./VisualReview.tsx";
 import { DeliveryResult } from "./DeliveryResult.tsx";
+import { CutHistory } from "./CutHistory.tsx";
 import { CutRepairs } from "./CutRepairs.tsx";
 import { CorrectionPreview } from "./CorrectionPreview.tsx";
 import { resolveRuntime } from "../shared/timing.ts";
-import { filmSize, isH3Film } from "../shared/production.ts";
+import { openingProfile } from "../shared/opening.ts";
+import { effectiveInputs, filmSize, isH3Film } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import type { FilmPreset, H3Resolution } from "../shared/native.ts";
 import "./review.css";
@@ -40,9 +42,37 @@ function aspect(size: ExportSettings) {
   const { x, y } = aspectRatio(size);
   return `${x}:${y}`;
 }
+const passes = {
+  draft: {
+    label: "Draft",
+    action: "Render draft",
+    summary: "Render a playable draft and stop.",
+  },
+  review: {
+    label: "Draft for approval",
+    action: "Render draft for approval",
+    summary:
+      "Stop for review. Only Render final approves the selected draft and applied edits.",
+  },
+  direct: {
+    label: "Final now",
+    action: "Render final now",
+    summary:
+      "Spend the full render cost immediately without a draft or approval step.",
+  },
+  automatic: {
+    label: "Automatic review and repair",
+    action: "Start automatic review and repair",
+    summary:
+      "Check picture and sound, repair within budget and render final if the draft passes. Check the final again.",
+  },
+};
 export function FilmStudio({
   board,
   firstCut,
+  automaticImages,
+  planningImageIds,
+  createFormat,
   onFirstCut,
   onImages,
   setPreset,
@@ -50,6 +80,7 @@ export function FilmStudio({
   projectId,
   projectName,
   check,
+  continueButton,
   returnToStoryboard,
   checkSummary,
   bar,
@@ -67,7 +98,10 @@ export function FilmStudio({
   saveMessage,
 }: {
   board: Storyboard;
+  createFormat: HTMLDivElement | null;
   firstCut: HTMLDivElement | null;
+  automaticImages: boolean | undefined;
+  planningImageIds: string[];
   onFirstCut: (saved: Storyboard, submitted?: Storyboard) => void;
   onImages: () => void;
   setPreset: (preset: FilmPreset, resolution?: H3Resolution) => void;
@@ -84,6 +118,7 @@ export function FilmStudio({
   returnToStoryboard: () => void;
   checkSummary?: ReactNode;
   check: ReactNode;
+  continueButton: ReactNode;
   revision: number;
   dirty: boolean;
   generationBlocker: string;
@@ -184,12 +219,12 @@ export function FilmStudio({
         }
       : null);
   const [chosenFormat, setChosenFormat] = useState(false);
-  const [mode, setMode] = useState<string>();
+  const [mode, setMode] = useState<keyof typeof passes>("draft");
   const automatic = mode === "automatic";
   const direct = mode === "direct";
   const [advisory, setAdvisory] = useState(false);
   const [limit, setLimit] = useState("6");
-  const reviewDraft = mode ? mode === "review" : (latest?.reviewDraft ?? false);
+  const reviewDraft = mode === "review";
   const guided = stage === "Brief" && !board.shots.length && firstCut;
   const formatBoard: Storyboard =
     guided &&
@@ -285,6 +320,12 @@ export function FilmStudio({
   const durationLabel = invalidExportField(output)
     ? "—"
     : `${Number(((cutTimeline({ board, settings: output }).at(-1)?.endFrame ?? 0) / fps).toFixed(3))} s`;
+  const stillCount = board.shots.filter((shot) => {
+    const { profile, references } = effectiveInputs(board, shot);
+    return (
+      profile === openingProfile.id && !shot.continuation && !references.length
+    );
+  }).length;
   const settings = (
     <details
       className="export-settings"
@@ -361,6 +402,9 @@ export function FilmStudio({
   );
   return (
     <section aria-label="Film export">
+      {stage === "Brief" &&
+        createFormat &&
+        createPortal(settings, createFormat)}
       {guided &&
         createPortal(
           <>
@@ -371,31 +415,35 @@ export function FilmStudio({
                     Draft {draft.width} × {draft.height} · {aspect(draft)} ·{" "}
                   </>
                 )}
-                Final {outputLabel} · {aspect(output)}
+                Final {outputLabel} · {aspect(output)} · Target{" "}
+                {resolveRuntime(board.brief).seconds} s. Shot count and duration
+                pending planning. No take reuse.
               </output>
             )}
-            {settings}
             {!board.defaults?.profile && (
               <p>
                 The planner may mix workflows.{" "}
                 {direct
                   ? "The displayed size works across all workflows and stays fixed after planning."
-                  : "All shots use the smallest shared preset. Confirm the resulting sizes in Generate."}
+                  : "All shots use the smallest shared preset. Confirm the resulting sizes in Render."}
               </p>
             )}
             <label>
               First cut mode
               <select
-                value={mode ?? (reviewDraft ? "review" : "draft")}
+                value={mode}
                 disabled={busy || disabled}
-                onChange={(e) => setMode(e.target.value)}
+                onChange={(e) => setMode(e.target.value as keyof typeof passes)}
               >
-                <option value="draft">Draft only</option>
-                <option value="review">Draft and review</option>
-                <option value="direct">Direct final</option>
-                <option value="automatic" disabled={!option.id}>
-                  Automatic
-                </option>
+                {Object.entries(passes).map(([value, pass]) => (
+                  <option
+                    key={value}
+                    value={value}
+                    disabled={value === "automatic" && !option.id}
+                  >
+                    {pass.label}
+                  </option>
+                ))}
               </select>
             </label>
             {option.reason && <p>{option.reason}</p>}
@@ -430,14 +478,13 @@ export function FilmStudio({
               </label>
             )}
             <p>
-              Save the brief, create missing references and plan shots.{" "}
-              {direct
-                ? "Render at final resolution immediately. This spends the full render cost without a draft or approval step."
-                : automatic
-                  ? "Check picture and sound, repair within budget and render final if the draft passes. Check the final again."
-                  : reviewDraft
-                    ? "Review the cut before choosing Render final."
-                    : "Render a playable draft and stop."}
+              Save the brief and plan shots.{" "}
+              {automaticImages === undefined
+                ? "Waiting for reference images."
+                : automaticImages
+                  ? "Wan can generate missing portraits, settings or opening frames before video."
+                  : "Use selected images only. No new stills."}{" "}
+              {passes[mode].summary}
             </p>
             <button
               type="button"
@@ -461,6 +508,8 @@ export function FilmStudio({
                 submit({
                   ...formatBoard,
                   action: "first-cut",
+                  allowImageGeneration: automaticImages,
+                  planningImageIds,
                   direct,
                   review: !automatic && advisory,
                   automatic,
@@ -470,7 +519,7 @@ export function FilmStudio({
                 })
               }
             >
-              Make first cut
+              {passes[mode].action}
             </button>
           </>,
           guided,
@@ -491,7 +540,7 @@ export function FilmStudio({
           aria-label="Film generation"
           className="production-pane render-empty"
         >
-          <h2>{starting ? "Starting film" : "Generate film"}</h2>
+          <h2>{starting ? "Starting film" : "Render film"}</h2>
           <section className="film-summary" aria-label="Film summary">
             <strong>{projectName}</strong>
             <p>
@@ -514,8 +563,25 @@ export function FilmStudio({
                   " · Same size, one pass"}
               </p>
             )}
+            <p>
+              No take reuse for a new pass.{" "}
+              {automaticImages === undefined
+                ? "Waiting for reference images."
+                : stillCount
+                  ? automaticImages
+                    ? `Generate ${stillCount} opening ${stillCount === 1 ? "still" : "stills"}.`
+                    : "Missing opening images. Automatic image generation is off."
+                  : "No new stills."}
+            </p>
+            {draft && (
+              <p>
+                Draft stops after preview. Draft for approval waits for your
+                decision in Review &amp; export.
+              </p>
+            )}
+            <p>Final now · {passes.direct.summary}</p>
             {!board.filmPreset && (
-              <p>Choose and save a film aspect ratio to use Draft only.</p>
+              <p>Choose and save a film aspect ratio to render a draft.</p>
             )}
           </section>
           {settings}
@@ -530,6 +596,7 @@ export function FilmStudio({
               Go to storyboard
             </button>
             {check}
+            {dirty && continueButton}
             {current && (
               <button
                 type="button"
@@ -554,7 +621,7 @@ export function FilmStudio({
               disabled={!!reason || disabled || !draft}
               onClick={() => generate("draft")}
             >
-              Draft only
+              {passes.draft.action}
             </button>
             <button
               type="button"
@@ -562,7 +629,7 @@ export function FilmStudio({
               disabled={!!reason || disabled || !draft}
               onClick={() => generate("review-draft")}
             >
-              Draft and review
+              {passes.review.action}
             </button>
             <button
               type="button"
@@ -571,7 +638,7 @@ export function FilmStudio({
               className={reason || jobAction ? undefined : primary}
               onClick={() => generate()}
             >
-              Generate film
+              {passes.direct.action}
             </button>
           </div>
           {correction &&
@@ -614,9 +681,18 @@ export function FilmStudio({
             {[current, retained].map(
               (cut) =>
                 cut && (
-                  <div key={cut.id}>
+                  <section
+                    key={cut.id}
+                    aria-label={
+                      cut === current ? "Selected cut" : "Retained cut"
+                    }
+                  >
                     <h2>
-                      {(starting || monitoring) && cut === current
+                      {(busy ||
+                        latest?.status === "failed" ||
+                        revision > cut.board.revision ||
+                        dirty) &&
+                      cut === current
                         ? "Previous cut"
                         : cut.pass === "draft"
                           ? "Draft cut"
@@ -624,6 +700,18 @@ export function FilmStudio({
                             ? "Current cut"
                             : "Last finished film"}
                     </h2>
+                    {cut === current && latest?.status === "failed" && (
+                      <p>
+                        Job {latest.id} failed. Download still uses cut {cut.id}
+                        .
+                      </p>
+                    )}
+                    {cut === current && revision > cut.board.revision && (
+                      <p>Revision {revision} is not in this download.</p>
+                    )}
+                    {cut === current && dirty && (
+                      <p>Unsaved changes are not in this download.</p>
+                    )}
                     <video
                       ref={cut === current ? player : undefined}
                       aria-label={
@@ -639,7 +727,9 @@ export function FilmStudio({
                     <p className="readout">
                       Cut {cut.id} · storyboard revision {cut.board.revision} ·{" "}
                       {cut.settings.width} × {cut.settings.height} ·{" "}
-                      {cut.settings.fps} fps
+                      {cut.settings.fps} fps ·{" "}
+                      {cut.pass === "draft" ? "Draft" : "Final"}
+                      {cut === current && " · Selected"}
                     </p>
                     {cut.target && (
                       <p>
@@ -667,8 +757,15 @@ export function FilmStudio({
                         </a>
                       </p>
                     )}
-                  </div>
+                  </section>
                 ),
+            )}
+            {current && (
+              <CutHistory
+                key={`history-${current.id}`}
+                endpoint={endpoint}
+                currentId={current.id}
+              />
             )}
             {current && (
               <VisualReview
@@ -735,7 +832,7 @@ export function FilmStudio({
               Review affected continuations
             </button>
           )}
-          {stage !== "Generate" && !guided && settings}
+          {stage !== "Generate" && stage !== "Brief" && settings}
           {reviewing && (current || latest?.repair) && (
             <CutRepairs
               undo={() =>

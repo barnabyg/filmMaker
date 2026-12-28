@@ -203,7 +203,7 @@ export async function qualifyLongFilm(
     });
     if (!fixture) await requireManagedPlanner(app.url);
     // firstCut closes Chrome as soon as the studio accepts the job.
-    const job = await firstCut(app.url, name, scenario, "Direct final", {
+    const job = await firstCut(app.url, name, scenario, "Final now", {
       timeoutMs: fixture?.filmTimeoutMs,
       runtime: seconds,
       format,

@@ -135,8 +135,8 @@ function ReplacementDialog({
               </p>
             )}
             <p>
-              Save the storyboard, then choose Generate film to render all shots
-              again.
+              Save the storyboard, then choose Render final now to render all
+              shots again.
             </p>
           </>
         )}

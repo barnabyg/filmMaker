@@ -49,6 +49,9 @@ const test = base.extend<{
       await page.goto(app.url);
       await page.getByLabel("Project name").fill("Delivery");
       await page.getByRole("button", { name: "Create project" }).click();
+      await page
+        .getByRole("button", { name: "Storyboard", exact: true })
+        .click();
       await page.getByRole("button", { name: "Open library" }).click();
       await page
         .getByLabel("Import reference")
@@ -72,6 +75,7 @@ test("a silent Wan workflow cannot deliver the courier's quoted line", async ({
 }) => {
   await page.getByLabel("Project workflow").selectOption("wan-text@1");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill("A courier tells a watchmaker “This is yours,” then leaves.");
@@ -186,6 +190,7 @@ test("repair a Wan assignment, retain repeats and an off-screen speaker across a
   studio.reply = propose;
   await page.getByLabel("Project workflow").selectOption("");
   await button("Plan from a brief").click();
+  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(
@@ -219,13 +224,15 @@ test("repair a Wan assignment, retain repeats and an off-screen speaker across a
       /Shot 3.*off.screen.*French.*Merci beaucoup !/,
     );
     await expect(review.getByRole("alert")).toHaveCount(0);
-    await button("Apply proposal").click();
-    await button("Save storyboard").click();
+    await button("Use this plan").click();
     await expect(page.getByLabel("Storyboard status")).toContainText(
       `Saved revision ${revision}`,
     );
     await page.reload();
-    if (revision === 1) await button("Brief").click();
+    if (revision === 1) {
+      await button("Create").click();
+      await page.getByText("Planning options", { exact: true }).click();
+    }
   }
   const { generator } = studio;
   for (let i = 1; i <= 4; i++)
@@ -288,14 +295,14 @@ test("audio review locates missing and partial lines in the cut and plays both s
     page.getByRole("button", { name, exact: true });
   await page.getByLabel("Project workflow").selectOption("");
   await button("Plan from a brief").click();
+  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(
       "A courier says “This is yours,” twice. “This is yours,” and a watchmaker replies “Merci beaucoup !”",
     );
   await button("Plan timed beats").click();
-  await button("Apply proposal").click();
-  await button("Save storyboard").click();
+  await button("Use this plan").click();
   const { generator } = studio;
   generator.outputOverrides.set(1, footage("blue", 5, false));
   generator.outputOverrides.set(
@@ -404,14 +411,14 @@ test.describe("local transcription", () => {
       page.getByRole("button", { name, exact: true });
     await page.getByLabel("Project workflow").selectOption("");
     await button("Plan from a brief").click();
+    await page.getByText("Planning options", { exact: true }).click();
     await page
       .getByLabel("Scenario")
       .fill(
         "The courier says “This is yours,” “This is yours,” and hears “Merci beaucoup !”",
       );
     await button("Plan timed beats").click();
-    await button("Apply proposal").click();
-    await button("Save storyboard").click();
+    await button("Use this plan").click();
     studio.generator.outputOverrides.set(1, footage("blue", 5, false));
     studio.generator.outputOverrides.set(
       2,
@@ -526,12 +533,12 @@ test("a reloaded plan rejects a prompt that drops the repeated line before rende
   studio.reply = propose;
   await page.getByLabel("Project workflow").selectOption("");
   await button("Plan from a brief").click();
+  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill("A courier repeats “Mine!” “Mine!” A voice replies “No.”");
   await button("Plan timed beats").click();
-  await button("Apply proposal").click();
-  await button("Save storyboard").click();
+  await button("Use this plan").click();
   await expect(page.getByLabel("Storyboard status")).toContainText(
     "Saved revision 1",
   );
@@ -541,8 +548,8 @@ test("a reloaded plan rejects a prompt that drops the repeated line before rende
   await prompt.fill((await prompt.inputValue()).replace("Mine!", "Ours!"));
   await button("Check storyboard").click();
   await expect(page.getByText(/Shot 2.*prompt.*Mine!/i).first()).toBeVisible();
-  await button("Generate").click();
-  await expect(button("Generate film")).toBeDisabled();
+  await button("Render").click();
+  await expect(button("Render final now")).toBeDisabled();
   expect(studio.generator.submissions).toEqual([]);
 });
 
@@ -562,6 +569,7 @@ test("repair speech leaking into effects before showing a proposal", async ({
   };
   await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(
@@ -585,15 +593,16 @@ test("a locked performance survives replanning and blocks a conflicting line", a
   studio.reply = propose;
   await page.getByLabel("Project workflow").selectOption("");
   await button("Plan from a brief").click();
+  await page.getByText("Planning options", { exact: true }).click();
   const scenario = page.getByLabel("Scenario");
   await scenario.fill(
     "The courier says “Take it.” “Please.” The watchmaker replies “Merci.”",
   );
   await button("Plan timed beats").click();
-  await button("Apply proposal").click();
+  await button("Use this plan").click();
   await page.getByRole("button", { name: /2\. hands over/ }).click();
   await button("Lock shot").click();
-  await button("Brief").click();
+  await button("Create").click();
   await button("Plan timed beats").click();
   await expect(
     page.getByRole("region", { name: "Proposed changes" }),
@@ -623,6 +632,7 @@ test("single quotes keep contractions and punctuation intact", async ({
   };
   await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(
@@ -652,6 +662,7 @@ test("warn about unplanned silence next to a speaking shot and repair an unassig
   };
   await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(
@@ -672,6 +683,7 @@ test("a line that fits the generated take but exceeds every visible interval sto
   studio.reply = propose;
   await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(

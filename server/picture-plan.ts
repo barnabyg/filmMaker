@@ -5,6 +5,7 @@ import {
   effectiveInputs,
   generatedCard,
   inputRoles,
+  planningImages,
 } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import { projectImages } from "./assets.ts";
@@ -157,7 +158,12 @@ type Replacements = Record<
   string,
   { original: string; id?: string; problem: string }
 >;
-type Outline = { facts: string; beats: Beat[]; replacements?: Replacements };
+type Outline = {
+  facts: string;
+  beats: Beat[];
+  replacements?: Replacements;
+  generatedIds?: string[];
+};
 
 function replacementKey(image: ImageAsset) {
   return (
@@ -193,6 +199,7 @@ function requestReplacement(
 // submission. A pause or a conflicting edit must not consume a retry.
 function trackReplacements(
   replacements: Replacements,
+  generatedIds: string[],
   persist: SaveReference,
   remember: () => void,
 ): SaveReference {
@@ -203,17 +210,17 @@ function trackReplacements(
       replacements[
         pictureKey({ ...request.generated, subject: request.subject })
       ];
-    if (
-      !replacement ||
-      (rejected ? replacement.id !== request.id : replacement.id)
-    )
-      return persist(job);
+    if (generatedIds.includes(request.id) && !rejected) return persist(job);
     db.exec("BEGIN IMMEDIATE");
     try {
       persist(job);
       // Only a definite rejection before acceptance releases this slot.
       // An accepted job that fails execution has already spent the attempt.
-      replacement.id = rejected ? undefined : request.id;
+      if (rejected) {
+        const index = generatedIds.indexOf(request.id);
+        if (index >= 0) generatedIds.splice(index, 1);
+      } else generatedIds.push(request.id);
+      if (replacement) replacement.id = rejected ? undefined : request.id;
       remember();
       db.exec("COMMIT");
     } catch (error) {
@@ -277,7 +284,20 @@ export async function preparePictures(
   )
     ? saved
     : await plan();
-  const existing = projectImages(projectId);
+  outline.generatedIds ??= [];
+  const { generatedIds } = outline;
+  const library = projectImages(projectId);
+  function eligible(images: ImageAsset[]) {
+    if (!board.planningImageIds) return images;
+    return planningImages(
+      {
+        ...board,
+        planningImageIds: [...board.planningImageIds, ...generatedIds],
+      },
+      images,
+    );
+  }
+  const existing = eligible(library);
   if (outline !== saved && !board.shots.length && !existing.length)
     reusePortraits(outline.beats);
   function rememberOutline() {
@@ -309,7 +329,7 @@ export async function preparePictures(
   function assign(images: ImageAsset[]) {
     checks.length = 0;
     const catalog = referenceCatalog(board, images);
-    const byId = new Map(images.map((im) => [im.id, im]));
+    const byId = new Map([...library, ...images].map((im) => [im.id, im]));
     for (const [i, beat] of beats.entries()) {
       const { still, props } = stills[i];
       function check(id: string, portrait: boolean) {
@@ -383,6 +403,12 @@ export async function preparePictures(
   let images = assign(existing);
   while (true) {
     if (missing.size) {
+      if (board.allowImageGeneration === false) {
+        const [picture] = missing.values();
+        throw new StoryboardError(
+          `Missing ${picture.role} · ${picture.subject}. Automatic image generation is off. Select or import a matching image, allow generation in Create or choose Wan text.`,
+        );
+      }
       onGenerating?.(missing.size);
       await generatePictures(
         projectId,
@@ -390,12 +416,13 @@ export async function preparePictures(
         save ? undefined : rememberOutline,
         trackReplacements(
           replacements,
+          generatedIds,
           save ?? saveGuidedReference(projectId),
           rememberOutline,
         ),
       );
       missing.clear();
-      images = assign(projectImages(projectId));
+      images = assign(eligible(projectImages(projectId)));
       if (missing.size)
         throw new StoryboardError(
           "Missing generated references. Check the project library.",
@@ -422,9 +449,7 @@ export async function preparePictures(
         "Check the assigned references before retrying.",
       );
   }
-  if (!save && !screen)
-    db.prepare(
-      "DELETE FROM reference_batches WHERE project_id=? AND revision_key=?",
-    ).run(projectId, revisionKey);
+  // Prompt writing can still fail after all images have been collected.
+  // Keep this batch available to an unchanged retry until another plan replaces it.
   return { images, ...outline };
 }

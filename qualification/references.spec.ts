@@ -20,7 +20,7 @@ test("Wan stills release GPU memory before local planning for MiniMax H3", async
       page.getByRole("button", { name, exact: true });
     await page.getByLabel("Project name").fill("H3 reference handoff");
     await button("Create project").click();
-    await button("Plan from a brief").click();
+    await page.getByText("Planning options", { exact: true }).click();
     await page
       .getByLabel("Scenario")
       .fill(
@@ -96,8 +96,7 @@ test("Wan stills release GPU memory before local planning for MiniMax H3", async
     await expect(
       page.getByRole("region", { name: "Proposed changes" }),
     ).toContainText("MiniMax H3");
-    await button("Apply proposal").click();
-    await button("Save storyboard").click();
+    await button("Use this plan").click();
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       /Saved revision 1/,
     );

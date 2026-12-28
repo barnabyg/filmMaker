@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   h3Profile,
   type ReferenceRole,
@@ -29,6 +29,7 @@ export function ReferenceCreator({
   drafting: boolean;
   setOperation: (operation: "drafting" | "references" | "idle") => void;
 }) {
+  const generateButton = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [quality, setQuality] = useState<string>(defaultReferenceQuality);
   const [error, setError] = useState("");
@@ -60,6 +61,7 @@ export function ReferenceCreator({
         `${endpoint}/reference-prompts`,
         { scenario, style, roles: missing },
       );
+      generateButton.current?.scrollIntoView({ block: "nearest" });
       setPrompts((current) => ({ ...current, ...result }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -152,7 +154,7 @@ export function ReferenceCreator({
           </div>
           {!open ? (
             <p>
-              Import a character and a setting in Storyboard or create the
+              Import a character and a setting in References or create the
               missing {existing ? "image" : "images"} with Wan 2.2.
             </p>
           ) : (
@@ -203,22 +205,14 @@ export function ReferenceCreator({
                   </label>
                 ))}
               </div>
-              <label>
-                Reference image quality
-                <select
-                  value={quality}
-                  disabled={creating}
-                  onChange={(e) => setQuality(e.target.value)}
-                >
-                  {referencePresets.map(({ quality, label, width, height }) => (
-                    <option key={quality} value={quality}>
-                      {label} · {width} × {height}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <ReferenceQuality
+                quality={quality}
+                setQuality={setQuality}
+                creating={creating}
+              />
               <button
                 type="button"
+                ref={generateButton}
                 className="primary"
                 disabled={
                   creating || missing.some((role) => !prompts[role]?.trim())
@@ -240,5 +234,32 @@ export function ReferenceCreator({
       )}
       {error && <p role="alert">{error}</p>}
     </section>
+  );
+}
+
+export function ReferenceQuality({
+  quality,
+  setQuality,
+  creating,
+}: {
+  quality: string;
+  setQuality: (quality: string) => void;
+  creating: boolean;
+}) {
+  return (
+    <label>
+      Reference image quality
+      <select
+        value={quality}
+        disabled={creating}
+        onChange={(e) => setQuality(e.target.value)}
+      >
+        {referencePresets.map(({ quality, label, width, height }) => (
+          <option key={quality} value={quality}>
+            {label} · {width} × {height}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

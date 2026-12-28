@@ -30,6 +30,8 @@ import { promoteDraft } from "./promotion.ts";
 import { filmPath, previewPath } from "./assemble.ts";
 import {
   films,
+  projectSummary,
+  cutHistory,
   acceptReview,
   makeFirstCut,
   startRepair,
@@ -47,7 +49,12 @@ import {
 } from "./films.ts";
 import { textProfile } from "../shared/types.ts";
 import type { RenderSettings } from "../shared/types.ts";
-import { propose, proposeTimed, draftReferencePrompts } from "./planner.ts";
+import {
+  propose,
+  proposeTimed,
+  draftReferencePrompts,
+  checkProposal,
+} from "./planner.ts";
 import { createReferences, resumeGuidedReference } from "./references.ts";
 import { koboldConfiguration } from "./kobold.ts";
 import { subscribeActivity } from "./activity.ts";
@@ -221,7 +228,7 @@ async function projectRoute(
   if (images) return serveImages(images, url, req, res);
   if (url.pathname === "/api/projects") {
     if (req.method === "GET") {
-      json(res, projects());
+      json(res, projects().map(projectSummary));
       return;
     }
     if (req.method === "POST") {
@@ -290,7 +297,14 @@ async function projectRoute(
       );
     } else if (req.method === "GET") json(res, readStoryboard(id));
     else {
-      const board = saveStoryboard(id, await body(req, 4 * 1024 * 1024));
+      const data = await body(req, 4 * 1024 * 1024);
+      if (data.acceptProposal === true)
+        await checkProposal(
+          { id, name: "" },
+          parseBoard(data),
+          projectImages(id),
+        );
+      const board = saveStoryboard(id, data);
       assembleBoardEdit(id, board);
       json(res, board);
     }
@@ -432,7 +446,12 @@ async function projectRoute(
       return;
     }
     if (req.method === "GET") {
-      json(res, films(project.id));
+      json(
+        res,
+        url.searchParams.has("history")
+          ? cutHistory(project.id)
+          : films(project.id),
+      );
       return;
     }
     if (req.method === "POST") {
@@ -456,10 +475,11 @@ async function projectRoute(
       if (data.action === "first-cut") {
         // Keep the existing request flags at the API boundary.
         if (
-          data.direct === true &&
-          (data.reviewDraft === true || data.automatic === true)
+          [data.direct, data.reviewDraft, data.automatic].filter(
+            (flag) => flag === true,
+          ).length > 1
         )
-          throw new FilmError("Choose either Direct final or a draft mode.");
+          throw new FilmError("Choose one first cut mode.");
         const mode =
           data.direct === true
             ? "direct"

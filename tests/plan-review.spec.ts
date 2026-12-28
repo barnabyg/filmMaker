@@ -52,14 +52,19 @@ const test = base.extend<{ propose: (shots: object[]) => Promise<void> }>({
       await page.goto(studio.url);
       await page.getByLabel("Project name").fill("Cyclist");
       await page.getByRole("button", { name: "Create project" }).click();
+      await page
+        .getByRole("button", { name: "Storyboard", exact: true })
+        .click();
       await page.getByLabel("Project workflow").selectOption("");
       await use(async (shots) => {
         plan = shots;
-        await page.getByRole("button", { name: "Brief", exact: true }).click();
+        await page.getByRole("button", { name: "Create", exact: true }).click();
         await page
           .getByLabel("Scenario")
           .fill("A cyclist arrives at the station.");
-        await page.getByRole("button", { name: "Plan shots" }).press("Enter");
+        await page
+          .getByRole("button", { name: /^(Plan shots|Propose changes)$/ })
+          .press("Enter");
         await expect(page.getByLabel("Shot changes")).toBeFocused();
       });
     } finally {
@@ -68,6 +73,74 @@ const test = base.extend<{ propose: (shots: object[]) => Promise<void> }>({
       planner.close();
     }
   },
+});
+
+test("changing planning workflow keeps a locked shot's inherited workflow", async ({
+  page,
+  propose,
+}) => {
+  void propose;
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Add first shot").click();
+  await page.getByLabel("Render prompt", { exact: true }).fill("Train at dusk");
+  await button("Lock shot").click();
+  await button("Create").click();
+  await page.getByText("Planning options", { exact: true }).click();
+  await page.getByLabel("Planning workflow").selectOption("wan-opening@1");
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await page.reload();
+  await button("Storyboard").click();
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await expect(page.getByLabel("Planned workflow")).toHaveValue("wan-text@1");
+});
+
+test("acceptance saves once, retains corrections after failure and blocks stale replans", async ({
+  page,
+  propose,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const first = shot("Rain falls", "wan-text@1");
+  await propose([first]);
+  await expect(button("Storyboard")).toHaveAttribute("aria-current", /./);
+  await button("Edit shot 1").click();
+  const prompt = page.getByLabel("Shot 1 prompt", { exact: true });
+  await prompt.fill("Rain falls at dusk");
+  await page.route(
+    "**/storyboard",
+    (route) =>
+      route.fulfill({ status: 500, json: { error: "Disk unavailable" } }),
+    { times: 1 },
+  );
+  await button("Use this plan").click();
+  await expect(page.getByRole("alert")).toContainText("Disk unavailable");
+  await expect(page.getByRole("alert")).toBeFocused();
+  await expect(prompt).toHaveValue("Rain falls at dusk");
+  await button("Use this plan").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await propose([shot("Snow falls", "wan-text@1")]);
+  await button("Edit brief").click();
+  await expect(page.getByLabel("Scenario")).toBeFocused();
+  await page.getByLabel("Scenario").fill("The storm clears.");
+  await button("Storyboard").click();
+  await expect(page.getByRole("alert")).toContainText(/out of date/i);
+  await expect(button("Use this plan")).toBeDisabled();
+  await button("Edit brief").click();
+  await button("Propose changes").press("Enter");
+  await expect(page.getByLabel("Shot changes")).toBeFocused();
+  await expect(button("Use this plan")).toBeEnabled();
+  await button("Discard proposal").click();
+  await expect(page.getByLabel("Scenario")).toHaveValue("The storm clears.");
+  await button("Storyboard").click();
+  await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
+    "Rain falls at dusk",
+  );
 });
 
 test("a portrait swap revises the binding even with identical H3 wording", async ({
@@ -90,7 +163,7 @@ test("a portrait swap revises the binding even with identical H3 wording", async
   });
   const unchanged = shot("Rain falls", "wan-text@1");
   await propose([rider("ref1"), unchanged]);
-  await button("Apply proposal").press("Enter");
+  await button("Use this plan").press("Enter");
   await propose([rider("ref3"), unchanged]);
   const cards = page.getByLabel("Shot changes").getByRole("listitem");
   const swap = cards.first();
@@ -139,7 +212,10 @@ test("moving scenes shows inherited images and adapters, and preserves a lock", 
   const cyclist = shot("Cyclist stops");
   const guard = shot("Guard waits", "wan-text@1");
   await propose([{ ...cyclist, scene: "Platform" }, guard]);
-  await button("Apply proposal").click();
+  await expect(page.getByLabel("Proposed references")).toContainText(
+    /opening image.*generation is off/i,
+  );
+  await button("Use this plan").click();
   await page.getByText("Advanced shot inputs", { exact: true }).click();
   await page.getByLabel("Edit settings for").selectOption("scene");
   await page.getByLabel("Scene workflow").selectOption("wan-opening@1");
@@ -160,14 +236,13 @@ test("moving scenes shows inherited images and adapters, and preserves a lock", 
     "signal-box.jpg",
   );
   await expect(moved.getByLabel("Proposed references")).toContainText(
-    /generated/i,
+    /opening image.*generation is off/i,
   );
   await expect(cards.last()).toContainText("Locked");
   await expect(cards.last()).toContainText("Guard waits");
-  await button("Apply proposal").press("Enter");
-  await button("Save storyboard").click();
+  await button("Use this plan").press("Enter");
   await expect(page.getByLabel("Storyboard status")).toContainText(
-    "Saved revision 1",
+    "Saved revision 2",
   );
   await page.reload();
   await expect(
@@ -193,7 +268,7 @@ test("continuations show a new last frame, a different source or an independent 
     continuation: { sourceShot, frame },
   });
   await propose([lead, next("Brake"), next("Turn"), next("Park")]);
-  await page.getByRole("button", { name: "Apply proposal" }).click();
+  await page.getByRole("button", { name: "Use this plan" }).click();
   await propose([
     { ...lead, duration: 4 },
     next("Brake"),
@@ -222,7 +297,7 @@ test("continuations show a new last frame, a different source or an independent 
   ).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
+    page.getByRole("button", { name: "Use this plan" }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: /3\. Turn/ }).click();
@@ -240,8 +315,7 @@ test("a new source prompt affects selected takes downstream and identifies a rel
     page.getByRole("button", { name, exact: true });
   const rider = { ...shot("Rider arrives", "wan-text@1"), duration: 0.5 };
   await propose([rider]);
-  await button("Apply proposal").click();
-  await button("Save storyboard").click();
+  await button("Use this plan").click();
   await generateFilm(page);
   await button("Review & export").click();
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
@@ -256,7 +330,7 @@ test("a new source prompt affects selected takes downstream and identifies a rel
   const brake = linked("Brake", 1);
   const turn = linked("Turn", 2);
   await propose([rider, brake, turn, linked("Park", 1)]);
-  await button("Apply proposal").click();
+  await button("Use this plan").click();
   await page.getByRole("button", { name: /4\. Park/ }).click();
   await page.getByText("Advanced shot inputs", { exact: true }).click();
   const takes = page.getByRole("combobox", {

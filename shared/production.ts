@@ -43,6 +43,25 @@ export function generatedCard({
   };
 }
 export const inputRoles = ["Opening image", "Character", "Setting"] as const;
+// Projects saved before planning selection made the entire library available.
+export function selectedImageIds(board: Storyboard, images: ImageAsset[]) {
+  return board.planningImageIds ?? images.map((image) => image.id);
+}
+
+export function planningImages(board: Storyboard, images: ImageAsset[]) {
+  if (!board.planningImageIds) return images;
+  const selected = new Set(board.planningImageIds);
+  return images.filter((image) => selected.has(image.id));
+}
+
+export function automaticImages(board: Storyboard, images: ImageAsset[]) {
+  return (
+    board.allowImageGeneration ??
+    (board.defaults?.profile !== textProfile.id &&
+      images.every((image) => image.generated || image.generatedForTake))
+  );
+}
+
 export interface Binding {
   role: (typeof inputRoles)[number];
   imageId: string;

@@ -76,6 +76,7 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Last train");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     const open = page.getByRole("button", { name: "Open library" });
     await expect(open).toBeVisible();
@@ -172,6 +173,7 @@ test("preflight checks the final shot before GPU submission and freezes register
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Night signals");
     await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     for (const prompt of ["Establish station", "Follow rider"]) {
       await page.getByRole("button", { name: "Add shot", exact: true }).click();
@@ -209,8 +211,8 @@ test("preflight checks the final shot before GPU submission and freezes register
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
       .click();
-    const generate = page.getByRole("button", { name: "Generate film" });
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    const generate = page.getByRole("button", { name: "Render final now" });
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await expect(generate).toHaveAccessibleDescription(
       /Shot 2.*missing.safetensors/,
     );
@@ -223,7 +225,7 @@ test("preflight checks the final shot before GPU submission and freezes register
     await expect(
       page.getByRole("status", { name: "Workflow check" }),
     ).toContainText(/Shot 2.*missing.safetensors/);
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await expect(generate).toHaveAccessibleDescription(
       /Shot 2.*missing.safetensors/,
     );
@@ -278,6 +280,7 @@ test("a long reference library keeps the last keyboard selection, preview and ge
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     await button("Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await button("Add first shot").click();
     await page
@@ -322,25 +325,26 @@ test("a long reference library keeps the last keyboard selection, preview and ge
         expect(
           await page.evaluate(() => document.documentElement.scrollHeight),
         ).toBe(viewport.height);
-        for (const control of [
-          button("Close library"),
-          button("Save storyboard"),
-          button("Continue to generation"),
-          button("Check storyboard"),
-          page
-            .getByLabel("Preview of shot 1")
-            .getByRole("img", { name: "Station 20.png" }),
-        ])
-          await expect(control).toBeInViewport({ ratio: 1 });
+        await expect(button("Close library")).toBeInViewport({ ratio: 1 });
+        await expect(
+          page.getByRole("img", { name: "Station 20.png" }),
+        ).toBeInViewport({ ratio: 1 });
       }
       await page.screenshot({
         path: info.outputPath(`library-${viewport.width}.png`),
       });
     }
-    await button("Continue to generation").press("Enter");
-    await expect(button("Generate film")).toBeDisabled();
+    await button("Close library").click();
+    for (const action of [
+      "Save storyboard",
+      "Save & continue to render",
+      "Check storyboard",
+    ])
+      await expect(button(action)).toBeVisible();
+    await button("Render").press("Enter");
+    await expect(button("Render final now")).toBeDisabled();
     await button("Go to storyboard").press("Enter");
-    await expect(name).toBeFocused();
+    await button("Open library").click();
     await expect(name).toHaveValue("Station 20.png");
     await expect(button("Station 20.png")).toHaveAttribute(
       "aria-pressed",

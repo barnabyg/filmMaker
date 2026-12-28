@@ -71,7 +71,9 @@ export function useStoryboardChecks(endpoint: string, board: Board) {
         if (checkEpoch.current !== id) return;
         setWorkflowCheck("");
         if (explicit) setExpanded(true);
-        setCheckError(checkProblem(error, board, output));
+        const problem = checkProblem(error, board, output);
+        setCheckError(problem);
+        return problem;
       }
     },
     [checkBoard, board, output],

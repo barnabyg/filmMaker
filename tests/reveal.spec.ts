@@ -38,10 +38,11 @@ function watch(request: Parameters<typeof plan>[0]) {
 }
 async function begin(page: Page, studio: Studio) {
   studio.reply = watch;
-  await page.getByRole("button", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByLabel("Scenario").fill(scenario);
 }
 async function propose(page: Page) {
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
 }
@@ -52,6 +53,7 @@ async function beginAutomatic(page: Page, studio: Studio) {
   studio.environment.NODE_OPTIONS = "--import ./tests/automatic-fixture.ts";
   await studio.restart();
   await begin(page, studio);
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("First cut mode").selectOption("automatic");
 }
 
@@ -68,9 +70,10 @@ test("trimming a reviewed draft retains its reference warning through explicit a
   studio.inspect = (q) => (q.includes("pocket watch") ? visible : lid);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("First cut mode").selectOption("review");
   await page.getByLabel("Review references, picture and sound").check();
-  await button("Make first cut").click();
+  await button("Render draft for approval").click();
   await button("Review cut").click({ timeout: 60000 });
   const draft = page.getByLabel("Draft player");
   await expect(draft).toBeVisible({ timeout: 60000 });
@@ -103,8 +106,9 @@ test("a malformed later answer cannot erase an observed early reveal", async ({
   studio.generator.faults.unavailableQueue = true;
   studio.inspect = (q) =>
     q.includes("pocket watch") ? visible : { answer: "yes", observation: "" };
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("Review references, picture and sound").check();
-  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page.getByRole("button", { name: "Render draft" }).click();
   await page
     .getByRole("button", { name: "Review cut" })
     .click({ timeout: 60000 });
@@ -142,8 +146,9 @@ test("a restart during prompt writing reuses the completed reference review", as
     inspections++;
     return q.includes("pocket watch") ? visible : lid;
   };
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("Review references, picture and sound").check();
-  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page.getByRole("button", { name: "Render draft" }).click();
   let completed = 0;
   try {
     await expect.poll(() => writing, { timeout: 60000 }).toBe(true);
@@ -180,9 +185,12 @@ for (const uncertain of [false, true]) {
           ? { answer: "unknown", observation: "The contents are unclear." }
           : visible
         : lid;
+    await page.getByRole("radio", { name: "Make a first cut" }).check();
     await page.getByLabel("First cut mode").selectOption("review");
     await page.getByLabel("Review references, picture and sound").check();
-    await page.getByRole("button", { name: "Make first cut" }).click();
+    await page
+      .getByRole("button", { name: "Render draft for approval" })
+      .click();
     const job = page.getByLabel("Film job", { exact: true });
     await expect(job).toContainText("Ready for review", { timeout: 60000 });
     await expect(job).toContainText(
@@ -218,9 +226,9 @@ test("ordinary words for tools and markings do not trigger discovery screening",
       "A carpenter uses a saw to cut wood. A hidden camera films his shirt with red spots.",
     );
   await propose(page);
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 30000 },
+  );
   expect(inspections).toBe(0);
 });
 
@@ -244,9 +252,9 @@ test("an explicitly empty background can be confirmed without excusing a missing
       ? hidden
       : { answer: "yes", observation: "Wooden counter, no objects visible." };
   await propose(page);
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 30000 },
+  );
 });
 
 test("a clear early reveal regenerates only the offending setting and binds the checked replacement", async ({
@@ -275,9 +283,9 @@ test("a clear early reveal regenerates only the offending setting and binds the 
     return watch(request);
   };
   await propose(page);
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 30000 },
+  );
   expect(studio.generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
     expect.stringContaining("a closed red lid"),
     expect.stringContaining(rider.details),
@@ -300,11 +308,12 @@ test("Automatic limits a repeated early reveal to one retry across a studio rest
   for (const attempt of [1, 2]) {
     if (attempt === 2) {
       await studio.restart();
-      await button("Brief").click();
+      await button("Create").click();
+      await page.getByRole("radio", { name: "Make a first cut" }).check();
       await page.getByLabel("First cut mode").selectOption("automatic");
       studio.reply = (req) => (req.stage === "outline" ? {} : watch(req));
     }
-    await button("Make first cut").click();
+    await button("Start automatic review and repair").click();
     await expect(job).toContainText(/Shot 1.*pocket watch.*retry limit/i, {
       timeout: 30000,
     });
@@ -363,12 +372,12 @@ test("a paused Automatic review rechecks the same still after restart and preser
     answer: "unknown",
     observation: "The background is unclear.",
   });
-  await button("Make first cut").click();
+  await button("Start automatic review and repair").click();
   await expect(job).toContainText(/Paused.*visibility uncertain/s, {
     timeout: 30000,
   });
   await studio.restart();
-  await button("Generate").click();
+  await button("Render").click();
   await expect(job).toContainText(/visibility uncertain/);
   expect(studio.generator.submissions).toHaveLength(2);
   studio.inspect = (q) => (q.includes("pocket watch") ? visible : lid);
@@ -426,6 +435,11 @@ test("a definite rejection lets a later retry submit the unspent replacement", a
   await begin(page, studio);
   const { generator } = studio;
   generator.faults.rejectSubmission = 3;
+  let outlines = 0;
+  studio.reply = (request) => {
+    if (request.stage === "outline") outlines++;
+    return watch(request);
+  };
   let seen = 0;
   studio.inspect = (q) =>
     q.includes("pocket watch") ? (++seen <= 2 ? visible : hidden) : lid;
@@ -434,9 +448,10 @@ test("a definite rejection lets a later retry submit the unspent replacement", a
     page.getByRole("alert").filter({ hasText: /Generator rejected shot/ }),
   ).toBeVisible({ timeout: 30000 });
   await page.getByRole("button", { name: "Plan timed beats" }).click();
-  await expect(
-    page.getByRole("button", { name: "Apply proposal" }),
-  ).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 30000 },
+  );
+  expect(outlines).toBe(1);
   expect(generator.submissions).toHaveLength(4);
   expect(seen).toBe(4);
 });
@@ -452,7 +467,9 @@ test("Automatic recovery collects the submitted replacement once and screens it 
   studio.inspect = (q) =>
     q.includes("pocket watch") ? (++seen <= 2 ? visible : hidden) : lid;
   try {
-    await page.getByRole("button", { name: "Make first cut" }).click();
+    await page
+      .getByRole("button", { name: "Start automatic review and repair" })
+      .click();
     await expect
       .poll(() => generator.submissions.length, { timeout: 30000 })
       .toBe(3);
@@ -463,7 +480,7 @@ test("Automatic recovery collects the submitted replacement once and screens it 
           ? {}
           : watch(req);
     await studio.restart();
-    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Render", exact: true }).click();
   } finally {
     generator.release();
   }
@@ -507,7 +524,8 @@ test("an incompatible eyeline stops the cut even with literal action coverage an
     }
     return reply;
   };
-  await page.getByRole("button", { name: "Make first cut" }).click();
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
+  await page.getByRole("button", { name: "Render draft" }).click();
   await expect(page.getByLabel("Film job", { exact: true })).toContainText(
     /Shot 1 must show.*faces the box/,
     { timeout: 30000 },
@@ -617,7 +635,7 @@ for (const premature of [false, true]) {
       await propose(page);
       const result = premature
         ? page.getByRole("alert").filter({ hasText: /Shot 1 must show/ })
-        : page.getByRole("button", { name: "Apply proposal" });
+        : page.getByRole("button", { name: "Use this plan" });
       await expect(result).toBeVisible({ timeout: 30000 });
       expect(reviews[0]).toMatchObject({
         visibility: {

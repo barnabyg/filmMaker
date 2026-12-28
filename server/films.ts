@@ -4,7 +4,11 @@ import { automaticOption } from "../shared/automatic.ts";
 import { availability } from "./automatic.ts";
 import { checkRepair } from "./repairs.ts";
 import { randomInt } from "node:crypto";
-import { filmSize } from "../shared/production.ts";
+import {
+  automaticImages,
+  filmSize,
+  selectedImageIds,
+} from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import {
   initialExport,
@@ -16,10 +20,11 @@ import {
   exportSettingsMessage,
   invalidExportField,
   type Cut,
+  type CutSummary,
   type ExportSettings,
   type FilmState,
 } from "../shared/film.ts";
-import type { Project, Take } from "../shared/types.ts";
+import type { Project, ProjectSummary, Take } from "../shared/types.ts";
 import { InputError } from "./http.ts";
 import { prepareShots } from "./film-shot.ts";
 import { proposeTimed } from "./planner.ts";
@@ -124,13 +129,84 @@ function requireResolved(projectId: string) {
     );
 }
 
-export function films(projectId: string): FilmState {
+export function projectSummary(project: Project): ProjectSummary {
+  const job = generationJob(latest(project.id));
+  if (job) {
+    const active = {
+      preparing: job.firstCut?.stage ?? "Preparing",
+      rendering: "Rendering",
+      assembling: "Assembling",
+      failed: "Job interrupted",
+      ready: pendingPromotion(job) ? "Preparing final" : "",
+      review: "",
+      cancelled: "",
+    }[job.status];
+    const blocked = unresolved(project.id);
+    if (active || blocked)
+      return {
+        ...project,
+        resume: "render",
+        status: blocked
+          ? "Needs attention"
+          : job.cancelRequested
+            ? "Cancelling"
+            : job.pauseRequested
+              ? "Paused"
+              : active,
+      };
+  }
+  const board = readStoryboard(project.id);
+  const current =
+    job?.status === "ready" || awaitingDecision(job)
+      ? job
+      : job && latestPlayable(project.id)[0];
+  if (current && current.board.revision >= board.revision)
+    return {
+      ...project,
+      resume: "review",
+      status: `${current.pass === "draft" ? "Draft" : "Final"} cut ${current.id} · Revision ${current.board.revision}${job?.status === "review" ? " · Review" : ""}`,
+    };
+  return board.shots.length
+    ? {
+        ...project,
+        resume: "storyboard",
+        status: `Storyboard · Revision ${board.revision}`,
+      }
+    : { ...project, resume: "setup", status: "Set up your film" };
+}
+
+// Only requested when comparing cuts. Keep storyboards and take lists out of the response.
+export function cutHistory(projectId: string): CutSummary[] {
+  return db
+    .prepare(
+      "SELECT id, record FROM cuts WHERE project_id=? AND status='ready' ORDER BY id DESC",
+    )
+    .all(projectId)
+    .map((row) => {
+      const { id, pass, board, settings, media, delivery, status } =
+        fromRow(row);
+      return {
+        id,
+        pass,
+        revision: board.revision,
+        settings,
+        media,
+        delivery,
+        status,
+      };
+    });
+}
+
+function latestPlayable(projectId: string) {
   const finished = latest(projectId, "film"),
     renderedDraft = latest(projectId, "draft");
-  const [current, retained] =
-    (renderedDraft?.id ?? 0) > (finished?.id ?? 0)
-      ? [renderedDraft, finished]
-      : [finished, renderedDraft];
+  return (renderedDraft?.id ?? 0) > (finished?.id ?? 0)
+    ? [renderedDraft, finished]
+    : [finished, renderedDraft];
+}
+
+export function films(projectId: string): FilmState {
+  const [current, retained] = latestPlayable(projectId);
   const candidates: NonNullable<FilmState["candidates"]> = Object.create(null);
   const rows = db
     .prepare(`
@@ -226,12 +302,15 @@ export function makeFirstCut(
   },
 ) {
   const { id } = project;
+  const images = projectImages(id);
+  board.planningImageIds = selectedImageIds(board, images);
+  board.allowImageGeneration = automaticImages(board, images);
   const direct = mode === "direct";
   const automatic = mode === "automatic";
   const target = exportSettings(board, requested, direct);
   const settings = direct ? target : draftFormat(board, target);
   if (!settings || !board.filmPreset)
-    throw new FilmError("Choose a film aspect ratio in Brief.");
+    throw new FilmError("Choose a film aspect ratio in Create.");
   if (automatic) validateCeiling(ceiling);
   const option = automatic
     ? automaticOption(availability(), board, settings, target)
@@ -240,12 +319,12 @@ export function makeFirstCut(
   const { blocker } = resolveRuntime(board.brief);
   if (blocker) throw new FilmError(blocker);
   if (!board.brief.scenario.trim())
-    throw new FilmError("Enter a scenario in Brief.");
+    throw new FilmError("Enter a scenario in Create.");
   const state = startCut(id, () => {
     const saved = readStoryboard(id);
     if (board.shots.length || saved.shots.length)
       throw new StoryboardConflict(
-        "Make first cut needs an empty storyboard. Review existing shots in Storyboard.",
+        "Make a first cut needs an empty storyboard. Review existing shots in Storyboard.",
       );
     return {
       projectId: id,
@@ -419,7 +498,7 @@ function failPreparation(cut: Cut, error: unknown) {
       "The storyboard changed. Reload to view the latest saved revision.";
   else if (!cut.board.shots.length)
     cut.error +=
-      " Return to Brief and choose Make first cut to retry with saved references.";
+      " Return to Create and choose Make a first cut to retry with saved references.";
   save(cut);
 }
 
@@ -490,7 +569,7 @@ export async function generateFilm(
     if (option.id !== preparing.automatic.qualification)
       throw new FilmError(
         option.reason ??
-          "Automatic qualification changed. Choose Draft and review.",
+          "Automatic qualification changed. Choose Draft for approval.",
       );
   }
   if (!settings)
@@ -500,7 +579,7 @@ export async function generateFilm(
   if (delivery?.direct) {
     if (retry && previous?.board.revision !== board.revision)
       throw new FilmError(
-        "The direct final plan changed. Check the saved storyboard and choose Generate film.",
+        "The direct final plan changed. Check the saved storyboard and choose Render final now.",
       );
     const frames = cutTimeline({ board, settings }).at(-1)?.endFrame ?? 0;
     if (Math.abs(frames - Math.round(board.brief.runtime * settings.fps)) > 1)
@@ -677,12 +756,12 @@ export function acceptReview(
 export function requireAvailableReferences(projectId: string) {
   if (guidedReference(projectId))
     throw new FilmError(
-      "Recheck the original image in Brief with Create missing references with Wan and Plan timed beats.",
+      "Recheck the original image in Create with Create missing references with Wan and Plan timed beats.",
     );
   const pending = latest(projectId);
   if (pending?.status === "preparing")
     throw new FilmError(
-      "Wait for the current first cut or cancel preparation in Generate.",
+      "Wait for the current first cut or cancel preparation in Render.",
     );
   if (pending?.firstCut?.reference)
     throw new FilmError(

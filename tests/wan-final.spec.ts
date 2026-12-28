@@ -42,7 +42,7 @@ const test = base.extend<{
         });
         expect(response.ok(), await response.text()).toBeTruthy();
         await page.reload();
-        await button("Generate").click();
+        await button("Render").click();
       };
       const first = {
         ...blankShot(),
@@ -96,7 +96,7 @@ test("Wan promotion retains the generated still and explicit frame, and follows 
   await save([first, next("cut-end"), next(7)]);
   await page.getByText("Film format", { exact: true }).click();
   await page.getByLabel("Film frame rate").fill("24");
-  await button("Draft and review").click();
+  await button("Render draft for approval").click();
   await button("Review cut").click({ timeout: 60000 });
   for (const [field, value, action] of [
     ["Source offset (frames)", "12", "Apply source offset"],
@@ -166,7 +166,7 @@ test("a low-resolution pin blocks promotion and a replacement full-size pin keep
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await save([first]);
-  await button("Draft only").click();
+  await button("Render draft").click();
   await button("Review cut").click({ timeout: 60000 });
   const [low] = (await current()).takeIds;
   const pinned = (takeId: string) => ({
@@ -174,7 +174,7 @@ test("a low-resolution pin blocks promotion and a replacement full-size pin keep
     continuation: { shotId: first.id, takeId, frame: 12 },
   });
   await save([first, pinned(low)]);
-  await button("Draft only").click();
+  await button("Render draft").click();
   await button("Review cut").click({ timeout: 60000 });
   await button("Render final").click();
   await expect(page.getByRole("alert")).toContainText(
@@ -182,13 +182,16 @@ test("a low-resolution pin blocks promotion and a replacement full-size pin keep
   );
   expect(submissions).toHaveLength(3);
   await save([first]);
-  await button("Generate film").click();
+  await expect(page.getByLabel("Film summary")).toContainText(
+    "Generate 1 opening still.",
+  );
+  await button("Render final now").click();
   // The previous draft remains reviewable while its high-resolution replacement renders.
   await button("Review & export").click();
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
   const [high] = (await current()).takeIds;
   await save([first, pinned(high)]);
-  await button("Draft and review").click();
+  await button("Render draft for approval").click();
   await button("Review cut").click({ timeout: 60000 });
   await button("Render final").click();
   await expect
@@ -204,6 +207,19 @@ test("a low-resolution pin blocks promotion and a replacement full-size pin keep
   ).toMatchObject({ takeId: high, frame: 12, binding: { pinnedTake: true } });
   expect(submissions).toHaveLength(8);
   expect(submissions[7]["15"]).toEqual(submissions[5]["15"]);
+
+  // A real import must still switch off generation alongside extracted frames.
+  await button("Create").click();
+  const permission = page.getByLabel("Allow automatic image generation");
+  await expect(permission).toBeChecked();
+  await button("References").click();
+  await page
+    .getByLabel("Import reference")
+    .setInputFiles("examples/cyclist/approach.jpg");
+  await expect(page.getByLabel("Reference name")).toHaveValue("approach.jpg");
+  await button("Close library").click();
+  await expect(permission).not.toBeChecked();
+  expect(submissions).toHaveLength(8);
 });
 
 test("the final pass cannot change the source of a locked continuation", async ({
@@ -215,7 +231,7 @@ test("the final pass cannot change the source of a locked continuation", async (
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await save([first, { ...next("cut-end"), locked: true }]);
-  await button("Draft and review").click();
+  await button("Render draft for approval").click();
   await button("Review cut").click({ timeout: 60000 });
   await button("Render final").click();
   await expect(page.getByRole("alert")).toContainText(
@@ -233,7 +249,7 @@ test("keeping an old continuation after a trim needs a new decision before appro
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await save([first, next("cut-end")]);
-  await button("Draft and review").click();
+  await button("Render draft for approval").click();
   await button("Review cut").click({ timeout: 60000 });
   const before = await current();
   await page.getByLabel("Trim end (frames)").fill("8");
@@ -271,7 +287,7 @@ test("the source renders before its continuation even when playback was reordere
     page.getByRole("button", { name, exact: true });
   const continuation = next(7);
   await save([first, continuation]);
-  await button("Draft only").click();
+  await button("Render draft").click();
   await button("Review cut").click({ timeout: 60000 });
   await save([continuation, first]);
   await expect

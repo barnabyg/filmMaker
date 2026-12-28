@@ -10,6 +10,7 @@ export interface ImageAsset {
   name: string;
   sha256: string;
   mime: "image/png" | "image/jpeg";
+  generatedForTake?: boolean;
   generated?: {
     role: "Character" | "Setting" | "Opening image";
     details: string;

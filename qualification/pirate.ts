@@ -350,14 +350,15 @@ async function retryPrompts(url: string, previous: Cut, timeoutMs?: number) {
   expect(await get<Take[]>(`${project}/takes`)).toEqual([]);
   return withBrowser(async (page) => {
     await page.goto(`${url}?project=${previous.projectId}`);
-    await page.getByRole("button", { name: "Brief", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.getByLabel("Scenario")).toHaveValue(
       previous.board.brief.scenario,
     );
+    await page.getByRole("radio", { name: "Make a first cut" }).check();
     await page
       .getByLabel("First cut mode")
-      .selectOption({ label: "Draft and review" });
-    return submitFilm(page, "Make first cut", timeoutMs);
+      .selectOption({ label: "Draft for approval" });
+    return submitFilm(page, "Render draft for approval", timeoutMs);
   });
 }
 
@@ -441,7 +442,7 @@ async function run(
               app.url,
               "Pirate captain",
               scenario,
-              "Draft and review",
+              "Draft for approval",
               { timeoutMs: environment.filmTimeoutMs },
             );
     projectUrl = `${app.url}/api/projects/${job.projectId}`;
@@ -450,9 +451,7 @@ async function run(
     if (!draft && !repair) {
       await withBrowser(async (page) => {
         await page.goto(`${app.url}?project=${job.projectId}`);
-        await page
-          .getByRole("button", { name: "Generate", exact: true })
-          .click();
+        await page.getByRole("button", { name: "Render", exact: true }).click();
         await expect(
           page.getByLabel("Film job", { exact: true }),
         ).toBeVisible();

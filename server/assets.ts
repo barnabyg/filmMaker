@@ -17,12 +17,26 @@ export function imagePath(projectId: string, asset: ImageAsset) {
   );
 }
 export function projectImages(projectId: string): ImageAsset[] {
+  // A combined Wan opening uses its take ID. Extracted continuation frames
+  // have independent IDs, so use the recorded binding for those takes only.
+  // An ordinary opening image may be an imported photograph.
   return db
     .prepare(
-      "SELECT record FROM image_assets WHERE project_id=? ORDER BY rowid",
+      `SELECT a.record, a.id IN (
+         SELECT id FROM takes WHERE project_id=?
+         UNION
+         SELECT json_extract(record,'$.openingImage.id')
+         FROM takes WHERE project_id=?
+           AND json_extract(record,'$.continuation.takeId') IS NOT NULL
+       ) AS generatedForTake
+       FROM image_assets a WHERE a.project_id=? ORDER BY a.rowid`,
     )
-    .all(projectId)
-    .map((row) => JSON.parse(String(row.record)));
+    .all(projectId, projectId, projectId)
+    .map((row) => {
+      const image: ImageAsset = JSON.parse(String(row.record));
+      if (row.generatedForTake) image.generatedForTake = true;
+      return image;
+    });
 }
 export async function importImage(
   projectId: string,

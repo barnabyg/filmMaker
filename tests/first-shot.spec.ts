@@ -14,6 +14,9 @@ const test = base.extend<{ project: Page }>({
         await page.goto(studio.url);
         await page.getByLabel("Project name").fill("Night train");
         await page.getByRole("button", { name: "Create project" }).click();
+        await page
+          .getByRole("button", { name: "Storyboard", exact: true })
+          .click();
         await expect(
           page.getByRole("status", { name: "Storyboard status" }),
         ).toContainText("Saved revision 0");
@@ -62,16 +65,52 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
     "aria-current",
     "step",
   );
-  await stage("Brief").press("Space");
+  await stage("Create").press("Space");
   await expect(scenario).toHaveValue("A passenger boards the night train.");
   await scenario.press("Tab");
   await expect(page.getByLabel("Target runtime")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByText("Film format", { exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  const proposal = page.getByRole("radio", {
+    name: "Show me the storyboard first",
+  });
+  await expect(proposal).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByRole("radio", { name: "Make a first cut" }),
+  ).toBeChecked();
+  await expect(page.getByLabel("First cut mode")).toHaveValue("draft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(proposal).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Plan shots", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByText("Planning options", { exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Visual style")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Supplied dialogue")).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(stage("Plan shots")).toBeFocused();
+  await expect(page.getByLabel("Planning workflow")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Plan timed beats" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Choose images" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  const permission = page.getByLabel("Allow automatic image generation");
+  await expect(permission).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(permission).not.toBeChecked();
   expect(requests).toHaveLength(0);
 });
 
@@ -148,11 +187,19 @@ test("on a phone, the storyboard follows the preview and card editing has a keyb
   const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
   await expect(duration).toBeFocused();
   await duration.fill("2");
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Open library" }),
-  ).toBeFocused();
   const back = page.getByRole("button", { name: "Back to shot 1" });
+  const actions = [
+    back,
+    page.getByRole("button", { name: "Move down", exact: true }),
+    page.getByRole("button", { name: "Lock shot", exact: true }),
+    page.getByRole("button", { name: "Open library" }),
+    page.getByRole("button", { name: "Choose character for shot 1" }),
+    page.getByRole("button", { name: "Choose setting for shot 1" }),
+  ];
+  for (const action of actions) {
+    await page.keyboard.press("Tab");
+    await expect(action).toBeFocused();
+  }
   await page.keyboard.press("Tab");
   const advanced = page.getByText("Advanced shot inputs", { exact: true });
   await expect(advanced).toBeFocused();
@@ -168,8 +215,10 @@ test("on a phone, the storyboard follows the preview and card editing has a keyb
   await page.keyboard.press("Enter");
   await expect(scene).toHaveValue("Platform");
   await page.keyboard.press("Enter");
-  await page.keyboard.press("Tab");
-  await expect(back).toBeFocused();
+  for (const action of actions.toReversed()) {
+    await page.keyboard.press("Shift+Tab");
+    await expect(action).toBeFocused();
+  }
   await page.keyboard.press("Enter");
   const renamed = page.getByRole("button", {
     name: /^1\. Platform · Station clock strikes/,
@@ -199,7 +248,7 @@ test("on a laptop the prompt, duration and save action stay together while setti
   await expect(
     page.getByLabel("Cut duration (seconds)", { exact: true }),
   ).toBeInViewport({ ratio: 1 });
-  const brief = page.getByRole("button", { name: "Brief", exact: true });
+  const brief = page.getByRole("button", { name: "Create", exact: true });
   const scenario = page.getByLabel("Scenario");
   await brief.click();
   await scenario.fill("Steam rises above the platform.");
@@ -272,9 +321,9 @@ for (const viewport of [
       await expect(status).toHaveText("Unsaved changes");
       await expectWorkspace();
       for (const name of [
-        "Brief",
+        "Create",
         "Review & export",
-        "Standalone test render",
+        "Test render",
         "Storyboard",
       ]) {
         const stage = page.getByRole("button", { name, exact: true });
@@ -287,11 +336,11 @@ for (const viewport of [
             height: document.documentElement.scrollHeight,
           })),
         ).toEqual(viewport);
-        if (name === "Brief")
+        if (name === "Create")
           await expect(
-            page.getByRole("button", { name: "Plan shots" }),
+            page.getByRole("button", { name: "Propose changes" }),
           ).toBeInViewport({ ratio: 1 });
-        if (name === "Standalone test render")
+        if (name === "Test render")
           await expect(page.getByLabel("Shot prompt")).toBeInViewport({
             ratio: 1,
           });
@@ -351,7 +400,7 @@ for (const viewport of [
       await expect(page.getByLabel("Shot dialogue")).toBeInViewport({
         ratio: 1,
       });
-      await page.getByText("Standalone test render", { exact: true }).click();
+      await page.getByText("Test render", { exact: true }).click();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(viewport.width);

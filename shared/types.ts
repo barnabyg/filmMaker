@@ -5,6 +5,10 @@ export interface Project {
   id: string;
   name: string;
 }
+export interface ProjectSummary extends Project {
+  resume: "setup" | "storyboard" | "render" | "review";
+  status: string;
+}
 export interface RenderSettings {
   width: number;
   height: number;

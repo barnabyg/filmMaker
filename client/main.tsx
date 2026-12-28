@@ -1,7 +1,7 @@
 import { ConfigurationPage } from "./ConfigurationPage.tsx";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
-import type { Project } from "../shared/types.ts";
+import type { Project, ProjectSummary } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { clearProjectDrafts } from "./storyboard-draft.ts";
 import "./style.css";
@@ -12,7 +12,7 @@ import { Storyboard } from "./Storyboard.tsx";
 import { StudioStatus } from "./StudioStatus.tsx";
 import { useStages } from "./Stages.tsx";
 function App() {
-  const [projects, setProjects] = useState<Project[]>([]),
+  const [projects, setProjects] = useState<ProjectSummary[]>([]),
     [name, setName] = useState(""),
     [deleting, setDeleting] = useState(false),
     [error, setError] = useState("");
@@ -43,7 +43,7 @@ function App() {
     }
   }
   useEffect(() => {
-    api<Project[]>("/api/projects")
+    api<ProjectSummary[]>("/api/projects")
       .then(setProjects)
       .catch((e) => setError(e.message));
   }, []);
@@ -52,9 +52,9 @@ function App() {
   );
   const inProject = project && location.pathname !== "/configuration";
   const takeState = useProjectTakes(project?.id, setError);
-  const { header, back, jobStatus, ...navigation } = useStages();
+  const { header, back, jobStatus, ...navigation } = useStages(project?.resume);
   const [operation, setOperation] = useState("");
-  const assets = useProjectImages(project?.id, setError, takeState.takes);
+  const assets = useProjectImages(project?.id, takeState.takes);
   return (
     <>
       <header>
@@ -127,7 +127,12 @@ function App() {
             <ul className="project-list">
               {projects.map((p) => (
                 <li key={p.id}>
-                  <a href={`?project=${p.id}`}>{p.name}</a>
+                  <div>
+                    <a href={`?project=${p.id}`}>{p.name}</a>
+                    <div>
+                      <small>{p.status}</small>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     aria-label={`Delete project ${p.name}`}

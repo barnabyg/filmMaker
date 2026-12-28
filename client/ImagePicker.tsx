@@ -3,34 +3,46 @@ import type { ImageAsset } from "../shared/opening.ts";
 import type { Take } from "../shared/types.ts";
 import { api } from "./api.ts";
 
-export function useProjectImages(
-  projectId: string | undefined,
-  onError: (message: string) => void,
-  takes: Take[],
-) {
+export function useProjectImages(projectId: string | undefined, takes: Take[]) {
   const [images, setImages] = useState<ImageAsset[]>([]);
+  const [loaded, setLoaded] = useState("");
+  const [error, setError] = useState("");
   const endpoint = projectId ? `/api/projects/${projectId}/images` : "";
   useEffect(() => {
-    if (!endpoint) return;
+    if (!endpoint || error) return;
     let active = true;
     void api<ImageAsset[]>(endpoint)
       .then((items) => {
-        if (active) setImages(items);
+        if (active) {
+          setImages(items);
+          setLoaded(endpoint);
+        }
       })
       .catch((error) => {
-        if (active) onError(String(error));
+        if (active) setError(String(error));
       });
     return () => {
       active = false;
     };
-  }, [endpoint, onError]);
+  }, [endpoint, error]);
 
   const available = new Map(images.map((image) => [image.id, image]));
-  for (const { openingImage } of takes) {
-    if (openingImage && !available.has(openingImage.id))
+  // The initial library snapshot can predate a finished take. Match the
+  // server's provenance check without changing the recorded opening input.
+  for (const { id, openingImage, continuation } of takes) {
+    if (!openingImage) continue;
+    if (continuation || id === openingImage.id)
+      available.set(openingImage.id, {
+        ...openingImage,
+        generatedForTake: true,
+      });
+    else if (!available.has(openingImage.id))
       available.set(openingImage.id, openingImage);
   }
   return {
+    ready: !!endpoint && loaded === endpoint,
+    error,
+    retry: () => setError(""),
     images: [...available.values()],
     endpoint,
     onImport: (asset: ImageAsset) =>
@@ -39,6 +51,23 @@ export function useProjectImages(
       ),
   };
 }
+export async function uploadImage(
+  endpoint: string,
+  file: File,
+): Promise<ImageAsset> {
+  const res = await fetch(
+    `${endpoint}?${new URLSearchParams({ name: file.name })}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file,
+    },
+  );
+  const asset = await res.json();
+  if (!res.ok) throw Error(asset.error);
+  return asset;
+}
+
 export function ImagePicker({
   endpoint,
   images,
@@ -79,16 +108,7 @@ export function ImagePicker({
             onUploading?.(true);
             onError("");
             try {
-              const res = await fetch(
-                `${endpoint}?${new URLSearchParams({ name: file.name })}`,
-                {
-                  method: "POST",
-                  headers: { "Content-Type": "application/octet-stream" },
-                  body: file,
-                },
-              );
-              const asset = await res.json();
-              if (!res.ok) throw Error(asset.error);
+              const asset = await uploadImage(endpoint, file);
               onImport(asset);
               onSelect(asset.id);
             } catch (error) {

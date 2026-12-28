@@ -30,6 +30,7 @@ test("cancelling a replacement survives restart, finishes only the active shot a
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Journey");
     await button(page, "Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await addShot(page, "Cyclist arrives");
     await button(page, "Save storyboard").click();
@@ -61,8 +62,8 @@ test("cancelling a replacement survives restart, finishes only the active shot a
     });
     await cancel.click();
     await expect(job).toContainText("Cancelling after the active shot");
-    await expect(button(page, "Generate film")).toBeHidden();
-    await expect(button(page, "Generate")).toHaveAccessibleDescription(
+    await expect(button(page, "Render final now")).toBeHidden();
+    await expect(button(page, "Render")).toHaveAccessibleDescription(
       "Cancelling",
     );
     const query = new URL(page.url()).search;
@@ -78,7 +79,7 @@ test("cancelling a replacement survives restart, finishes only the active shot a
     await expect(job).toContainText("Film cancelled", { timeout: 30000 });
     await expect(job).toContainText("1 of 3 shots completed");
     await expect(page.getByLabel("Rendered shot 1")).toBeVisible();
-    await expect(button(page, "Generate film")).toBeEnabled();
+    await expect(button(page, "Render final now")).toBeEnabled();
     await button(page, "Review & export").click();
     await expect(player).toHaveAttribute("src", original);
     expect(generator.submissions).toHaveLength(2);
@@ -104,6 +105,7 @@ test("cancelling a paused film is final across restart, repeated requests and a 
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Walk");
     await button(page, "Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     for (const prompt of ["Trees", "Stream", "Meadow"])
       await addShot(page, prompt);
@@ -140,7 +142,7 @@ test("cancelling a paused film is final across restart, repeated requests and a 
     const repeated = await page.request.post(studio.url + endpoint, { data });
     expect(repeated.ok()).toBe(true);
     expect((await repeated.json()).latest.status).toBe("cancelled");
-    await button(page, "Generate film").click();
+    await button(page, "Render final now").click();
     await expect(job).toContainText("Film complete", { timeout: 30000 });
     expect(generator.submissions.map((g) => g["5"].inputs.text)).toEqual([
       "Trees",
@@ -167,6 +169,7 @@ test("cancelling before the first shot leaves another project running and keeps 
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Train");
     await button(page, "Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await addShot(page, "Arrival");
     await addShot(page, "Departure");
@@ -182,6 +185,9 @@ test("cancelling before the first shot leaves another project running and keeps 
     await other.goto(studio.url);
     await other.getByLabel("Project name").fill("Harbour");
     await button(other, "Create project").click();
+    await other
+      .getByRole("button", { name: "Storyboard", exact: true })
+      .click();
     await other.getByLabel("Project workflow").selectOption("wan-text@1");
     await addShot(other, "Sunset");
     await button(other, "Save storyboard").click();
@@ -196,7 +202,7 @@ test("cancelling before the first shot leaves another project running and keeps 
     await button(page, "Move up").click();
     await button(page, "Save storyboard").click();
     await expect(page.getByText("Saved revision 2")).toBeVisible();
-    await button(page, "Generate").click();
+    await button(page, "Render").click();
     page.once("dialog", (dialog) => dialog.accept());
     await button(page, "Cancel remaining shots").click();
     const job = page.getByRole("region", { name: "Film job" });
@@ -238,6 +244,7 @@ test("cancelling while paused keeps already blocked continuations stopped on rec
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Cancelled journey");
     await button(page, "Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await addShot(page, "Cyclist arrives");
     await addShot(page, "Cyclist dismounts", true);
@@ -285,6 +292,7 @@ test("rechecking an uncertain shot recovers its take without reviving cancelled 
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Journey");
     await button(page, "Create project").click();
+    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
     await addShot(page, "Cyclist arrives");
     await addShot(page, "Cyclist dismounts", true);

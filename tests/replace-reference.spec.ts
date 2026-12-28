@@ -73,8 +73,29 @@ test("replace a portrait across a finished film and render every shot again", as
   const first = "/api/films/1/media";
   await expect(player).toHaveAttribute("src", first);
   await click("Storyboard");
+  await click("Lock shot");
+  await page.getByRole("button", { name: /^2\./ }).click();
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await page.getByLabel("Edit settings for").selectOption("project");
+  await expect(
+    page.getByText(/Reference changes affect shot 1 \(locked\).*Unlock/),
+  ).toBeVisible();
+  await expect(page.getByLabel("Character input")).toBeDisabled();
+  await page.getByLabel("Edit settings for").selectOption("scene");
+  await expect(
+    page.getByText("Reference changes affect shot 2."),
+  ).toBeVisible();
+  await expect(page.getByLabel("Character input")).toBeEnabled();
+  await page.getByRole("button", { name: /^1\./ }).click();
+  await click("Unlock shot");
   await click("Open library");
   await click("actor.jpg");
+  await expect(
+    page.getByText("Shot 1 · <Picture 1> · Character · Project defaults"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Shot 2 · <Picture 2> · Character · Scene · Station"),
+  ).toBeVisible();
   await click("Replace image everywhere");
   const dialog = page.getByRole("dialog", { name: "Replace image everywhere" });
   await expect(dialog).toContainText("2 shots");
@@ -154,9 +175,10 @@ test("protect locked shots and cancel or replace a planned setting from the libr
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits on the bench.");
+  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await click("Plan timed beats");
-  await click("Apply proposal");
+  await click("Use this plan");
   await click("Lock shot");
   await click("Open library");
   await page
@@ -172,7 +194,7 @@ test("protect locked shots and cancel or replace a planned setting from the libr
   await click("Unlock shot");
   await click("Save storyboard");
   const status = page.getByLabel("Storyboard status");
-  await expect(status).toHaveText("Saved revision 1");
+  await expect(status).toHaveText("Saved revision 2");
   await click("Open library");
   await click("Station");
   let resumeUpload = () => {};
@@ -208,11 +230,11 @@ test("protect locked shots and cancel or replace a planned setting from the libr
     await expect(dialog.getByAltText("Replacement reference")).toBeVisible();
     await click(action);
     if (action === "Cancel")
-      await expect(status).toHaveText("Saved revision 1");
+      await expect(status).toHaveText("Saved revision 2");
   }
   await click("Close library");
   await click("Save storyboard");
-  await expect(status).toHaveText("Saved revision 2");
+  await expect(status).toHaveText("Saved revision 3");
   await page.reload();
   await click("Open library");
   await click("signal-box.jpg");
