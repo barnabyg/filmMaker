@@ -232,7 +232,7 @@ header:has(.project-title) :focus-visible {
   max-height: 92dvh;
   color: inherit;
   overscroll-behavior: contain;
-  scroll-padding-top: 5rem;
+  scroll-padding-block: 5rem 4px;
 }
 .reference-library::backdrop {
   background: #080d10bc;
