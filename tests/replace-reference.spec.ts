@@ -158,6 +158,21 @@ test("protect locked shots and cancel or replace a planned setting from the libr
   await expect(status).toHaveText("Saved revision 1");
   await click("Open library");
   await click("Station");
+  let resumeUpload = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    resumeUpload = resolve;
+  });
+  await page.route("**/images?name=rider.jpg", async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  await click("Replace image everywhere");
+  const started = page.waitForRequest("**/images?name=rider.jpg");
+  await dialog
+    .getByLabel("Upload replacement")
+    .setInputFiles("examples/cyclist/rider.jpg");
+  await started;
+  await click("Cancel");
   for (const action of ["Cancel", "Apply replacement"]) {
     await click("Replace image everywhere");
     await expect(dialog).toContainText("1 shot affected");
@@ -166,6 +181,13 @@ test("protect locked shots and cancel or replace a planned setting from the libr
       .locator("option")
       .filter({ hasText: "signal-box.jpg" });
     await picker.selectOption({ label: await option.innerText() });
+    if (action === "Cancel") {
+      resumeUpload();
+      await expect(button("rider.jpg")).toBeAttached();
+      await expect(picker.locator("option:checked")).toContainText(
+        "signal-box.jpg",
+      );
+    }
     await expect(dialog.getByAltText("Replacement reference")).toBeVisible();
     await click(action);
     if (action === "Cancel")
