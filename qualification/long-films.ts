@@ -143,7 +143,9 @@ export async function qualifyLongFilm(
     totalSeconds: (Date.now() - stats.startedAt) / 1000,
     evaluationSeconds: 0,
     reviewStatus: "skipped",
-    interventions: 0,
+    // The driver has no control actions after submission. Reject observable
+    // changes and leave the intervention count unknown on stopped attempts.
+    interventionSource: "isolated driver and operator record",
     referenceRenders: images?.filter((i) => i.generated).length ?? null,
     videoRenders: takes?.filter((t) => t.submission?.promptId).length ?? null,
     generatedSeconds:
@@ -231,6 +233,7 @@ export async function qualifyLongFilm(
       ...evidence,
       ...media,
       status: "delivered" as const,
+      interventions: 0,
       deliveredSeconds,
       generatedPerDeliveredSecond:
         evidence.costIncomplete || evidence.generatedSeconds === null
@@ -245,6 +248,7 @@ export async function qualifyLongFilm(
     return await save({
       ...record(),
       status: stoppedStatus(state?.latest ?? accepted),
+      interventions: null,
       reason: problem(error),
       deliveredSeconds: 0,
     });

@@ -269,6 +269,7 @@ test("an interrupted long film keeps accepted jobs separate from verified delive
     });
     expect(result).toMatchObject({
       status: "interrupted",
+      interventions: null,
       reason: expect.stringContaining("timed out"),
       costIncomplete: true,
       videoRenders: 2,
