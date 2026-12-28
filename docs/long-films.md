@@ -30,3 +30,28 @@ Elapsed time covers the isolated studio run through export verification, excludi
 ## Controlled regressions
 
 [Direct final tests](../tests/direct-final.spec.ts) stop and restart the studio during an accepted video job and check the playback, download and submission count after browser closure. The [mixed cyclist test](../tests/first-cut.spec.ts) uses a reviewed draft, a failed final source and a retry to check the actual Wan continuation image at frame 79, H3 audio and the assembled frames. Both use synthetic media. They provide no evidence of live restart, mixed model quality or draft prediction.
+
+## RTX 3090 trials, 28 December 2026
+
+Windows 11, Node 24.24.0, ComfyUI 0.48.0 on port 8189, managed Qwen4, Wan stills and the default H3 profile. Each attempt started from an empty library. No operator changes, creative evaluator, draft, retake or video-to-video step. The following observations come from the saved inputs, sampled frames and local audio excerpts after delivery. They add no intervention to the job.
+
+| Attempt            |    Elapsed | Peak GiB | Stills | H3 jobs | Source s | Delivered s | Source / delivered | Evaluation s | Interventions |
+| ------------------ | ---------: | -------: | -----: | ------: | -------: | ----------: | -----------------: | -----------: | ------------: |
+| Cyclist, failed    |     5m 48s |    23.02 |      5 |       0 |        0 |           0 |                  — |            0 |             0 |
+| Cyclist, delivered | 1h 52m 18s |    23.63 |      5 |       5 |   50.625 |          40 |              1.266 |            0 |             0 |
+
+The first cyclist attempt stopped at prompt writing. Framing contained prohibited markup. A regression reproduced the error with a visible subject label. The [compiler now resolves those labels](camera-directions.md) and rejects unbound labels and speech markup. The failed attempt also left an idle child listener holding GPU memory. It was released after checking ownership. Subsequent cleanup handles that process layout. The new attempt used fresh planning and images, so the outcome alone cannot establish which change mattered.
+
+### Cyclist
+
+Trial `1798464537162-cyclist` delivered 960 H.264 frames with AAC audio, exactly 40 s. Peak audio was −3.8 dBFS. Five accepted inputs matched the saved take settings, seeds, prompts and ordered reference hashes. Total measured time including the failed start was 1h 58m 07s. Both attempts had zero video retries.
+
+| Cut time | Plan and submitted direction                                            | Evidence and limitations                                                                                                                                                                                                              |
+| -------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0–8 s    | Park beside the wall and step away.                                     | A helmeted cyclist moves the bicycle along a wooden wall. Release is unclear before the cut.                                                                                                                                          |
+| 8–16 s   | Start seated, dismount, leave the bicycle outside and walk to the door. | The requested dismount repeats part of parking. The façade changes to pale plaster at 8 s. The bicycle stays beside the wall as the cyclist walks to the door.                                                                        |
+| 16–24 s  | Inside view of the cyclist entering, closing the door and turning.      | The cyclist approaches from outside and crosses inward at about 22–23 s. The door now has multiple panes and opens directly onto tracks. Closure is unclear.                                                                          |
+| 24–32 s  | Close view of gloved hands lighting an unlit lamp with a match.         | A flame appears around 26 s. The wick glows as the match moves away, through the last sampled frame before 32 s. The match appears to pass through the glass.                                                                         |
+| 32–40 s  | Look through the window at the parked bicycle in warm lamplight.        | The rider turns to the window. A bicycle is visible outside at 38–39 s, now facing the other way. Its exact position relative to the wall is uncertain. The lit wall fitting does not establish persistence of the previous oil lamp. |
+
+The helmet and dark clothing persist. Facial identity is uncertain. Excerpts around 8, 16, 24 and 32 s contain footsteps or changes in ambience. The hiss cuts out at 32 s. The first and last views support the broad action despite the inconsistent building and track layout.
