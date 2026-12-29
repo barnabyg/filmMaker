@@ -32,6 +32,7 @@ import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { useLibraryImport } from "./LibraryImport.tsx";
 import { ShotReferences, assignmentTitle } from "./ShotReferences.tsx";
 import { CastEditor } from "./CastEditor.tsx";
+import { ShotCast } from "./ShotCast.tsx";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
 import { h3Profile } from "../shared/h3.ts";
@@ -308,7 +309,12 @@ export function Storyboard({
       mark(shot.id, false);
       select(shots[index]?.id ?? shots.at(-1)?.id ?? "");
       setPreview("shot");
-      edit({ ...board, shots });
+      const performances = board.brief.performances?.map((line) =>
+        line.shotId === shot.id && line.memberId
+          ? { ...line, memberId: undefined }
+          : line,
+      );
+      edit({ ...board, shots, brief: { ...board.brief, performances } });
     });
     if (!shots.length) firstShotRef.current?.focus();
   }
@@ -1360,10 +1366,21 @@ export function Storyboard({
                       {shot.locked ? "Unlock shot" : "Lock shot"}
                     </button>
                   </div>
+                  {!!board.cast?.length && (
+                    <ShotCast
+                      members={board.cast}
+                      shot={shot}
+                      update={updateShot}
+                      referenceName={referenceName}
+                      brief={board.brief}
+                      updateBrief={(brief) => edit({ ...board, brief })}
+                    />
+                  )}
                   {references}
                   <fieldset className="shot-fields" disabled={shot.locked}>
                     {shot.state && (
                       <ContinuityEditor
+                        cast={board.cast}
                         shots={board.shots}
                         index={index}
                         update={updateShot}

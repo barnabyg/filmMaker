@@ -27,8 +27,16 @@ export function takeTiming(profile: string, duration: number) {
       ? openingProfile.settings
       : { ...textProfile.settings, frames: duration <= 17 / 16 ? 17 : 81 };
 }
+export interface ShotCastMember {
+  memberId: string;
+  portraitId?: string;
+  action?: string;
+  position?: string;
+  costume?: string;
+  principal?: boolean;
+}
 export type Shot = Record<keyof typeof shotFields, string> & {
-  cast?: { memberId: string; portraitId?: string }[];
+  cast?: ShotCastMember[];
   staging?: Staging;
   state?: {
     facts: Fact[];

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { castIssue } from "../shared/cast.ts";
+import { castIssue, castDetails } from "../shared/cast.ts";
 import { generatedCard, maxReferenceDetails } from "../shared/production.ts";
 import type { CastMember, Storyboard } from "../shared/storyboard.ts";
 import type { useProjectImages } from "./ImagePicker.tsx";
@@ -69,9 +69,25 @@ export function CastEditor({
   function update(changes: Partial<CastMember>) {
     if (member) setMember({ ...member, ...changes });
   }
+  const original = cast.find((m) => m.id === member?.id);
+  const locked =
+    member && original
+      ? board.shots.findIndex(
+          (s) =>
+            s.locked &&
+            s.cast?.some(
+              (link) =>
+                link.memberId === member.id &&
+                JSON.stringify(castDetails(original, link)) !==
+                  JSON.stringify(castDetails(member, link)),
+            ),
+        )
+      : -1;
   const issue =
-    member?.name.trim() &&
-    castIssue([...cast.filter((m) => m.id !== member.id), member]);
+    locked >= 0
+      ? `Unlock shot ${locked + 1} before changing its cast.`
+      : member?.name.trim() &&
+        castIssue([...cast.filter((m) => m.id !== member.id), member]);
   function apply() {
     if (!member) return;
     const next = { ...member, name: member.name.trim() };

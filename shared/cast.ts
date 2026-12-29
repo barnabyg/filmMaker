@@ -1,5 +1,43 @@
-import { canonical } from "./identity.ts";
-import type { CastMember } from "./storyboard.ts";
+import { canonical, visibleIdentities } from "./identity.ts";
+import type { Fact } from "./continuity.ts";
+import type { CastMember, Shot, ShotCastMember } from "./storyboard.ts";
+
+export function castIdentityIssue(
+  shot: Shot,
+  members: CastMember[],
+  conditions: Fact[],
+) {
+  if (!shot.cast?.length) return;
+  for (const identity of visibleIdentities(conditions)) {
+    const member = members.find(
+      (m) => castNameKey(m.name) === castNameKey(identity.subject),
+    );
+    if (!member || !shot.cast.some((link) => link.memberId === member.id))
+      continue;
+    if (identity.kind !== "person")
+      return `Give ${member.name} a person identity or use a different subject name.`;
+    if (!member.appearance.trim()) continue;
+    const fixed = canonical(member.appearance);
+    if (
+      canonical(identity.appearance) !== fixed ||
+      conditions.some(
+        (f) =>
+          f.identity &&
+          canonical(f.subject) === identity.id &&
+          (f.change || canonical(f.end) !== fixed),
+      )
+    )
+      return `Keep ${member.name}’s fixed appearance “${member.appearance}”. Record costume changes separately.`;
+  }
+}
+
+export function castDetails(member: CastMember, link: ShotCastMember) {
+  return {
+    appearance: member.appearance,
+    costume: link.costume || member.costume,
+    portraitId: link.portraitId ?? member.defaultPortraitId,
+  };
+}
 
 export function castNameKey(name: string) {
   return canonical(name.normalize("NFKC").replace(/\s+/gu, " "));

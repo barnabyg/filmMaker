@@ -3,6 +3,163 @@ import { expect, test } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { generateFilm, startStudio } from "./studio.ts";
 
+test("visible Cast follows the shot through blocking, close-ups and a cutaway", async ({
+  page,
+}, info) => {
+  const studio = await startStudio(info.outputPath("library"));
+  try {
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const field = (name: string) => page.getByLabel(name, { exact: true });
+    await page.goto(studio.url);
+    await field("Project name").fill("Relay");
+    await button("Create project").click();
+    await button("References").click();
+    await field("Import reference").drop({
+      files: ["examples/cyclist/rider.jpg", "examples/cyclist/approach.jpg"],
+    });
+    await expect(button("approach.jpg")).toBeVisible();
+    await button("Close library").click();
+    await button("Cast").click();
+    for (const name of ["Alice", "Bob"]) {
+      await button("New member").click();
+      await page.getByRole("dialog").getByLabel("Name").fill(name);
+      if (name === "Alice") {
+        await field("Fixed appearance").fill("Brown eyes");
+        await field("Default costume").fill("Jacket");
+        await button("rider.jpg").click();
+        await button("approach.jpg").click();
+        await page
+          .getByLabel("Default portrait")
+          .selectOption({ label: "rider.jpg" });
+      }
+      await button("Add member").click();
+    }
+    await button("Close Cast").click();
+    await button("Storyboard").click();
+    await page.getByLabel("Project workflow").selectOption("wan-text@1");
+    const add = async (prompt: string) => {
+      await button("Add shot").click();
+      await field("Render prompt").fill(prompt);
+    };
+    for (const reverse of [false, true]) {
+      await add(reverse ? "Reverse" : "Shared");
+      await expect(field("Show Alice")).toBeVisible();
+      await field("Show Alice").check();
+      await field("Show Bob").check();
+      await field("Alice position").fill(reverse ? "Right" : "Left");
+      await field("Bob position").fill(reverse ? "Left" : "Right");
+      await field("Alice action").fill("Passes baton");
+      await field("Bob action").fill("Receives baton");
+      await field("Principal person").selectOption({ label: "Bob" });
+    }
+    await button("Lock shot").click();
+    await expect(field("Show Alice")).toBeDisabled();
+    await add("Return");
+    await field("Show Alice").check();
+    await expect(field("Alice portrait").locator("option:checked")).toHaveText(
+      "Default · rider.jpg",
+    );
+    await field("Alice portrait").selectOption({ label: "approach.jpg" });
+    await field("Alice costume").fill("Coat");
+    await add("Empty");
+    await button("Move up").click();
+    await button("Cast").click();
+    await expect(page.getByRole("dialog")).toContainText(
+      "Shot 1, Shot 2, Shot 4",
+    );
+    await expect(button("Remove Alice")).toBeDisabled();
+    await button("Edit Alice").click();
+    await expect(button("approach.jpg")).toBeDisabled();
+    await page.getByRole("dialog").getByLabel("Name").fill("Ally");
+    await button("Apply changes").click();
+    await button("Close Cast").click();
+    await button("Save storyboard").click();
+    await expect(field("Storyboard status")).toHaveText("Saved revision 1");
+    await page.reload();
+    await button("Storyboard").click();
+    const endpoint =
+      studio.url +
+      "/api/projects/" +
+      new URL(page.url()).searchParams.get("project") +
+      "/storyboard";
+    const saved = await (await page.request.get(endpoint)).json();
+    const [alice, bob] = saved.cast;
+    const [shared, reverse, empty, close] = saved.shots;
+    expect(shared.cast).toMatchObject([
+      { memberId: alice.id, position: "Left", action: "Passes baton" },
+      {
+        memberId: bob.id,
+        position: "Right",
+        principal: true,
+        action: "Receives baton",
+      },
+    ]);
+    expect(reverse.cast).toMatchObject([
+      { position: "Right" },
+      { position: "Left" },
+    ]);
+    expect(empty.cast ?? []).toEqual([]);
+    expect(close.cast).toMatchObject([
+      { memberId: alice.id, costume: "Coat", portraitId: alice.portraitIds[1] },
+    ]);
+    const reject = async (data: unknown) =>
+      expect((await page.request.post(endpoint, { data })).status()).toBe(400);
+    await reject({
+      ...saved,
+      shots: [shared, { ...reverse, cast: [] }, empty, close],
+    });
+    await reject({
+      ...saved,
+      cast: [{ ...alice, defaultPortraitId: alice.portraitIds[1] }, bob],
+    });
+    const identity = {
+      subject: "Ally",
+      identity: true,
+      attribute: "person identity",
+      start: "Blue eyes",
+    };
+    const withIdentity = (start: string) => ({
+      ...saved,
+      shots: [
+        shared,
+        reverse,
+        empty,
+        { ...close, state: { facts: [{ ...identity, start }], applied: "" } },
+      ],
+    });
+    await reject(withIdentity("Blue eyes"));
+    await page.getByRole("button", { name: /^4\. Return/ }).click();
+    await expect(field("Show Ally")).toBeChecked();
+    await expect(field("Show Bob")).not.toBeChecked();
+    await expect(field("Ally portrait").locator("option:checked")).toHaveText(
+      "approach.jpg",
+    );
+    for (const cast of [
+      [{ memberId: "foreign" }],
+      [shared.cast[0], shared.cast[0]],
+      [{ memberId: bob.id, portraitId: alice.defaultPortraitId }],
+      shared.cast.map((link: object) => ({ ...link, principal: true })),
+    ]) {
+      await reject({
+        ...saved,
+        shots: [{ ...shared, cast }, reverse, empty, close],
+      });
+    }
+    await expect(
+      await page.request.post(endpoint, { data: withIdentity("Brown eyes") }),
+    ).toBeOK();
+    await page.reload();
+    await button("Storyboard").click();
+    await page.getByRole("button", { name: /^4\. Return/ }).click();
+    await page.getByText("Continuity facts", { exact: true }).click();
+    await field("Starts as").fill("Blue eyes");
+    await expect(page.getByText(/Keep Ally.*Brown eyes/)).toBeVisible();
+  } finally {
+    await studio.stop();
+  }
+});
+
 test("Cast reuses portraits, renames a person and keeps each project's roster separate", async ({
   page,
 }, info) => {
@@ -228,8 +385,28 @@ test("a playable storyboard without Cast keeps earlier takes and protects assign
     expect(updated.shots).toEqual(old.shots);
     expect(updated.brief).toEqual(old.brief);
     const memberId = updated.cast[0].id;
+    await button("Storyboard").click();
+    await expect(page.getByLabel("Off-screen speaker · Ahoy")).toBeVisible();
+    await page
+      .getByLabel("Off-screen speaker · Ahoy")
+      .selectOption({ label: "Captain" });
+    await expect(page.getByLabel("Show Captain")).not.toBeChecked();
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 4",
+    );
+    const speaking = await read();
+    expect(speaking.brief.performances).toEqual([
+      { ...old.brief.performances[0], memberId },
+    ]);
+    expect(speaking.shots).toEqual(old.shots);
+    await page.reload();
+    await button("Storyboard").click();
+    await expect(page.getByLabel("Off-screen speaker · Ahoy")).toHaveValue(
+      memberId,
+    );
     const assigned = {
-      ...updated,
+      ...speaking,
       shots: [{ ...updated.shots[0], cast: [{ memberId }] }],
     };
 
@@ -240,6 +417,12 @@ test("a playable storyboard without Cast keeps earlier takes and protects assign
     await expect(button("Remove Captain")).toBeDisabled();
     await expect(page.getByRole("dialog")).toContainText("Shot 1");
     expect(generator.submissions).toHaveLength(1);
+    await button("Close Cast").click();
+    await button("Storyboard").click();
+    await button("Shot options").click();
+    await button("Remove shot").click();
+    await button("Cast").click();
+    await expect(button("Remove Captain")).toBeEnabled();
   } finally {
     await studio.stop();
     await generator.stop();

@@ -1,12 +1,15 @@
-import type { Shot } from "../shared/storyboard.ts";
+import type { Shot, CastMember } from "../shared/storyboard.ts";
+import { castIdentityIssue } from "../shared/cast.ts";
 import { checkContinuity, withContinuity } from "../shared/continuity.ts";
 
 export function ContinuityEditor({
   shots,
+  cast,
   index,
   update,
 }: {
   shots: Shot[];
+  cast?: CastMember[];
   index: number;
   update: (changes: Partial<Shot>) => void;
 }) {
@@ -15,6 +18,7 @@ export function ContinuityEditor({
   const { text, message, stale, issue, conditions, entries } =
     checkContinuity(shots)[index];
   const nextPrompt = withContinuity(prompt, text, state.applied);
+  const conflict = castIdentityIssue(shots[index], cast ?? [], conditions);
   return (
     <details className="advanced-inputs">
       <summary id="board-continuity">Continuity facts</summary>
@@ -78,8 +82,8 @@ export function ContinuityEditor({
           );
         })}
         <p>{text}</p>
-        {message && <p role="alert">{message}</p>}
-        {stale && !issue && (
+        {(conflict || message) && <p role="alert">{conflict || message}</p>}
+        {stale && !issue && !conflict && (
           <>
             {!prompt.includes(state.applied) && (
               <small>

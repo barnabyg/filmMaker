@@ -1,0 +1,161 @@
+import type {
+  CastMember,
+  Shot,
+  ShotCastMember,
+  Brief,
+} from "../shared/storyboard.ts";
+
+const labels = {
+  position: "Position",
+  action: "Action",
+  costume: "Costume for this shot",
+};
+
+export function ShotCast({
+  members,
+  shot,
+  update,
+  referenceName,
+  brief,
+  updateBrief,
+}: {
+  brief: Brief;
+  updateBrief: (brief: Brief) => void;
+  members: CastMember[];
+  shot: Shot;
+  update: (changes: Partial<Shot>) => void;
+  referenceName: (id: string) => string | undefined;
+}) {
+  const cast = shot.cast ?? [];
+  const visible = members.filter((m) =>
+    cast.some((link) => link.memberId === m.id),
+  );
+  return (
+    <fieldset className="shot-fields" disabled={shot.locked}>
+      <legend>Visible cast · {cast.length}</legend>
+      <div className="board-actions">
+        {members.map(({ id, name }) => (
+          <label key={id}>
+            <input
+              type="checkbox"
+              checked={visible.some((m) => m.id === id)}
+              onChange={(e) =>
+                update({
+                  cast: e.target.checked
+                    ? [...cast, { memberId: id }]
+                    : cast.filter((link) => link.memberId !== id),
+                })
+              }
+            />
+            Show {name}
+          </label>
+        ))}
+      </div>
+      {cast.length > 0 && (
+        <label>
+          Principal person
+          <select
+            aria-label="Principal person"
+            value={cast.find((link) => link.principal)?.memberId ?? ""}
+            onChange={(e) =>
+              update({
+                cast: cast.map((link) => ({
+                  ...link,
+                  principal: link.memberId === e.target.value || undefined,
+                })),
+              })
+            }
+          >
+            <option value="">None</option>
+            {visible.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {visible.map((member) => {
+        const { name, id, defaultPortraitId } = member;
+        const link = cast.find((l) => l.memberId === id);
+        if (!link) return null;
+        const change = (fields: Partial<ShotCastMember>) =>
+          update({
+            cast: cast.map((l) => (l === link ? { ...l, ...fields } : l)),
+          });
+        return (
+          <fieldset key={id} className="shot-fields">
+            <legend>{name}</legend>
+            {member.appearance && (
+              <small>Fixed appearance · {member.appearance}</small>
+            )}
+            {(["position", "action", "costume"] as const).map((field) => (
+              <label key={field}>
+                {labels[field]}
+                <input
+                  aria-label={`${name} ${field}`}
+                  maxLength={12000}
+                  value={link[field] ?? ""}
+                  placeholder={field === "costume" ? member.costume : undefined}
+                  onChange={(e) =>
+                    change({ [field]: e.target.value || undefined })
+                  }
+                />
+              </label>
+            ))}
+            <label>
+              Portrait
+              <select
+                aria-label={`${name} portrait`}
+                value={link.portraitId ?? ""}
+                onChange={(e) =>
+                  change({ portraitId: e.target.value || undefined })
+                }
+              >
+                <option value="">
+                  Default ·{" "}
+                  {defaultPortraitId
+                    ? (referenceName(defaultPortraitId) ?? "Missing portrait")
+                    : "None"}
+                </option>
+                {member.portraitIds.map((p) => (
+                  <option key={p} value={p}>
+                    {referenceName(p) ?? "Missing portrait"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </fieldset>
+        );
+      })}
+      {brief.performances?.map(
+        (line, i) =>
+          line.shotId === shot.id && (
+            <label key={JSON.stringify([i, line.text])}>
+              {line.offScreen ? "Off-screen speaker" : "Speaker"} · {line.text}
+              <select
+                value={line.memberId ?? ""}
+                onChange={(e) =>
+                  updateBrief({
+                    ...brief,
+                    performances: brief.performances?.map((p) =>
+                      p === line
+                        ? { ...p, memberId: e.target.value || undefined }
+                        : p,
+                    ),
+                  })
+                }
+              >
+                <option value="">Unlinked · {line.speaker}</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ),
+      )}
+    </fieldset>
+  );
+}
