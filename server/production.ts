@@ -246,20 +246,31 @@ export function shotTake(
     );
   return take;
 }
+async function verifyFile(
+  path: string,
+  sha256: string,
+  verified: Set<string>,
+  message: string,
+) {
+  const key = `${path}:${sha256}`;
+  if (verified.has(key)) return;
+  try {
+    const bytes = await readFile(path);
+    if (createHash("sha256").update(bytes).digest("hex") !== sha256)
+      throw Error("Reference changed");
+    verified.add(key);
+  } catch {
+    throw new InputError(message, { field: "references" });
+  }
+}
 export async function checkFiles(take: Take, verified = new Set<string>()) {
   for (const { name, asset } of take.voices ?? []) {
-    if (verified.has(asset.id)) continue;
-    try {
-      const bytes = await readFile(voicePath(take.projectId, asset));
-      if (createHash("sha256").update(bytes).digest("hex") !== asset.sha256)
-        throw Error("Voice changed");
-      verified.add(asset.id);
-    } catch {
-      throw new InputError(
-        `Missing or changed voice reference for ${name}: ${asset.name}. Restore the file or replace it in Cast.`,
-        { field: "references" },
-      );
-    }
+    await verifyFile(
+      voicePath(take.projectId, asset),
+      asset.sha256,
+      verified,
+      `Missing or changed voice reference for ${name}: ${asset.name}. Restore the file or replace it in Cast.`,
+    );
   }
   return checkReferenceFiles(
     take.projectId,
@@ -273,17 +284,11 @@ export async function checkReferenceFiles(
   verified = new Set<string>(),
 ) {
   for (const image of images)
-    if (image && !verified.has(image.id)) {
-      try {
-        const bytes = await readFile(imagePath(projectId, image));
-        if (createHash("sha256").update(bytes).digest("hex") !== image.sha256)
-          throw Error("Image changed");
-        verified.add(image.id);
-      } catch {
-        throw new InputError(
-          `Missing or changed reference file: ${image.name}`,
-          { field: "references" },
-        );
-      }
-    }
+    if (image)
+      await verifyFile(
+        imagePath(projectId, image),
+        image.sha256,
+        verified,
+        `Missing or changed reference file: ${image.name}`,
+      );
 }
