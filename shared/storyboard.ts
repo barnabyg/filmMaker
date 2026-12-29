@@ -61,7 +61,6 @@ export interface Brief {
   runtime: number;
   runtimeEdited?: boolean;
   style: string;
-  dialogue: string;
 }
 export interface Storyboard {
   filmPreset?: FilmPreset;
@@ -78,7 +77,7 @@ export interface Storyboard {
 export function blankStoryboard(): Storyboard {
   return {
     revision: 0,
-    brief: { scenario: "", runtime: 20, style: "", dialogue: "" },
+    brief: { scenario: "", runtime: 20, style: "" },
     shots: [],
   };
 }

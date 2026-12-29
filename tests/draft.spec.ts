@@ -457,3 +457,38 @@ test("an unreadable recovery entry leaves new edits recoverable", async ({
     await page.evaluate((key) => localStorage.getItem(key), legacyKey),
   ).toBe("{unfinished");
 });
+
+test("restore separate dialogue from an older draft into Scenario and save it once", async ({
+  page,
+}) => {
+  await createProject(page, "Night train");
+  const id = new URL(page.url()).searchParams.get("project");
+  await page.evaluate((id) => {
+    localStorage.setItem(
+      `filmMaker.storyboard.draft:${id}`,
+      JSON.stringify({
+        revision: 0,
+        shots: [],
+        brief: {
+          scenario: "The guard asks: “Tickets?”",
+          runtime: 20,
+          style: "",
+          dialogue: "Passenger: Here.",
+        },
+      }),
+    );
+  }, id);
+  await page.reload();
+  await page.getByRole("button", { name: "Restore draft" }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  const combined = "The guard asks: “Tickets?”\n[Passenger]: “Here.”";
+  await expect(page.getByLabel("Scenario")).toHaveValue(combined);
+  await page
+    .getByRole("button", { name: "Save storyboard", exact: true })
+    .click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 1",
+  );
+  await page.reload();
+  await expect(page.getByLabel("Scenario")).toHaveValue(combined);
+});

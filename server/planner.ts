@@ -1,3 +1,4 @@
+import { scenarioLines, scenarioLimit } from "../shared/dialogue.ts";
 import {
   checkConcealment,
   stagingGuide,
@@ -23,7 +24,6 @@ import {
 } from "./picture-plan.ts";
 import { continuityText, withContinuity } from "../shared/continuity.ts";
 import {
-  suppliedLines,
   planSound,
   audioSchema,
   soundGuide,
@@ -80,7 +80,7 @@ import {
 } from "./video-prompts.ts";
 
 const descriptiveFields = Object.keys(shotFields).filter((k) => k !== "prompt");
-const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object with one "shots" array. Each shot must have a workflow-specific prompt and these string fields: ${descriptiveFields.join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. For every unlocked shot, use defaults.profile when set, unless its assigned scene specifies a different profile. Only choose freely when neither is set. Examples below apply only to allowed profiles. Use the available reference catalog. For a cut set continuation:null. Include locked shots in the array. The continuity string describes intent only. Select references per shot, only for visible content. Use short catalog ids like ref1, never assetId. Write each supplied line of dialogue verbatim in a shot's dialogue field. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields, null id for new shots, and null scene if no scene is assigned. If a repair problem is supplied, correct the previous proposal and return the complete sequence.`;
+const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object with one "shots" array. Each shot must have a workflow-specific prompt and these string fields: ${descriptiveFields.join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. For every unlocked shot, use defaults.profile when set, unless its assigned scene specifies a different profile. Only choose freely when neither is set. Examples below apply only to allowed profiles. Use the available reference catalog. For a cut set continuation:null. Include locked shots in the array. The continuity string describes intent only. Select references per shot, only for visible content. Use short catalog ids like ref1, never assetId. Write each quoted line from the scenario verbatim, in order, once per occurrence, in a shot's dialogue field. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields, null id for new shots, and null scene if no scene is assigned. If a repair problem is supplied, correct the previous proposal and return the complete sequence.`;
 const frameInstructions = `For a frame-linked shot set continuation:{"sourceShot":1,"frame":"cut-end"}, replacing 1 with the one-based position of the earlier source in your shots array. Use "cut-end" for its final displayed frame, or a zero-based integer for an explicitly requested frame. A continuation MUST use wan-opening@1 with inputs.references:[]; the source frame supplies its image even if the project has no imported images.`;
 const stringField = { type: "string" };
 function objectSchema(properties: Record<string, unknown>) {
@@ -361,7 +361,7 @@ async function outlineBeats(
   return structured(
     target,
     "outline",
-    `${soundGuide}${outlineGuide}${prepareReferences ? identityGuide : ""}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],${tracks ? '"tracks":[],' : ""}${protect ? `"reveal":{"subject":"specific final discovery","shot":${revealShot}},` : ""}"beats":[{${prepareReferences ? `"scene":"location",${picturesExample}` : ""}${protect ? '"visibility":{"mustShow":"required visible action","mayShow":"","view":"observer and camera position"},' : ""}"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false${stateExample}}]}. Include every required action, supplied dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
+    `${soundGuide}${outlineGuide}${prepareReferences ? identityGuide : ""}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],${tracks ? '"tracks":[],' : ""}${protect ? `"reveal":{"subject":"specific final discovery","shot":${revealShot}},` : ""}"beats":[{${prepareReferences ? `"scene":"location",${picturesExample}` : ""}${protect ? '"visibility":{"mustShow":"required visible action","mayShow":"","view":"observer and camera position"},' : ""}"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false${stateExample}}]}. Include every required action, quoted dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
 ${moments ? `Write exactly ${moments.length} beats, one per supplied moment in order. Copy each action. Stage the requested view. For hands against a blurred background supply the Character portrait. Include any handled object in continuity. Make any specified clue a required part of mustShow. Never move any part of a change to another beat, even in state. For each change and prepare record a changing state fact with a different end. Keep the result stable during use. Reserve at least two seconds for a change or preparation and at least one second for other beats. Keep gaze and screen direction in visibility.view or action unless persistent. Do not invent additional beats.` : ""}
 ${
   hasDiscovery(board)
@@ -387,7 +387,7 @@ For a reveal at a cut, show the discovery clearly in its first visible state. De
         ),
       }),
       brief: board.brief,
-      lines: suppliedLines(board.brief),
+      lines: scenarioLines(board.brief),
       references: referenceCatalog(board, images),
       profiles,
       ...planningContext(board, images),
@@ -546,7 +546,7 @@ export async function proposeTimed(
   images = await checkedPlanningImages(project, board, library);
   const canGenerate = prepareReferences && board.allowImageGeneration !== false;
   checkBrief(board, images, canGenerate);
-  const lines = suppliedLines(brief);
+  const lines = scenarioLines(brief);
   if (
     lines.length &&
     !allowedProfiles(board, images, canGenerate).some(
@@ -870,12 +870,12 @@ export async function draftReferencePrompts({
   if (
     typeof scenario !== "string" ||
     !scenario.trim() ||
-    scenario.length > 12000 ||
+    scenario.length > scenarioLimit ||
     typeof style !== "string" ||
     style.length > 12000
   )
     throw new StoryboardError(
-      "Enter a scenario and keep each brief field within 12,000 characters.",
+      "Enter a scenario of up to 36,000 characters and a style of up to 12,000 characters.",
     );
   const requested = h3Profile.roles.filter(
     (role) => Array.isArray(roles) && roles.includes(role),

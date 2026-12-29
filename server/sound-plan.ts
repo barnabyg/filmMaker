@@ -1,5 +1,6 @@
+import { scenarioLines } from "../shared/dialogue.ts";
 import { checkMotion } from "./staging.ts";
-import type { Brief, Performance, Storyboard } from "../shared/storyboard.ts";
+import type { Performance, Storyboard } from "../shared/storyboard.ts";
 import { h3Profile } from "../shared/h3.ts";
 import { cutTimeline, defaultExport, type Cut } from "../shared/film.ts";
 import { effectiveInputs } from "../shared/production.ts";
@@ -27,32 +28,6 @@ export const audioSchema = {
   },
 };
 
-export function suppliedLines(brief: Brief) {
-  const quotes = Array.from(
-    brief.scenario.matchAll(
-      /“([^”]+)”|"([^"]+)"|‘(.+?)’(?!\p{L})|(?<!\p{L})'(.+?)'(?!\p{L})/gu,
-    ),
-    (match) => (match[1] ?? match[2] ?? match[3] ?? match[4]).trim(),
-  );
-  return [
-    ...quotes,
-    ...brief.dialogue.split(/\r?\n/).map((line) => line.trim()),
-  ]
-    .filter(Boolean)
-    .map((raw, i) => {
-      const label =
-        (i >= quotes.length &&
-          raw.match(/^([^:[\]]+?)(?:\s+\[([^\]]+)\])?:\s+(.+)$/)) ||
-        undefined;
-      return {
-        line: i + 1,
-        text: label?.[3] ?? raw,
-        speaker: label?.[1],
-        language: label?.[2],
-      };
-    });
-}
-
 export function planSound(
   board: Storyboard,
   beats: Beat[],
@@ -64,7 +39,7 @@ export function planSound(
     ambience = beat.ambience || ambience;
     beat.ambience = ambience;
   }
-  const lines = suppliedLines(board.brief);
+  const lines = scenarioLines(board.brief);
   const previous = board.brief.performances ?? [];
   for (const [i, old] of previous.entries()) {
     const shot = board.shots.findIndex((s) => s.id === old.shotId && s.locked);
@@ -240,7 +215,7 @@ export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
   checkMotion({ ...board, shots }, fps, timeline);
   const plan = board.brief.performances;
   if (!plan) return;
-  const lines = suppliedLines(board.brief);
+  const lines = scenarioLines(board.brief);
   const ordered = board.shots.flatMap((shot) =>
     plan.filter((p) => p.shotId === shot.id),
   );

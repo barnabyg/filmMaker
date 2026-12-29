@@ -177,12 +177,13 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await page
       .getByLabel("Scenario")
       .fill(
-        "A cyclist brakes outside a station, then enters the waiting room.",
+        "A cyclist brakes outside a station, says “" +
+          line +
+          "”, then enters the waiting room.",
       );
     await page.getByLabel("Target runtime").fill("20");
     await page.getByText("Planning options", { exact: true }).click();
     await page.getByLabel("Visual style").fill("Night photography");
-    await page.getByLabel("Supplied dialogue").fill(line);
     expect(calls).toBe(0);
     const plan = page.getByRole("button", {
       name: /^(Plan shots|Propose changes)$/,
@@ -436,7 +437,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       page.getByRole("button", { name: /2\. Brake beside the station/ }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(page.getByLabel("Supplied dialogue")).toHaveValue(line);
+    await expect(page.getByLabel("Scenario")).toHaveValue(new RegExp(line));
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
     expect(calls).toBe(9);
