@@ -199,7 +199,9 @@ test("a third visible person needs text guidance before H3 can render", async ({
       page.getByText(/H3 accepts up to two portraits/).first(),
     ).toBeVisible();
     await page.getByLabel("Carla text only").check();
-    await expect(page.getByText("Carla · Text only")).toBeVisible();
+    await expect(
+      page.getByText("Carla · Text only", { exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByText("Bob · Character · <Picture 2> · approach.jpg"),
     ).toBeVisible();
@@ -240,7 +242,9 @@ test("Shared H3 reverses both portraits and the prop without changing the handov
       page.getByText("Bob · Character · <Picture 3> · approach.jpg"),
     ).toBeVisible();
     await page.getByLabel("Alice text only").check();
-    await expect(page.getByText("Alice · Text only")).toBeVisible();
+    await expect(
+      page.getByText("Alice · Text only", { exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByText("Bob · Character · <Picture 2> · approach.jpg"),
     ).toBeVisible();

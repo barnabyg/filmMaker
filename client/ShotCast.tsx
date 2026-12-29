@@ -36,22 +36,36 @@ export function ShotCast({
     <fieldset className="shot-fields" disabled={shot.locked}>
       <legend>Visible cast · {cast.length}</legend>
       <div className="board-actions">
-        {members.map(({ id, name }) => (
-          <label key={id}>
-            <input
-              type="checkbox"
-              checked={visible.some((m) => m.id === id)}
-              onChange={(e) =>
-                update({
-                  cast: e.target.checked
-                    ? [...cast, { memberId: id }]
-                    : cast.filter((link) => link.memberId !== id),
-                })
-              }
-            />
-            Show {name}
-          </label>
-        ))}
+        {members.map(({ id, name, defaultPortraitId }) => {
+          const link = cast.find((entry) => entry.memberId === id);
+          const portrait = link?.portraitId ?? defaultPortraitId;
+          return (
+            <label key={id}>
+              <input
+                type="checkbox"
+                aria-label={`Show ${name}`}
+                checked={!!link}
+                onChange={(e) =>
+                  update({
+                    cast: e.target.checked
+                      ? [...cast, { memberId: id }]
+                      : cast.filter((link) => link.memberId !== id),
+                  })
+                }
+              />
+              Show {name}
+              {link && (
+                <small>
+                  {" "}
+                  ·{" "}
+                  {link.textOnly || !portrait
+                    ? "Text only"
+                    : (referenceName(portrait) ?? "Missing portrait")}
+                </small>
+              )}
+            </label>
+          );
+        })}
       </div>
       {cast.length > 0 && (
         <label>

@@ -168,9 +168,10 @@ export function Storyboard({
     }
   });
   const [failedReference, setFailedReference] = useState("");
+  const [previewReference, setPreviewReference] = useState("");
   function showReference(id: string) {
     setFailedReference("");
-    setAsset(id);
+    setPreviewReference(id);
     setPreview("reference");
   }
   const [operation, setOperation] =
@@ -749,7 +750,15 @@ export function Storyboard({
   const take = shot && shotTakes.get(shot.id);
   const readyTake = take?.status === "ready" ? take : undefined;
   const previewUrl = useMemo(() => cutPreview(cut), [cut]);
-  const picture = resolved?.references[0]?.imageId ?? "";
+  const pictures = resolved?.references ?? [];
+  const pictureIndex =
+    preview === "reference"
+      ? Math.max(
+          0,
+          pictures.findIndex((r) => r.imageId === previewReference),
+        )
+      : 0;
+  const picture = pictures[pictureIndex]?.imageId ?? "";
   const referenceName = referenceLabels(board, assets.images);
   const pictureName = referenceName(picture);
   const fieldIssue =
@@ -855,6 +864,7 @@ export function Storyboard({
           board={board}
           assets={assets}
           portrait={castOpen.portrait}
+          imports={imports}
           edit={edit}
           close={() => {
             flushSync(() => setCastOpen(undefined));
@@ -1074,6 +1084,19 @@ export function Storyboard({
               {shot && picture && !readyTake && (
                 <span>{take ? `Take ${take.status}` : "No take yet"}</span>
               )}
+              {pictures.length > 1 &&
+                (!readyTake || preview === "reference") && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      showReference(
+                        pictures[(pictureIndex + 1) % pictures.length].imageId,
+                      )
+                    }
+                  >
+                    Reference {pictureIndex + 1} of {pictures.length} · Next
+                  </button>
+                )}
               {readyTake && picture && (
                 <button
                   type="button"
@@ -1176,8 +1199,8 @@ export function Storyboard({
               {board.shots.map((s, i) => {
                 const shotTake = shotTakes.get(s.id);
                 const pendingTake = pendingTakes.get(s.id);
-                const thumbnailId = effectiveInputs(board, s).references[0]
-                  ?.imageId;
+                const inputs = effectiveInputs(board, s).references;
+                const thumbnailId = inputs[0]?.imageId;
                 return (
                   <li key={s.id}>
                     <input
@@ -1206,6 +1229,9 @@ export function Storyboard({
                               : unavailable.has(shotTake.id)
                                 ? "Unavailable"
                                 : `Take ${shotTake.status}`}
+                          {!shotTake &&
+                            inputs.length > 1 &&
+                            ` · ${inputs.length} references`}
                         </span>
                       </span>
                       {shotTake?.status === "ready" &&
