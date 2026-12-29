@@ -1,4 +1,4 @@
-import { checkFiles } from "./production.ts";
+import { checkTakeInputs } from "./production.ts";
 import type { Take } from "../shared/types.ts";
 import { backend, buildGraph, type WorkflowGraph } from "./generator.ts";
 import { InputError } from "./http.ts";
@@ -123,6 +123,6 @@ export async function checkTake(
   catalog: Inventory,
   verified?: Set<string>,
 ) {
-  await checkFiles(take, verified);
+  await checkTakeInputs(take, verified);
   checkGraph(buildGraph(take), catalog, take.loras, take.voices);
 }

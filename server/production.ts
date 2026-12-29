@@ -1,3 +1,4 @@
+import { promptContextIssue } from "./prompt-context.ts";
 import { voicePrompt, voiceIssue } from "../shared/voice-reference.ts";
 import { castPrompt } from "../shared/cast.ts";
 import { nativePresets, nativeSize } from "../shared/native.ts";
@@ -263,7 +264,12 @@ async function verifyFile(
     throw new InputError(message, { field: "references" });
   }
 }
-export async function checkFiles(take: Take, verified = new Set<string>()) {
+export async function checkTakeInputs(
+  take: Take,
+  verified = new Set<string>(),
+) {
+  const issue = promptContextIssue(take);
+  if (issue) throw new InputError(issue, { field: "prompt" });
   for (const { name, asset } of take.voices ?? []) {
     await verifyFile(
       voicePath(take.projectId, asset),

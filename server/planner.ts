@@ -82,6 +82,7 @@ import {
   cameraGuide,
   compileH3,
   h3Guide,
+  contextGuide,
   h3PromptSchema,
   wanGuide,
   withFraming,
@@ -1150,6 +1151,7 @@ async function requestPlan(
       !expansion && profiles.some((p) => p.id === openingProfile.id)
         ? frameInstructions
         : "Set continuation:null for every shot.",
+      contextGuide,
       profiles.some((p) => p.id !== h3Profile.id) ? wanGuide : "",
       profiles.some((p) => p.id === h3Profile.id)
         ? h3Guide(concise || !!localBeat, !!expansion, !!lines.length)

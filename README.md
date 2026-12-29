@@ -40,6 +40,8 @@ For conversations, use the same names as in **Cast**. Put each speaker on a new 
 
 **Can filmMaker combine two portraits into a Wan opening still?** No. H3 uses the portraits directly in video. The [local workflow check](docs/cast-preflight.md) found no supported two-portrait still generator. Leaving the opening blank spends a render on a still from text alone. To skip that render, check that both names show the same opening filename before starting. Review the moving shot for changes in appearance.
 
+Use **Check storyboard** to catch missing context before rendering. For example, replace “From Maya’s perspective” with “Eye-level view from behind the ticket counter looking across the lobby.” Follow the shot link, edit **Render prompt** and check again. The same check runs before a test render. It flags common English phrases using the submitted text, reference roles and presence of a starting frame. It cannot inspect the pictures or catch every ambiguous reference.
+
 Use **Render → Preview corrections** on a saved edit to check which shots and continuations would change. **Test render → Submitted take** shows the historical Cast, prompt, workflow and image details.
 
 For a matching person identity in **Continuity facts**, keep the fixed appearance consistent with Cast. Put a new outfit in **Costume for this shot**. Open **Cast** to see the shots using each person. Unlock affected shots before changing their appearance or effective defaults. Renaming a member leaves the name in locked render prompts unchanged until you unlock those shots.

@@ -42,6 +42,9 @@ export function withFraming(description: string, framing: string) {
   return alreadyFramed ? description : line + description;
 }
 
+export const contextGuide =
+  "Make each render prompt understandable with only its assigned pictures or starting frame. Establish people, objects, setting and ongoing actions locally. Replace references to earlier shots with concrete visible details. For a person's POV specify the camera location and what it faces without putting the observer in frame.";
+
 export const wanGuide = `For Wan use inputs:{"references":[{"role":"Opening image","imageId":"ref1"}]} or inputs:{"references":[]}. Use a plain English prompt string for one continuous silent shot. No reference tokens, section headings, sound or dialogue instructions.
 wan-text@1: use inputs.references=[]. Describe subject and appearance, environment, action unfolding over time, camera framing and movement, light and style.
 wan-opening@1: use one Opening image matching the exact first frame, or [] for a generated still or continuation. For an assigned image or continuation, respect its composition and identity. Put the starting view in framing. In the prompt describe only changes from that frame: subject and background motion, direction, speed, and how the camera moves or holds. Use a cut for a new viewpoint. For a still generated together with the video, first describe the opening composition as for Wan text, then develop the motion.`;
