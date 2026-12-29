@@ -32,7 +32,7 @@ For **Wan**, tick **Text only** to omit separate portraits. Wan text starts from
 
 Use **Render → Preview corrections** on a saved edit to check which shots and continuations would change. **Test render → Submitted take** shows the historical Cast, prompt, workflow and image details.
 
-For a matching person identity in **Continuity facts**, keep the fixed appearance consistent with Cast. Put a new outfit in **Costume for this shot**. Open **Cast** to see the shots using each person. Unlock affected shots before changing their appearance or effective defaults.
+For a matching person identity in **Continuity facts**, keep the fixed appearance consistent with Cast. Put a new outfit in **Costume for this shot**. Open **Cast** to see the shots using each person. Unlock affected shots before changing their appearance or effective defaults. Renaming a member leaves the name in locked render prompts unchanged until you unlock those shots.
 
 ## Set up a new Windows PC
 

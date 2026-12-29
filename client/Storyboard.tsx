@@ -104,11 +104,20 @@ export function Storyboard({
     );
   }
   const selectedShots = board.shots.filter((s) => marked.includes(s.id));
+  function lockShot(shot: Shot, locked: boolean) {
+    return {
+      ...shot,
+      locked,
+      cast: locked
+        ? shot.cast
+        : shot.cast?.map(({ lockedName, ...link }) => link),
+    };
+  }
   function lockSelection(locked: boolean) {
     edit({
       ...board,
       shots: board.shots.map((s) =>
-        marked.includes(s.id) ? { ...s, locked } : s,
+        marked.includes(s.id) ? lockShot(s, locked) : s,
       ),
     });
   }
@@ -1358,7 +1367,7 @@ export function Storyboard({
                     <button
                       type="button"
                       id="board-unlock"
-                      onClick={() => updateShot({ locked: !shot.locked })}
+                      onClick={() => updateShot(lockShot(shot, !shot.locked))}
                     >
                       {shot.locked ? "Unlock shot" : "Lock shot"}
                     </button>

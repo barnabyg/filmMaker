@@ -232,7 +232,7 @@ export function parseShot(value: unknown): Shot {
   return {
     ...input,
     ...fields,
-    cast: parseCastLinks(s.cast),
+    cast: parseCastLinks(s.cast, s.locked),
     portraitFirst: s.portraitFirst === true || undefined,
     ...(staging && { staging }),
     ...(state && {
@@ -267,7 +267,7 @@ function parsePlanningImages(value: unknown) {
   return [...new Set<string>(value)];
 }
 
-function parseCastLinks(raw: unknown) {
+function parseCastLinks(raw: unknown, locked: boolean) {
   if (raw === undefined) return;
   if (!Array.isArray(raw))
     throw new StoryboardError("Expected a list of cast assignments.");
@@ -288,6 +288,7 @@ function parseCastLinks(raw: unknown) {
     return {
       memberId: textField(link.memberId, "cast ID", 64),
       portraitId: optional("portraitId", 64),
+      lockedName: locked ? optional("lockedName", 255) : undefined,
       principal: link.principal,
       textOnly: link.textOnly,
       position: optional("position"),
@@ -432,7 +433,12 @@ function lockedCast(board: Storyboard, shot: Shot) {
     shot.portraitFirst,
     shot.cast?.map((link) => {
       const member = board.cast?.find((m) => m.id === link.memberId);
-      return [link, member && castDetails(member, link)];
+      const { lockedName, ...assignment } = link;
+      return [
+        assignment,
+        lockedName ?? member?.name,
+        member && castDetails(member, link),
+      ];
     }) ?? [],
     speakers?.some(Boolean) ? speakers : [],
   ]);
@@ -450,6 +456,15 @@ export function saveStoryboard(
   for (const [index, previous] of current.shots.entries()) {
     if (!previous.locked) continue;
     const next = board.shots.find((s) => s.id === previous.id);
+    if (next?.locked)
+      for (const link of next.cast ?? []) {
+        const prior = previous.cast?.find((l) => l.memberId === link.memberId);
+        const name =
+          prior?.lockedName ??
+          current.cast?.find((m) => m.id === link.memberId)?.name;
+        if (name !== board.cast?.find((m) => m.id === link.memberId)?.name)
+          link.lockedName ??= name;
+      }
     if (
       (!next &&
         (previous.cast?.length ||

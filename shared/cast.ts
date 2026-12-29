@@ -56,7 +56,7 @@ export interface CastInput {
 
 export function resolveCast(
   members: CastMember[],
-  shot: Pick<Shot, "cast" | "portraitFirst">,
+  shot: Pick<Shot, "cast" | "portraitFirst"> & { locked?: boolean },
   profile: string,
   references: Binding[],
 ) {
@@ -76,7 +76,7 @@ export function resolveCast(
     const { appearance, costume, portraitId } = castDetails(member, link);
     const person: CastInput = {
       memberId: member.id,
-      name: member.name,
+      name: shot.locked ? (link.lockedName ?? member.name) : member.name,
       appearance,
       costume,
       action: link.action ?? "",

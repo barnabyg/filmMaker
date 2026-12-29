@@ -94,6 +94,24 @@ export function CastEditor({
     const next = { ...member, name: member.name.trim() };
     edit({
       ...board,
+      shots:
+        original && original.name !== next.name
+          ? board.shots.map((shot) =>
+              shot.locked
+                ? {
+                    ...shot,
+                    cast: shot.cast?.map((link) =>
+                      link.memberId === next.id
+                        ? {
+                            ...link,
+                            lockedName: link.lockedName ?? original.name,
+                          }
+                        : link,
+                    ),
+                  }
+                : shot,
+            )
+          : board.shots,
       cast: editing
         ? cast.map((m) => (m.id === next.id ? next : m))
         : [...cast, next],

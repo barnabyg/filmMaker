@@ -28,6 +28,7 @@ export function takeTiming(profile: string, duration: number) {
       : { ...textProfile.settings, frames: duration <= 17 / 16 ? 17 : 81 };
 }
 export interface ShotCastMember {
+  lockedName?: string;
   memberId: string;
   portraitId?: string;
   action?: string;

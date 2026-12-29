@@ -70,6 +70,46 @@ async function setup(page: Page, info: TestInfo) {
   }
 }
 
+test("renaming a member keeps a locked shot's submitted name until unlocked", async ({
+  page,
+}, info) => {
+  const { generator, open, button, stop } = await setup(page, info);
+  try {
+    const clip = footage("blue", 5, true);
+    for (const i of [1, 2]) generator.outputOverrides.set(i, clip);
+    await open(
+      [true, false].map((locked) => ({
+        ...blankShot(),
+        locked,
+        duration: 5,
+        profile: "h3-ref2va@1",
+        prompt: "Waves.",
+        cast: [{ memberId: "Alice" }],
+      })),
+    );
+    await button("Cast").click();
+    await button("Edit Alice").click();
+    await page.getByRole("dialog").getByLabel("Name").fill("Ally");
+    await button("Apply changes").click();
+    await button("Close Cast").click();
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    await page.reload();
+    await generateFilm(page);
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 60000 })
+      .toBe(2);
+    expect(generator.submissions.map((g) => g["136"].inputs.prompt)).toEqual([
+      expect.stringContaining("Alice,"),
+      expect.stringContaining("Ally,"),
+    ]);
+  } finally {
+    await stop();
+  }
+});
+
 test("H3 close-ups submit the correct Cast portrait and keep the mapping on each take", async ({
   page,
 }, info) => {
