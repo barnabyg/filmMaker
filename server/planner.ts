@@ -1131,7 +1131,7 @@ async function requestPlan(
         ? `Write exactly ${expansion.beats.length} shots for the beats array only. Respect each beat's visibility. Stage mustShow from view, mayShow is optional. Never name or depict conceal in any prompt section. When showing observer and a clue ahead, use a side profile or a camera looking from behind the observer towards the clue. Never put the clue behind the observer. Keep the interior of a newly opened container out of frame until the reveal.`
         : "",
       expansion?.beats.some((b) => b.references)
-        ? "Every assigned picture needs its literal <Subject N> label in prompt.description, including blurred backgrounds (e.g. in front of <Subject 2>). Use beat.scene and only the assigned beat.references in the supplied order. For H3 include all in prompt.references with the same role and imageId, and show each <Subject N> in description. For Wan copy them into inputs.references."
+        ? "Every assigned picture needs its literal <Subject N> label in prompt.description, including blurred backgrounds. Use beat.scene and only the assigned beat.references in the supplied order. For H3 include all in prompt.references with the same role and imageId, and show each <Subject N> in description. For Wan copy them into inputs.references."
         : "",
       !expansion && profiles.some((p) => p.id === openingProfile.id)
         ? frameInstructions
@@ -1370,6 +1370,7 @@ function materialize(
               value.dialogue,
               beats?.[i]?.references,
               value.framing,
+              value.action,
             )
           : undefined;
       const proposal = {

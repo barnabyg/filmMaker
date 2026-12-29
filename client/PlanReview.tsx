@@ -86,10 +86,11 @@ export function FilmBrief({
   const makingCut = !existing && !reviewing && firstCutSelected;
   const target = resolveRuntime(brief);
   const planLabel = existing ? "Propose changes" : "Plan shots";
+  const operation = guided ? "Plan timed beats" : planLabel;
   const failure = error && (
     <p role="alert">
-      {error} Retry with {guided ? "Plan timed beats" : planLabel} or edit
-      manually in Storyboard.
+      <strong>{operation} failed.</strong> {error} Your storyboard is unchanged.
+      Retry with {operation} or edit manually in Storyboard.
     </p>
   );
   const wasReviewing = useRef(reviewing);

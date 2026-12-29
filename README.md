@@ -28,6 +28,8 @@ For an **H3** close-up, the selected portrait fills Character. For a group, choo
 
 For **Wan**, tick **Text only** to omit separate portraits. Wan text starts from the prompt. For a group, select **Wan 2.2 · Opening image** and use **Choose opening image** to supply a still showing everyone. A continuation starts at the indicated frame of an earlier take. Text guidance preserves staging instructions but cannot guarantee likeness.
 
+For conversations, use the same names as in **Cast**. Put each speaker on a new line, for example `[Professor]: "Then you will have to work harder."` You can describe both people in the scenario. Studio numbers reference images separately for each shot, so the second speaker can use the first and only portrait in a close-up. Leave picture numbers out of your brief.
+
 **Can filmMaker combine two portraits?** No. The [local workflow check](docs/cast-preflight.md) found no supported two-portrait still generator. Leaving the opening blank spends a render on a still from text alone. To skip that render, check that both names show the same opening filename before starting. Review the moving shot for changes in appearance.
 
 Use **Render → Preview corrections** on a saved edit to check which shots and continuations would change. **Test render → Submitted take** shows the historical Cast, prompt, workflow and image details.
