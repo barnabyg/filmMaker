@@ -332,6 +332,38 @@ header nav small:not(:empty) {
 .planning-stage .brief .board-actions label {
   width: auto;
 }
+.projects-link {
+  color: #98e3cb;
+  font-size: 0.9rem;
+}
+@media (max-width: 700px) {
+  header:has(.project-title) {
+    padding: 6px 12px;
+    gap: 0 8px;
+  }
+  header:has(.project-title) :is(button, .settings-link) {
+    padding: 8px 4px;
+    font-size: 0.8125rem;
+  }
+  header nav {
+    flex-basis: 100%;
+    justify-content: space-between;
+    gap: 0;
+  }
+  header nav small:not(:empty) {
+    display: none;
+  }
+  header .library-slot {
+    gap: 0;
+  }
+  .preview-pane .preview-canvas:has(.preview-message) {
+    min-height: 7rem;
+    height: auto;
+  }
+  .preview-pane .preview-message::before {
+    display: none;
+  }
+}
 .planning-images .image-permission {
   display: flex;
   align-items: center;
