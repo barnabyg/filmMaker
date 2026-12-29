@@ -344,7 +344,7 @@ In the same studio, create a project with **MiniMax H3** and import `examples/cy
 
 > Inside the signal box, rain taps the glass. A courier says “This is yours,” repeats “This is yours,” hands over a box and leaves. A watchmaker replies in French from off screen, “Merci beaucoup !” The last shot is completely silent.
 
-The planner reads quoted lines in scenario order. Quote each repetition where it occurs. Check the proposed speakers, languages and off-screen cues. Times are relative to each shot. The estimate allows 150 words per minute plus 0.25 seconds before each line.
+The planner reads quoted lines in scenario order. Quote each repetition where it occurs. For both **Plan shots** and **Plan timed beats**, filmMaker inserts each H3 line where the planner places a `[Speech]` marker in the action. If the planner supplies no markers, the lines come before the action. Check the proposed speakers, languages and off-screen cues. Times are relative to each shot. The estimate allows 150 words per minute plus 0.25 seconds before each line.
 
 Expect two separate courier lines followed by the French reply. Expand the H3 prompts to check the words, rain and final silence. Apply, save and reload. Change one spoken word in **Render prompt** and choose **Check storyboard**. The studio should identify the affected shot and block generation. Restore the line or replan in **Create**. Try the same brief with **Wan 2.2 · Text to video** alone and expect a warning that Wan is silent.
 

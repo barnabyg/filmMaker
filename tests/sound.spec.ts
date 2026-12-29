@@ -414,7 +414,8 @@ Woman walks away.`;
                 ? "<Subject 1> looks at <Subject 2>."
                 : i === 0
                   ? "<Subject 1> approaches <Subject 2>."
-                  : shot.action.replace(speakers[i], "<Subject 1>"),
+                  : shot.action.replace(speakers[i], "<Subject 1>") +
+                    (second ? ". [Speech] He waits." : ""),
           },
         };
       }),
@@ -443,6 +444,13 @@ Woman walks away.`;
   expect(prompt).not.toContain("<Subject 2>");
   expect(prompt).toContain(
     "Professor (S2) says <d>[English] Then you will have to work harder.</d>",
+  );
+  expect(prompt).toMatch(
+    /turns back towards Woman\. Professor .*<\/d> He waits\./,
+  );
+  await page.getByRole("button", { name: /3\. Woman walks away/ }).click();
+  await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
+    /Annoying!<\/d> <Subject 1> walks away/,
   );
 });
 
@@ -579,6 +587,9 @@ test("repair a Wan assignment, retain repeats and an off-screen speaker across a
   );
   expect(speech.match(/<d>\[English\] This is yours,<\/d>/g)).toHaveLength(2);
   expect(speech).toMatch(/Courier \(S1\).*0.25.*1.45.*<d>/);
+  expect(speech).toMatch(
+    /1\.7 to 2\.9 seconds: .*<\/d> At <Subject 1> the courier hands over the box/,
+  );
   expect(second["136"].inputs.prompt).toMatch(
     /Watchmaker \(S2\).*off.screen.*<d>\[French\] Merci beaucoup !<\/d>/,
   );
@@ -885,6 +896,8 @@ test("repair speech leaking into effects before showing a proposal", async ({
   studio.reply = (request) => {
     const response = propose(request);
     const prompt = response.shots?.[1]?.prompt;
+    if (prompt && typeof prompt !== "string")
+      prompt.description = `[Speech] The courier pauses. [Speech] ${prompt.description}`;
     if (leak && prompt && typeof prompt !== "string") {
       prompt.soundscape = "Footsteps and <d>[English] Take it.</d>";
       leak = false;
@@ -904,7 +917,10 @@ test("repair speech leaking into effects before showing a proposal", async ({
   await expect(review).toContainText(/Shot 2.*Courier.*Take it\./);
   await review.getByRole("button", { name: /Shot 2 render prompt/ }).click();
   const prompt = review.getByLabel("Proposed prompt");
-  await expect(prompt).toContainText("<d>[English] Take it.</d>");
+  await expect(prompt).toContainText(
+    /Take it\.<\/d> The courier pauses\. Courier .*Please\.<\/d> At <Subject 1>/,
+  );
+  await expect(prompt).not.toContainText("[Speech]");
   await expect(prompt).not.toContainText(/overall_soundscape:.*Take it/);
 });
 

@@ -99,6 +99,18 @@ function voiceAssignments(board: Storyboard) {
   };
 }
 
+function placeSpeech(description: string, cues: string[]) {
+  const parts = description.split(/\[speech\]/i);
+  // Older planners supply only visuals. Keep the opening speech ahead
+  // of the closing action even when there are no placement markers.
+  if (parts.length === 1) return [...cues, description].join(" ");
+  if (parts.length !== cues.length + 1)
+    throw new StoryboardError(
+      `Use exactly ${cues.length} [Speech] markers in this H3 description, one per assigned line.`,
+    );
+  return parts.map((part, i) => part + (cues[i] ?? "")).join("");
+}
+
 // Plan shots has no timed beats. Bind each delivery to the selected shot
 // and use the original quote for both the editable dialogue and H3 prompt.
 export function assignShotSpeech(
@@ -161,7 +173,7 @@ export function assignShotSpeech(
       dialogue,
       prompt: {
         ...prompt,
-        description: [prompt.description, ...cues].join(" "),
+        description: placeSpeech(prompt.description, cues),
       },
     };
   });
@@ -430,7 +442,7 @@ export function withSpeech(shot: { prompt: unknown }, beat: Beat) {
     sound: soundscape,
     prompt: {
       ...draft,
-      description: [draft.description, ...lines.map(cue)].join(" "),
+      description: placeSpeech(draft.description, lines.map(cue)),
       soundscape,
       ...(beat.silence && { music: "None." }),
     },
