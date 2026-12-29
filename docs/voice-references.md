@@ -3,7 +3,7 @@
 ## Using voices in Cast
 
 1. In **Cast**, edit each speaker and upload a recording you have permission to use. Choose a PCM WAV or MP3 up to 30 seconds and 16 MiB. Listen beside the name, apply changes and save the storyboard. A failed upload leaves the last good recording in place.
-2. In **Storyboard**, link each timed line with **Speaker** or **Off-screen speaker**. A name in free text alone has no effect. An off-screen voice needs no portrait. H3 still needs a picture, such as a setting. Leave any speaker without a recording for H3 to perform freely.
+2. In **Storyboard**, link each line from **Plan shots** or **Plan timed beats** with **Speaker** or **Off-screen speaker**. A name in free text alone has no effect. An off-screen voice needs no portrait. H3 still needs a picture, such as a setting. Leave any speaker without a recording for H3 to perform freely.
 3. Check the filename beside each speaker cue before rendering. Up to three distinct recorded speakers can share one shot. Repeated lines reuse the first slot assigned to that person. Split the shot or remove a recording if you exceed three. If two people share a cue, check the links and replan the dialogue with distinct numbers.
 4. If a file is missing, replace it in Cast or clear the assignment. If the backend lacks voice support, check the [dedicated installation](dedicated-comfyui.md) for LoadAudio, the H3 standalone audio inputs and audio VAE. You can still render without recordings.
 5. Render and inspect the selected take in **Review & export**. Play the cut and download the film. Listen for the scripted lines. The samples guide the generated voices. Replacing a sample affects future renders and leaves existing takes, queued work and retries intact.

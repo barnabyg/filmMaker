@@ -24,6 +24,7 @@ import {
   shotIssue,
   type Brief,
   type Performance,
+  type UntimedPerformance,
   type Shot,
   type ShotCastMember,
   type CastMember,
@@ -98,19 +99,16 @@ function textField(value: unknown, name: string, limit = 12000) {
     );
   return value;
 }
-function parsePerformance(value: unknown): Performance {
+function parsePerformance(value: unknown): Performance | UntimedPerformance {
   const p = record(value);
   if (
     typeof p.offScreen !== "boolean" ||
     typeof p.voice !== "number" ||
     !Number.isSafeInteger(p.voice) ||
-    p.voice < 1 ||
-    typeof p.start !== "number" ||
-    typeof p.end !== "number" ||
-    !(p.start >= 0 && p.end > p.start && p.end <= 15)
+    p.voice < 1
   )
     throw new StoryboardError("Invalid dialogue timing or voice.");
-  return {
+  const line = {
     memberId:
       p.memberId === undefined
         ? undefined
@@ -121,9 +119,16 @@ function parsePerformance(value: unknown): Performance {
     shotId: textField(p.shotId, "shot"),
     voice: p.voice,
     offScreen: p.offScreen,
-    start: p.start,
-    end: p.end,
   };
+  if (p.untimed === true && p.start === undefined && p.end === undefined)
+    return { ...line, untimed: true };
+  if (
+    typeof p.start !== "number" ||
+    typeof p.end !== "number" ||
+    !(p.start >= 0 && p.end > p.start && p.end <= 15)
+  )
+    throw new StoryboardError("Invalid dialogue timing or voice.");
+  return { ...line, start: p.start, end: p.end };
 }
 export function parseBrief(value: unknown): Brief {
   const b = record(value);

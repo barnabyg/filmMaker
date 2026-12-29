@@ -1,6 +1,10 @@
 import { cue, scenarioLines } from "../shared/dialogue.ts";
 import { checkMotion } from "./staging.ts";
-import type { Performance, Storyboard } from "../shared/storyboard.ts";
+import type {
+  Performance,
+  Storyboard,
+  UntimedPerformance,
+} from "../shared/storyboard.ts";
 import { h3Profile } from "../shared/h3.ts";
 import { cutTimeline, defaultExport, type Cut } from "../shared/film.ts";
 import { effectiveInputs } from "../shared/production.ts";
@@ -120,10 +124,7 @@ export function assignShotSpeech(
   board: Storyboard,
 ) {
   const assignVoice = voiceAssignments(board);
-  const assigned = shots.map(() => ({
-    texts: [] as string[],
-    cues: [] as string[],
-  }));
+  const assigned = shots.map(() => [] as Omit<UntimedPerformance, "shotId">[]);
   let last = 1;
   for (const { line, delivery } of readDeliveries(lines, reply, shots.length)) {
     const index = delivery.shot - 1;
@@ -136,15 +137,19 @@ export function assignShotSpeech(
     const language: string = line.language ?? delivery.language.trim();
     if (/[<>\r\n]/.test(speaker) || /[[\]<>\r\n]/.test(language))
       throw new StoryboardError("Use plain speaker and language names.");
-    const voice = assignVoice(delivery.memberId ?? undefined, speaker);
-    assigned[index].texts.push(line.text);
-    assigned[index].cues.push(
-      `${speaker} (S${voice})${delivery.offScreen ? " off-screen" : ""} says <d>[${language}] ${line.text}</d>`,
-    );
+    const memberId = delivery.memberId ?? undefined;
+    assigned[index].push({
+      memberId,
+      speaker,
+      language,
+      text: line.text,
+      offScreen: delivery.offScreen,
+      voice: assignVoice(memberId, speaker),
+      untimed: true,
+    });
   }
-  return shots.map((shot, i) => {
-    const { texts, cues } = assigned[i];
-    const dialogue = texts.join("\n");
+  const proposed = shots.map((shot, i) => {
+    const dialogue = assigned[i].map((p) => p.text).join("\n");
     const locked = board.shots.find((s) => s.locked && s.id === shot.id);
     if (locked) {
       if (locked.dialogue !== dialogue)
@@ -173,10 +178,11 @@ export function assignShotSpeech(
       dialogue,
       prompt: {
         ...prompt,
-        description: placeSpeech(prompt.description, cues),
+        description: placeSpeech(prompt.description, assigned[i].map(cue)),
       },
     };
   });
+  return { proposed, assigned };
 }
 
 export function planSound(
@@ -228,6 +234,7 @@ export function planSound(
     const prior = board.shots.findIndex((s) => s.id === old?.shotId);
     if (board.shots[prior]?.locked) {
       if (
+        "untimed" in old ||
         cursor > prior ||
         speaker !== old.speaker ||
         old.offScreen !== offScreen ||
@@ -346,7 +353,7 @@ export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
   });
   checkMotion({ ...board, shots }, fps, timeline);
   const plan = board.brief.performances;
-  if (!plan) return;
+  if (!plan || (plan.length && plan.every((line) => "untimed" in line))) return;
   const lines = scenarioLines(board.brief);
   const ordered = board.shots.flatMap((shot) =>
     plan.filter((p) => p.shotId === shot.id),
@@ -384,8 +391,9 @@ export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
     let start = 0;
     for (const line of assigned) {
       if (
-        line.start * fps < timeline[i].sourceStart ||
-        line.end * fps > timeline[i].sourceEnd
+        "start" in line &&
+        (line.start * fps < timeline[i].sourceStart ||
+          line.end * fps > timeline[i].sourceEnd)
       )
         fail(
           `“${line.text}” needs ${line.start}–${line.end} s inside the selected interval.`,

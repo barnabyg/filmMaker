@@ -693,11 +693,13 @@ export function PlanReview({
                 </strong>
                 {brief.performances
                   ?.filter((line) => line.shotId === s.id)
-                  .map((line) => (
-                    <p key={line.start}>
-                      Shot {i + 1} · {line.start}–{line.end} s · {line.speaker}{" "}
-                      (S{line.voice}) {line.offScreen && "off-screen"} ·{" "}
-                      {line.language} · “{line.text}”
+                  .map((line, index) => (
+                    <p key={JSON.stringify([index, line.text])}>
+                      Shot {i + 1} ·{" "}
+                      {"start" in line && `${line.start}–${line.end} s · `}
+                      {line.speaker} (S{line.voice}){" "}
+                      {line.offScreen && "off-screen"} · {line.language} · “
+                      {line.text}”
                     </p>
                   ))}
                 <p>

@@ -79,8 +79,11 @@ export interface Performance {
   end: number;
   shotId: string;
 }
+export type UntimedPerformance = Omit<Performance, "start" | "end"> & {
+  untimed: true;
+};
 export interface Brief {
-  performances?: Performance[];
+  performances?: (Performance | UntimedPerformance)[];
   scenario: string;
   runtime: number;
   runtimeEdited?: boolean;

@@ -1,3 +1,4 @@
+import { recording } from "./recording.ts";
 import { once } from "node:events";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -328,6 +329,7 @@ test("Plan shots keeps H3 picture numbers separate from classroom speakers", asy
   await button("bob.png").waitFor();
   await button("Close library").click();
   await button("Cast").click();
+  const sample = recording("wav");
   for (const [name, image] of [
     ["Woman", "alice.png"],
     ["Professor", "bob.png"],
@@ -336,6 +338,12 @@ test("Plan shots keeps H3 picture numbers separate from classroom speakers", asy
     await page.getByRole("dialog").getByLabel("Name").fill(name);
     await button(image).click();
     await page.getByLabel("Default portrait").selectOption({ label: image });
+    if (name === "Woman") {
+      await page
+        .getByLabel("Upload voice reference for Woman")
+        .setInputFiles(sample);
+      await expect(page.getByRole("dialog")).toContainText("sample.wav");
+    }
     await button("Add member").click();
   }
   await button("Close Cast").click();
@@ -370,7 +378,8 @@ Woman walks away.`;
         speaker,
         shot: i + 1,
         language: "English",
-        offScreen: false,
+        offScreen: i === 2,
+        memberId: request.cast?.[i % 2].id,
       })),
       shots: shots?.map((shot, i) => {
         const member = request.cast?.[i % 2];
@@ -455,6 +464,40 @@ Woman walks away.`;
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
     /Annoying!<\/d> <Subject 1> walks away/,
   );
+  await expect(
+    page.getByLabel("Off-screen speaker · Annoying!").locator("option:checked"),
+  ).toHaveText("Woman");
+  await expect(
+    page.getByText("Woman · S1 · <Audio 1> · sample.wav"),
+  ).toBeVisible();
+  await page.reload();
+  await button("Storyboard").click();
+  await page.getByRole("button", { name: /1\. Woman approaches/ }).click();
+  await expect(
+    page.getByText("Woman · S1 · <Audio 1> · sample.wav"),
+  ).toBeVisible();
+  const { generator } = studio;
+  const clip = footage("blue", 6, true);
+  for (const i of [1, 2, 3]) generator.outputOverrides.set(i, clip);
+  await generateFilm(page);
+  await expect
+    .poll(() => generator.submissions.length, { timeout: 60000 })
+    .toBe(3);
+  for (const [i, graph] of generator.submissions.entries()) {
+    const nodes = Object.values(graph);
+    const audio = nodes.find((n) => n.class_type === "LoadAudio");
+    if (i === 1) {
+      expect(audio).toBeUndefined();
+      continue;
+    }
+    expect(
+      generator.inputs.get(String(audio?.inputs.audio))?.equals(sample.buffer),
+    ).toBe(true);
+    const h3 = nodes.find((n) => n.class_type === "MiniMaxH3ReferenceToVideo");
+    expect(h3?.inputs.prompt).toContain(
+      i === 2 ? "off-screen Woman (S1)" : "for <Subject 1> (S1)",
+    );
+  }
 });
 
 test("three scenes keep quoted dialogue in order through planning and reload", async ({

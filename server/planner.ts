@@ -827,13 +827,14 @@ export async function proposeTimed(
               shotId: shots[i - 1].id,
               frame: "cut-end",
             };
-        if (shots.some((s) => s.locked || s.continuation))
-          validateProposal(project, board, [...library, ...images], shots);
         const performances = beats.flatMap((beat, i) =>
           (beat.speech ?? []).map((line) => ({ ...line, shotId: shots[i].id })),
         );
         const planned = { ...brief, performances };
-        checkTiming({ ...board, shots, brief: planned }, fps);
+        const candidate = { ...board, shots, brief: planned };
+        if (shots.some((s) => s.locked || s.continuation))
+          validateProposal(project, candidate, [...library, ...images], shots);
+        checkTiming(candidate, fps);
         return {
           shots: restoreEdits(original, shots),
           brief: planned,
@@ -1215,6 +1216,7 @@ async function requestPlan(
       if (repair) repair.previous = undefined;
       continue;
     }
+    let assigned: ReturnType<typeof assignShotSpeech>["assigned"] | undefined;
     let proposed: unknown;
     let reply: { additions?: unknown; shots: unknown; deliveries?: unknown };
     try {
@@ -1247,7 +1249,12 @@ async function requestPlan(
               !shot.prompt?.description?.includes("<d>"),
           )
         )
-          proposed = assignShotSpeech(lines, reply, proposed, planned);
+          ({ proposed, assigned } = assignShotSpeech(
+            lines,
+            reply,
+            proposed,
+            planned,
+          ));
       }
       if (expansion) {
         if (
@@ -1281,12 +1288,13 @@ async function requestPlan(
           };
         });
       }
-      const shots = materialize(
+      const { shots, brief } = materialize(
         project,
         planned,
         images,
         catalog,
         proposed,
+        assigned,
         expansion?.beats,
       );
       for (const [i, shot] of shots.entries()) {
@@ -1318,7 +1326,7 @@ async function requestPlan(
           );
         }
       }
-      return { shots, cast: planned.cast };
+      return { shots, cast: planned.cast, brief };
     } catch (error) {
       const problem = (error as Error).message;
       if (repair) throw new StoryboardError(problem);
@@ -1333,8 +1341,9 @@ function materialize(
   images: ImageAsset[],
   catalog: Map<string, ImageAsset>,
   proposed: unknown,
+  assigned?: ReturnType<typeof assignShotSpeech>["assigned"],
   beats?: Expansion["beats"],
-): Shot[] {
+) {
   if (!Array.isArray(proposed) || proposed.length < 1 || proposed.length > 200)
     throw new StoryboardError("Planner must propose between 1 and 200 shots");
   const eligible = new Set([...catalog.values()].map((image) => image.id));
@@ -1472,7 +1481,28 @@ function materialize(
     throw new StoryboardError(
       "Proposal exceeds the maximum of 200 shots including locked shots",
     );
-  return validateProposal(project, board, images, shots);
+  // Link speech after IDs are assigned, preserving the original lines on locked shots.
+  const deliveries = assigned ?? beats?.map((beat) => beat.speech ?? []);
+  const brief = { ...board.brief };
+  if (deliveries) {
+    brief.performances = [];
+    for (const shot of shots) {
+      if (shot.locked) {
+        brief.performances.push(
+          ...(board.brief.performances?.filter(
+            (line) => line.shotId === shot.id,
+          ) ?? []),
+        );
+      } else {
+        for (const line of deliveries[ids.indexOf(shot.id)])
+          brief.performances.push({ ...line, shotId: shot.id });
+      }
+    }
+  }
+  return {
+    shots: validateProposal(project, { ...board, brief }, images, shots),
+    brief,
+  };
 }
 
 // The filmmaker can edit a proposal after planning. Recheck resolved inputs
