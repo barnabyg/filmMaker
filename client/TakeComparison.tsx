@@ -102,9 +102,7 @@ export function TakeComparison({
         </select>
       </label>
       {choice?.voices?.map((voice, i) => (
-        <small key={voice.memberId}>
-          {voiceLabel(voice, i)} · {voice.asset.sha256.slice(0, 12)}
-        </small>
+        <small key={voice.memberId}>{voiceLabel(voice, i)}</small>
       ))}
       <video
         ref={player}

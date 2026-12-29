@@ -610,7 +610,7 @@ test("H3 stages a voice reference once for repeated lines and saves the visible 
     await openStandaloneTestRender(page);
     await button("Take 1 · ready").click();
     await expect(page.getByLabel("Take monitor")).toContainText(
-      "Alice · S2 · <Audio 1> · sample.wav",
+      `Alice · S2 · <Audio 1> · sample.wav · ${take.voices[0].asset.sha256.slice(0, 12)}`,
     );
   } finally {
     await stop();

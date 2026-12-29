@@ -80,7 +80,7 @@ export function voiceIssue(
   }
 }
 export function voiceLabel(v: VoiceBinding, i: number) {
-  return `${v.name} · S${v.voice} · <Audio ${i + 1}> · ${v.asset.name}`;
+  return `${v.name} · S${v.voice} · <Audio ${i + 1}> · ${v.asset.name} · ${v.asset.sha256.slice(0, 12)}`;
 }
 
 export function voicePrompt(
