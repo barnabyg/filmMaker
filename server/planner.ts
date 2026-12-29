@@ -1409,6 +1409,18 @@ function materialize(
           );
       }
       const shot = parseShot(proposal);
+      // A matching planner portrait follows Cast. Keep its picture number
+      // without pinning a second copy of today's portrait in Advanced inputs.
+      if (
+        h3 &&
+        shot.inputs &&
+        effectiveInputs(board, shot).cast?.some((person) => person.portraitId)
+      ) {
+        shot.portraitFirst = h3.references[0]?.role === "Character";
+        shot.inputs.references = h3.references.filter(
+          (r) => r.role !== "Character",
+        );
+      }
       // Locked shots bypass materialization and keep their original bindings.
       // Check the resolved inputs here, including defaults and legacy opening frames.
       if (
