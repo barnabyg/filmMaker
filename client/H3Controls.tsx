@@ -1,9 +1,6 @@
 import { ImagePicker, type useProjectImages } from "./ImagePicker.tsx";
-import {
-  pictureLabel,
-  type PictureAssignment,
-  type ReferenceRole,
-} from "../shared/h3.ts";
+import { pictureLabel, type PictureAssignment } from "../shared/h3.ts";
+export type PictureSlot = PictureAssignment & { label: string };
 export function H3Controls({
   assets,
   pictures,
@@ -12,35 +9,36 @@ export function H3Controls({
   onError,
 }: {
   assets: ReturnType<typeof useProjectImages>;
-  pictures: PictureAssignment[];
-  onSelect: (role: ReferenceRole, id: string) => void;
+  pictures: PictureSlot[];
+  onSelect: (label: string, id: string) => void;
   onSwap: () => void;
   onError: (error: string) => void;
 }) {
   return (
     <>
       <h3>Picture references</h3>
-      {pictures.map(({ role, imageId }, i) => (
-        <fieldset key={role}>
+      {pictures.map(({ label, imageId }, i) => (
+        <fieldset key={label}>
           <legend>
-            {imageId && `${pictureLabel(pictures[0].imageId ? i : 0)} · `}
-            {role}
+            {imageId &&
+              `${pictureLabel(pictures.slice(0, i).filter((p) => p.imageId).length)} · `}
+            {label}
           </legend>
           <ImagePicker
             {...assets}
             optionalChoice="None"
             selected={imageId}
-            onSelect={(id) => onSelect(role, id)}
+            onSelect={(id) => onSelect(label, id)}
             onError={onError}
-            importLabel={`Import ${role.toLowerCase()} image`}
-            selectionLabel={`${role} image`}
-            previewLabel={`Selected ${role.toLowerCase()} image`}
+            importLabel={`Import ${label.toLowerCase()} image`}
+            selectionLabel={`${label} image`}
+            previewLabel={`Selected ${label.toLowerCase()} image`}
           />
         </fieldset>
       ))}
       <button
         type="button"
-        disabled={pictures.some((p) => !p.imageId)}
+        disabled={pictures.filter((p) => p.imageId).length < 2}
         onClick={onSwap}
       >
         Swap picture order

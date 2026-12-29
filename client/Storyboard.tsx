@@ -1384,14 +1384,26 @@ export function Storyboard({
                   )}
                   {references}
                   {resolved?.derivedPortrait &&
-                    resolved.references.length === 2 && (
+                    resolved.references.length >= 2 && (
                       <button
                         type="button"
                         disabled={shot.locked}
                         onClick={() =>
                           updateShot({
+                            cast: shot.cast?.slice().reverse(),
                             portraitFirst: !shot.portraitFirst,
-                            prompt: swapPictureLabels(shot.prompt),
+                            settingIndex: resolved.references.some(
+                              (r) => r.role === "Setting",
+                            )
+                              ? resolved.references
+                                  .slice()
+                                  .reverse()
+                                  .findIndex((r) => r.role === "Setting")
+                              : undefined,
+                            prompt: swapPictureLabels(
+                              shot.prompt,
+                              resolved.references.length,
+                            ),
                           })
                         }
                       >

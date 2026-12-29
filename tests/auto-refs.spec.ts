@@ -177,7 +177,14 @@ test("stop an impossible H3 assignment before spending time generating images", 
 }) => {
   const outline = [
     beats[0],
-    { ...beats[1], pictures: [rider, { ...rider, subject: "Porter" }] },
+    {
+      ...beats[1],
+      pictures: [
+        rider,
+        { ...rider, subject: "Porter" },
+        { ...rider, subject: "Guard" },
+      ],
+    },
   ];
   studio.reply = (req) => plan(req, outline);
   await page.getByRole("button", { name: "Plan from a brief" }).click();
@@ -586,7 +593,7 @@ test("changing camera angle reuses the chosen Cast portrait without generating a
   await expect(page.getByLabel("Shot changes")).toContainText("rider.jpg");
 });
 
-test("a required second Cast portrait stops guided planning before generating a setting", async ({
+test("guided planning maps two Cast portraits by name before generating only the setting", async ({
   page,
   studio,
 }) => {
@@ -615,6 +622,7 @@ test("a required second Cast portrait stops guided planning before generating a 
       request,
       beats.map((beat) => ({
         ...beat,
+        pictures: [{ ...rider, subject: "Porter" }, ...beat.pictures],
         cast: request.cast?.map((m, i) => ({
           memberId: m.id,
           principal: i === 0,
@@ -628,8 +636,13 @@ test("a required second Cast portrait stops guided planning before generating a 
   await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
-  await expect(page.getByRole("alert")).toContainText(
-    "H3 accepts only one portrait",
-  );
-  expect(studio.generator.submissions).toHaveLength(0);
+  await expect(button("Use this plan")).toBeVisible();
+  expect(studio.generator.submissions).toHaveLength(1);
+  await button("Use this plan").click();
+  await expect(
+    page.getByText("Porter · Character · <Picture 1> · approach.jpg").first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Cyclist · Character · <Picture 2> · rider.jpg").first(),
+  ).toBeVisible();
 });

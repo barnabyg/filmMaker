@@ -7,9 +7,8 @@ import {
   pictureIssue,
   pictureLabel,
   swapPictureLabels,
-  type PictureAssignment,
 } from "../shared/h3.ts";
-import { H3Controls } from "./H3Controls.tsx";
+import { H3Controls, type PictureSlot } from "./H3Controls.tsx";
 import type { useProjectTakes } from "./useProjectTakes.ts";
 import { useState } from "react";
 import { textProfile, type Project, type Take } from "../shared/types.ts";
@@ -36,9 +35,11 @@ export function ShotStudio({
     workflowId = workflowOverride || projectWorkflow || textProfile.id,
     [preset, setPreset] = useState<NativePreset>("default"),
     [h3Length, setH3Length] = useState(10),
-    [pictures, setPictures] = useState<PictureAssignment[]>(() =>
-      h3Profile.roles.map((role) => ({ role, imageId: "" })),
-    ),
+    [pictures, setPictures] = useState<PictureSlot[]>([
+      { role: "Character", label: "Character", imageId: "" },
+      { role: "Character", label: "Second character", imageId: "" },
+      { role: "Setting", label: "Setting", imageId: "" },
+    ]),
     [openingId, setOpeningId] = useState(""),
     [uploadingOpening, setUploadingOpening] = useState(false),
     [strength, setStrength] = useState<number | null>(1),
@@ -49,7 +50,9 @@ export function ShotStudio({
   const take = takes.find((t) => t.id === selected) ?? takes[0],
     opening = workflowId === openingProfile.id,
     h3 = workflowId === h3Profile.id,
-    assigned = pictures.filter((p) => p.imageId),
+    assigned = pictures
+      .filter((p) => p.imageId)
+      .map(({ role, imageId }) => ({ role, imageId })),
     issue = h3 ? pictureIssue(assigned, prompt) : "",
     settings = {
       ...(h3
@@ -155,7 +158,7 @@ export function ShotStudio({
                   </>
                 )}
                 {take.references?.map(({ role, image }, i) => (
-                  <Fragment key={role}>
+                  <Fragment key={image.id}>
                     <dt>
                       {pictureLabel(i)} · {role}
                     </dt>
@@ -269,16 +272,18 @@ export function ShotStudio({
                 assets={assets}
                 pictures={pictures}
                 onError={setError}
-                onSelect={(role, id) =>
+                onSelect={(label, id) =>
                   setPictures((current) =>
                     current.map((p) =>
-                      p.role === role ? { ...p, imageId: id } : p,
+                      p.label === label ? { ...p, imageId: id } : p,
                     ),
                   )
                 }
                 onSwap={() => {
                   setPictures((current) => [...current].reverse());
-                  setPrompt(swapPictureLabels);
+                  setPrompt((current) =>
+                    swapPictureLabels(current, assigned.length),
+                  );
                 }}
               />
             )}
