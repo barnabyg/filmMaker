@@ -17,6 +17,7 @@ async function firstCut(
 ) {
   await page.goto(url);
   await page.getByLabel("Project name").fill("Take comparisons");
+  await page.getByLabel("Full H3 takes").uncheck();
   await page.getByRole("button", { name: "Create project" }).click();
   await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await page.getByLabel("Project workflow").selectOption("wan-text@1");
@@ -690,6 +691,7 @@ test("film format settings stay reachable before the first cut and focus invalid
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     await page.getByLabel("Project name").fill("Train");
+    await page.getByLabel("Full H3 takes").uncheck();
     await button("Create project").click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");

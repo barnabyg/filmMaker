@@ -100,6 +100,7 @@ const test = base.extend<{ brief: Fixture }>({
     try {
       await page.goto(studio.url);
       await page.getByLabel("Project name").fill("A short film");
+      await page.getByLabel("Full H3 takes").uncheck();
       await page.getByRole("button", { name: "Create project" }).click();
       await page
         .getByRole("button", { name: "Storyboard", exact: true })

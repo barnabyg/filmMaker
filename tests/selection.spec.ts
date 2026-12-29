@@ -72,6 +72,7 @@ for (const mobile of [false, true]) {
     try {
       await page.goto(app.url);
       await page.getByLabel("Project name").fill("Workshop");
+      await page.getByLabel("Full H3 takes").uncheck();
       await button("Create project").press("Enter");
       const scenario =
         "Sarah walks towards her workshop and sits inside by the bench.";

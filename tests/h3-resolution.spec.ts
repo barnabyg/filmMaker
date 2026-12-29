@@ -1,9 +1,41 @@
 import { expect, test } from "@playwright/test";
 import { h3Size } from "../shared/native.ts";
-import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
+import { cutTimeline } from "../shared/film.ts";
+import {
+  blankShot,
+  blankStoryboard,
+  takeTiming,
+} from "../shared/storyboard.ts";
 import { filmSize } from "../shared/production.ts";
 import { startGenerator } from "./generator.ts";
 import { generateFilm, startStudio } from "./studio.ts";
+
+test("full H3 takes stay on the trained frame grid and preserve manual trims", () => {
+  const profile = "h3-ref2va@1";
+  const shots = [4, 5, 6, 7, 10, 15].map((duration) => ({
+    ...blankShot(),
+    profile,
+    duration,
+  }));
+  const frames = [124, 124, 158, 175, 243, 362];
+  const board = { ...blankStoryboard(), fullTakes: true, shots };
+  const settings = { width: 512, height: 288, fps: 24 };
+  expect(
+    shots.map((s) => takeTiming(profile, s.duration, true).frames),
+  ).toEqual(frames);
+  const spans = cutTimeline({
+    board,
+    settings,
+    trims: { [shots[3].id]: { head: 3, tail: 4 } },
+  });
+  expect(spans.map((s) => s.frames)).toEqual(frames);
+  expect(spans[3]).toMatchObject({ sourceStart: 3, sourceEnd: 171 });
+  expect(spans[4].startFrame).toBe(124 + 124 + 158 + 175 - 7);
+  expect(
+    cutTimeline({ board: { ...board, fullTakes: undefined }, settings })[3]
+      .sourceEnd,
+  ).toBe(168);
+});
 
 test("H3 targets respect orientation, export bounds and mixed workflows", () => {
   const target = { mode: "target", megapixels: 1 } as const;

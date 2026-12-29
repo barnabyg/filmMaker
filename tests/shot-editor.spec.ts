@@ -54,7 +54,7 @@ for (const viewport of [
     await expect(page.getByText("No take yet", { exact: true })).toBeInViewport(
       { ratio: 1 },
     );
-    await expect(page.getByText("Total cut length · 8 s")).toBeInViewport({
+    await expect(page.getByText("Total cut length · 40 s")).toBeInViewport({
       ratio: 1,
     });
     await expect(add).toBeInViewport({ ratio: 1 });

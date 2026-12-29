@@ -17,14 +17,16 @@ type Request = {
 };
 
 const test = base.extend<{
+  fixedIntervals: boolean;
   whisper: boolean;
   studio: {
     generator: Awaited<ReturnType<typeof startGenerator>>;
     reply: (request: Request) => unknown;
   };
 }>({
+  fixedIntervals: [true, { option: true }],
   whisper: [false, { option: true }],
-  studio: async ({ page, whisper }, use, info) => {
+  studio: async ({ page, whisper, fixedIntervals }, use, info) => {
     const generator = await startGenerator(info.outputPath("generator"));
     const studio = { generator, reply: (_request: Request): unknown => ({}) };
     const planner = createServer(async (req, res) => {
@@ -50,6 +52,7 @@ const test = base.extend<{
     try {
       await page.goto(app.url);
       await page.getByLabel("Project name").fill("Delivery");
+      if (fixedIntervals) await page.getByLabel("Full H3 takes").uncheck();
       await page.getByRole("button", { name: "Create project" }).click();
       await page
         .getByRole("button", { name: "Storyboard", exact: true })
@@ -514,6 +517,68 @@ test("three scenes keep quoted dialogue in order through planning and reload", a
   }
   await button("Create").click();
   await expect(page.getByLabel("Scenario")).toHaveValue(scenario);
+});
+
+test.describe("full takes", () => {
+  test.use({ fixedIntervals: false });
+  test("a mixed film keeps sound beyond the H3 target and uses five seconds of Wan", async ({
+    page,
+    studio,
+  }) => {
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    studio.reply = (request) => {
+      const reply = propose(request);
+      if (reply.beats) reply.beats[0].duration = 1;
+      return reply;
+    };
+    await page.getByLabel("Project workflow").selectOption("");
+    await button("Plan from a brief").click();
+    await page.getByText("Planning options", { exact: true }).click();
+    await page
+      .getByLabel("Scenario")
+      .fill("A courier repeats “Mine!” “Mine!” A voice replies “No.”");
+    await button("Plan timed beats").click();
+    await button("Use this plan").click();
+    await expect(page.getByLabel("Storyboard status")).toContainText(
+      "Saved revision 1",
+    );
+    await page.reload();
+    await expect(page.getByLabel("Wan duration (seconds)")).toHaveValue("5");
+    const { generator } = studio;
+    generator.outputOverrides.set(1, footage("blue", 81 / 16, false));
+    generator.outputOverrides.set(2, footage("red", 124 / 24, true));
+    // A recovered take can run longer than the requested frame count.
+    generator.outputOverrides.set(3, footage("blue", 6, true));
+    generator.outputOverrides.set(4, footage("red", 124 / 24, "silent"));
+    await page.getByText("Film format", { exact: true }).click();
+    await page.getByLabel("Film frame rate").fill("24");
+    await generateFilm(page);
+    await button("Review & export").click();
+    const player = page.getByLabel("Film player");
+    await expect(player).toBeVisible({ timeout: 60000 });
+    expect(generator.submissions[0]["7"].inputs.length).toBe(81);
+    expect(
+      generator.submissions.slice(1).map((g) => g["136"].inputs.length),
+    ).toEqual([124, 124, 124]);
+    const result = await player.evaluate(async (v: HTMLVideoElement) => {
+      const ctx = new AudioContext();
+      try {
+        const audio = await ctx.decodeAudioData(
+          await (await fetch(v.src)).arrayBuffer(),
+        );
+        // The second speaking take extends past 15 seconds in the film.
+        const tail = audio
+          .getChannelData(0)
+          .slice(15.8 * audio.sampleRate, 16 * audio.sampleRate);
+        return [v.duration, tail.some((s) => Math.abs(s) > 0.01)];
+      } finally {
+        await ctx.close();
+      }
+    });
+    expect(result[0]).toBeCloseTo((120 + 124 + 144 + 124) / 24, 2);
+    expect(result[1]).toBe(true);
+  });
 });
 
 test("repair a Wan assignment, retain repeats and an off-screen speaker across a replan and submit timed speech", async ({

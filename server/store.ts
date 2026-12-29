@@ -37,9 +37,10 @@ export function projects(): Project[] {
     .all()
     .map((row) => ({ id: String(row.id), name: String(row.name) }));
 }
-export function createProject(name: string) {
+export function createProject(name: string, fullTakes = false) {
   const project = { id: randomUUID(), name };
   const board = blankStoryboard();
+  if (fullTakes) board.fullTakes = true;
   board.filmPreset = "wide";
   board.defaults = { profile: h3Profile.id };
   db.exec("BEGIN");

@@ -29,6 +29,7 @@ test("cancelling a replacement survives restart, finishes only the active shot a
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Journey");
+    await page.getByLabel("Full H3 takes").uncheck();
     await button(page, "Create project").click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
@@ -104,6 +105,7 @@ test("cancelling a paused film is final across restart, repeated requests and a 
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Walk");
+    await page.getByLabel("Full H3 takes").uncheck();
     await button(page, "Create project").click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
@@ -168,6 +170,7 @@ test("cancelling before the first shot leaves another project running and keeps 
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Train");
+    await page.getByLabel("Full H3 takes").uncheck();
     await button(page, "Create project").click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
@@ -184,6 +187,7 @@ test("cancelling before the first shot leaves another project running and keeps 
     const other = await context.newPage();
     await other.goto(studio.url);
     await other.getByLabel("Project name").fill("Harbour");
+    await other.getByLabel("Full H3 takes").uncheck();
     await button(other, "Create project").click();
     await other
       .getByRole("button", { name: "Storyboard", exact: true })
@@ -243,6 +247,7 @@ test("cancelling while paused keeps already blocked continuations stopped on rec
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Cancelled journey");
+    await page.getByLabel("Full H3 takes").uncheck();
     await button(page, "Create project").click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
@@ -291,6 +296,7 @@ test("rechecking an uncertain shot recovers its take without reviving cancelled 
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Journey");
+    await page.getByLabel("Full H3 takes").uncheck();
     await button(page, "Create project").click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");

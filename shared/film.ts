@@ -3,8 +3,8 @@ import type { IntervalReview, MotionRevision } from "./intervals.ts";
 import type { AudioEdit } from "./audio.ts";
 import type { Availability } from "./automatic.ts";
 import type { Verdict } from "./review-score.ts";
-import { isH3Film, presetSize } from "./production.ts";
-import { h3Profile } from "./h3.ts";
+import { shotProfile, isH3Film, presetSize } from "./production.ts";
+import { h3Profile, h3TakeFrames } from "./h3.ts";
 import type { Continuation, Media, Take } from "./types.ts";
 import type { ImageAsset } from "./opening.ts";
 export interface ExportSettings {
@@ -135,6 +135,8 @@ export interface Cut {
   projectId: string;
   board: Storyboard;
   takeIds: string[];
+  /** Measured H3 video lengths for the selected takes, in seconds. */
+  h3Durations?: Record<string, number>;
   settings: ExportSettings;
   trims?: Record<string, { head: number; tail: number }>;
   /** Export frames into the source, before applying the shot's trims. */
@@ -295,16 +297,43 @@ export function fitsSource(
   );
 }
 
+// Prefer decoded picture length over container duration, which can include
+// audio padding. Index by take so a reorder cannot move the in/out points.
+export function measuredH3Durations(takes: Take[]) {
+  const durations: Record<string, number> = {};
+  for (const { id, profile, media } of takes)
+    if (profile === h3Profile.id && media?.frames && media.fps)
+      durations[id] = media.frames / media.fps;
+  return durations;
+}
+
+export function shotSeconds(
+  board: Storyboard,
+  shot: Storyboard["shots"][number],
+) {
+  if (!board.fullTakes) return shot.duration;
+  return shotProfile(board, shot) === h3Profile.id
+    ? h3TakeFrames(shot.duration) / h3Profile.settings.fps
+    : 5;
+}
+
 export function cutTimeline(
-  cut: Pick<Cut, "board" | "trims" | "settings" | "sourceOffsets">,
+  cut: Pick<
+    Cut,
+    "board" | "trims" | "settings" | "sourceOffsets" | "h3Durations"
+  > & { takeIds?: string[] },
 ) {
   const fps = cut.settings.fps;
   let plannedTime = 0,
     endFrame = 0;
-  return cut.board.shots.map((shot) => {
+  return cut.board.shots.map((shot, i) => {
     const startSeconds = plannedTime;
-    const frames = exportFrames(startSeconds, shot.duration, fps);
-    plannedTime += shot.duration;
+    const takeId = cut.takeIds?.[i];
+    const measured =
+      takeId && cut.board.fullTakes ? cut.h3Durations?.[takeId] : undefined;
+    const seconds = measured ?? shotSeconds(cut.board, shot);
+    const frames = exportFrames(startSeconds, seconds, fps);
+    plannedTime += seconds;
     const { head, tail } =
       cut.trims && Object.hasOwn(cut.trims, shot.id)
         ? cut.trims[shot.id]

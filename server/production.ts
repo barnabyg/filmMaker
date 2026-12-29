@@ -193,7 +193,7 @@ export function shotTake(
         },
       );
   }
-  const timing = takeTiming(profile, shot.duration);
+  const timing = takeTiming(profile, shot.duration, board.fullTakes);
   const take: Take = {
     id: randomUUID(),
     shotId: shot.id,

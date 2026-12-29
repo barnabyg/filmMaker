@@ -11,6 +11,7 @@ import {
 } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import {
+  measuredH3Durations,
   initialExport,
   requiresNativeMedia,
   draftFormat,
@@ -582,7 +583,10 @@ export async function generateFilm(
         "The direct final plan changed. Check the saved storyboard and choose Render final now.",
       );
     const frames = cutTimeline({ board, settings }).at(-1)?.endFrame ?? 0;
-    if (Math.abs(frames - Math.round(board.brief.runtime * settings.fps)) > 1)
+    if (
+      !board.fullTakes &&
+      Math.abs(frames - Math.round(board.brief.runtime * settings.fps)) > 1
+    )
       throw new FilmError(
         "The direct final plan no longer matches the requested duration.",
       );
@@ -1127,6 +1131,10 @@ async function complete(cut: Cut) {
         const issue = nativeMediaProblem(take, cut.settings);
         if (issue) throw new FilmError(`Shot ${i + 1}: ${issue}`);
       }
+    }
+    if (cut.board.fullTakes) {
+      cut.h3Durations = measuredH3Durations(takes);
+      checkTiming(cut.board, cut.settings.fps, cut);
     }
     if (cut.compareFirst) {
       cut.finishedAt = Date.now();

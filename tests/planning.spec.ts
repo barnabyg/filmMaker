@@ -159,6 +159,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Cyclist");
+    await page.getByLabel("Full H3 takes").uncheck();
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await importReferences(page);

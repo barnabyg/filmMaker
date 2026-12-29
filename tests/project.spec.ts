@@ -14,6 +14,7 @@ test("a filmmaker can create a project and return to it", async ({
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Signal box");
+    await page.getByLabel("Full H3 takes").uncheck();
     await page.getByRole("button", { name: "Create project" }).click();
     await expect(
       page.getByRole("heading", { name: "Signal box" }),
@@ -113,6 +114,7 @@ test("deletion protects running jobs and removes only the confirmed project", as
     ).json();
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Outtakes");
+    await page.getByLabel("Full H3 takes").uncheck();
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");

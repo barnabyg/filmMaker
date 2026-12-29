@@ -1,7 +1,7 @@
 import type { FilmPreset, H3Resolution } from "./native.ts";
 import type { Fact } from "./continuity.ts";
 import type { ProductionSettings, ReferenceCard } from "./production.ts";
-import { h3Profile, h3SettingsForDuration } from "./h3.ts";
+import { h3Profile, h3SettingsForDuration, h3TakeFrames } from "./h3.ts";
 import { openingProfile } from "./opening.ts";
 import { textProfile } from "./types.ts";
 export const shotFields = {
@@ -20,7 +20,16 @@ export interface Staging {
   view: (typeof views)[number];
   window?: { start: number; end: number };
 }
-export function takeTiming(profile: string, duration: number) {
+export function takeTiming(
+  profile: string,
+  duration: number,
+  fullTakes = false,
+) {
+  if (fullTakes) {
+    if (profile === h3Profile.id)
+      return { ...h3Profile.settings, frames: h3TakeFrames(duration) };
+    duration = 5;
+  }
   return profile === h3Profile.id
     ? h3SettingsForDuration(duration)
     : profile === openingProfile.id
@@ -86,6 +95,8 @@ export interface CastMember {
   defaultPortraitId?: string;
 }
 export interface Storyboard {
+  /** Absent on projects with fixed editorial intervals. */
+  fullTakes?: boolean;
   cast?: CastMember[];
   filmPreset?: FilmPreset;
   h3Resolution?: H3Resolution;

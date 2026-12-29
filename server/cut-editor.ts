@@ -5,7 +5,11 @@ import { editMix } from "./mix.ts";
 import { readStoryboard } from "./storyboard.ts";
 import { randomInt } from "node:crypto";
 import { continuationImpacts } from "./continuations.ts";
-import { fitsSource, cutTimeline } from "../shared/film.ts";
+import {
+  fitsSource,
+  cutTimeline,
+  measuredH3Durations,
+} from "../shared/film.ts";
 import type { Project } from "../shared/types.ts";
 import { FilmError, films, startCut } from "./films.ts";
 import { inheritedGuidance, newTake, storeTake, findTake } from "./takes.ts";
@@ -91,6 +95,14 @@ export async function editFilm(
     trims = { ...trims, [board.shots[i].id]: { head, tail } };
   } else if (!editorial) throw new FilmError("Unknown cut edit.");
   const draft = { ...current, board, takeIds, trims, sourceOffsets };
+  if (board.fullTakes && data.action === "select") {
+    const selected = findTake(String(data.takeId));
+    if (selected)
+      draft.h3Durations = {
+        ...current.h3Durations,
+        ...measuredH3Durations([selected]),
+      };
+  }
   checkTiming(board, settings.fps, draft);
   for (const [i, span] of cutTimeline(draft).entries()) {
     if (!span.offset) continue;
@@ -197,6 +209,7 @@ export async function editFilm(
       manualSelections.add(String(data.shotId));
     if (!compareFirst) for (const id of marked) manualSelections.add(id);
     return {
+      h3Durations: draft.h3Durations,
       observedMotion: current.observedMotion,
       manualSelections: [...manualSelections],
       projectId: project.id,

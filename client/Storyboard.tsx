@@ -5,7 +5,11 @@ import { ContinuityEditor } from "./ContinuityEditor.tsx";
 import type { Navigation } from "./Stages.tsx";
 import { CheckField, FieldIssue } from "./CheckField.tsx";
 import { FilmStudio } from "./FilmStudio.tsx";
-import { minimumCutDuration, exportSettingsMessage } from "../shared/film.ts";
+import {
+  shotSeconds,
+  minimumCutDuration,
+  exportSettingsMessage,
+} from "../shared/film.ts";
 import { cutPreview } from "./cutPreview.ts";
 import {
   type ReactNode,
@@ -42,6 +46,7 @@ import {
   type Binding,
   automaticImages,
   selectedImageIds,
+  withWanDurations,
   effectiveInputs,
   isH3Film,
 } from "../shared/production.ts";
@@ -264,6 +269,7 @@ export function Storyboard({
   );
   const shot = board.shots[index];
   function edit(next: Board) {
+    next = withWanDurations(next);
     // An incomplete size cannot be corrected once the H3 controls disappear.
     if (
       next.h3Resolution &&
@@ -1199,7 +1205,7 @@ export function Storyboard({
                 Total cut length ·{" "}
                 {Number(
                   board.shots
-                    .reduce((total, s) => total + s.duration, 0)
+                    .reduce((total, s) => total + shotSeconds(board, s), 0)
                     .toFixed(3),
                 )}{" "}
                 s
@@ -1233,7 +1239,9 @@ export function Storyboard({
                           {i + 1}. {shotTitle(s)}
                         </span>
                         <span className="rail-duration">
-                          <span>{s.duration} s</span>
+                          <span>
+                            {Number(shotSeconds(board, s).toFixed(3))} s
+                          </span>
                           {s.locked ? " · locked" : ""} ·{" "}
                           {pendingTake
                             ? `Take ${pendingTake.status}`
@@ -1292,7 +1300,7 @@ export function Storyboard({
               </div>
             )}
 
-            {dialogueNotes(board.shots, board.brief).map((note) => (
+            {dialogueNotes(board.shots, board.brief, board).map((note) => (
               <p key={note} role="alert">
                 {note}
               </p>
@@ -1393,13 +1401,22 @@ export function Storyboard({
                     <div className="shot-duration">
                       <CheckField
                         field="duration"
-                        label="Cut duration (seconds)"
+                        label={
+                          board.fullTakes
+                            ? profile?.id === h3Profile.id
+                              ? "Target duration (seconds)"
+                              : "Wan duration (seconds)"
+                            : "Cut duration (seconds)"
+                        }
                       >
                         <input
                           type="number"
                           step="any"
                           aria-describedby={
                             profile ? "duration-guidance" : undefined
+                          }
+                          readOnly={
+                            board.fullTakes && profile?.id !== h3Profile.id
                           }
                           value={shot.duration || ""}
                           onChange={(e) =>
@@ -1409,14 +1426,24 @@ export function Storyboard({
                       </CheckField>
                       {profile && (
                         <small id="duration-guidance">
-                          {minimumCutDuration(
-                            profile,
-                            timeline[index].startSeconds,
-                            output.fps,
+                          {board.fullTakes ? (
+                            profile.id === h3Profile.id ? (
+                              `Target 4–15 s. Full H3 take ${Number(shotSeconds(board, shot).toFixed(3))} s.`
+                            ) : (
+                              "Wan shots last 5 seconds."
+                            )
+                          ) : (
+                            <>
+                              {minimumCutDuration(
+                                profile,
+                                timeline[index].startSeconds,
+                                output.fps,
+                              )}
+                              –{profile.max} s in 1/{profile.fps} s increments.
+                              At {output.fps} fps the shot must occupy at least
+                              one export frame.
+                            </>
                           )}
-                          –{profile.max} s in 1/{profile.fps} s increments. At{" "}
-                          {output.fps} fps the shot must occupy at least one
-                          export frame.
                         </small>
                       )}
                     </div>

@@ -75,6 +75,7 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Last train");
+    await page.getByLabel("Full H3 takes").uncheck();
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
@@ -172,6 +173,7 @@ test("preflight checks the final shot before GPU submission and freezes register
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Night signals");
+    await page.getByLabel("Full H3 takes").uncheck();
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
@@ -279,6 +281,7 @@ test("a long reference library keeps the last keyboard selection, preview and ge
     await page.getByLabel("Project name").fill("Storyboard");
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
+    await page.getByLabel("Full H3 takes").uncheck();
     await button("Create project").click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");

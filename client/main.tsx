@@ -14,6 +14,7 @@ import { useStages } from "./Stages.tsx";
 function App() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]),
     [name, setName] = useState(""),
+    [fullTakes, setFullTakes] = useState(true),
     [deleting, setDeleting] = useState(false),
     [error, setError] = useState("");
   async function removeProject({ id, name }: Project) {
@@ -109,7 +110,10 @@ function App() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
-                  const project = await api<Project>("/api/projects", { name });
+                  const project = await api<Project>("/api/projects", {
+                    name,
+                    fullTakes,
+                  });
                   location.assign(`?project=${project.id}`);
                 } catch (e) {
                   setError(String(e));
@@ -124,6 +128,14 @@ function App() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={fullTakes}
+                  onChange={(e) => setFullTakes(e.target.checked)}
+                />
+                Full H3 takes and 5-second Wan shots
               </label>
               <button type="submit">Create project</button>
             </form>

@@ -10,6 +10,7 @@ import { generateFilm, startStudio } from "./studio.ts";
 async function cyclist(page: Page, url: string, extra: Shot[] = []) {
   await page.goto(url);
   await page.getByLabel("Project name").fill("Cyclist at the station");
+  await page.getByLabel("Full H3 takes").uncheck();
   await page.getByRole("button", { name: "Create project" }).click();
   await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await expect(
