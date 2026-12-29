@@ -45,6 +45,16 @@ async function scenario(
   ).json();
   let endpoint = `${studio.url}/api/projects/${id}`;
   const board = await (await page.request.get(`${endpoint}/storyboard`)).json();
+  if (shots.some((shot) => shot.cast?.length))
+    board.cast = [
+      {
+        id: "rider",
+        name: "Cyclist",
+        appearance: "Blue eyes",
+        costume: "Yellow coat",
+        portraitIds: [],
+      },
+    ];
   if (numbered)
     shots[0] = {
       ...shots[0],
@@ -356,7 +366,14 @@ test("repair an omitted action in a new draft revision and use a fresh seed only
   const run = await scenario(
     page,
     info,
-    [{ ...entrance, prompt: "Cyclist stops." }, station],
+    [
+      {
+        ...entrance,
+        prompt: "Cyclist stops.",
+        cast: [{ memberId: "rider", textOnly: true }],
+      },
+      station,
+    ],
     [
       {
         status: "omission",
@@ -382,13 +399,14 @@ test("repair an omitted action in a new draft revision and use a fresh seed only
     expect(fixed.pass).toBe("draft");
     expect(fixed.board.revision).toBe(old.board.revision + 1);
     expect(fixed.takeIds[1]).toBe(old.takeIds[1]);
-    expect(fixed.board.shots[0].prompt).toContain("Cyclist enters");
+    expect(fixed.board.shots[0].prompt).toBe("Cyclist stops. Cyclist enters");
     const jobs = run.generator.submissions;
+    const direction = "\nCyclist, Blue eyes, Yellow coat.";
     expect(jobs.map((g) => g["5"].inputs.text)).toEqual([
-      "Cyclist stops.",
+      `Cyclist stops.${direction}`,
       station.prompt,
-      fixed.board.shots[0].prompt,
-      fixed.board.shots[0].prompt,
+      fixed.board.shots[0].prompt + direction,
+      fixed.board.shots[0].prompt + direction,
     ]);
     expect(jobs[2]["10"].inputs.noise_seed).toBe(
       jobs[0]["10"].inputs.noise_seed,

@@ -6,6 +6,7 @@ import {
   type Cut,
   type RepairRun,
 } from "../shared/film.ts";
+import { castPrompt } from "../shared/cast.ts";
 import { reviewIntervals } from "./interval-repair.ts";
 import { inspectPicture } from "./visual-review.ts";
 import { reviewAudio } from "./audio-review.ts";
@@ -177,14 +178,15 @@ function retake(
     )
       throw Error("Review the missing action in the draft prompt.");
     // Keep the visual action out of H3's separately compiled soundscape.
-    shot.prompt = take.prompt.replace(
+    shot.prompt = shot.prompt.replace(
       /(?=\n\noverall_soundscape:)|$/,
       () => ` ${shot.action}`,
     );
-    if (shot.prompt.length > 12000)
+    const prompt = castPrompt(shot.prompt, take.cast);
+    if (prompt.length > 12000)
       throw Error("Corrected prompt exceeds 12000 characters.");
     return {
-      job: replacement(take, shot.prompt, take.seed),
+      job: replacement(take, prompt, take.seed),
       change: `Corrected draft prompt · ${shot.action}`,
     };
   }
