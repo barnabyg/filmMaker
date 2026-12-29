@@ -1,3 +1,6 @@
+import thirdReference from "../profiles/h3-ref2va-v2.json" with {
+  type: "json",
+};
 import template from "../profiles/h3-ref2va-v1.json" with { type: "json" };
 import {
   pictureValidation,
@@ -39,14 +42,18 @@ export function resolveReferences(
     return { role, image };
   });
 }
-export const h3Loaders = ["137", "139"] as const;
+export const h3Loaders = ["137", "139", "140"] as const;
 export function h3Graph(take: Take): WorkflowGraph {
   const nodes: WorkflowGraph = structuredClone(template);
   if (!take.references?.length || take.references.length > h3Loaders.length)
-    throw Error("Expected one or two H3 references");
+    throw Error("Expected one to three H3 references");
   if (take.references.length === 1) {
     delete nodes["136"].inputs["ref_images.ref_image_1"];
     delete nodes[h3Loaders[1]];
+  }
+  if (take.references.length === 3) {
+    Object.assign(nodes, structuredClone(thirdReference));
+    nodes["136"].inputs["ref_images.ref_image_2"] = [h3Loaders[2], 0];
   }
   take.references.forEach((ref, i) => {
     nodes[h3Loaders[i]].inputs.image = ref.image.sha256;

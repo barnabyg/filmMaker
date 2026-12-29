@@ -2,6 +2,12 @@
 
 **Leave composition unavailable.** On 29 December 2026 the dedicated generator had no versioned still workflow with matching weights for two independent portraits and scene direction. Both the conversation and the reversed handover remain unqualified. A filmmaker can supply a single image already showing both people for [Wan opening](../README.md#workflows-and-opening-images). Review the moving result for drift. This check gives no assurance that either person will remain recognisable.
 
+## Direct H3 video
+
+H3 can take two distinct portraits directly. The original Wan preflight below predates this change. A local trial used the repository’s [Alice](../examples/cast/alice.png) and [Bob](../examples/cast/bob.png) in that order, with and without the [signal box](../examples/cyclist/signal-box.jpg) as picture 3. Both runs used seed 3417, 512 × 288, 20 steps and 243 frames at 24 fps. The requested static two-shot had Alice on the left waving to Bob on the right, with Bob smiling and nodding.
+
+Both MP4s decoded with H.264 picture and AAC sound. At 0.5, 1.5 and 2.5 seconds the two illustrated characters kept their distinct faces, colours, headwear or hair and positions. Alice raised her hand. Bob’s nod was unclear. The railway interior was absent. FFmpeg detected black from 3.833 s without the setting and 3.875 s with it through the end of each 10.125 s take. These examples demonstrate separate inputs and brief likeness only. Review the entire take before using it. Realistic faces, dialogue and sustained likeness remain unverified.
+
 ## Live evidence
 
 [Trial #138](https://github.com/barnabyg/filmMaker/issues/138) ran on the configured Windows portable installation, loopback port 8189, ComfyUI 0.48.0, PyTorch 2.14.1+cu130, RTX 3090 (24 GiB), Node 24.24.0. The live node catalogue and loader menus were reachable. The standard Wan node and weight checks passed. The missing capability is specific to this installation and the [versioned workflows](adr/0001-own-comfyui-workflows.md).

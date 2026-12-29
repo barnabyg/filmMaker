@@ -40,7 +40,7 @@ Optional local review provides timecoded advice where possible. It cannot choose
 
 ## Shared Cast shots
 
-The [two-portrait preflight](../cast-preflight.md) found no suitable versioned graph and installed weights. Keep composition unavailable until a bounded trial demonstrates both identities in the still and the moving shot. Accept a supplied Wan opening, or let the filmmaker choose one H3 principal portrait and describe the others in text. Never try a prompt-only still to resolve a portrait conflict.
+The [two-portrait preflight](../cast-preflight.md) found no suitable versioned graph and installed weights. Keep composition unavailable until a bounded trial demonstrates both identities in the still and the moving shot. Accept a supplied Wan opening, or send up to two distinct portraits and one optional setting directly to H3 for video. Describe additional people in text. Never try a prompt-only still to resolve a portrait conflict.
 
 ## Evidence to collect next
 

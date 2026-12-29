@@ -49,7 +49,10 @@ export function ShotReferences({
         : "Opening image from prompt or library"
       : "Text only";
   const roles = assignmentRoles(profile, shot);
-  const order = [...new Set([...references.map((r) => r.role), ...roles])];
+  const order = [
+    ...references.map((r) => r.role),
+    ...roles.filter((role) => !references.some((r) => r.role === role)),
+  ];
   return (
     <>
       <small>
@@ -62,7 +65,9 @@ export function ShotReferences({
               ? "Wan starts on this exact opening image."
               : "Choose a shared opening image showing everyone, or allow a still from the prompt without portraits."
             : profile === h3Profile.id
-              ? "H3 uses images as visual guides. Choose a character, a setting or one of each with distinct images."
+              ? proposed
+                ? "H3 uses images as visual guides. Check that each visible person has the right portrait and that the setting matches the shot."
+                : "H3 needs an image. Use up to two portraits and one setting."
               : "Wan text starts from the prompt alone. Change workflow in Advanced shot inputs to use an image."}
       </small>
       {castError && <small role="alert">{castError}</small>}
@@ -80,17 +85,23 @@ export function ShotReferences({
           {shot.locked && " · Locked"}
         </small>
       )}
-      {order.map((role) => {
-        const slot = references.findIndex((r) => r.role === role);
+      {order.map((role, slot) => {
         const id = references[slot]?.imageId;
         const label = id
           ? `${role} · ${name(id) || "Reference unavailable"}`
           : `Choose ${role.toLowerCase()}`;
-        if (role === "Character" && shot.cast?.length)
+        if (
+          role === "Character" &&
+          (shot.cast?.length || slot !== order.indexOf(role))
+        )
           return id ? (
-            <span key={role} className="shot-reference">
+            <span key={id} className="shot-reference">
               <img src={`${endpoint}/${id}`} alt={label} />
-              <small>Change portrait in Visible cast</small>
+              <small>
+                {shot.cast?.length
+                  ? "Change portrait in Visible cast"
+                  : `${pictureLabel(slot)} · ${name(id)} · Change Character 2 in Advanced shot inputs`}
+              </small>
             </span>
           ) : null;
         if (!roles.includes(role))

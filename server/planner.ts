@@ -102,7 +102,7 @@ function objectSchema(properties: Record<string, unknown>) {
 function nullable(schema: unknown) {
   return { anyOf: [schema, { type: "null" }] };
 }
-const castGuide = `Use supplied cast IDs. Return top-level additions:[{id,name,appearance,costume}] for new or ambiguous people only. Choose unique short IDs. Give each shot a cast array of visible people only: {memberId,position,action,costume,principal,portraitId,textOnly}. Keep the correct giver, recipient, costume and prop owner. Never infer visibility from speech. Respect concealment and explicit views. Use at most one principal. No new portraits on angle changes. For portraitId use a linked portrait ID only for an explicit override, otherwise null. Use textOnly:true for nonprincipal portraits and for Wan. Use the matching Character reference for the H3 principal. For deliveries give memberId or null for an unlinked speaker.`;
+const castGuide = `Use supplied cast IDs. Return top-level additions:[{id,name,appearance,costume}] for new or ambiguous people only. Choose unique short IDs. Give each shot a cast array of visible people only: {memberId,position,action,costume,principal,portraitId,textOnly}. Keep the correct giver, recipient, costume and prop owner. Never infer visibility from speech. Respect concealment and explicit views. Use at most one principal. No new portraits on angle changes. For portraitId use a linked portrait ID only for an explicit override, otherwise null. For H3 use textOnly:false and a separate matching Character reference for each visible person with a portrait, up to two. Use textOnly:true for additional people and for Wan. For deliveries give memberId or null for an unlinked speaker.`;
 const additions = {
   type: "array",
   items: objectSchema({
@@ -427,7 +427,7 @@ async function outlineBeats(
     objectSchema({ subject: stringField, details: stringField }),
   );
   const picturesExample = usePortraitSlots
-    ? '"portrait":{"subject":"principal character","details":"stable costume"},"setting":{"subject":"location","details":"empty setting"},'
+    ? '"portrait":{"subject":"principal character","details":"stable costume"},"secondPortrait":null,"setting":{"subject":"location","details":"empty setting"},'
     : '"pictures":[{"subject":"Location name","role":"Setting","details":"Short visual description"}],';
   const outlineGuide = usePortraitSlots
     ? portraitGuide
@@ -497,7 +497,12 @@ For a reveal at a cut, show the discovery clearly in its first visible state. De
             }),
           }),
           ...(usePortraitSlots
-            ? { scene: stringField, portrait: slot, setting: slot }
+            ? {
+                scene: stringField,
+                portrait: slot,
+                secondPortrait: slot,
+                setting: slot,
+              }
             : prepareReferences && {
                 scene: stringField,
                 continuePrevious: { type: "boolean" },
@@ -1406,13 +1411,22 @@ function materialize(
           );
       }
       const shot = parseShot(proposal);
-      // A matching planner portrait follows Cast. Keep its picture number
-      // without pinning a second copy of today's portrait in Advanced inputs.
-      if (
-        h3 &&
-        shot.inputs &&
-        effectiveInputs(board, shot).cast?.some((person) => person.portraitId)
-      ) {
+      // Save the planner's order independently of the current portrait files.
+      if (h3 && shot.inputs && shot.cast?.length) {
+        const resolved = effectiveInputs(board, shot);
+        if (resolved.castError) throw Error(resolved.castError);
+        if (resolved.derivedPortrait)
+          throw Error(
+            "Include the visible Cast portraits in the H3 references or select Text only.",
+          );
+        const slots = new Map(
+          resolved.cast?.map((p) => [p.memberId, p.picture ?? 3]),
+        );
+        shot.cast.sort(
+          (a, b) => (slots.get(a.memberId) ?? 3) - (slots.get(b.memberId) ?? 3),
+        );
+        const setting = h3.references.findIndex((r) => r.role === "Setting");
+        shot.settingIndex = setting < 0 ? undefined : setting;
         shot.portraitFirst = h3.references[0]?.role === "Character";
         shot.inputs.references = h3.references.filter(
           (r) => r.role !== "Character",

@@ -110,7 +110,10 @@ export function plan(
               preserve: "Keep colours",
             })),
             summary: action,
-            description: `<Subject 1> ${action}${pictures.length === 2 ? " near <Subject 2>" : ""}`,
+            description: `<Subject 1> ${action}${pictures
+              .slice(1)
+              .map((_, i) => ` near <Subject ${i + 2}>`)
+              .join("")}`,
             style: "Realism",
             soundscape: "Wind",
             music: "None",

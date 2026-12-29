@@ -40,6 +40,7 @@ export interface ShotCastMember {
 export type Shot = Record<keyof typeof shotFields, string> & {
   cast?: ShotCastMember[];
   portraitFirst?: boolean;
+  settingIndex?: number;
   staging?: Staging;
   state?: {
     facts: Fact[];

@@ -378,7 +378,10 @@ Woman walks away.`;
         return {
           ...shot,
           subjects: speakers[i],
-          cast: [{ memberId: member?.id, principal: true }],
+          cast:
+            i === 0
+              ? request.cast?.map((m) => ({ memberId: m.id }))
+              : [{ memberId: member?.id, principal: true }],
           prompt: {
             style: "Realism",
             soundscape: "Footsteps",
@@ -391,12 +394,27 @@ Woman walks away.`;
                 retention: "fully_preserved",
                 preserve: "Keep facial features.",
               },
+              ...(i === 0
+                ? [
+                    {
+                      role: "Character",
+                      imageId: request.references?.find(
+                        (r) => r.assetId === request.cast?.[1]?.portraitIds[0],
+                      )?.id,
+                      description: "Professor",
+                      retention: "fully_preserved",
+                      preserve: "Grey hair.",
+                    },
+                  ]
+                : []),
             ],
             summary: second ? "<Subject 2> looks away." : shot.action,
             description:
               second && ambiguous
                 ? "<Subject 1> looks at <Subject 2>."
-                : shot.action.replace(speakers[i], "<Subject 1>"),
+                : i === 0
+                  ? "<Subject 1> approaches <Subject 2>."
+                  : shot.action.replace(speakers[i], "<Subject 1>"),
           },
         };
       }),
@@ -411,6 +429,9 @@ Woman walks away.`;
   ambiguous = false;
   await button("Plan shots").click();
   await button("Use this plan").click();
+  await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
+    /<Subject 1> is Woman in <Picture 1>\.\s+<Subject 2> is Professor in <Picture 2>/,
+  );
   await page.getByRole("button", { name: /2\. Professor looks away/ }).click();
   const prompt = await page
     .getByLabel("Render prompt", { exact: true })

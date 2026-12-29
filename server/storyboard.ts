@@ -235,6 +235,10 @@ export function parseShot(value: unknown): Shot {
     ...input,
     ...fields,
     cast: parseCastLinks(s.cast, s.locked),
+    settingIndex:
+      s.settingIndex === 0 || s.settingIndex === 1 || s.settingIndex === 2
+        ? s.settingIndex
+        : undefined,
     portraitFirst: s.portraitFirst === true || undefined,
     ...(staging && { staging }),
     ...(state && {
@@ -444,6 +448,7 @@ function lockedCast(board: Storyboard, shot: Shot) {
     .map((p) => p.memberId);
   return JSON.stringify([
     shot.portraitFirst,
+    shot.settingIndex,
     shot.cast?.map((link) => {
       const member = board.cast?.find((m) => m.id === link.memberId);
       const { lockedName, ...assignment } = link;

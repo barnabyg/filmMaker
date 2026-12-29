@@ -33,30 +33,41 @@ export interface TakeReference {
 export function pictureLabel(index: number) {
   return `<Picture ${index + 1}>`;
 }
-export function swapPictureLabels(prompt: string) {
+export function swapPictureLabels(prompt: string, count = 2) {
   return prompt.replace(
-    /<(Picture|Subject) ([12])>/g,
-    (_, label: string, slot: string) => `<${label} ${slot === "1" ? 2 : 1}>`,
+    /<(Picture|Subject) ([123])>/g,
+    (_, label: string, slot: string) =>
+      `<${label} ${Number(slot) <= count ? count + 1 - Number(slot) : slot}>`,
+  );
+}
+export function validH3Roles(roles: readonly string[]) {
+  return (
+    roles.length > 0 &&
+    roles.every((role) => role === "Character" || role === "Setting") &&
+    roles.filter((role) => role === "Character").length <= 2 &&
+    roles.filter((role) => role === "Setting").length <= 1
   );
 }
 export function pictureValidation(
   pictures: PictureAssignment[],
   prompt: string,
 ) {
-  if (
-    !pictures.length ||
-    pictures.length > 2 ||
-    pictures.some((p) => !p.imageId) ||
-    new Set(pictures.map((p) => p.role)).size !== pictures.length
-  )
+  if (!pictures.length || pictures.some((p) => !p.imageId))
     return {
       field: "reference-Character",
-      message: "Choose a character image or a setting image, or one of each.",
+      message: "Choose a character image or a setting image.",
     };
-  if (pictures[0].imageId === pictures[1]?.imageId)
+  if (!validH3Roles(pictures.map((p) => p.role)))
     return {
-      field: "reference-Setting",
-      message: "Choose a different image for the character and setting.",
+      field: "references",
+      message: "H3 accepts up to two Character images and one Setting.",
+    };
+  if (new Set(pictures.map((p) => p.imageId)).size !== pictures.length)
+    return {
+      field: pictures.some((p) => p.role === "Setting")
+        ? "reference-Setting"
+        : "reference-Character",
+      message: "Choose a different image for each character and setting.",
     };
   for (const match of prompt.matchAll(/<picture\b[^>]*>/gi)) {
     if (!pictures.some((_, index) => pictureLabel(index) === match[0]))

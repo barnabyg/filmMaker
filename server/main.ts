@@ -381,7 +381,7 @@ async function projectRoute(
         (openingImageId != null || loraStrength != null)
       )
         throw new InputError(
-          "H3 accepts one or two picture references and no opening frame or LoRA",
+          "H3 accepts up to two Character pictures and one Setting. Remove the opening frame or LoRA.",
         );
       const openingImage =
         workflow.id === openingProfile.id

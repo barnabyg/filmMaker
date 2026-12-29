@@ -21,7 +21,7 @@ import {
   type ReferenceReview,
 } from "./reference-review.ts";
 import { StoryboardError } from "./storyboard.ts";
-import { h3Profile } from "../shared/h3.ts";
+import { h3Profile, validH3Roles } from "../shared/h3.ts";
 import type { Beat } from "./timed-plan.ts";
 import { createHash } from "node:crypto";
 import { disclosed } from "./staging.ts";
@@ -31,9 +31,9 @@ db.exec(
   "CREATE TABLE IF NOT EXISTS reference_batches(project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,revision_key TEXT NOT NULL,outline TEXT NOT NULL)",
 );
 
-export const pictureGuide = `Also include scene (a short name) and pictures on each beat. Example: "scene":"Quay","pictures":[{"subject":"Captain","role":"Character","details":"Blue coat, brass buttons and red scarf, photographic"}]. Select only subjects visible on screen. Use stable subject names from state. Reuse each recurring portrait or location by copying its subject, role and details word for word across shots. Only change details when the story explicitly changes appearance or setting. The studio reuses a character portrait across cuts. For a new look, record a state change with attribute "appearance" or "costume" using the same subject name. Use the original portrait during a visible transformation and the new portrait afterwards. Keep gestures, expressions and changing prop positions in action and state. Preserve identity when the camera changes. A Character portrait shows the face and costume against a plain background without props. Copy relevant library names and details exactly, adding any scene changes separated by a space. For new images supply concise still-image descriptions including visual style, clothing, distinctive features and relevant scene details. H3 needs one or two pictures, at most one Character (portrait) and one Setting (empty location); select the main character when several appear. Wan text uses []. Use continuePrevious:false for cuts. Wan opening uses one Opening image showing the exact starting composition. Put the brief's shot size, angle and subject positions in its details. Keep subsequent camera and subject movement for the video prompt. For an unbroken move from the previous shot use continuePrevious:true and pictures:[]. A new viewpoint needs a cut. Locked shots keep their own pictures.\n`;
+export const pictureGuide = `Also include scene (a short name) and pictures on each beat. Example: "scene":"Quay","pictures":[{"subject":"Captain","role":"Character","details":"Blue coat, brass buttons and red scarf, photographic"}]. Select only subjects visible on screen. Use stable subject names from state. Reuse each recurring portrait or location by copying its subject, role and details word for word across shots. Only change details when the story explicitly changes appearance or setting. The studio reuses a character portrait across cuts. For a new look, record a state change with attribute "appearance" or "costume" using the same subject name. Use the original portrait during a visible transformation and the new portrait afterwards. Keep gestures, expressions and changing prop positions in action and state. Preserve identity when the camera changes. A Character portrait shows the face and costume against a plain background without props. Copy relevant library names and details exactly, adding any scene changes separated by a space. For new images supply concise still-image descriptions including visual style, clothing, distinctive features and relevant scene details. H3 needs one to three pictures, up to two Characters (distinct portraits) and one Setting (empty location). Use exact Cast names as portrait subjects. Wan text uses []. Use continuePrevious:false for cuts. Wan opening uses one Opening image showing the exact starting composition. Put the brief's shot size, angle and subject positions in its details. Keep subsequent camera and subject movement for the video prompt. For an unbroken move from the previous shot use continuePrevious:true and pictures:[]. A new viewpoint needs a cut. Locked shots keep their own pictures.\n`;
 
-export const portraitGuide = `Each beat has scene, portrait and setting. Use one object {"subject":"stable name","details":"visual description"} per slot, or null when absent. Never use arrays. Include at least one. For two people select ONE principal portrait. Keep the other person's appearance in state and action. A portrait is a single person against a plain background. Use a consistent name and identical details across beats unless costume or appearance changes. Settings show only the empty location or visible still life. For hands in a detail view give a portrait and track any handled object separately. Reuse catalog names and details when possible. Use cuts, never continuations.\n`;
+export const portraitGuide = `Each beat has scene, portrait, secondPortrait and setting. Use one object {"subject":"stable name","details":"visual description"} per slot, or null when absent. Never use arrays. Include at least one. For two visible people use both portrait slots with exact Cast names as subjects. Omit portraits for textOnly people. A portrait is a single person against a plain background. Use a consistent name and identical details across beats unless costume or appearance changes. Settings show only the empty location or visible still life. For hands in a detail view give a portrait and track any handled object separately. Reuse catalog names and details when possible. Use cuts, never continuations.\n`;
 
 export function readPictures(
   board: Storyboard,
@@ -44,19 +44,24 @@ export function readPictures(
     pictures?: unknown;
     continuePrevious?: unknown;
     portrait?: unknown;
+    secondPortrait?: unknown;
     setting?: unknown;
   },
 ) {
   const { scene, continuePrevious = false } = item;
   let { pictures } = item;
-  if (profile === h3Profile.id && ("portrait" in item || "setting" in item)) {
+  if (
+    profile === h3Profile.id &&
+    ("portrait" in item || "secondPortrait" in item || "setting" in item)
+  ) {
     if (pictures !== undefined)
       throw new StoryboardError(
-        `Shot ${shot}: use only portrait and setting slots.`,
+        `Shot ${shot}: use only portrait, secondPortrait and setting slots.`,
       );
     pictures = (
       [
         ["Character", item.portrait],
+        ["Character", item.secondPortrait],
         ["Setting", item.setting],
       ] as const
     ).flatMap(([role, slot]) => {
@@ -91,14 +96,9 @@ export function readPictures(
       `Shot ${shot}: only Wan opening can continue the previous shot, with no other pictures.`,
     );
   if (profile === h3Profile.id) {
-    if (
-      !roles.length ||
-      roles.length > 2 ||
-      new Set(roles).size !== roles.length ||
-      roles.some((r) => !h3Profile.roles.includes(r))
-    )
+    if (!validH3Roles(roles))
       throw new StoryboardError(
-        `Shot ${shot}: H3 needs one or two visible references, at most one Character and one Setting. Choose the main subjects or split the shot.`,
+        `Shot ${shot}: H3 needs one to three visible references, up to two Characters and one Setting. Choose the main subjects or split the shot.`,
       );
   } else if (profile === openingProfile.id) {
     if (
@@ -337,7 +337,7 @@ export async function preparePictures(
     for (const [i, beat] of beats.entries()) {
       const { still, props } = stills[i];
       // Check every beat before spending on any missing image.
-      const { castError } = resolveCast(
+      const { castError, cast } = resolveCast(
         outline.cast ?? [],
         beat,
         beat.profile,
@@ -380,34 +380,46 @@ export async function preparePictures(
           check(ref.imageId, ref.role === "Character");
         continue;
       }
+      function linkedPortrait(id: string) {
+        const card = catalog.find((c) => c.assetId === id);
+        if (!card)
+          throw new StoryboardError(
+            `Shot ${beat.shot}: select the linked portrait in Create.`,
+          );
+        check(id, true);
+        return { role: "Character" as const, imageId: card.id };
+      }
+      const assignedPeople = new Set<string>();
       beat.references = beat.pictures.flatMap((picture) => {
         let linkPortrait: ((id: string) => void) | undefined;
         if (picture.role === "Character" && beat.cast?.length) {
-          const link =
-            beat.cast.find((person) => person.principal) ??
-            (beat.cast.length === 1 ? beat.cast[0] : undefined);
+          const named = outline.cast?.find(
+            (m) => castNameKey(m.name) === castNameKey(picture.subject),
+          );
+          const link = named
+            ? beat.cast.find((person) => person.memberId === named.id)
+            : beat.cast.length === 1
+              ? beat.cast[0]
+              : undefined;
           if (!link || link.textOnly)
             throw new StoryboardError(
-              `Shot ${beat.shot}: choose a principal person for the Character portrait.`,
+              `Shot ${beat.shot}: use the visible Cast member’s name for each Character portrait.`,
             );
+          if (assignedPeople.has(link.memberId))
+            throw new StoryboardError(
+              `Shot ${beat.shot}: choose a different person for each portrait.`,
+            );
+          assignedPeople.add(link.memberId);
           const member = outline.cast?.find((m) => m.id === link.memberId);
           const id = link.portraitId ?? member?.defaultPortraitId;
-          if (id) {
-            const card = catalog.find((c) => c.assetId === id);
-            if (!card)
-              throw new StoryboardError(
-                `Shot ${beat.shot}: select the linked portrait in Create.`,
-              );
-            check(id, true);
-            return [{ role: picture.role, imageId: card.id }];
-          }
+          if (id) return [linkedPortrait(id)];
           if (
             !member ||
             board.cast?.some((m) => m.id === member.id) ||
             castNameKey(member.name) !== castNameKey(picture.subject)
           )
             throw new StoryboardError(
-              `Shot ${beat.shot}: link the Character portrait to the principal in Cast and select it before planning.`,
+              `Shot ${beat.shot}: link the Character portrait to the matching person in Cast and select it before planning.`,
             );
           linkPortrait = (imageId) => {
             if (!member.portraitIds.includes(imageId))
@@ -446,6 +458,17 @@ export async function preparePictures(
           linkPortraits.push(() => linkPortrait(selected.assetId));
         return [{ role: picture.role, imageId: selected.id }];
       });
+      // A visible person's chosen portrait is required even if the outline
+      // supplied only the principal portrait or the background.
+      for (const person of cast ?? []) {
+        if (!person.portraitId || assignedPeople.has(person.memberId)) continue;
+        if (assignedPeople.size >= 2)
+          throw new StoryboardError(
+            `Shot ${beat.shot}: H3 accepts up to two portraits. Mark other people as Text only.`,
+          );
+        assignedPeople.add(person.memberId);
+        beat.references.push(linkedPortrait(person.portraitId));
+      }
     }
     return images;
   }

@@ -109,6 +109,18 @@ test("reordering same-named character and setting images preserves prompt meanin
     const size = page
       .getByRole("form", { name: "Test take settings" })
       .getByRole("combobox", { name: /Test render size/ });
+    const other = page.getByLabel("Second character image", { exact: true });
+    await other.selectOption(selected);
+    await expect(render).toBeDisabled();
+    await page
+      .getByLabel("Import second character image")
+      .setInputFiles("examples/cast/bob.png");
+    await expect(
+      page.getByRole("img", { name: "Selected second character image" }),
+    ).toBeVisible();
+    await prompt.fill(
+      "In <Picture 1>, Bob from <Picture 2> waves to the cyclist from <Picture 3>.",
+    );
     await size.selectOption("portrait-large");
     await expect(size).toHaveAccessibleDescription(/ComfyUI memory management/);
     await render.click();
@@ -124,6 +136,7 @@ test("reordering same-named character and setting images preserves prompt meanin
     await openStandaloneTestRender(page);
     await expect(page.getByText(/<Picture 1> · Setting/)).toBeVisible();
     await expect(page.getByText(/<Picture 2> · Character/)).toBeVisible();
+    await expect(page.getByText(/<Picture 3> · Character/)).toBeVisible();
   } finally {
     generator.release();
     await studio.stop();

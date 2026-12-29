@@ -56,13 +56,15 @@ export interface CastInput {
 
 export function resolveCast(
   members: CastMember[],
-  shot: Pick<Shot, "cast" | "portraitFirst"> & { locked?: boolean },
+  shot: Pick<Shot, "cast" | "portraitFirst" | "settingIndex"> & {
+    locked?: boolean;
+  },
   profile: string,
   references: Binding[],
 ) {
   if (!shot.cast?.length) return { references };
   const cast: CastInput[] = [];
-  const character = references.find((r) => r.role === "Character");
+  const characters = references.filter((r) => r.role === "Character");
   const setting = references.find((r) => r.role === "Setting");
   if (setting && members.some((m) => m.portraitIds.includes(setting.imageId)))
     return {
@@ -89,41 +91,57 @@ export function resolveCast(
         references,
         castError:
           shot.cast.length > 1
-            ? `Wan cannot use ${member.name} as a separate portrait. It cannot combine portraits. For a shared Wan opening image, supply a still showing everyone and tick Text only for all. For H3, choose one Principal person with a portrait and tick Text only for the others.`
+            ? `Wan cannot use ${member.name} as a separate portrait. It cannot combine portraits. For a shared Wan opening image, supply a still showing everyone and tick Text only for all. For H3, choose up to two portraits and tick Text only for the others.`
             : `Wan cannot use ${member.name} as a separate portrait. Choose H3 or mark ${member.name} as text only. For a shared view, supply a Wan opening image.`,
       };
-    if (shot.cast.length > 1 && !link.principal)
-      return {
-        references,
-        castError:
-          "H3 accepts only one portrait. Choose the principal person and mark others as text only, or supply a shared Wan opening image.",
-      };
-    const index = references.findIndex((r) => r.role === "Character");
-    if (index < 0) {
-      const binding: Binding = { role: "Character", imageId: portraitId };
-      references = shot.portraitFirst
-        ? [binding, ...references]
-        : [...references, binding];
-    } else if (references[index].imageId !== portraitId)
-      return {
-        references,
-        castError:
-          "Remove the conflicting Character input in Advanced shot inputs or choose the matching Cast portrait.",
-      };
     person.portraitId = portraitId;
-    person.picture = references.findIndex((r) => r.role === "Character");
   }
-  if (character && !cast.some((p) => p.portraitId))
+  const portraits = cast.flatMap((p) => (p.portraitId ? [p.portraitId] : []));
+  if (portraits.length > 2)
     return {
       references,
       castError:
-        "Remove the Character input in Advanced shot inputs or select a matching portrait in Visible cast.",
+        "H3 accepts up to two portraits per shot. Tick Text only for the other people.",
     };
-  return {
-    references,
-    cast,
-    derivedPortrait: !character && cast.some((p) => p.portraitId),
-  };
+  if (new Set(portraits).size !== portraits.length)
+    return {
+      references,
+      castError:
+        "Choose a different portrait for each visible person or tick Text only.",
+    };
+  if (
+    characters.length &&
+    (characters.length !== portraits.length ||
+      portraits.some((id) => !characters.some((r) => r.imageId === id)))
+  )
+    return {
+      references,
+      castError: portraits.length
+        ? "Remove the conflicting Character input in Advanced shot inputs or choose the matching Cast portrait."
+        : "Remove the Character input in Advanced shot inputs or select a matching portrait in Visible cast.",
+    };
+  const derivedPortrait = !characters.length && portraits.length > 0;
+  if (derivedPortrait) {
+    const bindings: Binding[] = portraits.map((imageId) => ({
+      role: "Character",
+      imageId,
+    }));
+    references = [...bindings, ...references];
+    if (setting) {
+      references.splice(references.indexOf(setting), 1);
+      references.splice(
+        shot.settingIndex ?? (shot.portraitFirst ? portraits.length : 0),
+        0,
+        setting,
+      );
+    }
+  }
+  for (const person of cast)
+    if (person.portraitId)
+      person.picture = references.findIndex(
+        (r) => r.role === "Character" && r.imageId === person.portraitId,
+      );
+  return { references, cast, derivedPortrait };
 }
 
 export function castPrompt(prompt: string, cast?: CastInput[]) {

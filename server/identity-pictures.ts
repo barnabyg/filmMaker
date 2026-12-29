@@ -37,8 +37,7 @@ export function identityPictures(
     .sort((a, b) => a.id.localeCompare(b.id));
   const background = identities.find((x) => x.kind === "setting");
   const result = input.map((p) => ({ ...p }));
-  const portrait = result.find((p) => p.role === "Character");
-  if (portrait) {
+  for (const portrait of result.filter((p) => p.role === "Character")) {
     const person = identities.find(
       (x) => x.kind === "person" && x.id === canonical(portrait.subject),
     );

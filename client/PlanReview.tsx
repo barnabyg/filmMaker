@@ -455,7 +455,7 @@ export function PlanReview({
             const name =
               board.library?.[imageId]?.name || image?.name || "Missing image";
             return (
-              <div key={role}>
+              <div key={imageId}>
                 {image && (
                   <img src={`${assets.endpoint}/${imageId}`} alt={name} />
                 )}

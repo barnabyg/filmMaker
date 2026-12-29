@@ -9,7 +9,7 @@ import {
 } from "./studio.ts";
 import { footage } from "./footage.ts";
 
-async function setup(page: Page, info: TestInfo) {
+async function setup(page: Page, info: TestInfo, names = ["Alice", "Bob"]) {
   const generator = await startGenerator(
     info.outputPath("backend"),
     false,
@@ -43,7 +43,7 @@ async function setup(page: Page, info: TestInfo) {
         return { ...(await image.json()), data };
       }),
     );
-    const cast = ["Alice", "Bob"].map((name, i) => ({
+    const cast = names.map((name, i) => ({
       id: name,
       name,
       appearance: i ? "Grey hair" : "Brown eyes",
@@ -180,7 +180,40 @@ test("H3 close-ups submit the correct Cast portrait and keep the mapping on each
     await stop();
   }
 });
-test("Shared H3 blocks two portraits and reverses the prop and principal without changing the handover", async ({
+test("a third visible person needs text guidance before H3 can render", async ({
+  page,
+}, info) => {
+  const names = ["Alice", "Bob", "Carla"];
+  const { generator, open, button, stop } = await setup(page, info, names);
+  try {
+    await open([
+      {
+        ...blankShot(),
+        duration: 5,
+        profile: "h3-ref2va@1",
+        prompt: "Three friends meet.",
+        cast: names.map((memberId) => ({ memberId })),
+      },
+    ]);
+    await expect(
+      page.getByText(/H3 accepts up to two portraits/).first(),
+    ).toBeVisible();
+    await page.getByLabel("Carla text only").check();
+    await expect(page.getByText("Carla · Text only")).toBeVisible();
+    await expect(
+      page.getByText("Bob · Character · <Picture 2> · approach.jpg"),
+    ).toBeVisible();
+    await button("Reverse input order").click();
+    await expect(
+      page.getByText("Bob · Character · <Picture 1> · approach.jpg"),
+    ).toBeVisible();
+    expect(generator.submissions).toHaveLength(0);
+  } finally {
+    await stop();
+  }
+});
+
+test("Shared H3 reverses both portraits and the prop without changing the handover", async ({
   page,
 }, info) => {
   const { generator, images, open, button, stop } = await setup(page, info);
@@ -200,27 +233,34 @@ test("Shared H3 blocks two portraits and reverses the prop and principal without
         ],
       },
     ]);
-    await button("Check storyboard").click();
     await expect(
-      page.getByText(/H3 accepts only one portrait/).first(),
+      page.getByText("Alice · Character · <Picture 2> · rider.jpg"),
     ).toBeVisible();
-    expect(generator.submissions).toHaveLength(0);
+    await expect(
+      page.getByText("Bob · Character · <Picture 3> · approach.jpg"),
+    ).toBeVisible();
     await page.getByLabel("Alice text only").check();
     await expect(page.getByText("Alice · Text only")).toBeVisible();
     await expect(
       page.getByText("Bob · Character · <Picture 2> · approach.jpg"),
     ).toBeVisible();
+    await page.getByLabel("Alice text only").uncheck();
     await button("Reverse input order").click();
     await button("Save storyboard").click();
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 2",
     );
+    await page.reload();
+    await button("Storyboard").click();
+    await expect(
+      page.getByText("Bob · Character · <Picture 1> · approach.jpg"),
+    ).toBeVisible();
     await generateFilm(page);
     await expect
       .poll(() => generator.submissions.length, { timeout: 30000 })
       .toBe(1);
     const graph = generator.submissions[0];
-    for (const [i, image] of [images[1], images[2]].entries()) {
+    for (const [i, image] of [images[1], images[0], images[2]].entries()) {
       const [node] = graph["136"].inputs[
         `ref_images.ref_image_${i}`
       ] as string[];
@@ -232,7 +272,9 @@ test("Shared H3 blocks two portraits and reverses the prop and principal without
     }
     const prompt = String(graph["136"].inputs.prompt);
     for (const word of [
-      "<Subject 2> is the box in <Picture 2>",
+      "<Subject 3> is the box in <Picture 3>",
+      "Bob, <Subject 1> in <Picture 1>",
+      "Alice, <Subject 2> in <Picture 2>",
       "Bob",
       "<Picture 1>",
       "Alice",
@@ -280,7 +322,7 @@ test("Wan requires explicit portrait omission and tracks a shared opening throug
     await expect(page.getByText(/Wan cannot use Alice/)).toBeVisible();
     await expect(
       page.getByText(
-        /cannot combine portraits.*opening image.*H3.*principal person.*text only/i,
+        /cannot combine portraits.*opening image.*H3.*two portraits.*text only/i,
       ),
     ).toBeVisible();
     await button("Save storyboard").click();

@@ -56,9 +56,9 @@ export function h3Guide(concise: boolean, timed = false, deliveries = false) {
     : "Aim for 350–500 words for a developed shot, fitting the duration.";
   return `For h3-ref2va@1 set inputs=null and continuation=null. Carry action across cuts through continuity, prompt descriptions and matching references. The prompt must be a JSON object, never prose. The top-level subjects field is a string. The references array is inside prompt. Follow this complete shot example exactly for the JSON structure, replacing all content and ids:
 {${deliveries ? '"deliveries":[],' : ""}"shots":[{"id":null,"profile":"h3-ref2va@1","duration":5,"scene":null,"continuation":null,"continuity":"Cut","inputs":null,"framing":"Wide pan","action":"Waves break","subjects":"Waves and stone quay","startState":"Calm","endState":"Rising spray","sound":"Surf","dialogue":"","prompt":{"references":[{"imageId":"ref2","role":"Setting","description":"the harbour with a stone quay","retention":"partially_preserved","preserve":"Keep the quay layout and change the tide."}],"summary":"Waves break across <Subject 1>.","style":"Naturalistic coastal photography.","description":"A wide view of <Subject 1> opens on still water. A slow pan follows spray across the quay.","soundscape":"Surf crashes against stone.","music":"None."}}]}
-First decide what is actually visible in this shot. Select one or two distinct catalog images in prompt.references, at most one Character and one Setting. Defaults are candidates only. Use names, categories, details, scene changes and assigned roles. Do not invent features of unseen assets. Omit absent characters even if they speak off screen. An empty establishing shot uses only a relevant Setting. If nothing fits choose Wan text when allowed, otherwise report the missing reference with an empty references array.
-Restart numbering for every shot. In both summary and description, number only the images in this shot's prompt.references. With one image the ONLY label is <Subject 1>, even for ref2, the second cast member or speaker S2. Write other people by name in plain prose. With two images a Setting always represents a place or object, never a second actor.
-filmMaker writes subject_definitions and retention_analysis in array order. For each subject describe the visible content and defining features as a noun phrase. Choose retention from ${markers.join(", ")} and explain exactly what stays or changes in preserve. No picture tokens. Summarize the main action and reference relationships using the defined labels. In prompt.description use <Subject 1> and, if selected, <Subject 2> at their first visible appearance in array order. Omit references with no visible role. Write one or two style sentences. Begin description directly with the action. filmMaker adds the shot heading. Write detailed playback in English, concrete framing, movement amplitude, direction and speed, action beats and closing state. ${length} No extra shots or timestamps. ${dialogue} Preserve visible text. Music is audience-only score or None. Do not repeat dialogue in either.`;
+First decide what is actually visible in this shot. Select one to three distinct catalog images in prompt.references, up to two Characters and one Setting. Include both visible people's linked portraits as separate Character entries. Defaults are candidates only. Use names, categories, details, scene changes and assigned roles. Do not invent features of unseen assets. Omit absent characters even if they speak off screen. An empty establishing shot uses only a relevant Setting. If nothing fits choose Wan text when allowed, otherwise report the missing reference with an empty references array.
+Restart numbering for every shot. In both summary and description, number only the images in this shot's prompt.references. With one image the ONLY label is <Subject 1>, even for ref2, the second cast member or speaker S2. Write other people by name in plain prose. A Setting always represents a place or object, never a second actor.
+filmMaker writes subject_definitions and retention_analysis in array order. For each subject describe the visible content and defining features as a noun phrase. Choose retention from ${markers.join(", ")} and explain exactly what stays or changes in preserve. No picture tokens. Summarize the main action and reference relationships using the defined labels. In prompt.description use each selected label (<Subject 1>, <Subject 2>, <Subject 3>) at their first visible appearance in array order. Omit references with no visible role. Write one or two style sentences. Begin description directly with the action. filmMaker adds the shot heading. Write detailed playback in English, concrete framing, movement amplitude, direction and speed, action beats and closing state. ${length} No extra shots or timestamps. ${dialogue} Preserve visible text. Music is audience-only score or None. Do not repeat dialogue in either.`;
 }
 
 export function compileH3(
@@ -79,9 +79,9 @@ export function compileH3(
       "Return an H3 prompt object with references, summary, style, description, soundscape and music.",
     );
   const subjects = draft.references;
-  if (!subjects.length || subjects.length > 2)
+  if (!subjects.length || subjects.length > 3)
     throw Error(
-      "H3 needs one or two relevant images. Import a matching reference or choose Automatic planning.",
+      "H3 needs one to three relevant images. Import a matching reference or choose Automatic planning.",
     );
   const labels = subjects.map((_, i) => `<Subject ${i + 1}>`);
   function field(
@@ -142,18 +142,19 @@ export function compileH3(
   // A timed plan can explicitly bind a setting which the writer describes
   // without its label. Never invent a subject or fix up a different assignment.
   if (
-    assigned?.length === 2 &&
-    subjects.length === 2 &&
-    assigned[0].role === "Character" &&
-    assigned[1].role === "Setting" &&
+    assigned &&
+    assigned.length === subjects.length &&
+    assigned.length >= 2 &&
+    assigned.at(-1)?.role === "Setting" &&
+    assigned.slice(0, -1).every((r) => r.role === "Character") &&
     assigned.every(
       (ref, i) =>
         ref.imageId === subjects[i]?.imageId && ref.role === subjects[i]?.role,
     ) &&
-    description.includes(labels[0]) &&
-    !description.includes(labels[1])
+    labels.slice(0, -1).every((label) => description.includes(label)) &&
+    !description.includes(labels[labels.length - 1])
   )
-    description = `${description} The setting is ${labels[1]}.`;
+    description = `${description} The setting is ${labels.at(-1)}.`;
   for (const [i, s] of subjects.entries()) {
     const original = labels[i];
     if (!description.includes(original)) continue;
