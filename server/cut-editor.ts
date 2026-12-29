@@ -184,6 +184,7 @@ export async function editFilm(
         shotId: shot.id,
         loras: take.loras,
         references: take.references,
+        cast: take.cast,
         openingImage: update ? undefined : take.openingImage,
         continuation,
       });

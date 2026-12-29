@@ -106,6 +106,7 @@ export function ShotCast({
             <label>
               Portrait
               <select
+                disabled={link.textOnly}
                 aria-label={`${name} portrait`}
                 value={link.portraitId ?? ""}
                 onChange={(e) =>
@@ -124,6 +125,17 @@ export function ShotCast({
                   </option>
                 ))}
               </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                aria-label={`${name} text only`}
+                checked={!!link.textOnly}
+                onChange={(e) =>
+                  change({ textOnly: e.target.checked || undefined })
+                }
+              />
+              Text only · omit portrait
             </label>
           </fieldset>
         );

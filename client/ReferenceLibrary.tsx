@@ -75,7 +75,11 @@ export function ReferenceLibrary({
     );
   function assign(role: Binding["role"]) {
     if (!shot || shot.locked || !inputs) return;
-    const references = inputs.references.filter((r) => roles.includes(r.role));
+    const references = inputs.references.filter(
+      (r) =>
+        roles.includes(r.role) &&
+        !(inputs.derivedPortrait && r.role === "Character"),
+    );
     const index = references.findIndex((r) => r.role === role);
     const binding = { role, imageId: selected };
     if (index < 0) references.push(binding);
@@ -222,7 +226,11 @@ export function ReferenceLibrary({
                     <button
                       type="button"
                       key={role}
-                      disabled={shot.locked || conflict(role)}
+                      disabled={
+                        shot.locked ||
+                        conflict(role) ||
+                        (role === "Character" && !!shot.cast?.length)
+                      }
                       onClick={() => assign(role)}
                     >
                       Use as {role.toLowerCase()}

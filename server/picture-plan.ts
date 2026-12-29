@@ -1,3 +1,4 @@
+import { resolveCast } from "../shared/cast.ts";
 import { identityPictures } from "./identity-pictures.ts";
 import { visibleIdentities } from "../shared/identity.ts";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
@@ -333,6 +334,15 @@ export async function preparePictures(
     const byId = new Map([...library, ...images].map((im) => [im.id, im]));
     for (const [i, beat] of beats.entries()) {
       const { still, props } = stills[i];
+      // Check every beat before spending on any missing image.
+      const { castError } = resolveCast(
+        outline.cast ?? [],
+        beat,
+        beat.profile,
+        [],
+      );
+      if (castError)
+        throw new StoryboardError(`Shot ${beat.shot}: ${castError}`);
       function check(id: string, portrait: boolean) {
         const visibility =
           still && !portrait
@@ -373,7 +383,7 @@ export async function preparePictures(
           const link =
             beat.cast.find((person) => person.principal) ??
             (beat.cast.length === 1 ? beat.cast[0] : undefined);
-          if (!link || ("textOnly" in link && link.textOnly))
+          if (!link || link.textOnly)
             throw new StoryboardError(
               `Shot ${beat.shot}: choose a principal person for the Character portrait.`,
             );

@@ -35,7 +35,7 @@ import { CastEditor } from "./CastEditor.tsx";
 import { ShotCast } from "./ShotCast.tsx";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
-import { h3Profile } from "../shared/h3.ts";
+import { h3Profile, swapPictureLabels } from "../shared/h3.ts";
 import { InputInspector, type EditorScope } from "./InputInspector.tsx";
 import {
   type Binding,
@@ -1379,6 +1379,21 @@ export function Storyboard({
                     />
                   )}
                   {references}
+                  {resolved?.derivedPortrait &&
+                    resolved.references.length === 2 && (
+                      <button
+                        type="button"
+                        disabled={shot.locked}
+                        onClick={() =>
+                          updateShot({
+                            portraitFirst: !shot.portraitFirst,
+                            prompt: swapPictureLabels(shot.prompt),
+                          })
+                        }
+                      >
+                        Reverse input order
+                      </button>
+                    )}
                   <fieldset className="shot-fields" disabled={shot.locked}>
                     {shot.state && (
                       <ContinuityEditor

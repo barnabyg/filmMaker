@@ -153,6 +153,7 @@ function replacement(
       shotId: take.shotId,
       loras: take.loras,
       references: take.references,
+      cast: take.cast,
       openingImage: source ? undefined : take.openingImage,
       continuation: source ?? take.continuation,
     },

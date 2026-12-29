@@ -558,3 +558,51 @@ test("changing camera angle reuses the chosen Cast portrait without generating a
   expect(studio.generator.submissions).toHaveLength(0);
   await expect(page.getByLabel("Shot changes")).toContainText("rider.jpg");
 });
+
+test("a required second Cast portrait stops guided planning before generating a setting", async ({
+  page,
+  studio,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Open library").click();
+  await page.getByLabel("Import reference").drop({
+    files: ["examples/cyclist/rider.jpg", "examples/cyclist/approach.jpg"],
+  });
+  await expect(button("approach.jpg")).toBeVisible();
+  await button("Close library").click();
+  await button("Cast").click();
+  for (const [name, image] of [
+    ["Cyclist", "rider.jpg"],
+    ["Porter", "approach.jpg"],
+  ]) {
+    await button("New member").click();
+    await page.getByRole("dialog").getByLabel("Name").fill(name);
+    await button(image).click();
+    await page.getByLabel("Default portrait").selectOption({ label: image });
+    await button("Add member").click();
+  }
+  await button("Close Cast").click();
+  studio.reply = (request) =>
+    plan(
+      request,
+      beats.map((beat) => ({
+        ...beat,
+        cast: request.cast?.map((m, i) => ({
+          memberId: m.id,
+          principal: i === 0,
+        })),
+      })),
+    );
+  await button("Plan from a brief").click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist enters the station with a porter and sits down.");
+  await page.getByText("Planning options", { exact: true }).click();
+  await page.getByLabel("Create missing references with Wan").check();
+  await button("Plan timed beats").click();
+  await expect(page.getByRole("alert")).toContainText(
+    "H3 accepts only one portrait",
+  );
+  expect(studio.generator.submissions).toHaveLength(0);
+});

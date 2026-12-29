@@ -164,7 +164,7 @@ function reviewShots(
             member?.name,
             portrait &&
               `Portrait choice · ${referenceName?.(portrait) ?? portrait}`,
-            "textOnly" in link && link.textOnly && "Text only",
+            link.textOnly && "Text only",
             link.principal && "Principal",
             link.position,
             link.action,

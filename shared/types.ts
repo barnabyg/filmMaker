@@ -1,3 +1,4 @@
+import type { CastInput } from "./cast.ts";
 import type { TakeReference } from "./h3.ts";
 import type { ImageAsset, TakeLora } from "./opening.ts";
 export { openingProfile } from "./opening.ts";
@@ -34,6 +35,7 @@ export interface Continuation {
   binding?: { pinnedTake: boolean; cutEnd?: ExportFrame };
 }
 export interface Take {
+  cast?: CastInput[];
   id: string;
   draftTakeId?: string;
   projectId: string;

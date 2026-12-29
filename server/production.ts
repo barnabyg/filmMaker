@@ -1,3 +1,4 @@
+import { castPrompt } from "../shared/cast.ts";
 import { nativePresets, nativeSize } from "../shared/native.ts";
 import { readFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
@@ -169,6 +170,8 @@ export function shotTake(
   }));
   const inputs = effectiveInputs(board, shot);
   const { profile, references, loras } = inputs;
+  if (inputs.castError)
+    throw new InputError(inputs.castError, { field: "references" });
   const issue = shotValidation({ ...shot, profile });
   if (issue) throw new InputError(issue.message, { field: issue.field });
   for (const [index, lora] of loras.entries()) {
@@ -197,7 +200,8 @@ export function shotTake(
     projectId: project.id,
     status: "queued",
     profile,
-    prompt: shot.prompt,
+    prompt: castPrompt(shot.prompt, inputs.cast),
+    cast: inputs.cast,
     seed,
     loras,
     settings: {
@@ -206,7 +210,7 @@ export function shotTake(
     },
   };
   if (profile === h3Profile.id) {
-    take.references = resolveReferences(references, images, shot.prompt);
+    take.references = resolveReferences(references, images, take.prompt);
   } else if (profile === openingProfile.id) {
     if (!references.length) return take;
     if (shot.continuation)

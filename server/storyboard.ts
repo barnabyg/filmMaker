@@ -233,6 +233,7 @@ export function parseShot(value: unknown): Shot {
     ...input,
     ...fields,
     cast: parseCastLinks(s.cast),
+    portraitFirst: s.portraitFirst === true || undefined,
     ...(staging && { staging }),
     ...(state && {
       state: {
@@ -273,6 +274,8 @@ function parseCastLinks(raw: unknown) {
   let hasPrincipal = false;
   return raw.map((value) => {
     const link = record(value);
+    if (link.textOnly !== undefined && typeof link.textOnly !== "boolean")
+      throw new StoryboardError("Invalid text-only guidance.");
     if (link.principal !== undefined && typeof link.principal !== "boolean")
       throw new StoryboardError("Invalid principal person.");
     if (link.principal) {
@@ -286,6 +289,7 @@ function parseCastLinks(raw: unknown) {
       memberId: textField(link.memberId, "cast ID", 64),
       portraitId: optional("portraitId", 64),
       principal: link.principal,
+      textOnly: link.textOnly,
       position: optional("position"),
       action: optional("action"),
       costume: optional("costume"),
@@ -425,6 +429,7 @@ function lockedCast(board: Storyboard, shot: Shot) {
     ?.filter((p) => p.shotId === shot.id)
     .map((p) => p.memberId);
   return JSON.stringify([
+    shot.portraitFirst,
     shot.cast?.map((link) => {
       const member = board.cast?.find((m) => m.id === link.memberId);
       return [link, member && castDetails(member, link)];
@@ -477,8 +482,10 @@ export function saveStoryboard(
     }
   }
   board.revision++;
+  // Editorial comparisons need the same optional fields as a reloaded cut.
+  const content = JSON.stringify(board);
   db.prepare(
     "INSERT INTO storyboards(project_id,revision,content) VALUES(?,?,?) ON CONFLICT(project_id) DO UPDATE SET revision=excluded.revision,content=excluded.content",
-  ).run(projectId, board.revision, JSON.stringify(board));
-  return board;
+  ).run(projectId, board.revision, content);
+  return JSON.parse(content);
 }

@@ -843,11 +843,18 @@ test("timed cast keeps the returning voice separate from the cutaway", async ({
 }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
+  // Keep the workshop Setting separate from the unused portrait.
+  await button("Open library").click();
+  await page
+    .getByLabel("Import reference")
+    .setInputFiles("examples/cyclist/rider.jpg");
+  await expect(button("rider.jpg")).toBeVisible();
+  await button("Close library").click();
   await button("Cast").click();
   await button("New member").click();
   await page.getByRole("dialog").getByLabel("Name").fill("Courier");
   await page.getByLabel("Voice number").fill("7");
-  await button("signal-box.jpg").click();
+  await button("rider.jpg").click();
   await button("Add member").click();
   await button("Close Cast").click();
   await page.getByLabel("Project workflow").selectOption("");
@@ -901,7 +908,9 @@ test("timed cast keeps the returning voice separate from the cutaway", async ({
   const changes = page.getByLabel("Shot changes");
   await expect(changes).toContainText("Courier (S7)");
   await expect(changes).toContainText("Receives box");
-  await expect(changes).toContainText("Portrait choice · signal-box.jpg");
+  await expect(changes).toContainText(
+    "Portrait choice · rider.jpg · Text only",
+  );
   await expect(changes).toContainText("Linked speaker · Watchmaker");
   await button("Use this plan").click();
   await expect(page.getByLabel("Storyboard status")).toHaveText(
@@ -912,7 +921,8 @@ test("timed cast keeps the returning voice separate from the cutaway", async ({
   await page.getByRole("button", { name: /^2\. hands over/i }).click();
   await expect(
     page.getByLabel("Courier portrait").locator("option:checked"),
-  ).toHaveText("signal-box.jpg");
+  ).toHaveText("rider.jpg");
+  await expect(page.getByLabel("Courier text only")).toBeChecked();
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
     /Courier \(S7\).*Yours,.*Courier \(S7\).*Take it\./,
   );

@@ -30,7 +30,7 @@ export function ShotReferences({
   open: (trigger: HTMLButtonElement, role: Role) => void;
 }) {
   const index = board.shots.indexOf(shot);
-  const { profile, references } = effectiveInputs(board, shot);
+  const { profile, references, cast, castError } = effectiveInputs(board, shot);
   const link = shot.continuation;
   const source = board.shots.findIndex((s) => s.id === link?.shotId);
   const take = link?.takeId
@@ -40,6 +40,14 @@ export function ShotReferences({
     link?.frame === "cut-end"
       ? "last frame of source cut"
       : `frame ${link?.frame}`;
+  const opening = references.find((r) => r.role === "Opening image");
+  const guidance = link
+    ? `Continuation from shot ${source + 1}`
+    : profile === openingProfile.id
+      ? opening
+        ? `Opening image · ${name(opening.imageId) ?? "Missing image"}`
+        : "Opening image from prompt or library"
+      : "Text only";
   const roles = assignmentRoles(profile, shot);
   const order = [...new Set([...references.map((r) => r.role), ...roles])];
   return (
@@ -50,11 +58,22 @@ export function ShotReferences({
             ? "Choose an earlier source for this Wan continuation."
             : `Wan continuation from shot ${source + 1} · ${take} · ${frame}. Changing the source changes the opening frame.`
           : profile === openingProfile.id
-            ? "Wan starts on this exact opening image."
+            ? opening
+              ? "Wan starts on this exact opening image."
+              : "Choose a shared opening image showing everyone, or allow a still from the prompt without portraits."
             : profile === h3Profile.id
               ? "H3 uses images as visual guides. Choose a character, a setting or one of each with distinct images."
               : "Wan text starts from the prompt alone. Change workflow in Advanced shot inputs to use an image."}
       </small>
+      {castError && <small role="alert">{castError}</small>}
+      {cast?.map((p) => (
+        <small key={p.memberId}>
+          {p.name} ·{" "}
+          {p.picture !== undefined && p.portraitId
+            ? `Character · ${pictureLabel(p.picture)} · ${name(p.portraitId) ?? "Missing portrait"}`
+            : guidance}
+        </small>
+      ))}
       {references.length > 0 && (
         <small>
           {referenceSource(board, shot)}
@@ -67,6 +86,13 @@ export function ShotReferences({
         const label = id
           ? `${role} · ${name(id) || "Reference unavailable"}`
           : `Choose ${role.toLowerCase()}`;
+        if (role === "Character" && shot.cast?.length)
+          return id ? (
+            <span key={role} className="shot-reference">
+              <img src={`${endpoint}/${id}`} alt={label} />
+              <small>Change portrait in Visible cast</small>
+            </span>
+          ) : null;
         if (!roles.includes(role))
           return (
             <span key={role}>

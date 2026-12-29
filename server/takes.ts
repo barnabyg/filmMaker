@@ -58,6 +58,7 @@ export function newTake(
       | "loras"
       | "shotId"
       | "continuation"
+      | "cast"
       | "references"
     >
   > = {},

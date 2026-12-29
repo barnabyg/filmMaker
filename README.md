@@ -18,7 +18,13 @@ Import images in **References**. Select one and choose **Create cast member** to
 
 Close Cast and choose **Save storyboard**. Reopening the project restores the roster without a planner. Unlinking a portrait keeps the library image and previous takes. If an image is missing, restore the file or unlink it before saving. Remove shot assignments before removing a person.
 
-In **Storyboard**, select a shot and tick each person in **Visible cast**. Leave everyone unchecked for a cutaway. Set a position and action for each person and optionally choose one **Principal person**. A blank costume uses the person's default. Choose a linked portrait to override the displayed default for this shot. Workflow reference roles are separate. Link an existing off-screen line to its speaker without putting them in frame or changing the line's voice or timing.
+In **Storyboard**, select a shot and tick each person in **Visible cast**. Leave everyone unchecked for a cutaway. Set a position and action for each person and optionally choose one **Principal person**. A blank costume uses the person's default. Choose a linked portrait to override the displayed default for this shot. Link an existing off-screen line to its speaker without putting them in frame or changing the line's voice or timing.
+
+For an **H3** close-up, the selected portrait fills Character. For a group, choose the principal person and tick **Text only** for other people with portraits. People without a selected portrait use text. H3 needs at least one image. Setting can guide a prop or location. A second portrait cannot use that slot. Review the picture numbers beside References. **Reverse input order** swaps picture and subject numbers together. If an existing Character conflicts, clear it in **Advanced shot inputs** before using the Cast portrait.
+
+For **Wan**, tick **Text only** to omit separate portraits. Wan text starts from the prompt. For a group, select **Wan 2.2 · Opening image** and use **Choose opening image** to supply a still showing everyone. A continuation starts at the indicated frame of an earlier take. Text guidance preserves staging instructions but cannot guarantee likeness.
+
+Use **Render → Preview corrections** on a saved edit to check which shots and continuations would change. **Test render → Submitted take** shows the historical Cast, prompt, workflow and image details.
 
 For a matching person identity in **Continuity facts**, keep the fixed appearance consistent with Cast. Put a new outfit in **Costume for this shot**. Open **Cast** to see the shots using each person. Unlock affected shots before changing their appearance or effective defaults.
 

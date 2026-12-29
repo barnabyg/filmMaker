@@ -149,6 +149,7 @@ export function selectFinalTakes(
           profile: draft.profile,
           shotId: draft.shotId,
           references: draft.references,
+          cast: draft.cast,
           loras: draft.loras,
           openingImage: usesSource(draft, continuation)
             ? draft.openingImage

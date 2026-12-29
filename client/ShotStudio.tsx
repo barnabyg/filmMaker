@@ -109,6 +109,21 @@ export function ShotStudio({
               <dl>
                 <dt>Workflow version</dt>
                 <dd>{take.profile}</dd>
+                {take.cast?.map((person) => (
+                  <Fragment key={person.memberId}>
+                    <dt>Cast</dt>
+                    <dd>
+                      {person.name} ·{" "}
+                      {person.picture !== undefined
+                        ? `Character · ${take.references?.[person.picture]?.image.name}`
+                        : take.continuation
+                          ? "Continuation"
+                          : take.openingImage
+                            ? `Opening image · ${take.openingImage.name}`
+                            : "Text only"}
+                    </dd>
+                  </Fragment>
+                ))}
                 {take.continuation && (
                   <>
                     <dt>Continuation</dt>

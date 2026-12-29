@@ -124,7 +124,7 @@ export function InputInspector({
       : active === "scene"
         ? { ...board, scenes: {} }
         : board,
-    { ...shot, profile: "", inputs: {} },
+    { ...shot, cast: undefined, profile: "", inputs: {} },
   );
   return (
     <div className="input-editor">

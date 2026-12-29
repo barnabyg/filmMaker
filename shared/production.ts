@@ -1,3 +1,4 @@
+import { resolveCast } from "./cast.ts";
 import { h3Profile } from "./h3.ts";
 import {
   h3Size,
@@ -133,14 +134,18 @@ export function effectiveInputs(board: Storyboard, shot: Shot) {
       scene.nativePreset ??
       defaults.nativePreset ??
       "default",
-    references:
+    ...resolveCast(
+      board.cast ?? [],
+      shot,
+      profile,
       shot.inputs?.references ??
-      (shot.openingImageId
-        ? [{ role: "Opening image" as const, imageId: shot.openingImageId }]
-        : undefined) ??
-      scene.references ??
-      defaults.references ??
-      [],
+        (shot.openingImageId
+          ? [{ role: "Opening image" as const, imageId: shot.openingImageId }]
+          : undefined) ??
+        scene.references ??
+        defaults.references ??
+        [],
+    ),
     loras:
       shot.inputs?.loras ??
       (shot.loraStrength !== undefined ? pair : undefined) ??

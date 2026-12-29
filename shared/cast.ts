@@ -1,3 +1,5 @@
+import { h3Profile, pictureLabel } from "./h3.ts";
+import type { Binding } from "./production.ts";
 import { canonical, visibleIdentities } from "./identity.ts";
 import type { Fact } from "./continuity.ts";
 import type { CastMember, Shot, ShotCastMember } from "./storyboard.ts";
@@ -35,8 +37,113 @@ export function castDetails(member: CastMember, link: ShotCastMember) {
   return {
     appearance: member.appearance,
     costume: link.costume || member.costume,
-    portraitId: link.portraitId ?? member.defaultPortraitId,
+    portraitId: link.textOnly
+      ? undefined
+      : (link.portraitId ?? member.defaultPortraitId),
   };
+}
+
+export interface CastInput {
+  memberId: string;
+  name: string;
+  appearance: string;
+  costume: string;
+  action?: string;
+  position?: string;
+  portraitId?: string;
+  picture?: number;
+}
+
+export function resolveCast(
+  members: CastMember[],
+  shot: Pick<Shot, "cast" | "portraitFirst">,
+  profile: string,
+  references: Binding[],
+) {
+  if (!shot.cast?.length) return { references };
+  const cast: CastInput[] = [];
+  const character = references.find((r) => r.role === "Character");
+  const setting = references.find((r) => r.role === "Setting");
+  if (setting && members.some((m) => m.portraitIds.includes(setting.imageId)))
+    return {
+      references,
+      castError:
+        "A Cast portrait cannot be a Setting. Choose a location or prop instead.",
+    };
+  for (const link of shot.cast) {
+    const member = members.find((m) => m.id === link.memberId);
+    if (!member) return { references, castError: "Choose a person in Cast." };
+    const { appearance, costume, portraitId } = castDetails(member, link);
+    const person: CastInput = {
+      memberId: member.id,
+      name: member.name,
+      appearance,
+      costume,
+      action: link.action ?? "",
+      position: link.position ?? "",
+    };
+    cast.push(person);
+    if (!portraitId) continue;
+    if (profile !== h3Profile.id)
+      return {
+        references,
+        castError: `Wan cannot use ${member.name} as a separate portrait. Choose H3 or mark ${member.name} as text only. For a shared view, supply a Wan opening image.`,
+      };
+    if (shot.cast.length > 1 && !link.principal)
+      return {
+        references,
+        castError:
+          "H3 accepts only one portrait. Choose the principal person and mark others as text only, or supply a shared Wan opening image.",
+      };
+    const index = references.findIndex((r) => r.role === "Character");
+    if (index < 0) {
+      const binding: Binding = { role: "Character", imageId: portraitId };
+      references = shot.portraitFirst
+        ? [binding, ...references]
+        : [...references, binding];
+    } else if (references[index].imageId !== portraitId)
+      return {
+        references,
+        castError:
+          "Remove the conflicting Character input in Advanced shot inputs or choose the matching Cast portrait.",
+      };
+    person.portraitId = portraitId;
+    person.picture = references.findIndex((r) => r.role === "Character");
+  }
+  if (character && !cast.some((p) => p.portraitId))
+    return {
+      references,
+      castError:
+        "Remove the Character input in Advanced shot inputs or select a matching portrait in Visible cast.",
+    };
+  return {
+    references,
+    cast,
+    derivedPortrait: !character && cast.some((p) => p.portraitId),
+  };
+}
+
+export function castPrompt(prompt: string, cast?: CastInput[]) {
+  if (!cast) return prompt;
+  const directions = cast
+    .map((p) =>
+      [
+        p.name,
+        p.picture === undefined
+          ? ""
+          : `<Subject ${p.picture + 1}> in ${pictureLabel(p.picture)}`,
+        p.appearance,
+        p.costume,
+        p.position,
+        p.action,
+      ]
+        .filter(Boolean)
+        .join(", "),
+    )
+    .join(". ");
+  const sound = prompt.indexOf("\n\noverall_soundscape:");
+  const end = sound < 0 ? prompt.length : sound;
+  return `${prompt.slice(0, end)}\n${directions}.${prompt.slice(end)}`;
 }
 
 export function castNameKey(name: string) {
