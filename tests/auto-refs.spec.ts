@@ -523,3 +523,38 @@ test("use the matching portrait among unrelated images and bind places in pictur
     expect(generator.inputs.get(image)?.equals(portrait)).toBe(true);
   }
 });
+
+test("changing camera angle reuses the chosen Cast portrait without generating another", async ({
+  page,
+  studio,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Open library").click();
+  await page
+    .getByLabel("Import reference")
+    .setInputFiles("examples/cyclist/rider.jpg");
+  await expect(button("rider.jpg")).toBeVisible();
+  await button("Close library").click();
+  await button("Cast").click();
+  await button("New member").click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Cyclist");
+  await button("rider.jpg").click();
+  await page
+    .getByLabel("Default portrait")
+    .selectOption({ label: "rider.jpg" });
+  await button("Add member").click();
+  await button("Close Cast").click();
+  studio.reply = (request) =>
+    plan(
+      request,
+      beats.map((beat, i) => ({
+        ...beat,
+        cast: [{ memberId: request.cast?.[0]?.id, principal: true }],
+        pictures: [{ ...rider, details: i ? "Reverse angle" : rider.details }],
+      })),
+    );
+  await planStation(page);
+  expect(studio.generator.submissions).toHaveLength(0);
+  await expect(page.getByLabel("Shot changes")).toContainText("rider.jpg");
+});

@@ -171,13 +171,19 @@ export function Storyboard({
   const [saveError, setSaveError] = useState("");
   const [planError, setPlanError] = useState("");
   const [proposal, setProposal] = useState<{
+    cast?: Board["cast"];
     shots: Shot[];
     brief?: Brief;
     base: Board;
     id: string;
   } | null>(null);
   const [proposedIndex, setProposedIndex] = useState(0);
-  const proposedBoard = proposal && { ...board, shots: proposal.shots };
+  const proposedBoard = proposal && {
+    ...board,
+    cast: proposal.cast ?? board.cast,
+    brief: proposal.brief ?? board.brief,
+    shots: proposal.shots,
+  };
   const reviewingBoard = editing && proposedBoard;
   const stale = !!proposal && proposal.base !== board;
   function updateProposal(id: string, changes: Partial<Shot>) {
@@ -455,19 +461,20 @@ export function Storyboard({
     setPlanError("");
     setError("");
     try {
-      const result = await api<{ shots: Shot[]; brief?: Brief }>(
-        `${endpoint}/plan`,
-        {
-          ...board,
-          planningImageIds,
-          ...(guided && {
-            guided,
-            prepareReferences,
-            allowImageGeneration: prepareReferences,
-            settings: output,
-          }),
-        },
-      );
+      const result = await api<{
+        shots: Shot[];
+        brief?: Brief;
+        cast?: Board["cast"];
+      }>(`${endpoint}/plan`, {
+        ...board,
+        planningImageIds,
+        ...(guided && {
+          guided,
+          prepareReferences,
+          allowImageGeneration: prepareReferences,
+          settings: output,
+        }),
+      });
       setProposedIndex(0);
       setProposal({ ...result, base: board, id: crypto.randomUUID() });
       navigation.navigateIfUnchanged("Storyboard");
@@ -594,14 +601,7 @@ export function Storyboard({
     }
   }
   async function acceptProposal() {
-    if (!proposal || stale) return;
-    if (
-      !(await save({
-        ...board,
-        shots: proposal.shots,
-        brief: proposal.brief ?? board.brief,
-      }))
-    )
+    if (!proposal || !proposedBoard || stale || !(await save(proposedBoard)))
       return;
     flushSync(() => {
       setProposal(null);
@@ -997,6 +997,8 @@ export function Storyboard({
               error={error}
               reviewRef={reviewRef}
               shots={proposal.shots}
+              members={proposal.cast ?? board.cast ?? []}
+              revise={(changes) => setProposal({ ...proposal, ...changes })}
               board={board}
               assets={assets}
               cut={cut}

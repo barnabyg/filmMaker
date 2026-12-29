@@ -159,6 +159,7 @@ type Replacements = Record<
   { original: string; id?: string; problem: string }
 >;
 type Outline = {
+  cast?: Storyboard["cast"];
   facts: string;
   beats: Beat[];
   replacements?: Replacements;
@@ -368,6 +369,26 @@ export async function preparePictures(
         continue;
       }
       beat.references = beat.pictures.flatMap((picture) => {
+        if (picture.role === "Character" && beat.cast?.length) {
+          const link =
+            beat.cast.find((person) => person.principal) ??
+            (beat.cast.length === 1 ? beat.cast[0] : undefined);
+          if (!link || ("textOnly" in link && link.textOnly))
+            throw new StoryboardError(
+              `Shot ${beat.shot}: choose a principal person for the Character portrait.`,
+            );
+          const member = outline.cast?.find((m) => m.id === link.memberId);
+          const id = link.portraitId ?? member?.defaultPortraitId;
+          if (id) {
+            const card = catalog.find((c) => c.assetId === id);
+            if (!card)
+              throw new StoryboardError(
+                `Shot ${beat.shot}: select the linked portrait in Create.`,
+              );
+            check(id, true);
+            return [{ role: picture.role, imageId: card.id }];
+          }
+        }
         const key = pictureKey(picture);
         const matches = catalog.filter((card) => {
           const change =

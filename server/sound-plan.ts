@@ -17,13 +17,21 @@ export const audioSchema = {
     items: {
       type: "object",
       properties: {
+        memberId: { type: ["string", "null"] },
         line: { type: "integer" },
         shot: { type: "integer" },
         speaker: { type: "string" },
         language: { type: "string" },
         offScreen: { type: "boolean" },
       },
-      required: ["line", "shot", "speaker", "language", "offScreen"],
+      required: [
+        "memberId",
+        "line",
+        "shot",
+        "speaker",
+        "language",
+        "offScreen",
+      ],
       additionalProperties: false,
     },
   },
@@ -65,6 +73,32 @@ function readDeliveries(
   });
 }
 
+function voiceAssignments(board: Storyboard) {
+  const voices = new Map<string, number>();
+  const reserved = new Set(board.cast?.map((m) => m.voice));
+  for (const line of board.brief.performances ?? []) {
+    voices.set(
+      line.memberId ?? `name:${line.speaker.toLowerCase()}`,
+      line.voice,
+    );
+    reserved.add(line.voice);
+  }
+  return (memberId: string | undefined, speaker: string) => {
+    const member = board.cast?.find((m) => m.id === memberId);
+    if (memberId !== undefined && !member)
+      throw new StoryboardError("Unknown cast member ID for speaker.");
+    const key = memberId ?? `name:${speaker.toLowerCase()}`;
+    let voice = voices.get(key) ?? member?.voice;
+    if (!voice) {
+      voice = 1;
+      while (reserved.has(voice)) voice++;
+    }
+    voices.set(key, voice);
+    reserved.add(voice);
+    return voice;
+  };
+}
+
 // Plan shots has no timed beats. Bind each delivery to the selected shot
 // and use the original quote for both the editable dialogue and H3 prompt.
 export function assignShotSpeech(
@@ -73,7 +107,7 @@ export function assignShotSpeech(
   shots: { profile: string; prompt: unknown; dialogue: string; id?: string }[],
   board: Storyboard,
 ) {
-  const voices = new Map<string, number>();
+  const assignVoice = voiceAssignments(board);
   const assigned = shots.map(() => ({
     texts: [] as string[],
     cues: [] as string[],
@@ -90,9 +124,7 @@ export function assignShotSpeech(
     const language: string = line.language ?? delivery.language.trim();
     if (/[<>\r\n]/.test(speaker) || /[[\]<>\r\n]/.test(language))
       throw new StoryboardError("Use plain speaker and language names.");
-    const key = speaker.toLowerCase();
-    const voice = voices.get(key) ?? voices.size + 1;
-    voices.set(key, voice);
+    const voice = assignVoice(delivery.memberId ?? undefined, speaker);
     assigned[index].texts.push(line.text);
     assigned[index].cues.push(
       `${speaker} (S${voice})${delivery.offScreen ? " off-screen" : ""} says <d>[${language}] ${line.text}</d>`,
@@ -162,7 +194,7 @@ export function planSound(
       );
   }
   if (!lines.length) return;
-  const voices = new Map<string, number>();
+  const assignVoice = voiceAssignments(board);
   let cursor = 0;
   for (const { line, delivery } of readDeliveries(
     lines,
@@ -176,9 +208,11 @@ export function planSound(
     const language =
       line.language ?? retained?.language ?? delivery.language.trim();
     const offScreen = retained?.offScreen ?? delivery.offScreen;
-    const name = speaker.toLowerCase();
-    const voice = voices.get(name) ?? voices.size + 1;
-    voices.set(name, voice);
+    const memberId =
+      retained && retained.speaker === speaker
+        ? retained.memberId
+        : (delivery.memberId ?? undefined);
+    const voice = assignVoice(memberId, speaker);
     const prior = board.shots.findIndex((s) => s.id === old?.shotId);
     if (board.shots[prior]?.locked) {
       if (
@@ -221,6 +255,7 @@ export function planSound(
       beat.speech ??= [];
       beat.speech.push({
         text: line.text,
+        memberId,
         speaker,
         language,
         offScreen,

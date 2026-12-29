@@ -10,6 +10,7 @@ import { footage, numberedTake } from "./footage.ts";
 import { playFilm } from "./cyclist.ts";
 
 type Request = {
+  cast?: { id: string; portraitIds: string[] }[];
   stage: string;
   beats: { action: string; profile: string; duration: number }[];
 };
@@ -834,4 +835,90 @@ test("a line that fits the generated take but exceeds every visible interval sto
       .filter({ hasText: /Line 1.*I brought.*5\.45 s.*5 s.*visible/i }),
   ).toBeVisible();
   expect(studio.generator.submissions).toEqual([]);
+});
+
+test("timed cast keeps the returning voice separate from the cutaway", async ({
+  page,
+  studio,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Cast").click();
+  await button("New member").click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Courier");
+  await page.getByLabel("Voice number").fill("7");
+  await button("signal-box.jpg").click();
+  await button("Add member").click();
+  await button("Close Cast").click();
+  await page.getByLabel("Project workflow").selectOption("");
+  await button("Plan from a brief").click();
+  await page.getByText("Planning options", { exact: true }).click();
+  await page
+    .getByLabel("Scenario")
+    .fill(
+      "A courier tells a watchmaker “Yours,” then “Take it.” Cut away. The watchmaker replies off screen in French, “Merci !”",
+    );
+  let bad = true;
+  studio.reply = (request) => {
+    const result = propose(request);
+    if (!result.beats) return result;
+    const courier = request.cast?.[0];
+    return {
+      ...result,
+      additions: [
+        {
+          id: "maker",
+          name: "Watchmaker",
+          appearance: "Blue eyes",
+          costume: "Apron",
+        },
+      ],
+      deliveries: deliveries.map((d) => ({
+        ...d,
+        memberId: d.line === 3 ? "maker" : courier?.id,
+      })),
+      beats: result.beats.map((b, i) => ({
+        ...b,
+        cast:
+          i === 1
+            ? [
+                {
+                  memberId: bad ? "foreign" : courier?.id,
+                  portraitId: courier?.portraitIds[0],
+                  textOnly: true,
+                  action: "Gives box",
+                },
+                { memberId: "maker", action: "Receives box" },
+              ]
+            : [],
+      })),
+    };
+  };
+  await button("Plan timed beats").click();
+  await expect(page.getByRole("alert")).toContainText("Unknown cast member");
+  bad = false;
+  await button("Plan timed beats").click();
+  const changes = page.getByLabel("Shot changes");
+  await expect(changes).toContainText("Courier (S7)");
+  await expect(changes).toContainText("Receives box");
+  await expect(changes).toContainText("Portrait choice · signal-box.jpg");
+  await expect(changes).toContainText("Linked speaker · Watchmaker");
+  await button("Use this plan").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await page.reload();
+  await button("Storyboard").click();
+  await page.getByRole("button", { name: /^2\. hands over/i }).click();
+  await expect(
+    page.getByLabel("Courier portrait").locator("option:checked"),
+  ).toHaveText("signal-box.jpg");
+  await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
+    /Courier \(S7\).*Yours,.*Courier \(S7\).*Take it\./,
+  );
+  await page.getByRole("button", { name: /^3\. leaves/i }).click();
+  await expect(page.getByLabel("Show Watchmaker")).not.toBeChecked();
+  await expect(
+    page.getByLabel(/Off-screen speaker · Merci/).locator("option:checked"),
+  ).toHaveText("Watchmaker");
 });

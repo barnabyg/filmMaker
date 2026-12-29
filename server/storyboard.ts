@@ -292,7 +292,7 @@ function parseCastLinks(raw: unknown) {
     };
   });
 }
-function parseCast(raw: unknown) {
+export function parseCast(raw: unknown) {
   if (raw === undefined) return;
   if (!Array.isArray(raw))
     throw new StoryboardError("Expected a list of cast members.");

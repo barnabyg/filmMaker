@@ -27,6 +27,7 @@ export const beats = [
 }));
 
 type Request = {
+  cast?: { id: string }[];
   stage: string;
   protectDiscovery?: boolean;
   prompts?: { shot: number; prompt?: string; required?: string }[];

@@ -1,3 +1,5 @@
+import { castIssue } from "../shared/cast.ts";
+import { ShotCast } from "./ShotCast.tsx";
 import { scenarioLines, scenarioLimit } from "../shared/dialogue.ts";
 import {
   ShotReferences,
@@ -305,6 +307,8 @@ function PromptValue({ label, text }: { label: string; text: string }) {
 
 export function PlanReview({
   shots,
+  members,
+  revise,
   board,
   assets,
   cut,
@@ -321,6 +325,10 @@ export function PlanReview({
   discard,
 }: ReviewContext & {
   shots: Shot[];
+  members: NonNullable<Storyboard["cast"]>;
+  revise: (
+    changes: Partial<Pick<Storyboard, "shots" | "cast" | "brief">>,
+  ) => void;
   board: Storyboard;
   assets: ReturnType<typeof useProjectImages>;
   reviewRef: React.RefObject<HTMLElement | null>;
@@ -352,17 +360,39 @@ export function PlanReview({
     setExpanded(ids);
     panel.current?.scrollIntoView({ block: "nearest" });
   }
-  const { proposals, promptIds, removed } = comparePlan(board, shots, {
-    cut,
-    output,
-    takes,
-  });
+  const proposed = { ...board, shots, cast: members, brief };
+  const problem = castIssue(members);
+  function match(id: string, target: string) {
+    if (!target) return;
+    revise({
+      cast: members.filter((m) => m.id !== id),
+      shots: shots.map((s) => ({
+        ...s,
+        cast: s.cast?.map((l) =>
+          l.memberId === id ? { ...l, memberId: target } : l,
+        ),
+      })),
+      brief: {
+        ...brief,
+        performances: brief.performances?.map((p) =>
+          p.memberId === id ? { ...p, memberId: target } : p,
+        ),
+      },
+    });
+  }
   const images = new Map(assets.images.map((image) => [image.id, image]));
-  const proposed = { ...board, shots };
   const usage = referenceUsage(proposed);
   const unused = planningImages(board, assets.images).filter(
     (asset) => !usage.has(asset.id),
   );
+  const name = (id: string) =>
+    board.library?.[id]?.name || images.get(id)?.name;
+  const { proposals, promptIds, removed } = comparePlan(board, proposed, {
+    cut,
+    output,
+    takes,
+    referenceName: name,
+  });
   const targets = proposals.flatMap(({ s }, i) =>
     s.locked
       ? []
@@ -370,8 +400,6 @@ export function PlanReview({
   );
   const [target, setTarget] = useState(0);
   const choice = targets[target] ?? targets[0];
-  const name = (id: string) =>
-    board.library?.[id]?.name || images.get(id)?.name;
   function references(label: string, shot: ReviewShot) {
     const bindings = shot.references;
     return (
@@ -446,7 +474,9 @@ export function PlanReview({
           type="button"
           className="primary"
           onClick={apply}
-          disabled={stale || proposals.some((p) => !!shotIssue(p.s))}
+          disabled={
+            !!problem || stale || proposals.some((p) => !!shotIssue(p.s))
+          }
         >
           Use this plan
         </button>
@@ -512,6 +542,62 @@ export function PlanReview({
               ),
             )}
           </section>
+        )}
+        {members
+          .filter((m) => !board.cast?.some((old) => old.id === m.id))
+          .map((m) => (
+            <fieldset key={m.id} className="shot-fields">
+              <legend>Proposed cast addition · {m.name}</legend>
+              <small>
+                {[m.appearance, m.costume].filter(Boolean).join(" · ")}
+              </small>
+              <label>
+                New cast name
+                <input
+                  maxLength={255}
+                  value={m.name}
+                  onChange={(e) =>
+                    revise({
+                      cast: members.map((other) =>
+                        other === m ? { ...m, name: e.target.value } : other,
+                      ),
+                    })
+                  }
+                />
+              </label>
+              {members.length > 1 && (
+                <label>
+                  Match {m.name}
+                  <select
+                    aria-label={`Match ${m.name}`}
+                    value=""
+                    onChange={(e) => match(m.id, e.target.value)}
+                  >
+                    <option value="">Keep as new person</option>
+                    {members
+                      .filter((other) => other !== m)
+                      .map((other) => (
+                        <option
+                          key={other.id}
+                          value={other.id}
+                          disabled={shots.some(
+                            (s) =>
+                              s.cast?.some((l) => l.memberId === other.id) &&
+                              s.cast.some((l) => l.memberId === m.id),
+                          )}
+                        >
+                          {other.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+            </fieldset>
+          ))}
+        {problem && (
+          <p role="alert">
+            {problem} Match an existing person or rename the addition.
+          </p>
         )}
         <ol>
           {proposals.map((proposal, i) => {
@@ -640,6 +726,16 @@ export function PlanReview({
                     </button>
                     {editing === s.id && (
                       <div className="shot-fields">
+                        {!!members.length && (
+                          <ShotCast
+                            members={members}
+                            shot={s}
+                            update={(changes) => update(s.id, changes)}
+                            referenceName={name}
+                            brief={brief}
+                            updateBrief={(next) => revise({ brief: next })}
+                          />
+                        )}
                         <label>
                           Shot {i + 1} duration (seconds)
                           <input
