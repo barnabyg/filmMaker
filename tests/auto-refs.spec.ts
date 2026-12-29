@@ -495,8 +495,8 @@ test("use the matching portrait among unrelated images and bind places in pictur
       /Harbour in <Picture 1>.*Cyclist in <Picture 2>/s,
     );
     await expect(
-      page.getByText("Setting · Harbour", { exact: true }),
-    ).toBeVisible();
+      page.getByRole("button", { name: "Choose setting for shot 2" }),
+    ).toContainText(/Setting · Harbour · [a-f0-9]{8}$/);
     await button("Open library").click();
     await expect(page.getByLabel("Persistent details")).toHaveValue(
       harbour.details,
