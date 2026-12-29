@@ -1,7 +1,13 @@
-import type { Performance } from "./storyboard.ts";
+import type { Performance, UntimedPerformance } from "./storyboard.ts";
 
-export function cue(line: Omit<Performance, "shotId">) {
-  return `${line.speaker} (S${line.voice})${line.offScreen ? " off-screen" : ""} speaks from ${line.start} to ${line.end} seconds: <d>[${line.language}] ${line.text}</d>`;
+export function cue(
+  line: Omit<Performance, "shotId"> | Omit<UntimedPerformance, "shotId">,
+) {
+  const delivery =
+    "untimed" in line
+      ? "says"
+      : `speaks from ${line.start} to ${line.end} seconds:`;
+  return `${line.speaker} (S${line.voice})${line.offScreen ? " off-screen" : ""} ${delivery} <d>[${line.language}] ${line.text}</d>`;
 }
 
 // Allow two former 12,000-character fields plus quotation marks and escaping.

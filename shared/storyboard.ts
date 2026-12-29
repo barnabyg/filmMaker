@@ -1,3 +1,4 @@
+import type { VoiceReference } from "./voice-reference.ts";
 import type { FilmPreset, H3Resolution } from "./native.ts";
 import type { Fact } from "./continuity.ts";
 import type { ProductionSettings, ReferenceCard } from "./production.ts";
@@ -78,8 +79,11 @@ export interface Performance {
   end: number;
   shotId: string;
 }
+export type UntimedPerformance = Omit<Performance, "start" | "end"> & {
+  untimed: true;
+};
 export interface Brief {
-  performances?: Performance[];
+  performances?: (Performance | UntimedPerformance)[];
   scenario: string;
   runtime: number;
   runtimeEdited?: boolean;
@@ -91,6 +95,7 @@ export interface CastMember {
   appearance: string;
   costume: string;
   voice?: number;
+  voiceReference?: VoiceReference;
   portraitIds: string[];
   defaultPortraitId?: string;
 }

@@ -210,7 +210,9 @@ export async function assessAudio(
     }
     const whole = measure(pcm, start, end);
     const lines =
-      board.brief.performances?.filter((line) => line.shotId === shot.id) ?? [];
+      board.brief.performances
+        ?.filter((line) => "start" in line)
+        .filter((line) => line.shotId === shot.id) ?? [];
     if (i && perspectiveChange(board.shots[i - 1], shot)) voices.clear();
     if (intentionalSilence(shot))
       record(

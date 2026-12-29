@@ -1,3 +1,5 @@
+import { voiceInputs } from "../shared/voice-reference.ts";
+import { projectVoice } from "./voices.ts";
 import { existsSync } from "node:fs";
 import { castIssue, castIdentityIssue, castDetails } from "../shared/cast.ts";
 import { imagePath, projectImages } from "./assets.ts";
@@ -22,6 +24,7 @@ import {
   shotIssue,
   type Brief,
   type Performance,
+  type UntimedPerformance,
   type Shot,
   type ShotCastMember,
   type CastMember,
@@ -96,19 +99,16 @@ function textField(value: unknown, name: string, limit = 12000) {
     );
   return value;
 }
-function parsePerformance(value: unknown): Performance {
+function parsePerformance(value: unknown): Performance | UntimedPerformance {
   const p = record(value);
   if (
     typeof p.offScreen !== "boolean" ||
     typeof p.voice !== "number" ||
     !Number.isSafeInteger(p.voice) ||
-    p.voice < 1 ||
-    typeof p.start !== "number" ||
-    typeof p.end !== "number" ||
-    !(p.start >= 0 && p.end > p.start && p.end <= 15)
+    p.voice < 1
   )
     throw new StoryboardError("Invalid dialogue timing or voice.");
-  return {
+  const line = {
     memberId:
       p.memberId === undefined
         ? undefined
@@ -119,9 +119,16 @@ function parsePerformance(value: unknown): Performance {
     shotId: textField(p.shotId, "shot"),
     voice: p.voice,
     offScreen: p.offScreen,
-    start: p.start,
-    end: p.end,
   };
+  if (p.untimed === true && p.start === undefined && p.end === undefined)
+    return { ...line, untimed: true };
+  if (
+    typeof p.start !== "number" ||
+    typeof p.end !== "number" ||
+    !(p.start >= 0 && p.end > p.start && p.end <= 15)
+  )
+    throw new StoryboardError("Invalid dialogue timing or voice.");
+  return { ...line, start: p.start, end: p.end };
 }
 export function parseBrief(value: unknown): Brief {
   const b = record(value);
@@ -303,7 +310,7 @@ function parseCastLinks(raw: unknown, locked: boolean) {
     };
   });
 }
-export function parseCast(raw: unknown) {
+export function parseCast(raw: unknown, projectId?: string) {
   if (raw === undefined) return;
   if (!Array.isArray(raw))
     throw new StoryboardError("Expected a list of cast members.");
@@ -311,6 +318,15 @@ export function parseCast(raw: unknown) {
     const m = record(value);
     if (m.voice !== undefined && typeof m.voice !== "number")
       throw new StoryboardError("Invalid voice number.");
+    let voiceReference: CastMember["voiceReference"];
+    if (m.voiceReference !== undefined) {
+      const id = textField(record(m.voiceReference).id, "voice reference", 64);
+      voiceReference = projectId ? projectVoice(projectId, id) : undefined;
+      if (!voiceReference)
+        throw new StoryboardError(
+          "Choose a voice reference from this project.",
+        );
+    }
     if (!Array.isArray(m.portraitIds))
       throw new StoryboardError("Choose portraits from the library.");
     return {
@@ -319,6 +335,7 @@ export function parseCast(raw: unknown) {
       appearance: textField(m.appearance, "fixed appearance"),
       costume: textField(m.costume, "costume"),
       voice: m.voice,
+      voiceReference,
       portraitIds: m.portraitIds.map((id) => textField(id, "portrait ID", 64)),
       defaultPortraitId:
         m.defaultPortraitId === undefined
@@ -356,7 +373,10 @@ export function validateCastLinks(
       );
   }
 }
-export function parseBoard(data: Record<string, unknown>): Storyboard {
+export function parseBoard(
+  data: Record<string, unknown>,
+  projectId: string,
+): Storyboard {
   if (
     !Number.isSafeInteger(data.revision) ||
     !Array.isArray(data.shots) ||
@@ -400,7 +420,7 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
   });
   if (new Set(shots.map((s) => s.id)).size !== shots.length)
     throw new StoryboardError("Shot identities must be unique");
-  const cast = parseCast(data.cast);
+  const cast = parseCast(data.cast, projectId);
   const brief = parseBrief(data.brief);
   const members = new Map(cast?.map((m) => [m.id, m]));
   const states = shots.some((s) => s.cast?.length && s.state)
@@ -461,13 +481,14 @@ function lockedCast(board: Storyboard, shot: Shot) {
       ];
     }) ?? [],
     speakers?.some(Boolean) ? speakers : [],
+    voiceInputs(effectiveInputs(board, shot).voices),
   ]);
 }
 export function saveStoryboard(
   projectId: string,
   data: Record<string, unknown>,
 ): Storyboard {
-  const board = parseBoard(data);
+  const board = parseBoard(data, projectId);
   const current = readStoryboard(projectId);
   if (current.revision !== board.revision)
     throw new StoryboardConflict(

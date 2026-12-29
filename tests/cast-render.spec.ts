@@ -1,6 +1,7 @@
 import { readFile, rename } from "node:fs/promises";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { blankShot } from "../shared/storyboard.ts";
+import { recording } from "./recording.ts";
+import { blankShot, type Performance } from "../shared/storyboard.ts";
 import { startGenerator } from "./generator.ts";
 import {
   startStudio,
@@ -9,7 +10,12 @@ import {
 } from "./studio.ts";
 import { footage } from "./footage.ts";
 
-async function setup(page: Page, info: TestInfo, names = ["Alice", "Bob"]) {
+async function setup(
+  page: Page,
+  info: TestInfo,
+  names = ["Alice", "Bob"],
+  portraitCount = names.length,
+) {
   const generator = await startGenerator(
     info.outputPath("backend"),
     false,
@@ -48,22 +54,85 @@ async function setup(page: Page, info: TestInfo, names = ["Alice", "Bob"]) {
       name,
       appearance: i ? "Grey hair" : "Brown eyes",
       costume: "Coat",
-      portraitIds: [images[i].id],
-      defaultPortraitId: images[i].id,
+      portraitIds: i < portraitCount ? [images[i].id] : [],
+      defaultPortraitId: i < portraitCount ? images[i].id : undefined,
     }));
     const board = await (
       await page.request.get(`${endpoint}/storyboard`)
     ).json();
-    async function open(shots: object[]) {
+    async function open(shots: object[], performances?: Performance[]) {
       await expect(
         await page.request.post(`${endpoint}/storyboard`, {
-          data: { ...board, cast, shots },
+          data: {
+            ...board,
+            brief: {
+              ...board.brief,
+              scenario:
+                performances?.map((p) => JSON.stringify(p.text)).join("\n") ??
+                board.brief.scenario,
+              performances,
+            },
+            cast,
+            shots,
+          },
         }),
       ).toBeOK();
       await page.reload();
       await button("Storyboard").click();
     }
-    return { generator, images, button, open, endpoint, stop };
+    async function voiceScene(linked = true, secondCue = false) {
+      const file = recording("mp3");
+      const response = await page.request.post(
+        `${endpoint}/voices?name=sample.mp3`,
+        { data: file.buffer },
+      );
+      await expect(response).toBeOK();
+      const asset = await response.json();
+      Object.assign(cast[0], {
+        portraitIds: [],
+        defaultPortraitId: undefined,
+        voiceReference: asset,
+      });
+      const shot = {
+        ...blankShot(),
+        profile: "h3-ref2va@1",
+        duration: 5,
+        dialogue: "Wait!",
+        prompt:
+          "Hold on the station.\n[Shot 1] Alice (S2) off-screen speaks from 1 to 2 seconds: <d>[English] Wait!</d>",
+        inputs: { references: [{ role: "Setting", imageId: images[2].id }] },
+      };
+      const line = {
+        shotId: shot.id,
+        speaker: "Alice",
+        voice: 2,
+        memberId: linked ? "Alice" : undefined,
+        language: "English",
+        text: "Wait!",
+        start: 1,
+        end: 2,
+        offScreen: true,
+      };
+      const lines = [line];
+      if (secondCue) {
+        shot.prompt +=
+          " Alice (S3) off-screen speaks from 3 to 4 seconds: <d>[English] Stop!</d>";
+        shot.dialogue += "\nStop!";
+        lines.push({ ...line, text: "Stop!", voice: 3, start: 3, end: 4 });
+      }
+      await open([shot], lines);
+      return { file, asset, shot };
+    }
+    return {
+      generator,
+      images,
+      button,
+      open,
+      endpoint,
+      stop,
+      voiceScene,
+      cast,
+    };
   } catch (error) {
     await stop();
     throw error;
@@ -435,3 +504,438 @@ test("A missing Cast portrait blocks the entire film before any submission", asy
     await stop();
   }
 });
+
+test("H3 stages a voice reference once for repeated lines and saves the visible speaker's take", async ({
+  page,
+}, info) => {
+  const { generator, open, endpoint, button, stop } = await setup(page, info);
+  try {
+    generator.outputOverrides.set(1, footage("blue", 5, true));
+    const script =
+      "Pan left. Host (S2) speaks from 1 to 2 seconds: <d>[French] Salut.</d> Host (S2) speaks from 3 to 4 seconds: <d>[French] Viens.</d>";
+    const shot = {
+      ...blankShot(),
+      profile: "h3-ref2va@1",
+      duration: 5,
+      dialogue: "Salut.\nViens.",
+      prompt:
+        "subject_definitions:\n<Subject 1> is the host in <Picture 1>.\n\nsummary: [reference generation] Greetings.\n\nretention_analysis:\n<Subject 1>: fully_preserved - face.\n\ndetailed_description:\n[Shot 1] " +
+        script +
+        "\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: None.",
+      cast: [{ memberId: "Alice" }],
+    };
+    await open(
+      [shot],
+      ["Salut.", "Viens."].map((text, i) => ({
+        text,
+        memberId: "Alice",
+        speaker: "Host",
+        voice: 2,
+        offScreen: false,
+        shotId: shot.id,
+        start: 1 + i * 2,
+        end: 2 + i * 2,
+        language: "French",
+      })),
+    );
+    await button("Cast").click();
+    await button("Edit Alice").click();
+    const file = recording("wav");
+    await page
+      .getByLabel("Upload voice reference for Alice")
+      .setInputFiles(file);
+    await expect(page.getByRole("dialog")).toContainText("sample.wav");
+    await button("Apply changes").click();
+    await button("Close Cast").click();
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    await expect(
+      page.getByText("Alice · S2 · <Audio 1> · sample.wav"),
+    ).toBeVisible();
+    await button("Render").click();
+    await expect(button("Render final now")).toBeEnabled();
+    await button("Render final now").click();
+    await button("Review & export").click();
+    await expect(page.getByLabel("Film player")).toBeVisible({
+      timeout: 60000,
+    });
+    const player = page.getByLabel("Film player");
+    await player.evaluate(async (video: HTMLVideoElement) => {
+      await video.play();
+    });
+    await expect
+      .poll(() =>
+        player.evaluate((video: HTMLVideoElement) => video.currentTime),
+      )
+      .toBeGreaterThan(0);
+    const graph = generator.submissions[0];
+    const h3 = Object.values(graph).find(
+      (n) => n.class_type === "MiniMaxH3ReferenceToVideo",
+    )?.inputs;
+    if (!h3) throw Error("H3 conditioning missing");
+    expect(
+      Object.values(graph).filter((n) => n.class_type === "LoadAudio"),
+    ).toHaveLength(1);
+    const [loader] = h3["ref_audios.ref_audio_0"] as string[];
+    expect(
+      generator.inputs
+        .get(String(graph[loader].inputs.audio))
+        ?.equals(file.buffer),
+    ).toBe(true);
+    const [vae] = h3.audio_vae as string[];
+    expect(graph[vae].inputs.vae_name).toContain("audio_vae");
+    for (const text of [
+      "<Audio 1> is the voice-timbre reference for <Subject 1> (S2)",
+      "[reference generation + audio reference]",
+      "<Audio 1>: reference -",
+      script,
+      "Waves.",
+      "non_diegetic_music: None.",
+    ])
+      expect(h3.prompt).toContain(text);
+    const [take] = await (await page.request.get(`${endpoint}/takes`)).json();
+    expect(take.voices).toMatchObject([
+      {
+        memberId: "Alice",
+        voice: 2,
+        asset: {
+          name: "sample.wav",
+          sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+        },
+      },
+    ]);
+    expect(take.prompt).toBe(h3.prompt);
+    await openStandaloneTestRender(page);
+    await button("Take 1 · ready").click();
+    await expect(page.getByLabel("Take monitor")).toContainText(
+      `Alice · S2 · <Audio 1> · sample.wav · ${take.voices[0].asset.sha256.slice(0, 12)}`,
+    );
+  } finally {
+    await stop();
+  }
+});
+
+test("an off-screen voice reference needs a linked line and no portrait", async ({
+  page,
+}, info) => {
+  const { generator, button, voiceScene, stop } = await setup(page, info);
+  try {
+    generator.outputOverrides.set(1, footage("blue", 5, true));
+    const { file, shot } = await voiceScene(false);
+    await expect(page.getByText("Unlinked · S2 · Wait!")).toBeVisible();
+    await expect(page.getByText(/<Audio 1>/)).toHaveCount(0);
+    await page.getByLabel(/Off-screen speaker · Wait!/).selectOption("Alice");
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    await generateFilm(page);
+    await button("Review & export").click();
+    await expect(page.getByLabel("Film player")).toBeVisible({
+      timeout: 60000,
+    });
+    const graph = generator.submissions[0];
+    const h3 = Object.values(graph).find(
+      (n) => n.class_type === "MiniMaxH3ReferenceToVideo",
+    )?.inputs;
+    if (!h3) throw Error("H3 conditioning missing");
+    const [loader] = h3["ref_audios.ref_audio_0"] as string[];
+    expect(
+      generator.inputs
+        .get(String(graph[loader].inputs.audio))
+        ?.equals(file.buffer),
+    ).toBe(true);
+    expect(
+      Object.values(graph).filter((n) => n.class_type === "LoadImage"),
+    ).toHaveLength(1);
+    expect(h3.prompt).toContain(shot.prompt);
+    expect(h3.prompt).toContain(
+      "<Audio 1> is the voice-timbre reference for off-screen Alice (S2)",
+    );
+    expect(h3.prompt).not.toContain("<Subject");
+  } finally {
+    await stop();
+  }
+});
+
+test("voice reference preflight identifies missing recordings and incompatible ComfyUI inputs", async ({
+  page,
+}, info) => {
+  const { generator, button, voiceScene, stop } = await setup(page, info);
+  try {
+    const { asset } = await voiceScene();
+    const project = new URL(page.url()).searchParams.get("project");
+    if (!project) throw Error("No project");
+    const path = info.outputPath(
+      "library",
+      project,
+      "voices",
+      `${asset.id}.mp3`,
+    );
+    await rename(path, `${path}.missing`);
+    const check = page.getByLabel("Workflow check", { exact: true });
+    await button("Check storyboard").click();
+    await expect(check).toContainText(/Shot 1: .*Alice.*sample\.mp3.*replace/i);
+    await rename(`${path}.missing`, path);
+    generator.faults.audioSlots = 0;
+    await button("Check storyboard").click();
+    await expect(check).toContainText(/Shot 1: .*Alice.*ComfyUI.*remove/i);
+    await button("Render").click();
+    await expect(button("Render final now")).toBeDisabled();
+    expect(generator.submissions).toHaveLength(0);
+  } finally {
+    await stop();
+  }
+});
+
+test("voice reference requires a consistent cue for a linked speaker", async ({
+  page,
+}, info) => {
+  const { generator, button, voiceScene, stop } = await setup(page, info);
+  try {
+    await voiceScene(true, true);
+    await button("Check storyboard").click();
+    await expect(
+      page.getByLabel("Workflow check", { exact: true }),
+    ).toContainText(/Shot 1: .*Alice.*S2.*S3.*relink/i);
+    expect(generator.submissions).toHaveLength(0);
+  } finally {
+    await stop();
+  }
+});
+
+test("Unlinked speech keeps the legacy H3 graph without audio conditioning support", async ({
+  page,
+}, info) => {
+  const { generator, button, voiceScene, stop } = await setup(page, info);
+  try {
+    generator.faults.audioSlots = 0;
+    generator.faults.missingNode = "LoadAudio";
+    generator.outputOverrides.set(1, footage("blue", 5, true));
+    const { shot } = await voiceScene(false);
+    await generateFilm(page);
+    await button("Review & export").click();
+    await expect(page.getByLabel("Film player")).toBeVisible({
+      timeout: 60000,
+    });
+    const nodes = Object.values(generator.submissions[0]);
+    expect(nodes.some((n) => n.class_type === "LoadAudio")).toBe(false);
+    const h3 = nodes.find(
+      (n) => n.class_type === "MiniMaxH3ReferenceToVideo",
+    )?.inputs;
+    expect(h3?.prompt).toBe(shot.prompt);
+    expect(Object.keys(h3 ?? {}).some((k) => k.startsWith("ref_audios"))).toBe(
+      false,
+    );
+    expect(generator.uploads).toHaveLength(1);
+  } finally {
+    await stop();
+  }
+});
+
+async function conversation(
+  page: Page,
+  scene: Awaited<ReturnType<typeof setup>>,
+  variant: "fourth" | "conflict" | "normal" = "normal",
+) {
+  const files = [];
+  const assets = [];
+  for (const [i, member] of scene.cast
+    .slice(0, variant === "fourth" ? 4 : 3)
+    .entries()) {
+    const file = recording("wav", 1, 330 + i * 110);
+    files.push(file.buffer);
+    const res = await page.request.post(
+      `${scene.endpoint}/voices?name=${member.name}.wav`,
+      { data: file.buffer },
+    );
+    await expect(res).toBeOK();
+    const voiceReference = await res.json();
+    assets.push(voiceReference);
+    Object.assign(member, { voiceReference });
+  }
+  const mixed = {
+    ...blankShot(),
+    profile: "h3-ref2va@1",
+    duration: 5,
+    cast: [{ memberId: "Alice" }, { memberId: "Bob" }],
+    dialogue: "Go!\nWait!",
+    prompt:
+      "Pan.\n[Shot 1] Dee (S1) off-screen speaks from 1 to 2 seconds: <d>[English] Go!</d> Bob (S2) speaks from 2 to 3 seconds: <d>[English] Wait!</d>",
+  };
+  const full = {
+    ...mixed,
+    id: blankShot().id,
+    dialogue: "Where?\nHere.\nSure?\nYes.",
+    prompt:
+      "Hold.\n[Shot 1] Alice (S3) speaks from 0 to 1 seconds: <d>[English] Where?</d> Bob (S2) speaks from 1 to 2 seconds: <d>[English] Here.</d> Alice (S3) speaks from 2 to 3 seconds: <d>[English] Sure?</d> Carla (S4) off-screen speaks from 3 to 4 seconds: <d>[English] Yes.</d>",
+  };
+  function line(
+    shotId: string,
+    speaker: string,
+    voice: number,
+    text: string,
+    start: number,
+    offScreen = false,
+  ) {
+    return {
+      shotId,
+      speaker,
+      memberId: speaker,
+      voice,
+      text,
+      start,
+      end: start + 1,
+      offScreen,
+      language: "English",
+    };
+  }
+  const lines = [
+    line(mixed.id, "Dee", 1, "Go!", 1, true),
+    line(mixed.id, "Bob", 2, "Wait!", 2),
+    line(full.id, "Alice", 3, "Where?", 0),
+    line(full.id, "Bob", 2, "Here.", 1),
+    line(full.id, "Alice", 3, "Sure?", 2),
+    line(full.id, "Carla", 4, "Yes.", 3, true),
+  ];
+  if (variant === "conflict") {
+    lines[5].voice = 2;
+    full.prompt = full.prompt.replace("Carla (S4)", "Carla (S2)");
+  }
+  if (variant === "fourth") {
+    lines[4] = line(full.id, "Dee", 1, "Sure?", 2, true);
+    full.prompt = full.prompt.replace(
+      "Alice (S3) speaks from 2",
+      "Dee (S1) off-screen speaks from 2",
+    );
+  }
+  // Cast order must not determine audio slots.
+  scene.cast.reverse();
+  await scene.open([mixed, full], lines);
+  return { files, mixed, full, assets };
+}
+
+test("H3 conversation keeps dialogue order across mixed recordings and reversed portraits", async ({
+  page,
+}, info) => {
+  const scene = await setup(page, info, ["Alice", "Bob", "Carla", "Dee"], 2);
+  const { button, generator } = scene;
+  try {
+    const { files, mixed, full } = await conversation(page, scene);
+    await expect(page.getByText("Dee · S1 · No voice reference")).toBeVisible();
+    await expect(
+      page.getByText("Bob · S2 · <Audio 1> · Bob.wav"),
+    ).toBeVisible();
+    await page.getByLabel("Speaker · Wait!").selectOption("Alice");
+    await expect(
+      page.getByText("Alice · S2 · <Audio 1> · Alice.wav"),
+    ).toBeVisible();
+    await page.getByLabel("Speaker · Wait!").selectOption("Bob");
+    await page.getByRole("button", { name: /^2\. Hold/ }).click();
+    await button("Reverse input order").click();
+    await expect(
+      page.getByText("Alice · S3 · <Audio 1> · Alice.wav"),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Bob · S2 · <Audio 2> · Bob.wav"),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Carla · S4 · <Audio 3> · Carla.wav"),
+    ).toBeVisible();
+    const clip = footage("blue", 5, true);
+    for (const i of [1, 2]) generator.outputOverrides.set(i, clip);
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    await generateFilm(page);
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 60000 })
+      .toBe(2);
+    for (const [i, graph] of generator.submissions.entries()) {
+      const nodes = Object.values(graph);
+      const h3 = nodes.find(
+        (n) => n.class_type === "MiniMaxH3ReferenceToVideo",
+      )?.inputs;
+      if (!h3) throw Error("Missing H3");
+      const audio = i ? files : [files[1]];
+      for (const [slot, portrait] of (i ? [1, 0] : [0, 1]).entries()) {
+        const [loader] = h3[`ref_images.ref_image_${slot}`] as string[];
+        expect(
+          generator.inputs
+            .get(String(graph[loader].inputs.image))
+            ?.equals(scene.images[portrait].data),
+        ).toBe(true);
+      }
+      expect(nodes.filter((n) => n.class_type === "LoadAudio")).toHaveLength(
+        audio.length,
+      );
+      expect(nodes.filter((n) => n.class_type === "LoadImage")).toHaveLength(2);
+      for (const [slot, file] of audio.entries()) {
+        const [loader] = h3[`ref_audios.ref_audio_${slot}`] as string[];
+        expect(
+          generator.inputs
+            .get(String(graph[loader].inputs.audio))
+            ?.equals(file),
+        ).toBe(true);
+      }
+      expect(h3.prompt).toContain(i ? full.prompt : mixed.prompt);
+      expect(h3.prompt).toContain(
+        `<Audio 1> is the voice-timbre reference for <Subject 2> (S${i ? 3 : 2})`,
+      );
+      if (i) {
+        expect(h3.prompt).toContain(
+          "<Audio 2> is the voice-timbre reference for <Subject 1> (S2)",
+        );
+        expect(h3.prompt).toContain(
+          "<Audio 3> is the voice-timbre reference for off-screen Carla (S4)",
+        );
+      }
+    }
+  } finally {
+    await scene.stop();
+  }
+});
+
+for (const [variant, expected] of [
+  ["fourth", /Shot 2: .*3 voice references.*Alice.*Bob.*Dee.*Carla.*split/i],
+  ["conflict", /Shot 2: .*Bob.*Carla.*S2.*relink/i],
+  ["two slots", /Shot 2: .*Alice.*Bob.*Carla.*ComfyUI.*remove/i],
+  ["missing file", /Shot 2: .*Carla.*Carla\.wav.*replace/i],
+] as const) {
+  test(`H3 conversation blocks the whole film on a later voice problem · ${variant}`, async ({
+    page,
+  }, info) => {
+    const scene = await setup(page, info, ["Alice", "Bob", "Carla", "Dee"], 2);
+    try {
+      const { assets } = await conversation(
+        page,
+        scene,
+        variant === "fourth" || variant === "conflict" ? variant : "normal",
+      );
+      if (variant === "two slots") scene.generator.faults.audioSlots = 2;
+      if (variant === "missing file") {
+        const project = new URL(page.url()).searchParams.get("project");
+        if (!project) throw Error("Missing project");
+        const path = info.outputPath(
+          "library",
+          project,
+          "voices",
+          `${assets[2].id}.wav`,
+        );
+        await rename(path, `${path}.missing`);
+      }
+      await scene.button("Check storyboard").click();
+      await expect(
+        page.getByLabel("Workflow check", { exact: true }),
+      ).toContainText(expected);
+      await scene.button("Render").click();
+      await expect(scene.button("Render final now")).toBeDisabled();
+      expect(scene.generator.submissions).toHaveLength(0);
+    } finally {
+      await scene.stop();
+    }
+  });
+}

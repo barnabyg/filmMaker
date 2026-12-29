@@ -1,3 +1,4 @@
+import { voiceLabel } from "../shared/voice-reference.ts";
 import { NativeControls } from "./NativeControls.tsx";
 import { nativeSize, type NativePreset } from "../shared/native.ts";
 import { Fragment } from "react";
@@ -112,6 +113,12 @@ export function ShotStudio({
               <dl>
                 <dt>Workflow version</dt>
                 <dd>{take.profile}</dd>
+                {take.voices?.map((v, i) => (
+                  <Fragment key={v.memberId}>
+                    <dt>Voice reference</dt>
+                    <dd>{voiceLabel(v, i)}</dd>
+                  </Fragment>
+                ))}
                 {take.cast?.map((person) => (
                   <Fragment key={person.memberId}>
                     <dt>Cast</dt>

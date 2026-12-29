@@ -6,7 +6,8 @@ import {
   type Cut,
   type RepairRun,
 } from "../shared/film.ts";
-import { castPrompt } from "../shared/cast.ts";
+import { voiceInputs } from "../shared/voice-reference.ts";
+import { takePrompt } from "./production.ts";
 import { reviewIntervals } from "./interval-repair.ts";
 import { inspectPicture } from "./visual-review.ts";
 import { reviewAudio } from "./audio-review.ts";
@@ -41,6 +42,7 @@ function inputs({
   openingImage,
   continuation,
   draftTakeId,
+  voices,
 }: Take) {
   return {
     shotId,
@@ -52,6 +54,7 @@ function inputs({
     openingImage,
     continuation,
     draftTakeId,
+    voices: voiceInputs(voices),
   };
 }
 function conflict(cut: Cut, n: number) {
@@ -178,7 +181,7 @@ function retake(
       /(?=\n\noverall_soundscape:)|$/,
       () => ` ${shot.action}`,
     );
-    const prompt = castPrompt(shot.prompt, take.cast);
+    const prompt = takePrompt(shot.prompt, take);
     if (prompt.length > 12000)
       throw Error("Corrected prompt exceeds 12000 characters.");
     return {

@@ -46,7 +46,36 @@ export function checkGraph(
   graph: WorkflowGraph,
   info: Inventory,
   loras: Take["loras"],
+  voices?: Take["voices"],
 ) {
+  if (voices?.length) {
+    const inputs = info.MiniMaxH3ReferenceToVideo?.input?.optional;
+    const audio = inputs?.ref_audios;
+    const template = (
+      audio?.[1] as
+        | {
+            template?: {
+              prefix?: string;
+              max?: number;
+              input?: NodeSpec["input"];
+            };
+          }
+        | undefined
+    )?.template;
+    if (
+      !info.LoadAudio?.input?.required?.audio ||
+      inputs?.audio_vae?.[0] !== "VAE" ||
+      audio?.[0] !== "COMFY_AUTOGROW_V3" ||
+      template?.prefix !== "ref_audio_" ||
+      template.input?.required?.ref_audio?.[0] !== "AUDIO" ||
+      !((template.max ?? 0) >= voices.length)
+    ) {
+      throw new InputError(
+        `Voice references for ${voices.map((v) => v.name).join(", ")} need ComfyUI with LoadAudio and ${voices.length} standalone H3 audio input(s) and the audio VAE. Update ComfyUI or remove the voice references in Cast.`,
+        { field: "references" },
+      );
+    }
+  }
   for (const { class_type, inputs } of Object.values(graph)) {
     if (!info[class_type])
       throw new InputError(`ComfyUI node unavailable: ${class_type}`);
@@ -95,5 +124,5 @@ export async function checkTake(
   verified?: Set<string>,
 ) {
   await checkFiles(take, verified);
-  checkGraph(buildGraph(take), catalog, take.loras);
+  checkGraph(buildGraph(take), catalog, take.loras, take.voices);
 }

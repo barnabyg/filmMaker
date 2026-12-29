@@ -87,6 +87,7 @@ export async function startGenerator(
     rejectSetting: false,
     rejectSubmission: 0,
     missingNode: "",
+    audioSlots: 3,
     h3Width: { min: 32, max: 4096 },
     holdResponse: false,
     dropResponse: false,
@@ -153,7 +154,7 @@ export async function startGenerator(
         res.end();
         return;
       }
-      const name = `accepted-${uploads.length + 1}.png`,
+      const name = `accepted-${uploads.length + 1}${image.type.startsWith("audio/") ? path.extname(image.name) : ".png"}`,
         subfolder = "remote/inputs";
       inputs.set(
         `${subfolder}/${name}`,
@@ -189,6 +190,7 @@ export async function startGenerator(
         "wan-opening-v1",
         "wan-opening-still-v1",
         "h3-ref2va-v1",
+        "h3-ref2va-v3",
       ]) {
         const graph = JSON.parse(
           readFixture(`profiles/${f}.json`, "utf8"),
@@ -218,8 +220,28 @@ export async function startGenerator(
       );
       delete specs[faults.missingNode];
       const h3 = specs.MiniMaxH3ReferenceToVideo;
-      if (h3)
+      if (h3) {
         Object.assign(h3.input.required, { width: ["INT", faults.h3Width] });
+        Object.assign(h3.input, {
+          optional: {
+            audio_vae: ["VAE"],
+            ...(faults.audioSlots && {
+              ref_audios: [
+                "COMFY_AUTOGROW_V3",
+                {
+                  template: {
+                    prefix: "ref_audio_",
+                    max: faults.audioSlots,
+                    input: { required: { ref_audio: ["AUDIO"] } },
+                  },
+                },
+              ],
+            }),
+          },
+        });
+      }
+      if (specs.LoadAudio)
+        Object.assign(specs.LoadAudio.input.required, { audio: ["COMBO"] });
       res.end(JSON.stringify(specs));
       return;
     }
@@ -235,8 +257,10 @@ export async function startGenerator(
       if (
         Object.values(graph).some(
           (node) =>
-            node.class_type === "LoadImage" &&
-            !inputs.has(String(node.inputs.image)),
+            (node.class_type === "LoadImage" &&
+              !inputs.has(String(node.inputs.image))) ||
+            (node.class_type === "LoadAudio" &&
+              !inputs.has(String(node.inputs.audio))),
         )
       ) {
         res.writeHead(400);

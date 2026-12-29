@@ -212,6 +212,7 @@ export function films(projectId: string): FilmState {
   const rows = db
     .prepare(`
     SELECT DISTINCT json_extract(c.record, '$.board.shots[' || choice.key || '].id') AS shot,
+      json_extract(t.record, '$.voices') AS voices,
       t.id, json_extract(t.record, '$.seed') AS seed, json_extract(t.record, '$.draftTakeId') AS draftTakeId, json_extract(t.record, '$.media') AS media, t.rowid AS sequence
     FROM cuts c JOIN json_each(c.record, '$.takeIds') choice
     JOIN takes t ON t.id=choice.value
@@ -225,6 +226,7 @@ export function films(projectId: string): FilmState {
     candidates[shot].push({
       id: String(row.id),
       seed: Number(row.seed),
+      voices: row.voices ? JSON.parse(String(row.voices)) : undefined,
       draftTakeId: row.draftTakeId ? String(row.draftTakeId) : undefined,
       media: JSON.parse(String(row.media)),
     });
@@ -246,6 +248,7 @@ export function films(projectId: string): FilmState {
       lastBackendUpdate,
       renderStartedAt,
       renderFinishedAt,
+      voices: take.voices,
       ...activityFor(take),
     };
   });
@@ -512,12 +515,12 @@ export async function generateFilm(
     | { draft: boolean; preparing?: number; review?: boolean }
     | { correct: unknown; preview: boolean; seed: unknown },
 ): Promise<FilmState> {
-  const board = readStoryboard(project.id);
-  if (board.revision !== revision)
+  const saved = readStoryboard(project.id);
+  if (saved.revision !== revision)
     throw new StoryboardConflict(
       "The saved storyboard changed. Review the latest revision before generating.",
     );
-  if (!board.shots.length)
+  if (!saved.shots.length)
     throw new FilmError(
       "Save the current storyboard before generating a film.",
     );
@@ -543,10 +546,18 @@ export async function generateFilm(
       previous.id,
       previous,
     );
+  // A failed voice job can include marked takes from different Cast revisions.
+  // Retry that selection, even if a recording has since been removed.
+  const replay = !!(
+    retry && previous?.takeIds.some((id) => findTake(id)?.voices?.length)
+  );
+  const board = replay && previous ? previous.board : saved;
   const base = current ?? (retry && previous);
   const format = current
     ? (current.target ?? current.settings)
-    : (requested ?? previous?.target ?? previous?.settings);
+    : replay
+      ? (previous?.target ?? previous?.settings)
+      : (requested ?? previous?.target ?? previous?.settings);
   const preparing =
     action &&
     "draft" in action &&
@@ -605,6 +616,7 @@ export async function generateFilm(
     undefined,
     sourceCut,
     draft || delivery?.direct ? target : undefined,
+    replay,
   );
   if (edit?.preview && current)
     return {
@@ -631,7 +643,7 @@ export async function generateFilm(
   return startCut(
     project.id,
     () => {
-      if (board.revision !== readStoryboard(project.id).revision)
+      if (saved.revision !== readStoryboard(project.id).revision)
         throw new StoryboardConflict(
           "The saved storyboard changed during preflight.",
         );

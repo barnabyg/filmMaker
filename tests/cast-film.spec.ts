@@ -1,3 +1,4 @@
+import { recording } from "./recording.ts";
 import { readFile } from "node:fs/promises";
 import { exportCut } from "../qualification/first-cut.ts";
 import { h3Clip, wanClip } from "./footage.ts";
@@ -91,7 +92,7 @@ const conversation: Studio["reply"] = (request) => {
 function buttons(page: Page) {
   return (name: string) => page.getByRole("button", { name, exact: true });
 }
-async function prepare(page: Page, studio: Studio) {
+async function prepare(page: Page, studio: Studio, withVoice = true) {
   studio.reply = conversation;
   const button = buttons(page);
   await page.getByLabel("Project workflow").selectOption("");
@@ -116,6 +117,12 @@ async function prepare(page: Page, studio: Studio) {
     await button(image).click();
     if (name === "Alice") await button("alice-right.png").click();
     await page.getByLabel("Default portrait").selectOption({ label: image });
+    if (withVoice && name === "Bob") {
+      await page
+        .getByLabel("Upload voice reference for Bob")
+        .setInputFiles(recording("wav"));
+      await expect(page.getByRole("dialog")).toContainText("sample.wav");
+    }
     await button("Add member").click();
   }
   await button("Close Cast").click();
@@ -125,6 +132,31 @@ async function prepare(page: Page, studio: Studio) {
   await page.getByLabel("Film frame rate").fill("24");
   await page.getByLabel("Scenario").fill(scenario);
 }
+test("replanning dialogue uses the edited Cast cue for a recorded speaker", async ({
+  page,
+  studio,
+}) => {
+  const button = buttons(page);
+  await prepare(page, studio);
+  await page.getByText("Planning options", { exact: true }).click();
+  await page.getByLabel("Create missing references with Wan").check();
+  await button("Plan timed beats").click();
+  await button("Use this plan").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await button("Cast").click();
+  await button("Edit Bob").click();
+  await page.getByLabel("Voice number").fill("4");
+  await button("Apply changes").click();
+  await button("Close Cast").click();
+  await button("Create").click();
+  await button("Plan timed beats").click();
+  await expect(page.getByLabel("Shot changes")).toContainText(
+    "Bob (S4) off-screen",
+  );
+});
+
 test("approve a Cast draft and replace one portrait after recovery", async ({
   page,
   studio,
@@ -240,12 +272,50 @@ test("approve a Cast draft and replace one portrait after recovery", async ({
       await readFile("examples/cast/alice-right.png"),
     );
   }
-  await supply(studio, "final", 7);
+  generator.faults.audioSlots = 0;
   await button("Render final").click();
+  await expect(page.getByText(/Shot 2: .*Bob.*ComfyUI.*remove/i)).toBeVisible();
+  expect(generator.submissions).toHaveLength(6);
+  generator.faults.audioSlots = 3;
+  await supply(studio, "final", 7);
+  generator.faults.rejectSubmission = 8;
+  generator.outputOverrides.set(11, generator.outputOverrides.get(8) as Buffer);
+  await button("Render final").click();
+  await button("Render").click();
+  await expect(button("Retry final")).toBeEnabled({ timeout: 60000 });
+  await button("Storyboard").click();
+  await button("Cast").click();
+  await button("Edit Bob").click();
+  await button("Remove voice reference for Bob").click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("Name", { exact: true })
+    .fill("Robert");
+  await button("Apply changes").click();
+  await button("Close Cast").click();
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 3",
+  );
+  await button("Render").click();
+  await button("Retry final").click();
+  await button("Review cut").click({ timeout: 60000 });
   await button("Review & export").click();
   await checkFilm(page, "final");
-  expect(generator.submissions).toHaveLength(10);
+  expect(generator.submissions).toHaveLength(11);
+  const retried = Object.values(generator.submissions[10]).find(
+    (n) => n.class_type === "LoadAudio",
+  );
+  expect(
+    generator.inputs
+      .get(String(retried?.inputs.audio))
+      ?.equals(await readFile(test.info().outputPath("sample.wav"))),
+  ).toBe(true);
   await checkInputs(studio, 7, "alice-right.png");
+  await shot.selectOption({ index: 1 });
+  await expect(page.getByLabel("Cut editor")).toContainText(
+    "Bob · S2 · <Audio 1> · sample.wav",
+  );
 });
 
 async function supply(studio: Studio, pass: "draft" | "final", start: number) {
@@ -280,6 +350,7 @@ async function checkInputs(
   start: number,
   portrait = "alice.png",
 ) {
+  const sample = await readFile(test.info().outputPath("sample.wav"));
   const stages = [
     /Alice, Left, Offers key.*Bob, Right, Waits/,
     /Alice.*Close-up.*Bob \(S2\) off-screen.*<d>\[English\] For me\?<\/d>/s,
@@ -295,6 +366,15 @@ async function checkInputs(
     const graph = generator.submissions[start + i - 1];
     const h3 = graph["136"]?.inputs;
     expect(Boolean(h3)).toBe(i === 1 || i === 2);
+    if (h3) {
+      const [audio] = h3["ref_audios.ref_audio_0"] as string[];
+      expect(
+        generator.inputs.get(String(graph[audio].inputs.audio))?.equals(sample),
+      ).toBe(true);
+    } else
+      expect(
+        Object.values(graph).some((node) => node.class_type === "LoadAudio"),
+      ).toBe(false);
     const node = h3 ? (h3["ref_images.ref_image_0"] as string[])[0] : "15";
     expect(
       generator.inputs
@@ -305,7 +385,38 @@ async function checkInputs(
   }
 }
 
-test("direct Cast final delivers the conversation unattended", async ({
+test("a saved H3 take without voice metadata still plays and can be reused", async ({
+  page,
+  studio,
+}) => {
+  await prepare(page, studio, false);
+  await supply(studio, "final", 1);
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
+  await page.getByLabel("First cut mode").selectOption("direct");
+  const button = buttons(page);
+  await button("Render final now").click();
+  await button("Review cut").click({ timeout: 60000 });
+  await studio.restart();
+  await button("Review & export").click();
+  await page.getByLabel("Review shot").selectOption({ index: 1 });
+  await expect(page.getByLabel("Cut editor")).not.toContainText("<Audio");
+  await checkFilm(page, "final");
+  await button("Render").click();
+  await button("Preview corrections").click();
+  await expect(
+    page
+      .getByRole("region", { name: "Correction preview" })
+      .getByRole("listitem"),
+  ).toHaveText([
+    /Shot 1.*Reuse/,
+    /Shot 2.*Reuse/,
+    /Shot 3.*Reuse/,
+    /Shot 4.*Reuse/,
+  ]);
+  expect(studio.generator.submissions).toHaveLength(4);
+});
+
+test("direct Cast final retains a replacement on retry after removing the voice", async ({
   page,
   studio,
 }) => {
@@ -322,4 +433,122 @@ test("direct Cast final delivers the conversation unattended", async ({
   await checkFilm(page, "final");
   expect(studio.generator.submissions).toHaveLength(4);
   await checkInputs(studio, 1);
+  const button = buttons(page);
+  await button("Storyboard").click();
+  await page.getByRole("button", { name: /^2\./ }).click();
+  await button("Lock shot").click();
+  await button("Cast").click();
+  await button("Edit Bob").click();
+  await button("Remove voice reference for Bob").click();
+  await expect(page.getByRole("dialog")).toContainText("Unlock shot 2");
+  await expect(button("Apply changes")).toBeDisabled();
+  await button("Cancel").click();
+  await button("Close Cast").click();
+  await button("Unlock shot").click();
+  await button("Cast").click();
+  await button("Edit Bob").click();
+  const replacement = recording("mp3", 2, 660);
+  await page
+    .getByLabel("Replace voice reference for Bob")
+    .setInputFiles(replacement);
+  await expect(page.getByRole("dialog")).toContainText("sample.mp3");
+  await expect(page.getByRole("dialog")).toContainText(
+    "Voice changes affect shots 2, 3",
+  );
+  await button("Apply changes").click();
+  await button("Close Cast").click();
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    /Saved revision/,
+  );
+  await button("Render").click();
+  await button("Preview corrections").click();
+  await expect(
+    page
+      .getByRole("region", { name: "Correction preview" })
+      .getByRole("listitem"),
+  ).toHaveText([
+    /Shot 1.*Reuse/,
+    /Shot 2.*Render.*Voice references/,
+    /Shot 3.*Render.*Voice references/,
+    /Shot 4.*Reuse/,
+  ]);
+  await button("Storyboard").click();
+  await page.getByRole("button", { name: /^2\./ }).click();
+  const prompt = page.getByLabel("Render prompt", { exact: true });
+  await prompt.fill(`Unrelated edit. ${await prompt.inputValue()}`);
+  await page
+    .getByLabel("Alice portrait")
+    .selectOption({ label: "alice-right.png" });
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    /Saved revision/,
+  );
+  await button("Review & export").click();
+  const review = page.getByLabel("Review shot");
+  await review.selectOption({ index: 1 });
+  const take = page.getByLabel("Review take");
+  const old = await take.inputValue();
+  await page.getByLabel("Retake shot 2").check();
+  const generator = studio.generator;
+  generator.outputOverrides.set(5, Buffer.from("invalid footage"));
+  generator.outputOverrides.set(
+    6,
+    await h3Clip(
+      test.info().outputPath("replacement.mp4"),
+      "1024x576",
+      "orange",
+    ),
+  );
+  await button("Render 1 marked shot").click();
+  await button("Render").click();
+  await expect(button("Retry film")).toBeEnabled({ timeout: 60000 });
+  await button("Storyboard").click();
+  await button("Cast").click();
+  await button("Edit Bob").click();
+  await button("Remove voice reference for Bob").click();
+  await button("Apply changes").click();
+  await button("Close Cast").click();
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    /Saved revision/,
+  );
+  await button("Render").click();
+  await button("Retry film").click();
+  await expect(page.getByLabel("Film job")).toContainText("Retakes ready", {
+    timeout: 60000,
+  });
+  expect(generator.submissions).toHaveLength(6);
+  for (const graph of generator.submissions.slice(4)) {
+    const inputs = (submission: typeof graph) =>
+      Object.values(submission).find(
+        (n) => n.class_type === "MiniMaxH3ReferenceToVideo",
+      )?.inputs;
+    expect(inputs(graph)?.prompt).toEqual(
+      inputs(generator.submissions[1])?.prompt,
+    );
+    const image = Object.values(graph).find(
+      (n) => n.class_type === "LoadImage",
+    );
+    expect(generator.inputs.get(String(image?.inputs.image))).toEqual(
+      await readFile("examples/cast/alice.png"),
+    );
+    const audio = Object.values(graph).find(
+      (n) => n.class_type === "LoadAudio",
+    );
+    expect(
+      generator.inputs
+        .get(String(audio?.inputs.audio))
+        ?.equals(replacement.buffer),
+    ).toBe(true);
+  }
+  await studio.restart();
+  await button("Review & export").click();
+  await review.selectOption({ index: 1 });
+  await take.selectOption({ index: 1 });
+  const editor = page.getByLabel("Cut editor");
+  await expect(editor).toContainText("Bob · S2 · <Audio 1> · sample.mp3");
+  await take.selectOption(old);
+  await expect(editor).toContainText("Bob · S2 · <Audio 1> · sample.wav");
+  await checkFilm(page, "final");
 });

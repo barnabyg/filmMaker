@@ -880,6 +880,7 @@ export function Storyboard({
     <section className="production storyboard">
       {castOpen && (
         <CastEditor
+          projectId={projectId}
           board={board}
           assets={assets}
           portrait={castOpen.portrait}

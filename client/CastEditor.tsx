@@ -1,11 +1,44 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { LibraryImport, type useLibraryImport } from "./LibraryImport.tsx";
 import { castIssue, castDetails } from "../shared/cast.ts";
-import { generatedCard, maxReferenceDetails } from "../shared/production.ts";
+import { h3Profile } from "../shared/h3.ts";
+import {
+  shotProfile,
+  generatedCard,
+  maxReferenceDetails,
+} from "../shared/production.ts";
 import type { CastMember, Storyboard } from "../shared/storyboard.ts";
 import { referenceLabels, type useProjectImages } from "./ImagePicker.tsx";
+import { maxVoiceSeconds, maxVoiceMiB } from "../shared/voice-reference.ts";
+
+function VoicePreview({
+  member,
+  endpoint,
+}: {
+  member: CastMember;
+  endpoint: string;
+}) {
+  const voice = member.voiceReference;
+  if (!voice) return <small>No voice reference assigned</small>;
+  return (
+    <>
+      <span>
+        Assigned · {voice.name} · {voice.duration.toFixed(1)} s
+      </span>
+      <audio
+        aria-label={`Voice preview for ${member.name.trim() || "new member"}`}
+        controls
+        preload="none"
+        src={`${endpoint}/${voice.id}`}
+      >
+        <track kind="captions" />
+      </audio>
+    </>
+  );
+}
 
 export function CastEditor({
+  projectId,
   board,
   assets,
   portrait,
@@ -13,6 +46,7 @@ export function CastEditor({
   edit,
   close,
 }: {
+  projectId: string;
   board: Storyboard;
   assets: ReturnType<typeof useProjectImages>;
   portrait?: string;
@@ -63,29 +97,83 @@ export function CastEditor({
       return visible || speaking ? [`Shot ${i + 1}`] : [];
     });
   }
+  const [uploading, setUploading] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const upload = useRef<AbortController | null>(null);
   const editing = cast.some((m) => m.id === member?.id);
   useLayoutEffect(() => {
     dialog.current?.showModal();
   }, []);
   useLayoutEffect(() => {
+    setVoiceError("");
     if (member?.id) nameField.current?.select();
     else newMember.current?.focus();
+    setUploading(false);
+    return () => upload.current?.abort();
   }, [member?.id]);
   function update(changes: Partial<CastMember>) {
     if (member) setMember({ ...member, ...changes });
   }
+  const voiceEndpoint = `/api/projects/${projectId}/voices`;
+  async function uploadVoice(id: string, file: File) {
+    setVoiceError("");
+    const controller = new AbortController();
+    upload.current = controller;
+    setUploading(true);
+    try {
+      const response = await fetch(
+        `${voiceEndpoint}?name=${encodeURIComponent(file.name)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: file,
+          signal: controller.signal,
+        },
+      );
+      const result = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) throw new Error(result.error);
+      setMember((current) =>
+        current?.id === id ? { ...current, voiceReference: result } : current,
+      );
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setVoiceError(
+        error instanceof Error
+          ? error.message
+          : "Could not upload the recording.",
+      );
+    } finally {
+      if (!controller.signal.aborted) setUploading(false);
+    }
+  }
   const original = cast.find((m) => m.id === member?.id);
+  const affected =
+    member &&
+    original &&
+    (member.voiceReference?.sha256 !== original.voiceReference?.sha256 ||
+      (original.voiceReference && member.name.trim() !== original.name))
+      ? board.shots.flatMap((shot, i) =>
+          shotProfile(board, shot) === h3Profile.id &&
+          board.brief.performances?.some(
+            (line) => line.shotId === shot.id && line.memberId === member.id,
+          )
+            ? [i + 1]
+            : [],
+        )
+      : [];
   const locked =
     member && original
       ? board.shots.findIndex(
-          (s) =>
+          (s, i) =>
             s.locked &&
-            s.cast?.some(
-              (link) =>
-                link.memberId === member.id &&
-                JSON.stringify(castDetails(original, link)) !==
-                  JSON.stringify(castDetails(member, link)),
-            ),
+            (affected.includes(i + 1) ||
+              s.cast?.some(
+                (link) =>
+                  link.memberId === member.id &&
+                  JSON.stringify(castDetails(original, link)) !==
+                    JSON.stringify(castDetails(member, link)),
+              )),
         )
       : -1;
   const issue =
@@ -187,6 +275,48 @@ export function CastEditor({
             Optional dialogue cue. A voice number cannot guarantee the same
             voice across takes.
           </small>
+          <label>
+            {member.voiceReference ? "Replace" : "Upload"} voice reference for{" "}
+            {member.name.trim() || "new member"}
+            <input
+              type="file"
+              accept=".wav,.mp3"
+              disabled={uploading}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void uploadVoice(member.id, file);
+              }}
+            />
+          </label>
+          <small>
+            Optional PCM WAV or MP3 up to {maxVoiceSeconds} seconds and{" "}
+            {maxVoiceMiB} MiB. H3 can use up to {h3Profile.maxVoices} voices per
+            shot, including off-screen speakers. Link their lines in Storyboard.
+            Other speakers can stay unassigned. Changes apply to new renders.
+            Saved takes keep their original voices.
+          </small>
+          {affected.length > 0 && (
+            <small role="status">
+              Voice changes affect {affected.length === 1 ? "shot" : "shots"}{" "}
+              {affected.join(", ")}.
+            </small>
+          )}
+          {uploading && <p role="status">Checking recording…</p>}
+          {voiceError && <p role="alert">{voiceError}</p>}
+          <VoicePreview member={member} endpoint={voiceEndpoint} />
+          {member.voiceReference && (
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => {
+                update({ voiceReference: undefined });
+                setVoiceError("");
+              }}
+            >
+              Remove voice reference for {member.name.trim() || "new member"}
+            </button>
+          )}
           <section aria-label="Portraits">
             <h3>Portraits</h3>
             <p>
@@ -281,6 +411,7 @@ export function CastEditor({
             type="button"
             className="primary"
             disabled={
+              uploading ||
               imports.uploading ||
               !member.name.trim() ||
               !!issue ||
@@ -323,6 +454,7 @@ export function CastEditor({
                       ? ` · Default · ${label(m.defaultPortraitId)}`
                       : " · Text only")}
                 </span>
+                <VoicePreview member={m} endpoint={voiceEndpoint} />
                 {shots.length > 0 && (
                   <small>{shots.join(", ")} · Remove assignments first.</small>
                 )}

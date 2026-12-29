@@ -240,7 +240,13 @@ export interface FilmState {
   retained?: Cut;
   candidates?: Record<
     string,
-    { id: string; seed: number; media: Media; draftTakeId?: string }[]
+    {
+      id: string;
+      seed: number;
+      media: Media;
+      draftTakeId?: string;
+      voices?: Take["voices"];
+    }[]
   >;
 }
 
@@ -248,6 +254,7 @@ export type ShotProgress = Pick<
   Take,
   | "status"
   | "error"
+  | "voices"
   | "lastBackendUpdate"
   | "renderStartedAt"
   | "renderFinishedAt"

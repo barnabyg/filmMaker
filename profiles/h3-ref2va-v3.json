@@ -1,0 +1,6 @@
+{
+  "141": {
+    "class_type": "LoadAudio",
+    "inputs": { "audio": "filmMaker/example/voice.wav" }
+  }
+}

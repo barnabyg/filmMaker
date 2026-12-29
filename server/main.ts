@@ -67,8 +67,10 @@ import {
   StoryboardError,
 } from "./storyboard.ts";
 import { InputError, json } from "./http.ts";
+import { projectVoice, voicePath, uploadVoice } from "./voices.ts";
 import { imagesRoute, serveImages, projectImages } from "./assets.ts";
 import { openingProfile } from "../shared/opening.ts";
+const voicesRoute = /^\/api\/projects\/([\w-]+)\/voices(?:\/([\w-]+))?$/;
 async function body(
   req: IncomingMessage,
   limit = 65536,
@@ -90,6 +92,7 @@ async function serveMedia(
   req: IncomingMessage,
   res: ServerResponse,
   file: string,
+  mime = "video/mp4",
 ) {
   const { size } = await stat(file);
   let start = 0,
@@ -110,7 +113,7 @@ async function serveMedia(
     }
   }
   res.writeHead(range ? 206 : 200, {
-    "content-type": "video/mp4",
+    "content-type": mime,
     "accept-ranges": "bytes",
     "content-length": end - start + 1,
     ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
@@ -132,7 +135,10 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     return;
   }
   const images = imagesRoute.exec(url.pathname);
-  const allowedType = images ? "application/octet-stream" : "application/json";
+  const allowedType =
+    images || voicesRoute.test(url.pathname)
+      ? "application/octet-stream"
+      : "application/json";
   if (
     req.method === "POST" &&
     (req.headers["content-type"] !== allowedType ||
@@ -225,6 +231,27 @@ async function projectRoute(
   url: URL,
   images: RegExpExecArray | null,
 ) {
+  const voices = voicesRoute.exec(url.pathname);
+  if (voices) {
+    const [, projectId, id] = voices;
+    if (req.method === "GET" && id) {
+      const voice = projectVoice(projectId, id);
+      if (!voice) return json(res, { error: "Recording not found" }, 404);
+      res.setHeader("cache-control", "private, no-store");
+      res.setHeader("x-content-type-options", "nosniff");
+      return serveMedia(req, res, voicePath(projectId, voice), voice.mime);
+    }
+    if (req.method === "POST" && !id) {
+      if (!projects().some((p) => p.id === projectId))
+        return json(res, { error: "Project not found" }, 404);
+      return json(
+        res,
+        await uploadVoice(projectId, url.searchParams.get("name")?.trim(), req),
+        201,
+      );
+    }
+    return json(res, { error: "Method not supported" }, 405);
+  }
   if (images) return serveImages(images, url, req, res);
   if (url.pathname === "/api/projects") {
     if (req.method === "GET") {
@@ -261,7 +288,7 @@ async function projectRoute(
     }
     if (boardRoute[2] === "/preflight" && req.method === "POST") {
       const data = await body(req, 4 * 1024 * 1024);
-      const board = parseBoard(data);
+      const board = parseBoard(data, id);
       const { takes } = await prepareShots(
         { id, name: "" },
         board,
@@ -276,7 +303,7 @@ async function projectRoute(
         return;
       }
       const data = await body(req, 4 * 1024 * 1024);
-      const board = parseBoard(data);
+      const board = parseBoard(data, id);
       const project = { id, name: "" };
       if (data.guided === true && data.prepareReferences === true) {
         await resumeGuidedReference(id);
@@ -301,7 +328,7 @@ async function projectRoute(
       if (data.acceptProposal === true)
         await checkProposal(
           { id, name: "" },
-          parseBoard(data),
+          parseBoard(data, id),
           projectImages(id),
         );
       const board = saveStoryboard(id, data);
@@ -490,7 +517,7 @@ async function projectRoute(
                 : "draft";
         return json(
           res,
-          makeFirstCut(project, parseBoard(data), data.settings, {
+          makeFirstCut(project, parseBoard(data, project.id), data.settings, {
             mode,
             ceiling: data.ceiling,
             review: data.review === true,

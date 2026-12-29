@@ -1,3 +1,4 @@
+import { voicePrompt, voiceIssue } from "../shared/voice-reference.ts";
 import { castPrompt } from "../shared/cast.ts";
 import { nativePresets, nativeSize } from "../shared/native.ts";
 import { readFile } from "node:fs/promises";
@@ -27,6 +28,7 @@ import {
   type Storyboard,
   type Shot,
 } from "../shared/storyboard.ts";
+import { voicePath } from "./voices.ts";
 import { imagePath } from "./assets.ts";
 import { InputError } from "./http.ts";
 import { resolveReferences } from "./h3.ts";
@@ -156,6 +158,12 @@ function readSettings(value: unknown): ProductionSettings | undefined {
   }
   return result;
 }
+export function takePrompt(
+  prompt: string,
+  { cast, voices }: Pick<Take, "cast" | "voices">,
+) {
+  return voicePrompt(castPrompt(prompt, cast), voices, cast);
+}
 export function shotTake(
   project: Project,
   board: Storyboard,
@@ -172,6 +180,8 @@ export function shotTake(
   const { profile, references, loras } = inputs;
   if (inputs.castError)
     throw new InputError(inputs.castError, { field: "references" });
+  const voiceError = voiceIssue(board, shot, inputs.voices);
+  if (voiceError) throw new InputError(voiceError, { field: "references" });
   const issue = shotValidation({ ...shot, profile });
   if (issue) throw new InputError(issue.message, { field: issue.field });
   for (const [index, lora] of loras.entries()) {
@@ -200,7 +210,8 @@ export function shotTake(
     projectId: project.id,
     status: "queued",
     profile,
-    prompt: castPrompt(shot.prompt, inputs.cast),
+    prompt: takePrompt(shot.prompt, inputs),
+    voices: inputs.voices,
     cast: inputs.cast,
     seed,
     loras,
@@ -235,7 +246,32 @@ export function shotTake(
     );
   return take;
 }
+async function verifyFile(
+  path: string,
+  sha256: string,
+  verified: Set<string>,
+  message: string,
+) {
+  const key = `${path}:${sha256}`;
+  if (verified.has(key)) return;
+  try {
+    const bytes = await readFile(path);
+    if (createHash("sha256").update(bytes).digest("hex") !== sha256)
+      throw Error("Reference changed");
+    verified.add(key);
+  } catch {
+    throw new InputError(message, { field: "references" });
+  }
+}
 export async function checkFiles(take: Take, verified = new Set<string>()) {
+  for (const { name, asset } of take.voices ?? []) {
+    await verifyFile(
+      voicePath(take.projectId, asset),
+      asset.sha256,
+      verified,
+      `Missing or changed voice reference for ${name}: ${asset.name}. Restore the file or replace it in Cast.`,
+    );
+  }
   return checkReferenceFiles(
     take.projectId,
     [take.openingImage, ...(take.references ?? []).map((r) => r.image)],
@@ -248,17 +284,11 @@ export async function checkReferenceFiles(
   verified = new Set<string>(),
 ) {
   for (const image of images)
-    if (image && !verified.has(image.id)) {
-      try {
-        const bytes = await readFile(imagePath(projectId, image));
-        if (createHash("sha256").update(bytes).digest("hex") !== image.sha256)
-          throw Error("Image changed");
-        verified.add(image.id);
-      } catch {
-        throw new InputError(
-          `Missing or changed reference file: ${image.name}`,
-          { field: "references" },
-        );
-      }
-    }
+    if (image)
+      await verifyFile(
+        imagePath(projectId, image),
+        image.sha256,
+        verified,
+        `Missing or changed reference file: ${image.name}`,
+      );
 }

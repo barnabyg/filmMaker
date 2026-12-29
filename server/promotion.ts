@@ -29,7 +29,7 @@ export async function promoteDraft(
     (!retry &&
       latest?.approvedDraftId === current.id &&
       latest.status === "failed") ||
-    current.board.revision !== revision ||
+    current.board.revision !== (retry?.board.revision ?? revision) ||
     readStoryboard(project.id).revision !== revision
   )
     throw new FilmError(
@@ -67,10 +67,15 @@ export async function promoteDraft(
   const jobs: { take: Take; graph: WorkflowGraph }[] = [];
   for (const take of selected.jobs) {
     catalog ??= await inventory();
-    const graph = finalGraph(storedGraph(take.draftTakeId), take);
-    await checkFiles(take, verified);
-    checkGraph(graph, catalog, take.loras);
-    jobs.push({ take, graph });
+    try {
+      const graph = finalGraph(storedGraph(take.draftTakeId), take);
+      await checkFiles(take, verified);
+      checkGraph(graph, catalog, take.loras, take.voices);
+      jobs.push({ take, graph });
+    } catch (error) {
+      const shot = selected.takeIds.indexOf(take.id) + 1;
+      throw new FilmError(`Shot ${shot}: ${(error as Error).message}`);
+    }
   }
   return startCut(project.id, () => {
     const now = films(project.id);

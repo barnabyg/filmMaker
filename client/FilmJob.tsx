@@ -351,7 +351,9 @@ export function FilmJob({
         <p>
           {cut.approvedDraftId
             ? "Retry the approved draft and reuse completed final takes."
-            : "Retry the saved storyboard and reuse compatible completed takes."}
+            : progress.some((t) => t.voices?.length)
+              ? "Retry this job with its original voice references. Use Preview corrections to apply saved changes."
+              : "Retry the saved storyboard and reuse compatible completed takes."}
         </p>
       )}
       {cut.firstCut?.paused && cut.error && (
