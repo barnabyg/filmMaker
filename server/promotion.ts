@@ -67,10 +67,15 @@ export async function promoteDraft(
   const jobs: { take: Take; graph: WorkflowGraph }[] = [];
   for (const take of selected.jobs) {
     catalog ??= await inventory();
-    const graph = finalGraph(storedGraph(take.draftTakeId), take);
-    await checkFiles(take, verified);
-    checkGraph(graph, catalog, take.loras, take.voices);
-    jobs.push({ take, graph });
+    try {
+      const graph = finalGraph(storedGraph(take.draftTakeId), take);
+      await checkFiles(take, verified);
+      checkGraph(graph, catalog, take.loras, take.voices);
+      jobs.push({ take, graph });
+    } catch (error) {
+      const shot = selected.takeIds.indexOf(take.id) + 1;
+      throw new FilmError(`Shot ${shot}: ${(error as Error).message}`);
+    }
   }
   return startCut(project.id, () => {
     const now = films(project.id);

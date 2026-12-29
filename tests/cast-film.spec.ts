@@ -247,6 +247,11 @@ test("approve a Cast draft and replace one portrait after recovery", async ({
       await readFile("examples/cast/alice-right.png"),
     );
   }
+  generator.faults.audioSlots = 0;
+  await button("Render final").click();
+  await expect(page.getByText(/Shot 2: .*Bob.*ComfyUI.*remove/i)).toBeVisible();
+  expect(generator.submissions).toHaveLength(6);
+  generator.faults.audioSlots = 3;
   await supply(studio, "final", 7);
   generator.faults.rejectSubmission = 8;
   generator.outputOverrides.set(11, generator.outputOverrides.get(8) as Buffer);
