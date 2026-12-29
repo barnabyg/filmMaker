@@ -13,7 +13,9 @@
 - **Source offset** — the number of export frames to skip in a take before applying the shot’s trims. Moving this offset moves the visible interval without changing the cut’s duration.
 - **Cast** — the roster of people in a project, saved with the storyboard.
 - **Cast member** — one person with a stable ID, a name, fixed appearance, default costume, optional voice number, optional Voice reference and zero or more linked portraits. A Character reference is an image in a workflow input role. Assigning that role does not create a person.
-- **Voice reference** — an optional project recording linked to a Cast member. It guides the sound of that person's linked H3 dialogue independently of the speaker number or portrait.
+- **Voice reference** — an optional project recording linked to a Cast member. Use a PCM WAV or MP3 up to 30 seconds and 16 MiB. It guides the timbre of linked H3 dialogue, including off-screen speech without a portrait. Replacing it leaves existing takes intact. See the [Cast guide](docs/voice-references.md) for setup and troubleshooting.
+- **Speaker cue** — a dialogue label such as S2. A speaker may have a cue without a recording.
+- **Audio slot** — one of three H3 voice inputs per shot. Speakers with recordings receive slots in first dialogue order, independently of picture numbers. Repeated lines share a slot. Unassigned speakers consume none.
 - **Reference** — a project asset supplied to a shot in a specific role, such as an opening frame, a character, or a setting.
 - **Continuation** — a shot that consumes media from a particular earlier take. Replacing that take can affect the continuation.
 - **Workflow profile** — a versioned filmMaker graph and its supported inputs, outputs, and render settings for a generator installation.

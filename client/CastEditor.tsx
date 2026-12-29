@@ -291,7 +291,10 @@ export function CastEditor({
           </label>
           <small>
             Optional PCM WAV or MP3 up to {maxVoiceSeconds} seconds and{" "}
-            {maxVoiceMiB} MiB. H3 uses this voice for linked dialogue.
+            {maxVoiceMiB} MiB. H3 can use up to three voices per shot, including
+            off-screen speakers. Link their lines in Storyboard. Other speakers
+            can stay unassigned. Changes apply to new renders. Saved takes keep
+            their original voices.
           </small>
           {affected.length > 0 && (
             <small role="status">
