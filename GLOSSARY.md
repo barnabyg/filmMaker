@@ -1,6 +1,6 @@
 # filmMaker glossary
 
-- **Scenario** — the filmmaker's description of the sequence, including any supplied dialogue.
+- **Scenario** — the filmmaker's description of the sequence, including dialogue quoted where it occurs.
 - **Story beat** — an action or reveal that needs a visible interval in the cut. Guided planning assigns one beat to each shot.
 - **Visibility constraint** — what a shot must show, what may appear and what the audience must not see until a later reveal. A prop can be present in the story while remaining hidden from the camera.
 - **Continuity fact** — a named subject's attribute, such as a lamp's power or a prop's owner. Its closing value carries forward until a visible change or an explained discontinuity.

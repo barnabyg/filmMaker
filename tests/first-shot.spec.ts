@@ -95,8 +95,7 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Visual style")).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.getByLabel("Supplied dialogue")).toBeFocused();
-  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Supplied dialogue")).toHaveCount(0);
   await expect(page.getByLabel("Planning workflow")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(

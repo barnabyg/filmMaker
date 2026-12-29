@@ -1,3 +1,4 @@
+import { migrateBrief } from "../shared/dialogue.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 
 export type StoredDraft = { key: string; content: string };
@@ -58,7 +59,7 @@ function parseDraft(content: string): Storyboard | undefined {
       board.brief &&
       Array.isArray(board.shots)
     )
-      return board;
+      return { ...board, brief: migrateBrief(board.brief) };
   } catch {
     // Partial and malformed records stay available for manual recovery.
   }

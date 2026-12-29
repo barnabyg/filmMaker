@@ -1,3 +1,4 @@
+import { migrateBrief, scenarioLimit } from "../shared/dialogue.ts";
 import {
   h3Size,
   h3SizeMessage,
@@ -73,17 +74,20 @@ export function readStoryboard(projectId: string): Storyboard {
   const row = db
     .prepare("SELECT content FROM storyboards WHERE project_id=?")
     .get(projectId);
-  return row ? JSON.parse(String(row.content)) : blankStoryboard();
+  if (!row) return blankStoryboard();
+  const board: Storyboard = JSON.parse(String(row.content));
+  board.brief = migrateBrief(board.brief);
+  return board;
 }
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new StoryboardError("Expected a storyboard object");
   return value as Record<string, unknown>;
 }
-function textField(value: unknown, name: string) {
-  if (typeof value !== "string" || value.length > 12000)
+function textField(value: unknown, name: string, limit = 12000) {
+  if (typeof value !== "string" || value.length > limit)
     throw new StoryboardError(
-      `Invalid ${name} text (maximum 12000 characters)`,
+      `Invalid ${name} text (maximum ${limit} characters)`,
     );
   return value;
 }
@@ -128,13 +132,20 @@ export function parseBrief(value: unknown): Brief {
     ...(b.performances && {
       performances: b.performances.map(parsePerformance),
     }),
-    scenario: textField(b.scenario, "scenario"),
+    ...migrateBrief({
+      scenario: textField(
+        b.scenario,
+        "scenario",
+        b.dialogue ? 12000 : scenarioLimit,
+      ),
+      dialogue:
+        b.dialogue === undefined ? "" : textField(b.dialogue, "dialogue"),
+    }),
     runtime: b.runtime,
     ...(typeof b.runtimeEdited === "boolean" && {
       runtimeEdited: b.runtimeEdited,
     }),
     style: textField(b.style, "style"),
-    dialogue: textField(b.dialogue, "dialogue"),
   };
 }
 export function parseShot(value: unknown): Shot {

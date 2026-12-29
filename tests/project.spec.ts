@@ -1,3 +1,4 @@
+import { migrateBrief, scenarioLines } from "../shared/dialogue.ts";
 import { test, expect } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { startGenerator } from "./generator.ts";
@@ -62,13 +63,14 @@ test("Create saves an unfinished brief before any shots", async ({
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Unfinished");
     await page.getByRole("button", { name: "Create project" }).click();
-    await page.getByLabel("Scenario").fill("Train arrives");
+    await page
+      .getByLabel("Scenario")
+      .fill("Train arrives. A passenger asks “Where are we?”");
     await page.getByLabel("Target runtime").fill("20");
     await expect(page.getByText("Film format", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Visual style")).toBeHidden();
     await page.getByText("Planning options", { exact: true }).click();
     await page.getByLabel("Visual style").fill("Noir");
-    await page.getByLabel("Supplied dialogue").fill("Where are we?");
     await page.getByLabel("Planning workflow").selectOption("wan-text@1");
     await expect(
       page.getByRole("button", { name: "Plan timed beats" }),
@@ -81,14 +83,11 @@ test("Create saves an unfinished brief before any shots", async ({
     );
     await page.reload();
     await expect(page.getByRole("textbox", { name: "Scenario" })).toHaveValue(
-      "Train arrives",
+      "Train arrives. A passenger asks “Where are we?”",
     );
     await expect(page.getByLabel("Target runtime")).toHaveValue("20");
     await page.getByText("Planning options", { exact: true }).click();
     await expect(page.getByLabel("Visual style")).toHaveValue("Noir");
-    await expect(page.getByLabel("Supplied dialogue")).toHaveValue(
-      "Where are we?",
-    );
     await expect(page.getByLabel("Planning workflow")).toHaveValue(
       "wan-text@1",
     );
@@ -192,4 +191,21 @@ test("deletion protects running jobs and removes only the confirmed project", as
     await studio.stop();
     await generator.stop();
   }
+});
+
+test("old briefs keep repeated lines and speaker labels exactly once", () => {
+  const brief = migrateBrief({
+    scenario: "A courier says “Hello.”",
+    dialogue: "Hello.\r\n\nWatchmaker [French]: Merci !",
+  });
+  expect(brief).toEqual({
+    scenario:
+      "A courier says “Hello.”\n“Hello.”\n[Watchmaker] [French]: “Merci !”",
+  });
+  expect(migrateBrief(brief)).toEqual(brief);
+  expect(scenarioLines(brief)).toEqual([
+    { line: 1, text: "Hello." },
+    { line: 2, text: "Hello." },
+    { line: 3, text: "Merci !", speaker: "Watchmaker", language: "French" },
+  ]);
 });

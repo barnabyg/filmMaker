@@ -1,3 +1,4 @@
+import { scenarioLines, scenarioLimit } from "../shared/dialogue.ts";
 import {
   ShotReferences,
   assignmentRoles,
@@ -111,7 +112,8 @@ export function FilmBrief({
           <textarea
             ref={scenarioRef}
             value={brief.scenario}
-            maxLength={12000}
+            maxLength={scenarioLimit}
+            placeholder="Describe each scene and put spoken lines in quotation marks."
             rows={2}
             onChange={(e) => change({ ...brief, scenario: e.target.value })}
           />
@@ -205,15 +207,6 @@ export function FilmBrief({
             />
           </label>
           <label>
-            Supplied dialogue
-            <textarea
-              value={brief.dialogue}
-              rows={2}
-              maxLength={12000}
-              onChange={(e) => change({ ...brief, dialogue: e.target.value })}
-            />
-          </label>
-          <label>
             Planning workflow
             <select
               value={profile}
@@ -286,12 +279,11 @@ export function dialogueNotes(shots: Shot[], brief: Brief) {
     }
     return notes;
   }
-  const lines = shots.map((s) => s.dialogue).join("\n");
-  for (const line of brief.dialogue
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean)) {
-    if (!lines.includes(line)) notes.push(`Unassigned dialogue: “${line}”`);
+  let remaining = shots.map((s) => s.dialogue).join("\n");
+  for (const { text } of scenarioLines(brief)) {
+    const index = remaining.indexOf(text);
+    if (index < 0) notes.push(`Unassigned dialogue: “${text}”`);
+    else remaining = remaining.slice(index + text.length);
   }
   for (const [i, s] of shots.entries()) {
     const words = s.dialogue.trim().split(/\s+/).filter(Boolean).length;

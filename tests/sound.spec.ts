@@ -181,6 +181,68 @@ function propose({ stage, beats }: Request) {
   };
 }
 
+test("three scenes keep quoted dialogue in order through planning and reload", async ({
+  page,
+  studio,
+}) => {
+  const scenario = [
+    "At the gate, the courier unlocks the door and says “Ready?”",
+    'Inside the workshop, the watchmaker hands over the box and replies "Yes."',
+    "On the platform, the courier leaves and calls “Ready?”",
+    "The watchmaker opens the box in silence.",
+  ].join("\n");
+  let outline: Request | undefined;
+  studio.reply = (request) => {
+    const result = propose(request);
+    if (result.beats) {
+      outline = request;
+      result.beats[0].profile = "h3-ref2va@1";
+      result.beats[0].silence = false;
+      result.deliveries = [
+        deliveries[0],
+        { ...deliveries[1], speaker: "Watchmaker" },
+        { ...deliveries[0], line: 3, shot: 3 },
+      ];
+    }
+    return result;
+  };
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByLabel("Project workflow").selectOption("");
+  await button("Plan from a brief").click();
+  await page.getByLabel("Scenario").fill(scenario);
+  await page.getByText("Planning options", { exact: true }).click();
+  await button("Plan timed beats").click();
+  const review = page.getByRole("region", { name: "Proposed changes" });
+  await expect(review).toContainText(/Shot 1.*Courier.*Ready\?/);
+  await expect(review).toContainText(/Shot 2.*Watchmaker.*Yes\./);
+  await expect(review).toContainText(/Shot 3.*Courier.*Ready\?/);
+  expect(outline).toMatchObject({
+    brief: { scenario },
+    lines: [
+      { line: 1, text: "Ready?" },
+      { line: 2, text: "Yes." },
+      { line: 3, text: "Ready?" },
+    ],
+  });
+  expect(outline).not.toHaveProperty("brief.dialogue");
+  await button("Use this plan").click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 1",
+  );
+  await page.reload();
+  for (const [i, line] of ["Ready?", "Yes.", "Ready?"].entries()) {
+    await page
+      .getByRole("button", {
+        name: new RegExp(`^${i + 1}\\. ${actions[i]}`),
+      })
+      .click();
+    await expect(page.getByLabel("Shot dialogue")).toHaveValue(line);
+  }
+  await button("Create").click();
+  await expect(page.getByLabel("Scenario")).toHaveValue(scenario);
+});
+
 test("repair a Wan assignment, retain repeats and an off-screen speaker across a replan and submit timed speech", async ({
   page,
   studio,
@@ -194,11 +256,8 @@ test("repair a Wan assignment, retain repeats and an off-screen speaker across a
   await page
     .getByLabel("Scenario")
     .fill(
-      'In soft rain, a courier tells a watchmaker “This is yours,” then repeats "This is yours," and leaves. The watchmaker replies off screen. End in complete silence.',
+      'In soft rain, a courier tells a watchmaker “This is yours,” then repeats "This is yours," and leaves. The watchmaker replies off screen in French, “Merci beaucoup !” End in complete silence.',
     );
-  await page
-    .getByLabel("Supplied dialogue")
-    .fill("Watchmaker [French]: Merci beaucoup !");
   for (let revision = 1; revision <= 2; revision++) {
     if (revision === 2)
       studio.reply = (request) => {
