@@ -61,10 +61,16 @@ import {
   views,
   planningProfiles,
   shotFields,
+  type ShotCastMember,
   type Shot,
   type Storyboard,
 } from "../shared/storyboard.ts";
-import { parseShot, StoryboardError } from "./storyboard.ts";
+import {
+  validateCastLinks,
+  parseCast,
+  parseShot,
+  StoryboardError,
+} from "./storyboard.ts";
 import {
   localCompletion,
   localReplyLimit,
@@ -96,10 +102,73 @@ function objectSchema(properties: Record<string, unknown>) {
 function nullable(schema: unknown) {
   return { anyOf: [schema, { type: "null" }] };
 }
+const castGuide = `Use supplied cast IDs. Return top-level additions:[{id,name,appearance,costume}] for new or ambiguous people only. Choose unique short IDs. Give each shot a cast array of visible people only: {memberId,position,action,costume,principal,portraitId,textOnly}. Keep the correct giver, recipient, costume and prop owner. Never infer visibility from speech. Respect concealment and explicit views. Use at most one principal. No new portraits on angle changes. For portraitId use a linked portrait ID only for an explicit override, otherwise null. Use textOnly:true for nonprincipal portraits and for Wan. Use the matching Character reference for the H3 principal. For deliveries give memberId or null for an unlinked speaker.`;
+const additions = {
+  type: "array",
+  items: objectSchema({
+    id: stringField,
+    name: stringField,
+    appearance: stringField,
+    costume: stringField,
+  }),
+};
+const castLinks = {
+  type: "array",
+  items: objectSchema({
+    memberId: stringField,
+    position: stringField,
+    action: stringField,
+    costume: stringField,
+    principal: { type: "boolean" },
+    portraitId: nullable(stringField),
+    textOnly: { type: "boolean" },
+  }),
+};
+
+function withAdditions(board: Storyboard, raw: unknown): Storyboard {
+  if (raw === undefined) return board;
+  if (!Array.isArray(raw))
+    throw new StoryboardError("Supply a list of cast additions.");
+  const cast = [...(board.cast ?? [])];
+  for (const value of raw) {
+    const member = parseCast([
+      {
+        id: value?.id,
+        name: value?.name,
+        appearance: value?.appearance ?? "",
+        costume: value?.costume ?? "",
+        portraitIds: [],
+      },
+    ])?.[0];
+    if (!member || cast.some((m) => m.id === member.id))
+      throw new StoryboardError("Use unique IDs for new cast members.");
+    cast.push(member);
+  }
+  return { ...board, cast };
+}
+
+function plannedLinks(
+  board: Storyboard,
+  original: Shot | undefined,
+  links: ShotCastMember[] | undefined,
+) {
+  if (links === undefined || original?.locked) return original?.cast;
+  if (!Array.isArray(links))
+    throw new StoryboardError("Give each shot a cast array.");
+  const planned = links.map((link) => {
+    const prior = original?.cast?.find((l) => l.memberId === link?.memberId);
+    const portraitId = prior?.portraitId ?? link?.portraitId ?? undefined;
+    return { ...link, portraitId };
+  });
+  validateCastLinks(planned, new Map(board.cast?.map((m) => [m.id, m])));
+  return planned;
+}
+
 function plannerSchema(
   referenceIds: string[],
   profileIds: string[],
   speech: boolean,
+  expansion: boolean,
 ) {
   const refs = {
     type: "array",
@@ -111,6 +180,7 @@ function plannerSchema(
     }),
   };
   const shot = objectSchema({
+    ...(!expansion && { cast: castLinks }),
     ...Object.fromEntries(descriptiveFields.map((key) => [key, stringField])),
     prompt: profileIds.includes(h3Profile.id)
       ? profileIds.length === 1
@@ -143,6 +213,7 @@ function plannerSchema(
       strict: true,
       schema: objectSchema({
         shots: { type: "array", items: shot },
+        ...(!expansion && { additions }),
         ...(speech && audioSchema),
       }),
     },
@@ -207,12 +278,12 @@ export async function propose(
   project: Project,
   board: Storyboard,
   images: ImageAsset[],
-): Promise<{ shots: Shot[] }> {
+) {
   checkBrief(board, await checkedPlanningImages(project, board, images));
   const result = await withPlanner("Planning shots", (target) =>
     requestPlan(project, planningBoard(board), images, target),
   );
-  return { shots: restoreEdits(board, result.shots) };
+  return { ...result, shots: restoreEdits(board, result.shots) };
 }
 
 type PlannerTarget = Awaited<ReturnType<typeof plannerTarget>>;
@@ -370,7 +441,7 @@ async function outlineBeats(
   return structured(
     target,
     "outline",
-    `${soundGuide}${outlineGuide}${prepareReferences ? identityGuide : ""}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],${tracks ? '"tracks":[],' : ""}${protect ? `"reveal":{"subject":"specific final discovery","shot":${revealShot}},` : ""}"beats":[{${prepareReferences ? `"scene":"location",${picturesExample}` : ""}${protect ? '"visibility":{"mustShow":"required visible action","mayShow":"","view":"observer and camera position"},' : ""}"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false${stateExample}}]}. Include every required action, quoted dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
+    `${castGuide} Put cast on each beat. ${soundGuide}${outlineGuide}${prepareReferences ? identityGuide : ""}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],${tracks ? '"tracks":[],' : ""}${protect ? `"reveal":{"subject":"specific final discovery","shot":${revealShot}},` : ""}"beats":[{${prepareReferences ? `"scene":"location",${picturesExample}` : ""}${protect ? '"visibility":{"mustShow":"required visible action","mayShow":"","view":"observer and camera position"},' : ""}"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false${stateExample}}]}. Include every required action, quoted dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
 ${moments ? `Write exactly ${moments.length} beats, one per supplied moment in order. Copy each action. Stage the requested view. For hands against a blurred background supply the Character portrait. Include any handled object in continuity. Make any specified clue a required part of mustShow. Never move any part of a change to another beat, even in state. For each change and prepare record a changing state fact with a different end. Keep the result stable during use. Reserve at least two seconds for a change or preparation and at least one second for other beats. Keep gaze and screen direction in visibility.view or action unless persistent. Do not invent additional beats.` : ""}
 ${
   hasDiscovery(board)
@@ -405,6 +476,7 @@ For a reveal at a cut, show the discovery clearly in its first visible state. De
     },
     {
       facts: stringField,
+      additions,
       ...(protect && {
         reveal: objectSchema({
           subject: stringField,
@@ -416,6 +488,7 @@ For a reveal at a cut, show the discovery clearly in its first visible state. De
         type: "array",
         items: objectSchema({
           action: stringField,
+          cast: castLinks,
           ...(protect && {
             visibility: objectSchema({
               mustShow: stringField,
@@ -516,8 +589,16 @@ For a reveal at a cut, show the discovery clearly in its first visible state. De
         );
       if (prepareReferences)
         planIdentities(board.brief.scenario, result.beats, Boolean(tracks));
-      planSound(board, result.beats, fps, value);
-      return result;
+      const planned = withAdditions(
+        board,
+        value && typeof value === "object" && "additions" in value
+          ? value.additions
+          : undefined,
+      );
+      for (const [i, beat] of result.beats.entries())
+        beat.cast = plannedLinks(planned, board.shots[i], beat.cast);
+      planSound(planned, result.beats, fps, value);
+      return { ...result, cast: planned.cast };
     },
   );
 }
@@ -592,6 +673,7 @@ export async function proposeTimed(
       )
     : { images, ...(await outline()) };
   const { facts, beats } = prepared;
+  board.cast = prepared.cast ?? board.cast;
   const trackReveal = beats.some((b) => b.conditions.some((f) => f.identity));
   images = prepared.images;
   onStage?.("Writing prompts");
@@ -741,7 +823,11 @@ export async function proposeTimed(
         );
         const planned = { ...brief, performances };
         checkTiming({ ...board, shots, brief: planned }, fps);
-        return { shots: restoreEdits(original, shots), brief: planned };
+        return {
+          shots: restoreEdits(original, shots),
+          brief: planned,
+          cast: board.cast,
+        };
       }
       const repairs = [...issues].sort(([a], [b]) => a - b);
       const blocked = repairs.find(([position]) => shots[position - 1].locked);
@@ -974,6 +1060,7 @@ function planningContext(board: Storyboard, images: ImageAsset[]) {
     );
   }
   return {
+    cast: board.cast,
     defaults: inputs(board.defaults),
     scenes:
       board.scenes &&
@@ -1030,6 +1117,9 @@ async function requestPlan(
         : expansion
           ? ""
           : "Write each quoted line from the scenario verbatim, in order, once per occurrence, in a shot's dialogue field.",
+      expansion
+        ? "Respect beat.cast blocking, costumes and visibility."
+        : castGuide,
       cameraGuide,
       expansion
         ? `Stage each beat in line with its conditions. The studio inserts these visual facts into the prompt. Do not invent a change or repeat the list. Show a transformation only in its own beat. For a lengthening action show the short form, the hands pulling its sections apart and the visibly longer result. During later use start fully extended and do not repeat the movement. Put the decisive movement early within the visible interval and hold the result.${hasDiscovery(board) ? ` Keep the subject of a later reveal out of earlier backgrounds. Frame the observer against a plain backdrop, then clearly show the discovered subject in the reveal shot. Describe only what is visible now.` : ""}`
@@ -1101,6 +1191,7 @@ async function requestPlan(
           [...catalog.keys()],
           profiles.map((p) => p.id),
           !!lines.length,
+          !!expansion,
         ),
         8192,
       );
@@ -1112,7 +1203,7 @@ async function requestPlan(
       continue;
     }
     let proposed: unknown;
-    let reply: { shots: unknown; deliveries?: unknown };
+    let reply: { additions?: unknown; shots: unknown; deliveries?: unknown };
     try {
       try {
         reply = JSON.parse(content);
@@ -1129,6 +1220,7 @@ async function requestPlan(
           "Planner returned an unreadable shot proposal",
         );
       }
+      const planned = expansion ? board : withAdditions(board, reply.additions);
       if (lines.length && Array.isArray(proposed)) {
         // Older custom servers can still provide fully formatted inline
         // dialogue. Keep validating it through compileH3.
@@ -1142,7 +1234,7 @@ async function requestPlan(
               !shot.prompt?.description?.includes("<d>"),
           )
         )
-          proposed = assignShotSpeech(lines, reply, proposed, board);
+          proposed = assignShotSpeech(lines, reply, proposed, planned);
       }
       if (expansion) {
         if (
@@ -1160,6 +1252,7 @@ async function requestPlan(
             );
           return {
             ...withSpeech(shot, beat),
+            cast: beat.cast,
             scene: beat.scene ?? shot.scene,
             id: board.shots[i]?.id,
             staging: beat.moment
@@ -1177,7 +1270,7 @@ async function requestPlan(
       }
       const shots = materialize(
         project,
-        board,
+        planned,
         images,
         catalog,
         proposed,
@@ -1212,7 +1305,7 @@ async function requestPlan(
           );
         }
       }
-      return { shots };
+      return { shots, cast: planned.cast };
     } catch (error) {
       const problem = (error as Error).message;
       if (repair) throw new StoryboardError(problem);
@@ -1282,6 +1375,7 @@ function materialize(
       const proposal = {
         ...previous,
         ...value,
+        cast: plannedLinks(board, original, value.cast),
         framing: h3?.framing ?? value.framing,
         prompt: h3?.prompt ?? value.prompt,
         inputs: h3
@@ -1311,6 +1405,18 @@ function materialize(
           );
       }
       const shot = parseShot(proposal);
+      // A matching planner portrait follows Cast. Keep its picture number
+      // without pinning a second copy of today's portrait in Advanced inputs.
+      if (
+        h3 &&
+        shot.inputs &&
+        effectiveInputs(board, shot).cast?.some((person) => person.portraitId)
+      ) {
+        shot.portraitFirst = h3.references[0]?.role === "Character";
+        shot.inputs.references = h3.references.filter(
+          (r) => r.role !== "Character",
+        );
+      }
       // Locked shots bypass materialization and keep their original bindings.
       // Check the resolved inputs here, including defaults and legacy opening frames.
       if (

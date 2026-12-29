@@ -11,7 +11,7 @@ import {
 } from "../shared/types.ts";
 import { nativeMediaProblem } from "./media.ts";
 import { FilmError } from "./films.ts";
-import { findTake, newTake, takePath } from "./takes.ts";
+import { inheritedGuidance, findTake, newTake, takePath } from "./takes.ts";
 
 function usesSource(take: Take, link?: Continuation) {
   return (
@@ -146,10 +146,7 @@ export function selectFinalTakes(
         draft.seed,
         { ...draft.settings, width, height },
         {
-          profile: draft.profile,
-          shotId: draft.shotId,
-          references: draft.references,
-          loras: draft.loras,
+          ...inheritedGuidance(draft),
           openingImage: usesSource(draft, continuation)
             ? draft.openingImage
             : undefined,

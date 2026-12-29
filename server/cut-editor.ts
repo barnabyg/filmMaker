@@ -8,7 +8,7 @@ import { continuationImpacts } from "./continuations.ts";
 import { fitsSource, cutTimeline } from "../shared/film.ts";
 import type { Project } from "../shared/types.ts";
 import { FilmError, films, startCut } from "./films.ts";
-import { newTake, storeTake, findTake } from "./takes.ts";
+import { inheritedGuidance, newTake, storeTake, findTake } from "./takes.ts";
 
 export async function editFilm(
   project: Project,
@@ -180,10 +180,8 @@ export async function editFilm(
           continuation.takeId = takeIds[update.source - 1];
       }
       const replacement = newTake(project, take.prompt, seed, take.settings, {
-        profile: take.profile,
+        ...inheritedGuidance(take),
         shotId: shot.id,
-        loras: take.loras,
-        references: take.references,
         openingImage: update ? undefined : take.openingImage,
         continuation,
       });

@@ -1,0 +1,325 @@
+import { readFile } from "node:fs/promises";
+import { exportCut } from "../qualification/first-cut.ts";
+import { h3Clip, wanClip } from "./footage.ts";
+import { expect, type Page } from "@playwright/test";
+import { beats, plan, test, type Studio } from "./planning-fixture.ts";
+
+const scenario =
+  "Wide: Alice on the left offers a key to Bob on the right. Close on Alice as Bob asks off screen “For me?” Close on Bob as he says “Thank you.” Wide again as Alice waves and Bob bows.";
+const opening = {
+  subject: "wide.png",
+  role: "Opening image",
+  details: "Alice left and Bob right",
+};
+const conversation: Studio["reply"] = (request) => {
+  const [alice, bob] = request.cast ?? [];
+  const outline = ["offers a key", "smiles", "nods", "waves goodbye"].map(
+    (action, i) => {
+      const wide = i === 0 || i === 3;
+      return {
+        ...beats[0],
+        scene: "Hall",
+        duration: 5,
+        action,
+        profile: wide ? "wan-opening@1" : "h3-ref2va@1",
+        cast: wide
+          ? [
+              {
+                memberId: alice?.id,
+                textOnly: true,
+                position: "Left",
+                action: i ? "Waves" : "Offers key",
+              },
+              {
+                memberId: bob?.id,
+                textOnly: true,
+                position: "Right",
+                action: i ? "Bows" : "Waits",
+              },
+            ]
+          : [
+              {
+                memberId: i === 1 ? alice?.id : bob?.id,
+                principal: true,
+                action,
+              },
+            ],
+        pictures: wide
+          ? [opening]
+          : [
+              {
+                subject: i === 1 ? "Alice" : "Bob",
+                role: "Character",
+                details: i === 1 ? "Red coat" : "Green coat",
+              },
+            ],
+      };
+    },
+  );
+  const result = plan(request, outline);
+  if (result.beats)
+    return {
+      ...result,
+      facts: "Alice and Bob",
+      deliveries: [1, 2].map((line) => ({
+        line,
+        shot: line + 1,
+        speaker: "Bob",
+        memberId: bob?.id,
+        language: "English",
+        offScreen: line === 1,
+      })),
+    };
+  if (!result.shots) return result;
+  return {
+    shots: result.shots.map((shot, i) =>
+      shot.profile === "wan-opening@1"
+        ? {
+            ...shot,
+            subjects: "Alice and Bob",
+            prompt: shot.action,
+            inputs: { references: request.beats[i].references },
+          }
+        : {
+            ...shot,
+            subjects: shot.prompt.references[0].description,
+            framing: "Close-up",
+          },
+    ),
+  };
+};
+function buttons(page: Page) {
+  return (name: string) => page.getByRole("button", { name, exact: true });
+}
+async function prepare(page: Page, studio: Studio) {
+  studio.reply = conversation;
+  const button = buttons(page);
+  await page.getByLabel("Project workflow").selectOption("");
+  await button("Open library").click();
+  await page.getByLabel("Import reference").drop({
+    files: ["alice", "alice-right", "bob", "wide"].map(
+      (file) => `examples/cast/${file}.png`,
+    ),
+  });
+  await button("wide.png").click();
+  await page.getByLabel("Reference category").selectOption("Opening image");
+  await page.getByLabel("Persistent details").fill(opening.details);
+  await button("Close library").click();
+  await button("Cast").click();
+  for (const [name, image, voice] of [
+    ["Alice", "alice.png", "1"],
+    ["Bob", "bob.png", "2"],
+  ]) {
+    await button("New member").click();
+    await page.getByRole("dialog").getByLabel("Name").fill(name);
+    await page.getByLabel("Voice number").fill(voice);
+    await button(image).click();
+    if (name === "Alice") await button("alice-right.png").click();
+    await page.getByLabel("Default portrait").selectOption({ label: image });
+    await button("Add member").click();
+  }
+  await button("Close Cast").click();
+  await button("Plan from a brief").click();
+  await page.getByText("Film format", { exact: true }).click();
+  await page.getByLabel("Generation quality").selectOption("wide-large");
+  await page.getByLabel("Film frame rate").fill("24");
+  await page.getByLabel("Scenario").fill(scenario);
+}
+test("approve a Cast draft and replace one portrait after recovery", async ({
+  page,
+  studio,
+}) => {
+  test.setTimeout(300000);
+  const button = buttons(page);
+  await prepare(page, studio);
+  await page.getByText("Planning options", { exact: true }).click();
+  await page.getByLabel("Create missing references with Wan").check();
+  await button("Plan timed beats").click();
+  const changes = page.getByLabel("Shot changes");
+  await expect(changes).toContainText("Offers key");
+  await expect(changes).toContainText("Linked speaker · Bob");
+  await button("Use this plan").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  studio.environment.FILMMAKER_PLANNER_BASE_URL = "http://127.0.0.1:1/v1";
+  await studio.restart();
+  await button("Storyboard").click();
+  await page.getByRole("button", { name: /^2\./ }).click();
+  await expect(page.getByLabel("Show Bob")).not.toBeChecked();
+  await expect(
+    page.getByLabel(/Off-screen speaker/).locator("option:checked"),
+  ).toHaveText("Bob");
+  const { generator } = studio;
+  await supply(studio, "draft", 1);
+  await button("Render").click();
+  await page.getByText("Film format", { exact: true }).click();
+  await page.getByLabel("Film frame rate").fill("24");
+  await expect(page.getByLabel("Film summary")).toContainText(
+    /Final 1024 × 576.*Draft 512 × 288.*No new stills/s,
+  );
+  expect(generator.submissions).toHaveLength(0);
+  generator.faults.holdHistory = 2;
+  try {
+    await button("Render draft for approval").click();
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 60000 })
+      .toBe(2);
+    await studio.restart();
+  } finally {
+    generator.release();
+  }
+  await button("Render").click();
+  await button("Review cut").click({ timeout: 60000 });
+  await checkFilm(page, "draft");
+  expect(generator.submissions).toHaveLength(4);
+  await checkInputs(studio, 1);
+  const shot = page.getByLabel("Review shot");
+  const take = page.getByLabel("Review take");
+  const selections = async () => {
+    const ids = [];
+    for (let index = 0; index < 4; index++) {
+      await shot.selectOption({ index });
+      await expect(take.locator("option:checked")).toContainText("in cut");
+      ids.push(await take.inputValue());
+    }
+    return ids;
+  };
+  const before = await selections();
+  await button("Storyboard").click();
+  await page.getByRole("button", { name: /^2\./ }).click();
+  await page
+    .getByLabel("Alice portrait")
+    .selectOption({ label: "alice-right.png" });
+  await expect(
+    page.getByText("Alice · Character · <Picture 1> · alice-right.png"),
+  ).toBeVisible();
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 2",
+  );
+  await button("Render").click();
+  await button("Preview corrections").click();
+  await expect(
+    page
+      .getByRole("region", { name: "Correction preview" })
+      .getByRole("listitem"),
+  ).toHaveText([
+    /Shot 1.*Reuse/,
+    /Shot 2.*Render/,
+    /Shot 3.*Reuse/,
+    /Shot 4.*Reuse/,
+  ]);
+  generator.outputOverrides.set(5, Buffer.from("invalid media"));
+  generator.outputOverrides.set(
+    6,
+    await h3Clip(test.info().outputPath("new.mp4"), "512x288", "orange"),
+  );
+  await button("Apply corrections").click();
+  await expect(button("Retry draft")).toBeEnabled({ timeout: 60000 });
+  expect(generator.submissions).toHaveLength(5);
+  await button("Review & export").click();
+  expect(await selections()).toEqual(before);
+  await button("Render").click();
+  await button("Retry draft").click();
+  await button("Review cut").click({ timeout: 60000 });
+  const after = await selections();
+  expect(after[1]).not.toBe(before[1]);
+  expect(after).toEqual([before[0], after[1], before[2], before[3]]);
+  await shot.selectOption({ index: 1 });
+  await take.selectOption(before[1]);
+  await expect(page.getByLabel("Take comparison player")).toHaveAttribute(
+    "src",
+    new RegExp(before[1]),
+  );
+  await take.selectOption(after[1]);
+  expect(generator.submissions).toHaveLength(6);
+  for (const graph of generator.submissions.slice(4)) {
+    const [node] = graph["136"].inputs["ref_images.ref_image_0"] as string[];
+    expect(generator.inputs.get(String(graph[node].inputs.image))).toEqual(
+      await readFile("examples/cast/alice-right.png"),
+    );
+  }
+  await supply(studio, "final", 7);
+  await button("Render final").click();
+  await button("Review & export").click();
+  await checkFilm(page, "final");
+  expect(generator.submissions).toHaveLength(10);
+  await checkInputs(studio, 7, "alice-right.png");
+});
+
+async function supply(studio: Studio, pass: "draft" | "final", start: number) {
+  const size = pass === "draft" ? "512x288" : "1024x576";
+  const file = (name: string) => test.info().outputPath(`${pass + name}.mp4`);
+  const wide = await wanClip(file("wide"), size.replace("x", ":"));
+  const alice = await h3Clip(file("alice"), size, "red");
+  const bob = await h3Clip(file("bob"), size, "green");
+  for (const [i, clip] of [wide, alice, bob, wide].entries())
+    studio.generator.outputOverrides.set(start + i, clip);
+}
+async function checkFilm(page: Page, pass: "draft" | "final") {
+  const player = page.getByLabel(
+    pass === "draft" ? "Draft player" : "Film player",
+  );
+  await expect(player).toBeVisible({ timeout: 60000 });
+  const id = Number((await player.getAttribute("src"))?.split("/")[3]);
+  const width = pass === "draft" ? 512 : 1024;
+  return exportCut(
+    page,
+    id,
+    pass,
+    test.info().outputPath(`${id}.mp4`),
+    20,
+    width,
+    (width * 9) / 16,
+    24,
+  );
+}
+async function checkInputs(
+  { generator }: Studio,
+  start: number,
+  portrait = "alice.png",
+) {
+  const stages = [
+    /Alice, Left, Offers key.*Bob, Right, Waits/,
+    /Alice.*Close-up.*Bob \(S2\) off-screen.*<d>\[English\] For me\?<\/d>/s,
+    /Bob.*Close-up.*Bob \(S2\) speaks.*<d>\[English\] Thank you\.<\/d>/s,
+    /Alice, Left, Waves.*Bob, Right, Bows/,
+  ];
+  for (const [i, image] of [
+    "wide.png",
+    portrait,
+    "bob.png",
+    "wide.png",
+  ].entries()) {
+    const graph = generator.submissions[start + i - 1];
+    const h3 = graph["136"]?.inputs;
+    expect(Boolean(h3)).toBe(i === 1 || i === 2);
+    const node = h3 ? (h3["ref_images.ref_image_0"] as string[])[0] : "15";
+    expect(
+      generator.inputs
+        .get(String(graph[node].inputs.image))
+        ?.equals(await readFile(`examples/cast/${image}`)),
+    ).toBe(true);
+    expect(h3?.prompt ?? graph["5"].inputs.text).toMatch(stages[i]);
+  }
+}
+
+test("direct Cast final delivers the conversation unattended", async ({
+  page,
+  studio,
+}) => {
+  test.setTimeout(300000);
+  await prepare(page, studio);
+  await supply(studio, "final", 1);
+  await page.getByRole("radio", { name: "Make a first cut" }).check();
+  await page.getByLabel("First cut mode").selectOption("direct");
+  await expect(page.getByLabel("First cut settings")).toContainText(
+    "Final 1024 × 576",
+  );
+  await buttons(page)("Render final now").click();
+  await buttons(page)("Review cut").click({ timeout: 60000 });
+  await checkFilm(page, "final");
+  expect(studio.generator.submissions).toHaveLength(4);
+  await checkInputs(studio, 1);
+});

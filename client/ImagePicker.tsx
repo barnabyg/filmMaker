@@ -1,7 +1,26 @@
 import { useEffect, useState } from "react";
 import type { ImageAsset } from "../shared/opening.ts";
+import type { Storyboard } from "../shared/storyboard.ts";
 import type { Take } from "../shared/types.ts";
 import { api } from "./api.ts";
+
+export function referenceLabels(board: Storyboard, images: ImageAsset[]) {
+  const names = new Map(
+    images.map((i) => [i.id, board.library?.[i.id]?.name || i.name]),
+  );
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const name of names.values()) {
+    if (seen.has(name)) duplicates.add(name);
+    seen.add(name);
+  }
+  for (const image of images) {
+    const name = names.get(image.id);
+    if (name && duplicates.has(name))
+      names.set(image.id, `${name} · ${image.sha256.slice(0, 8)}`);
+  }
+  return (id: string) => names.get(id) || board.library?.[id]?.name;
+}
 
 export function useProjectImages(projectId: string | undefined, takes: Take[]) {
   const [images, setImages] = useState<ImageAsset[]>([]);

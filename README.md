@@ -10,6 +10,30 @@ For the complete 20-second mixed-model example, follow [The signal box](examples
 
 On the configured Windows PC, double-click **run.bat** in the project folder. It starts the dedicated ComfyUI, starts filmMaker and opens the studio in your browser. Leave the launcher window open during renders. When finished, press **Enter** in that window to stop both apps. If the dedicated ComfyUI was already running, the launcher leaves it running. [Windows setup](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio)
 
+## Build a Cast
+
+If two images share a name, use the short hash beside each name to match a portrait across References, Cast and the storyboard. Linking an existing line to a person keeps the planned voice number and prompt. See the [Studio Cast walkthrough](docs/cast-review.md) for the keyboard path and controlled input checks.
+
+Try [The key](examples/cast/README.md) with two portraits and a shared opening image. In a new guided plan, changing a Cast portrait updates the matching H3 Character input automatically.
+
+Open **Cast** beside **References** in any project. Choose **New member**, enter a name and choose **Add member**. Record lasting features in **Fixed appearance** and clothing in **Default costume**. A voice number is an optional dialogue cue and cannot guarantee the same voice across takes. Each person needs a distinct name even after case and spacing differences are removed.
+
+Import images in **References**. Select one and choose **Create cast member** to start from its name and persistent details, or edit an existing person in **Cast** and toggle their portraits. Choose a default portrait or leave **None** selected. A **Character** reference supplies an image to a workflow. It never creates a person automatically.
+
+Close Cast and choose **Save storyboard**. Reopening the project restores the roster without a planner. Unlinking a portrait keeps the library image and previous takes. If an image is missing, restore the file or unlink it before saving. Remove shot assignments before removing a person.
+
+In **Storyboard**, select a shot and tick each person in **Visible cast**. Leave everyone unchecked for a cutaway. Set a position and action for each person and optionally choose one **Principal person**. A blank costume uses the person's default. Choose a linked portrait to override the displayed default for this shot. Link an existing off-screen line to its speaker without putting them in frame or changing the line's voice or timing.
+
+For an **H3** close-up, the selected portrait fills Character. For a group, choose the principal person and tick **Text only** for other people with portraits. People without a selected portrait use text. H3 needs at least one image. Setting can guide a prop or location. A second portrait cannot use that slot. Review the picture numbers beside References. **Reverse input order** swaps picture and subject numbers together. If an existing Character conflicts, clear it in **Advanced shot inputs** before using the Cast portrait.
+
+For **Wan**, tick **Text only** to omit separate portraits. Wan text starts from the prompt. For a group, select **Wan 2.2 · Opening image** and use **Choose opening image** to supply a still showing everyone. A continuation starts at the indicated frame of an earlier take. Text guidance preserves staging instructions but cannot guarantee likeness.
+
+**Can filmMaker combine two portraits?** No. The [local workflow check](docs/cast-preflight.md) found no supported two-portrait still generator. Leaving the opening blank spends a render on a still from text alone. To skip that render, check that both names show the same opening filename before starting. Review the moving shot for changes in appearance.
+
+Use **Render → Preview corrections** on a saved edit to check which shots and continuations would change. **Test render → Submitted take** shows the historical Cast, prompt, workflow and image details.
+
+For a matching person identity in **Continuity facts**, keep the fixed appearance consistent with Cast. Put a new outfit in **Costume for this shot**. Open **Cast** to see the shots using each person. Unlock affected shots before changing their appearance or effective defaults. Renaming a member leaves the name in locked render prompts unchanged until you unlock those shots.
+
 ## Set up a new Windows PC
 
 ### Check the studio prerequisites
@@ -125,6 +149,8 @@ pwsh -File ./scripts/start-studio.ps1
 ```
 
 Open [the local studio](http://127.0.0.1:4173) and create a project. **Create** opens with **Scenario**, **Target runtime** and **Film format**. Write dialogue in quotation marks in **Scenario**, placing each line in its scene. Expand **Planning options** for visual style, the project workflow or timed beats. Choose **Save storyboard** to save a partial brief with no shots. Reopen the project to continue writing. A browser draft is a local recovery copy. Restoring it leaves the saved revision unchanged until you save.
+
+**Plan shots** and **Plan timed beats** send the current Cast and portrait choices to the planner. In **Shot changes**, review proposed additions, positions, actions and costume changes. Use **Match** to reuse a person or enter a distinct name before accepting a duplicate. **Edit shot** lets you correct the visible cast and link a timed line independently. Check the prompt after a correction. A voice number is a cue, with no guarantee of the same voice across takes. **Discard proposal** leaves the roster and shots unchanged.
 
 For a photo-led proposal, open **Choose images** on Create and import PNG or JPEG files. Give each image a name, category and visual details. Clear a thumbnail’s checkbox to exclude it from new assignments across ordinary planning, timed beats and first cuts. Save the storyboard to retain your choices, including an empty selection. Older projects start with the whole library selected. Locked shots and protected edits keep their existing images. **Plan shots** uses names and descriptions and queues no image or video generation.
 
@@ -359,6 +385,8 @@ To try a correction in a new project, add a Wan text shot, enter a render prompt
 Film export checks all shots after an edit or reload. **Save storyboard** can save edits while the generator is offline. **Check storyboard** reruns validation on the current draft without submitting jobs. If another editor saved a revision before generation, the studio opens that revision for review. Choose **Render final now** again to render it. **Render final now** checks the saved version again against the current ComfyUI nodes and installed model and LoRA files. It verifies project image versions and resolves each shot’s workflow, duration and continuation before submitting the first job. The preview can show the selected shot’s rendered take or a library reference. The film player, comparison and export controls use the saved cut.
 
 ## Workflows and opening images
+
+For two people in a shared shot, supply a single opening image showing both. The [two-portrait preflight](docs/cast-preflight.md) found no matching still workflow on the dedicated installation.
 
 All production ComfyUI workflows ship as versioned API graphs in filmMaker's `profiles` directory. The studio freezes a copy at queue time, then binds uploaded inputs and saves the submitted graph with each take. Edits in ComfyUI's saved-workflow folder cannot affect queued jobs. The configured generator supplies its installed nodes, models and LoRAs.
 

@@ -87,6 +87,7 @@ function renderInputs(
     "Shot identity": [projectId, shotId],
     "Workflow version": profile,
     Prompt: prompt,
+    Cast: take.cast,
     "Render settings": settings,
     Adapters: (loras ?? []).map(({ file, stage, strength }) => ({
       file,

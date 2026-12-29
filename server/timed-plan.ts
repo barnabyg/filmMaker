@@ -22,6 +22,7 @@ import { verifyVisibility, type Visibility } from "./visibility.ts";
 import { framingLine } from "./video-prompts.ts";
 
 export interface Beat {
+  cast?: Shot["cast"];
   moment?: Moment;
   window?: { start: number; end: number };
   visibility?: Visibility;
@@ -125,6 +126,7 @@ export function allocateBeats(
           Math.min(p.max, Math.round(duration * p.fps) / p.fps),
         );
     return {
+      cast: locked ? original.cast : item.cast,
       ...(prepareReferences &&
         !locked &&
         readPictures(board, profile, i + 1, item)),

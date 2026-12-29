@@ -1,0 +1,182 @@
+import { h3Profile, pictureLabel } from "./h3.ts";
+import type { Binding } from "./production.ts";
+import { canonical, visibleIdentities } from "./identity.ts";
+import type { Fact } from "./continuity.ts";
+import type { CastMember, Shot, ShotCastMember } from "./storyboard.ts";
+
+export function castIdentityIssue(
+  shot: Shot,
+  members: CastMember[],
+  conditions: Fact[],
+) {
+  if (!shot.cast?.length) return;
+  for (const identity of visibleIdentities(conditions)) {
+    const member = members.find(
+      (m) => castNameKey(m.name) === castNameKey(identity.subject),
+    );
+    if (!member || !shot.cast.some((link) => link.memberId === member.id))
+      continue;
+    if (identity.kind !== "person")
+      return `Give ${member.name} a person identity or use a different subject name.`;
+    if (!member.appearance.trim()) continue;
+    const fixed = canonical(member.appearance);
+    if (
+      canonical(identity.appearance) !== fixed ||
+      conditions.some(
+        (f) =>
+          f.identity &&
+          canonical(f.subject) === identity.id &&
+          (f.change || canonical(f.end) !== fixed),
+      )
+    )
+      return `Keep ${member.name}’s fixed appearance “${member.appearance}”. Record costume changes separately.`;
+  }
+}
+
+export function castDetails(member: CastMember, link: ShotCastMember) {
+  return {
+    appearance: member.appearance,
+    costume: link.costume || member.costume,
+    portraitId: link.textOnly
+      ? undefined
+      : (link.portraitId ?? member.defaultPortraitId),
+  };
+}
+
+export interface CastInput {
+  memberId: string;
+  name: string;
+  appearance: string;
+  costume: string;
+  action?: string;
+  position?: string;
+  portraitId?: string;
+  picture?: number;
+}
+
+export function resolveCast(
+  members: CastMember[],
+  shot: Pick<Shot, "cast" | "portraitFirst"> & { locked?: boolean },
+  profile: string,
+  references: Binding[],
+) {
+  if (!shot.cast?.length) return { references };
+  const cast: CastInput[] = [];
+  const character = references.find((r) => r.role === "Character");
+  const setting = references.find((r) => r.role === "Setting");
+  if (setting && members.some((m) => m.portraitIds.includes(setting.imageId)))
+    return {
+      references,
+      castError:
+        "A Cast portrait cannot be a Setting. Choose a location or prop instead.",
+    };
+  for (const link of shot.cast) {
+    const member = members.find((m) => m.id === link.memberId);
+    if (!member) return { references, castError: "Choose a person in Cast." };
+    const { appearance, costume, portraitId } = castDetails(member, link);
+    const person: CastInput = {
+      memberId: member.id,
+      name: shot.locked ? (link.lockedName ?? member.name) : member.name,
+      appearance,
+      costume,
+      action: link.action ?? "",
+      position: link.position ?? "",
+    };
+    cast.push(person);
+    if (!portraitId) continue;
+    if (profile !== h3Profile.id)
+      return {
+        references,
+        castError:
+          shot.cast.length > 1
+            ? `Wan cannot use ${member.name} as a separate portrait. It cannot combine portraits. For a shared Wan opening image, supply a still showing everyone and tick Text only for all. For H3, choose one Principal person with a portrait and tick Text only for the others.`
+            : `Wan cannot use ${member.name} as a separate portrait. Choose H3 or mark ${member.name} as text only. For a shared view, supply a Wan opening image.`,
+      };
+    if (shot.cast.length > 1 && !link.principal)
+      return {
+        references,
+        castError:
+          "H3 accepts only one portrait. Choose the principal person and mark others as text only, or supply a shared Wan opening image.",
+      };
+    const index = references.findIndex((r) => r.role === "Character");
+    if (index < 0) {
+      const binding: Binding = { role: "Character", imageId: portraitId };
+      references = shot.portraitFirst
+        ? [binding, ...references]
+        : [...references, binding];
+    } else if (references[index].imageId !== portraitId)
+      return {
+        references,
+        castError:
+          "Remove the conflicting Character input in Advanced shot inputs or choose the matching Cast portrait.",
+      };
+    person.portraitId = portraitId;
+    person.picture = references.findIndex((r) => r.role === "Character");
+  }
+  if (character && !cast.some((p) => p.portraitId))
+    return {
+      references,
+      castError:
+        "Remove the Character input in Advanced shot inputs or select a matching portrait in Visible cast.",
+    };
+  return {
+    references,
+    cast,
+    derivedPortrait: !character && cast.some((p) => p.portraitId),
+  };
+}
+
+export function castPrompt(prompt: string, cast?: CastInput[]) {
+  if (!cast) return prompt;
+  const directions = cast
+    .map((p) =>
+      [
+        p.name,
+        p.picture === undefined
+          ? ""
+          : `<Subject ${p.picture + 1}> in ${pictureLabel(p.picture)}`,
+        p.appearance,
+        p.costume,
+        p.position,
+        p.action,
+      ]
+        .filter(Boolean)
+        .join(", "),
+    )
+    .join(". ");
+  const sound = prompt.indexOf("\n\noverall_soundscape:");
+  const end = sound < 0 ? prompt.length : sound;
+  return `${prompt.slice(0, end)}\n${directions}.${prompt.slice(end)}`;
+}
+
+export function castNameKey(name: string) {
+  return canonical(name.normalize("NFKC").replace(/\s+/gu, " "));
+}
+
+export function castIssue(cast: CastMember[]) {
+  const ids = new Set<string>(),
+    names = new Set<string>();
+  for (const m of cast) {
+    if (!/^[\w-]{1,64}$/.test(m.id) || ids.has(m.id))
+      return "Cast IDs must be valid and unique.";
+    ids.add(m.id);
+    const name = castNameKey(m.name);
+    if (!name) return "Enter a cast member name.";
+    if (names.has(name))
+      return "This name is already in the Cast. Choose a different name.";
+    names.add(name);
+    if (
+      m.voice !== undefined &&
+      (!Number.isSafeInteger(m.voice) || m.voice < 1)
+    )
+      return "Choose a positive whole voice number.";
+    const portraits = new Set(m.portraitIds);
+    if (portraits.size !== m.portraitIds.length)
+      return "Link each portrait only once per person.";
+    if (
+      m.defaultPortraitId !== undefined &&
+      !portraits.has(m.defaultPortraitId)
+    )
+      return "Choose a linked portrait as the default.";
+  }
+}

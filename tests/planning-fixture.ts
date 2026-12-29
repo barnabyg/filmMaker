@@ -27,6 +27,7 @@ export const beats = [
 }));
 
 type Request = {
+  cast?: { id: string }[];
   stage: string;
   protectDiscovery?: boolean;
   prompts?: { shot: number; prompt?: string; required?: string }[];
@@ -200,8 +201,8 @@ export const test = base.extend<{
     const start = () =>
       startStudio(info.outputPath("library"), services.generator.url, {
         ...fixtureVision(services.planner),
-        ...environment,
         FILMMAKER_PLANNER_BASE_URL: services.planner,
+        ...environment,
       });
     let app = await start();
     const studio = Object.assign(services, {

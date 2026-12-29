@@ -31,9 +31,11 @@ import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { useLibraryImport } from "./LibraryImport.tsx";
 import { ShotReferences, assignmentTitle } from "./ShotReferences.tsx";
+import { CastEditor } from "./CastEditor.tsx";
+import { ShotCast } from "./ShotCast.tsx";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
-import { h3Profile } from "../shared/h3.ts";
+import { h3Profile, swapPictureLabels } from "../shared/h3.ts";
 import { InputInspector, type EditorScope } from "./InputInspector.tsx";
 import {
   type Binding,
@@ -43,7 +45,7 @@ import {
   isH3Film,
 } from "../shared/production.ts";
 import { h3Size } from "../shared/native.ts";
-import type { useProjectImages } from "./ImagePicker.tsx";
+import { referenceLabels, type useProjectImages } from "./ImagePicker.tsx";
 import { api, ApiError } from "./api.ts";
 import {
   clearDraft,
@@ -102,11 +104,20 @@ export function Storyboard({
     );
   }
   const selectedShots = board.shots.filter((s) => marked.includes(s.id));
+  function lockShot(shot: Shot, locked: boolean) {
+    return {
+      ...shot,
+      locked,
+      cast: locked
+        ? shot.cast
+        : shot.cast?.map(({ lockedName, ...link }) => link),
+    };
+  }
   function lockSelection(locked: boolean) {
     edit({
       ...board,
       shots: board.shots.map((s) =>
-        marked.includes(s.id) ? { ...s, locked } : s,
+        marked.includes(s.id) ? lockShot(s, locked) : s,
       ),
     });
   }
@@ -128,6 +139,8 @@ export function Storyboard({
     report,
   } = useStoryboardChecks(endpoint, board);
   const [pickerRole, setPickerRole] = useState<Binding["role"]>();
+  const [castOpen, setCastOpen] = useState<{ portrait?: string }>();
+  const castTrigger = useRef<HTMLButtonElement>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const libraryTrigger = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -167,13 +180,19 @@ export function Storyboard({
   const [saveError, setSaveError] = useState("");
   const [planError, setPlanError] = useState("");
   const [proposal, setProposal] = useState<{
+    cast?: Board["cast"];
     shots: Shot[];
     brief?: Brief;
     base: Board;
     id: string;
   } | null>(null);
   const [proposedIndex, setProposedIndex] = useState(0);
-  const proposedBoard = proposal && { ...board, shots: proposal.shots };
+  const proposedBoard = proposal && {
+    ...board,
+    cast: proposal.cast ?? board.cast,
+    brief: proposal.brief ?? board.brief,
+    shots: proposal.shots,
+  };
   const reviewingBoard = editing && proposedBoard;
   const stale = !!proposal && proposal.base !== board;
   function updateProposal(id: string, changes: Partial<Shot>) {
@@ -305,7 +324,12 @@ export function Storyboard({
       mark(shot.id, false);
       select(shots[index]?.id ?? shots.at(-1)?.id ?? "");
       setPreview("shot");
-      edit({ ...board, shots });
+      const performances = board.brief.performances?.map((line) =>
+        line.shotId === shot.id && line.memberId
+          ? { ...line, memberId: undefined }
+          : line,
+      );
+      edit({ ...board, shots, brief: { ...board.brief, performances } });
     });
     if (!shots.length) firstShotRef.current?.focus();
   }
@@ -446,19 +470,20 @@ export function Storyboard({
     setPlanError("");
     setError("");
     try {
-      const result = await api<{ shots: Shot[]; brief?: Brief }>(
-        `${endpoint}/plan`,
-        {
-          ...board,
-          planningImageIds,
-          ...(guided && {
-            guided,
-            prepareReferences,
-            allowImageGeneration: prepareReferences,
-            settings: output,
-          }),
-        },
-      );
+      const result = await api<{
+        shots: Shot[];
+        brief?: Brief;
+        cast?: Board["cast"];
+      }>(`${endpoint}/plan`, {
+        ...board,
+        planningImageIds,
+        ...(guided && {
+          guided,
+          prepareReferences,
+          allowImageGeneration: prepareReferences,
+          settings: output,
+        }),
+      });
       setProposedIndex(0);
       setProposal({ ...result, base: board, id: crypto.randomUUID() });
       navigation.navigateIfUnchanged("Storyboard");
@@ -585,14 +610,7 @@ export function Storyboard({
     }
   }
   async function acceptProposal() {
-    if (!proposal || stale) return;
-    if (
-      !(await save({
-        ...board,
-        shots: proposal.shots,
-        brief: proposal.brief ?? board.brief,
-      }))
-    )
+    if (!proposal || !proposedBoard || stale || !(await save(proposedBoard)))
       return;
     flushSync(() => {
       setProposal(null);
@@ -707,12 +725,7 @@ export function Storyboard({
   const readyTake = take?.status === "ready" ? take : undefined;
   const previewUrl = useMemo(() => cutPreview(cut), [cut]);
   const picture = resolved?.references[0]?.imageId ?? "";
-  function referenceName(id: string) {
-    return (
-      board.library?.[id]?.name ||
-      assets.images.find((image) => image.id === id)?.name
-    );
-  }
+  const referenceName = referenceLabels(board, assets.images);
   const pictureName = referenceName(picture);
   const fieldIssue =
     !checked && invalidExport === "fps"
@@ -812,16 +825,39 @@ export function Storyboard({
   );
   const content = (
     <section className="production storyboard">
+      {castOpen && (
+        <CastEditor
+          board={board}
+          assets={assets}
+          portrait={castOpen.portrait}
+          edit={edit}
+          close={() => {
+            flushSync(() => setCastOpen(undefined));
+            castTrigger.current?.focus();
+          }}
+        />
+      )}
       {navigation.librarySlot &&
         createPortal(
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            disabled={disabled}
-            onClick={(event) => openLibrary(event.currentTarget)}
-          >
-            References
-          </button>,
+          <>
+            <button
+              type="button"
+              ref={castTrigger}
+              aria-haspopup="dialog"
+              disabled={disabled || !!proposal}
+              onClick={() => setCastOpen({})}
+            >
+              Cast
+            </button>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              disabled={disabled}
+              onClick={(event) => openLibrary(event.currentTarget)}
+            >
+              References
+            </button>
+          </>,
           navigation.librarySlot,
         )}
       {assets.error && (
@@ -834,6 +870,10 @@ export function Storyboard({
       )}
       {libraryOpen && (
         <ReferenceLibrary
+          createMember={(portrait) => {
+            closeLibrary();
+            setCastOpen({ portrait });
+          }}
           endpoint={endpoint}
           pickerRole={pickerRole}
           closeButton={closeButton}
@@ -961,6 +1001,8 @@ export function Storyboard({
               error={error}
               reviewRef={reviewRef}
               shots={proposal.shots}
+              members={proposal.cast ?? board.cast ?? []}
+              revise={(changes) => setProposal({ ...proposal, ...changes })}
               board={board}
               assets={assets}
               cut={cut}
@@ -1325,15 +1367,41 @@ export function Storyboard({
                     <button
                       type="button"
                       id="board-unlock"
-                      onClick={() => updateShot({ locked: !shot.locked })}
+                      onClick={() => updateShot(lockShot(shot, !shot.locked))}
                     >
                       {shot.locked ? "Unlock shot" : "Lock shot"}
                     </button>
                   </div>
+                  {!!board.cast?.length && (
+                    <ShotCast
+                      members={board.cast}
+                      shot={shot}
+                      update={updateShot}
+                      referenceName={referenceName}
+                      brief={board.brief}
+                      updateBrief={(brief) => edit({ ...board, brief })}
+                    />
+                  )}
                   {references}
+                  {resolved?.derivedPortrait &&
+                    resolved.references.length === 2 && (
+                      <button
+                        type="button"
+                        disabled={shot.locked}
+                        onClick={() =>
+                          updateShot({
+                            portraitFirst: !shot.portraitFirst,
+                            prompt: swapPictureLabels(shot.prompt),
+                          })
+                        }
+                      >
+                        Reverse input order
+                      </button>
+                    )}
                   <fieldset className="shot-fields" disabled={shot.locked}>
                     {shot.state && (
                       <ContinuityEditor
+                        cast={board.cast}
                         shots={board.shots}
                         index={index}
                         update={updateShot}

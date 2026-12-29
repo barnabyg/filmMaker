@@ -209,6 +209,8 @@
   margin-bottom: 16px;
 }
 .library-slot {
+  display: flex;
+  gap: 8px;
   margin-left: auto;
 }
 header nav {

@@ -34,8 +34,9 @@ export function pictureLabel(index: number) {
   return `<Picture ${index + 1}>`;
 }
 export function swapPictureLabels(prompt: string) {
-  return prompt.replace(/<Picture ([12])>/g, (_, slot: string) =>
-    pictureLabel(slot === "1" ? 1 : 0),
+  return prompt.replace(
+    /<(Picture|Subject) ([12])>/g,
+    (_, label: string, slot: string) => `<${label} ${slot === "1" ? 2 : 1}>`,
   );
 }
 export function pictureValidation(

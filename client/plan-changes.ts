@@ -19,6 +19,8 @@ import {
 
 export const fields = {
   ...shotFields,
+  visibleCast: "Visible cast",
+  linkedSpeakers: "Speakers",
   scene: "Scene",
   visibleChange: "Visible change",
   reason: "Discontinuity reason",
@@ -30,6 +32,7 @@ export const fields = {
 } as const;
 
 export interface ReviewContext {
+  referenceName?: (id: string) => string | undefined;
   cut?: Cut;
   output: ExportSettings;
   takes: Take[];
@@ -38,6 +41,8 @@ export interface ReviewContext {
 export type ReviewShot = Shot & {
   transition: string;
   transitionLabel: string;
+  visibleCast: string;
+  linkedSpeakers: string;
   visibleChange: string;
   reason: string;
   size: string;
@@ -58,7 +63,7 @@ function changedReferences(before: ReviewShot | undefined, after: ReviewShot) {
 
 function reviewShots(
   board: Storyboard,
-  { cut, output, takes }: ReviewContext,
+  { cut, output, takes, referenceName }: ReviewContext,
   previous?: Map<string, { shot: ReviewShot }>,
 ) {
   const changedSources = new Set<string>();
@@ -144,6 +149,31 @@ function reviewShots(
     const { width, height } = size || nativeSize(profile, nativePreset);
     const resolved = {
       ...shot,
+      linkedSpeakers: (board.brief.performances ?? [])
+        .filter((line) => line.shotId === shot.id && line.memberId)
+        .map(
+          (line) =>
+            `Linked speaker · ${board.cast?.find((m) => m.id === line.memberId)?.name} · “${line.text}”`,
+        )
+        .join("\n"),
+      visibleCast: (shot.cast ?? [])
+        .map((link) => {
+          const member = board.cast?.find((m) => m.id === link.memberId);
+          const portrait = link.portraitId ?? member?.defaultPortraitId;
+          return [
+            member?.name,
+            portrait &&
+              `Portrait choice · ${referenceName?.(portrait) ?? portrait}`,
+            link.textOnly && "Text only",
+            link.principal && "Principal",
+            link.position,
+            link.action,
+            link.costume || member?.costume,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+        })
+        .join("\n"),
       scene: shot.scene ?? "",
       startState: facts("start", shot.startState),
       endState: facts("end", shot.endState),
@@ -168,9 +198,16 @@ function reviewShots(
       previous &&
       (!old ||
         changedReferences(old, resolved) ||
-        (["profile", "prompt", "size", "adapters", "transition"] as const).some(
-          (key) => old[key] !== resolved[key],
-        ))
+        (
+          [
+            "profile",
+            "prompt",
+            "size",
+            "adapters",
+            "transition",
+            "visibleCast",
+          ] as const
+        ).some((key) => old[key] !== resolved[key]))
     )
       changedSources.add(shot.id);
     return resolved;
@@ -187,31 +224,30 @@ export function fieldValue(shot: ReviewShot, key: keyof typeof fields) {
 
 export function comparePlan(
   board: Storyboard,
-  shots: Shot[],
+  proposed: Storyboard,
   context: ReviewContext,
 ) {
+  const { shots } = proposed;
   const original = reviewShots(board, context);
   const previous = new Map(
     original.map((shot, index) => [shot.id, { shot, index }]),
   );
-  const proposals = reviewShots({ ...board, shots }, context, previous).map(
-    (s) => {
-      const prior = previous.get(s.id);
-      const old = prior?.shot;
-      const referencesChanged = changedReferences(old, s);
-      const changes = (Object.keys(fields) as (keyof typeof fields)[]).filter(
-        (key) => !old || old[key] !== s[key],
-      );
-      return {
-        s,
-        prior,
-        old,
-        changes,
-        referencesChanged,
-        promptChanged: changes.includes("prompt"),
-      };
-    },
-  );
+  const proposals = reviewShots(proposed, context, previous).map((s) => {
+    const prior = previous.get(s.id);
+    const old = prior?.shot;
+    const referencesChanged = changedReferences(old, s);
+    const changes = (Object.keys(fields) as (keyof typeof fields)[]).filter(
+      (key) => !old || old[key] !== s[key],
+    );
+    return {
+      s,
+      prior,
+      old,
+      changes,
+      referencesChanged,
+      promptChanged: changes.includes("prompt"),
+    };
+  });
   const promptIds = shots.map((shot) => shot.id);
   const removed = original.filter(
     (prev) => !shots.some((next) => prev.id === next.id),

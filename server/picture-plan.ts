@@ -1,3 +1,4 @@
+import { castNameKey, resolveCast } from "../shared/cast.ts";
 import { identityPictures } from "./identity-pictures.ts";
 import { visibleIdentities } from "../shared/identity.ts";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
@@ -159,6 +160,7 @@ type Replacements = Record<
   { original: string; id?: string; problem: string }
 >;
 type Outline = {
+  cast?: Storyboard["cast"];
   facts: string;
   beats: Beat[];
   replacements?: Replacements;
@@ -326,12 +328,23 @@ export async function preparePictures(
   const { replacements } = outline;
   const missing = new Map<string, Picture>();
   const checks: StillCheck[] = [];
+  const linkPortraits: (() => void)[] = [];
   function assign(images: ImageAsset[]) {
     checks.length = 0;
+    linkPortraits.length = 0;
     const catalog = referenceCatalog(board, images);
     const byId = new Map([...library, ...images].map((im) => [im.id, im]));
     for (const [i, beat] of beats.entries()) {
       const { still, props } = stills[i];
+      // Check every beat before spending on any missing image.
+      const { castError } = resolveCast(
+        outline.cast ?? [],
+        beat,
+        beat.profile,
+        [],
+      );
+      if (castError)
+        throw new StoryboardError(`Shot ${beat.shot}: ${castError}`);
       function check(id: string, portrait: boolean) {
         const visibility =
           still && !portrait
@@ -368,6 +381,40 @@ export async function preparePictures(
         continue;
       }
       beat.references = beat.pictures.flatMap((picture) => {
+        let linkPortrait: ((id: string) => void) | undefined;
+        if (picture.role === "Character" && beat.cast?.length) {
+          const link =
+            beat.cast.find((person) => person.principal) ??
+            (beat.cast.length === 1 ? beat.cast[0] : undefined);
+          if (!link || link.textOnly)
+            throw new StoryboardError(
+              `Shot ${beat.shot}: choose a principal person for the Character portrait.`,
+            );
+          const member = outline.cast?.find((m) => m.id === link.memberId);
+          const id = link.portraitId ?? member?.defaultPortraitId;
+          if (id) {
+            const card = catalog.find((c) => c.assetId === id);
+            if (!card)
+              throw new StoryboardError(
+                `Shot ${beat.shot}: select the linked portrait in Create.`,
+              );
+            check(id, true);
+            return [{ role: picture.role, imageId: card.id }];
+          }
+          if (
+            !member ||
+            board.cast?.some((m) => m.id === member.id) ||
+            castNameKey(member.name) !== castNameKey(picture.subject)
+          )
+            throw new StoryboardError(
+              `Shot ${beat.shot}: link the Character portrait to the principal in Cast and select it before planning.`,
+            );
+          linkPortrait = (imageId) => {
+            if (!member.portraitIds.includes(imageId))
+              member.portraitIds.push(imageId);
+            link.portraitId = imageId;
+          };
+        }
         const key = pictureKey(picture);
         const matches = catalog.filter((card) => {
           const change =
@@ -395,6 +442,8 @@ export async function preparePictures(
           return [];
         }
         check(selected.assetId, picture.role === "Character");
+        if (linkPortrait)
+          linkPortraits.push(() => linkPortrait(selected.assetId));
         return [{ role: picture.role, imageId: selected.id }];
       });
     }
@@ -449,6 +498,8 @@ export async function preparePictures(
         "Check the assigned references before retrying.",
       );
   }
+  // Only bind approved images, after any replacement or recovery.
+  for (const link of linkPortraits) link();
   // Prompt writing can still fail after all images have been collected.
   // Keep this batch available to an unchanged retry until another plan replaces it.
   return { images, ...outline };

@@ -11,6 +11,8 @@
 - **Cut** — an ordered selection of takes, source offsets and trims with a common export size and frame rate. A finished cut has a playable MP4.
 - **Observed action interval** — the source frames that show a planned action in a particular take. [Interval repair](docs/action-intervals.md) keeps this evidence separate from the planned timing.
 - **Source offset** — the number of export frames to skip in a take before applying the shot’s trims. Moving this offset moves the visible interval without changing the cut’s duration.
+- **Cast** — the roster of people in a project, saved with the storyboard.
+- **Cast member** — one person with a stable ID, a name, fixed appearance, default costume, optional voice number and zero or more linked portraits. A Character reference is an image in a workflow input role. Assigning that role does not create a person.
 - **Reference** — a project asset supplied to a shot in a specific role, such as an opening frame, a character, or a setting.
 - **Continuation** — a shot that consumes media from a particular earlier take. Replacing that take can affect the continuation.
 - **Workflow profile** — a versioned filmMaker graph and its supported inputs, outputs, and render settings for a generator installation.

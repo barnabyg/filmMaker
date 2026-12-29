@@ -17,8 +17,9 @@ import {
   type Binding,
 } from "../shared/production.ts";
 import { LibraryImport, type useLibraryImport } from "./LibraryImport.tsx";
-import type { useProjectImages } from "./ImagePicker.tsx";
+import { referenceLabels, type useProjectImages } from "./ImagePicker.tsx";
 export function ReferenceLibrary({
+  createMember,
   endpoint,
   board,
   edit,
@@ -34,6 +35,7 @@ export function ReferenceLibrary({
   proposed = false,
   update,
 }: {
+  createMember: (portrait: string) => void;
   endpoint: string;
   board: Storyboard;
   edit: (b: Storyboard) => void;
@@ -73,7 +75,11 @@ export function ReferenceLibrary({
     );
   function assign(role: Binding["role"]) {
     if (!shot || shot.locked || !inputs) return;
-    const references = inputs.references.filter((r) => roles.includes(r.role));
+    const references = inputs.references.filter(
+      (r) =>
+        roles.includes(r.role) &&
+        !(inputs.derivedPortrait && r.role === "Character"),
+    );
     const index = references.findIndex((r) => r.role === role);
     const binding = { role, imageId: selected };
     if (index < 0) references.push(binding);
@@ -97,6 +103,7 @@ export function ReferenceLibrary({
   }
   const planning = new Set(selectedImageIds(board, assets.images));
   const usage = referenceUsage(board);
+  const label = referenceLabels(board, assets.images);
   const uses = usage.get(selected) ?? [];
   const affected = [...new Set(uses.map(({ index }) => index))];
   return (
@@ -140,18 +147,20 @@ export function ReferenceLibrary({
           <button
             type="button"
             key={i.id}
-            aria-label={board.library?.[i.id]?.name || i.name}
+            aria-label={label(i.id)}
             aria-describedby={`planning-${i.id}`}
             aria-pressed={i.id === selected}
             onClick={() => select(i.id)}
           >
             <img src={`${assets.endpoint}/${i.id}`} alt="" />
-            <strong>{board.library?.[i.id]?.name || i.name}</strong>
+            <strong>{label(i.id)}</strong>
             <small>
               {board.library?.[i.id]?.category ??
                 generatedCard(i)?.category ??
                 "Image"}
-              {!usage.has(i.id) && " · Unused"}
+              {board.cast?.some((m) => m.portraitIds.includes(i.id))
+                ? " · Cast portrait"
+                : !usage.has(i.id) && " · Unused"}
             </small>
             <small id={`planning-${i.id}`}>
               {planning.has(i.id)
@@ -213,7 +222,11 @@ export function ReferenceLibrary({
                     <button
                       type="button"
                       key={role}
-                      disabled={shot.locked || conflict(role)}
+                      disabled={
+                        shot.locked ||
+                        conflict(role) ||
+                        (role === "Character" && !!shot.cast?.length)
+                      }
                       onClick={() => assign(role)}
                     >
                       Use as {role.toLowerCase()}
@@ -269,6 +282,11 @@ export function ReferenceLibrary({
               onChange={(e) => change({ details: e.target.value })}
             />
           </CheckField>
+          {!proposed && !pickerRole && (
+            <button type="button" onClick={() => createMember(selected)}>
+              Create cast member
+            </button>
+          )}
           <SceneChanges
             card={card}
             board={board}

@@ -27,7 +27,19 @@ export function takeTiming(profile: string, duration: number) {
       ? openingProfile.settings
       : { ...textProfile.settings, frames: duration <= 17 / 16 ? 17 : 81 };
 }
+export interface ShotCastMember {
+  lockedName?: string;
+  memberId: string;
+  portraitId?: string;
+  action?: string;
+  position?: string;
+  costume?: string;
+  principal?: boolean;
+  textOnly?: boolean;
+}
 export type Shot = Record<keyof typeof shotFields, string> & {
+  cast?: ShotCastMember[];
+  portraitFirst?: boolean;
   staging?: Staging;
   state?: {
     facts: Fact[];
@@ -46,6 +58,7 @@ export type Shot = Record<keyof typeof shotFields, string> & {
   inputs?: ProductionSettings;
 };
 export interface Performance {
+  memberId?: string;
   text: string;
   speaker: string;
   language: string;
@@ -62,7 +75,17 @@ export interface Brief {
   runtimeEdited?: boolean;
   style: string;
 }
+export interface CastMember {
+  id: string;
+  name: string;
+  appearance: string;
+  costume: string;
+  voice?: number;
+  portraitIds: string[];
+  defaultPortraitId?: string;
+}
 export interface Storyboard {
+  cast?: CastMember[];
   filmPreset?: FilmPreset;
   h3Resolution?: H3Resolution;
   revision: number;

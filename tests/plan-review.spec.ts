@@ -24,19 +24,30 @@ function shot(action: string, profile = "wan-opening@1") {
   };
 }
 
-const test = base.extend<{ propose: (shots: object[]) => Promise<void> }>({
+const test = base.extend<{
+  propose: (shots: object[], additions?: object[]) => Promise<void>;
+}>({
   propose: async ({ page }, use, info) => {
-    let plan: object[] = [];
+    let plan: object[] = [],
+      additions: object[] = [];
     const planner = createServer(async (req, res) => {
       let body = "";
       for await (const part of req) body += part;
-      const { shots: current } = JSON.parse(
+      const { shots: current, cast } = JSON.parse(
         JSON.parse(body).messages.at(-1).content,
       );
       const shots = plan.map((s, i) => ({ ...s, id: current[i]?.id ?? null }));
       res.end(
         JSON.stringify({
-          choices: [{ message: { content: JSON.stringify({ shots }) } }],
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({ shots, additions }, (_, value) =>
+                  value === "$courier" ? (cast?.[0]?.id ?? "missing") : value,
+                ),
+              },
+            },
+          ],
         }),
       );
     });
@@ -56,7 +67,8 @@ const test = base.extend<{ propose: (shots: object[]) => Promise<void> }>({
         .getByRole("button", { name: "Storyboard", exact: true })
         .click();
       await page.getByLabel("Project workflow").selectOption("");
-      await use(async (shots) => {
+      await use(async (shots, people = []) => {
+        additions = people;
         plan = shots;
         await page.getByRole("button", { name: "Create", exact: true }).click();
         await page
@@ -366,4 +378,69 @@ test("a new source prompt affects selected takes downstream and identifies a rel
   await button("Discard proposal").press("Enter");
   await button("Storyboard").click();
   await expect(takes).toHaveValue(pin);
+});
+
+test("review a handover, resolve a duplicate name and keep a locked reverse angle", async ({
+  page,
+  propose,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const field = (name: string) => page.getByLabel(name, { exact: true });
+  await button("Cast").click();
+  await button("New member").click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Courier");
+  await button("Add member").click();
+  await button("Close Cast").click();
+  const handover = {
+    ...shot("Handover", "wan-text@1"),
+    cast: [
+      {
+        memberId: "$courier",
+        position: "Left",
+        action: "Gives watch",
+        costume: "Coat",
+      },
+      { memberId: "maker", position: "Right", action: "Takes watch" },
+    ],
+  };
+  const maker = {
+    id: "maker",
+    name: "Watchmaker",
+    appearance: "Blue eyes",
+    costume: "Apron",
+  };
+  await propose([handover], [maker]);
+  await expect(field("New cast name")).toHaveValue("Watchmaker");
+  await button("Discard proposal").click();
+  await button("Cast").click();
+  await expect(button("Edit Watchmaker")).toHaveCount(0);
+  await button("Close Cast").click();
+  const reverse = {
+    ...shot("Reverse", "wan-text@1"),
+    cast: [{ memberId: "duplicate", position: "Right" }],
+  };
+  await propose(
+    [handover, reverse],
+    [maker, { ...maker, id: "duplicate", name: "courier" }],
+  );
+  await expect(button("Use this plan")).toBeDisabled();
+  await field("Match courier").selectOption({ label: "Courier" });
+  await button("Use this plan").click();
+  await expect(field("Storyboard status")).toHaveText("Saved revision 1");
+  await page.reload();
+  await button("Storyboard").click();
+  await expect(field("Courier action")).toHaveValue("Gives watch");
+  await expect(field("Courier costume")).toHaveValue("Coat");
+  await expect(field("Watchmaker action")).toHaveValue("Takes watch");
+  await page.getByRole("button", { name: /^2\. Reverse/ }).click();
+  await button("Lock shot").click();
+  await propose([
+    { ...handover, cast: [] },
+    { ...reverse, cast: [] },
+  ]);
+  await expect(page.getByLabel("Shot changes")).toContainText("Gives watch");
+  await button("Use this plan").click();
+  await expect(field("Storyboard status")).toHaveText("Saved revision 2");
+  await expect(field("Courier position")).toHaveValue("Right");
 });

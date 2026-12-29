@@ -1,0 +1,31 @@
+# Studio Cast walkthrough
+
+29 December 2026 · [#144](https://github.com/barnabyg/filmMaker/issues/144) · [Cast spec](https://github.com/barnabyg/filmMaker/issues/136)
+
+Reviewer walkthrough in Edge on Windows with Playwright, an isolated Studio library, controlled planning and generation, and decoded fixture footage. I inspected the screens, keyboard focus and submitted inputs. No external participants took part. The cyclist photos stand in for different people and the signal box stands in for a supplied group still. These checks establish which bytes and words reach the generator. Likeness, voice quality and the believability of the staging remain untested.
+
+## Outcomes
+
+| Task                                  | Observation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Find and build the roster             | Cast sits beside References on both a blank project and an [older cut](../tests/cast.spec.ts). The empty roster prompted me to add a member and save the storyboard. Starting from a library image copied its name and details. I linked a second view, selected a default, added Bob, saved and reopened. The old cut still played.                                                                                                                                                                                    |
+| Review staging                        | I reversed Alice and Bob's positions and recorded who gives and receives. In the [handover proposal](../tests/plan-review.spec.ts), a case-only duplicate blocked acceptance until I matched the Courier. Discard left the roster alone. Replanning kept the locked reverse.                                                                                                                                                                                                                                            |
+| Predict two H3 close-ups              | I expected Alice's rider.jpg with Bob speaking “For me?” off screen as S2, then Bob's approach.jpg. The controlled submissions each carried the expected single image byte for byte. The first prompt retained Bob's off-screen S2 cue. Linking a speaker left Show unchecked. [Inspector before submission](cast-offscreen.png).                                                                                                                                                                                       |
+| Recover and control spending          | Two H3 portraits failed the check. A missing rider.jpg blocked the whole film. Restoring it and rechecking enabled rendering with zero jobs sent. For Wan I marked both people Text only and selected signal-box.jpg. Both rows named the opening, and [the submitted bytes matched](../tests/cast-render.spec.ts). Render showed draft versus immediate full cost and disabled final during errors. [Automatic composition was unavailable](cast-preflight.md), so there was no generated two-person still to replace. |
+| Change one person and recover footage | Cast listed shots 1, 2 and 4 for Alice. Changing her default jacket was blocked by the lock on shot 2. Renaming her Ally preserved the links and shot 4's coat after reopening. Preview corrections identified the edited shot and its continuation, leaving the cut intact. In the [retake fixture](../tests/retake.spec.ts), Use this take recovered the earlier blue shot without another submission.                                                                                                                |
+
+## Friction and retest
+
+- **High, fixed.** Two different images called portrait.jpg produced identical button names and default choices. Short content hashes now distinguish them from library through shot selection. At 390 × 844 I used Shift+Tab from References, Enter, Tab, Space and End to select the second view. [Linked text, distinct names and focus ring](cast-keyboard.png) were visible together. Escape returned focus to Cast. I also checked the shot selector at 200% CSS zoom and the scrolling member form at 640 × 360.
+- **Medium, fixed.** Relinking an off-screen speaker could suggest that the voice had changed. The field now displays and announces the planned speaker and cue, and explains that the prompt stays unchanged. The older Captain line retained S2.
+- **Low, follow up.** Text only beside each person can sound inconsistent with a shared opening. The instruction to omit portraits and the named opening clarified it. Consider “No separate portrait” in Wan. On a short screen the Cast form also takes several scrolls. Consider a shortcut to Portraits. No open blocker was found in these tasks.
+
+## Try it
+
+From the repository root in PowerShell 7 with Node.js 24.24+, npm, FFmpeg and FFprobe on PATH, and port 4173 free, run
+
+```powershell
+npm.cmd ci && npm.cmd start
+```
+
+Open [Studio](http://127.0.0.1:4173). Import rider.jpg and approach.jpg from examples/cyclist in References. Give both the same reference name. In Cast add Alice, link both views with Space and choose the second as default. Add Bob and assign him the first view. Save and reopen. Add an H3 shot showing both. Expect distinct suffixes, Alice's second view and a one-portrait warning. Choose Bob as principal and mark Alice Text only. Check the portrait summary without rendering.
