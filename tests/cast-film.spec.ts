@@ -132,6 +132,31 @@ async function prepare(page: Page, studio: Studio, withVoice = true) {
   await page.getByLabel("Film frame rate").fill("24");
   await page.getByLabel("Scenario").fill(scenario);
 }
+test("replanning dialogue uses the edited Cast cue for a recorded speaker", async ({
+  page,
+  studio,
+}) => {
+  const button = buttons(page);
+  await prepare(page, studio);
+  await page.getByText("Planning options", { exact: true }).click();
+  await page.getByLabel("Create missing references with Wan").check();
+  await button("Plan timed beats").click();
+  await button("Use this plan").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await button("Cast").click();
+  await button("Edit Bob").click();
+  await page.getByLabel("Voice number").fill("4");
+  await button("Apply changes").click();
+  await button("Close Cast").click();
+  await button("Create").click();
+  await button("Plan timed beats").click();
+  await expect(page.getByLabel("Shot changes")).toContainText(
+    "Bob (S4) off-screen",
+  );
+});
+
 test("approve a Cast draft and replace one portrait after recovery", async ({
   page,
   studio,

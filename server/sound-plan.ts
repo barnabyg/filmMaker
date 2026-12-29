@@ -88,7 +88,7 @@ function voiceAssignments(board: Storyboard) {
     if (memberId !== undefined && !member)
       throw new StoryboardError("Unknown cast member ID for speaker.");
     const key = memberId ?? `name:${speaker.toLowerCase()}`;
-    let voice = voices.get(key) ?? member?.voice;
+    let voice = member?.voice ?? voices.get(key);
     if (!voice) {
       voice = 1;
       while (reserved.has(voice)) voice++;
