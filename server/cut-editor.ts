@@ -11,9 +11,12 @@ import {
   measuredH3Durations,
 } from "../shared/film.ts";
 import { h3Profile } from "../shared/h3.ts";
-import { effectiveInputs } from "../shared/production.ts";
-import { projectImages } from "./assets.ts";
-import { shotTake } from "./production.ts";
+import {
+  resolveVoices,
+  voiceIssue,
+  voicePrompt,
+} from "../shared/voice-reference.ts";
+import { castPrompt } from "../shared/cast.ts";
 import type { Project, Take } from "../shared/types.ts";
 import { FilmError, films, startCut } from "./films.ts";
 import { inheritedGuidance, newTake, storeTake, findTake } from "./takes.ts";
@@ -152,25 +155,28 @@ export async function editFilm(
         ? { ...take, openingImage: undefined, continuation: update.proposed }
         : take;
       try {
-        const shot = saved.shots.find((s) => s.id === board.shots[i].id);
+        const shot = board.shots[i];
         let source = prepared;
-        // A marked retake uses the saved speaker bindings, even when comparing
-        // against a cut from before the recording was added or removed.
-        if (shot && marked.has(shot.id) && take.profile === h3Profile.id) {
-          const inputs = effectiveInputs(saved, shot);
-          if (
-            inputs.profile === h3Profile.id &&
-            (inputs.voices || take.voices)
-          ) {
-            const { width, height } = take.settings;
-            source = shotTake(
-              project,
-              saved,
-              shot,
-              projectImages(project.id),
-              take.seed,
-              { width, height },
-            );
+        if (marked.has(shot.id) && take.profile === h3Profile.id) {
+          // Keep the cut's script, speaker cues and picture order. Only
+          // refresh recordings from the latest saved Cast.
+          const bindings = { ...board, cast: saved.cast };
+          const voices = resolveVoices(bindings, shot);
+          const issue = voiceIssue(bindings, shot, voices);
+          if (issue) throw new FilmError(issue);
+          if (voices || take.voices) {
+            const base = castPrompt(shot.prompt, take.cast);
+            const prompt = voicePrompt(base, voices, take.cast);
+            const previous = voicePrompt(base, take.voices, take.cast);
+            if (prompt !== previous && previous !== take.prompt)
+              throw new FilmError(
+                "The selected take uses a different script. Preview corrections before changing speakers.",
+              );
+            source = {
+              ...prepared,
+              voices,
+              prompt: prompt === previous ? take.prompt : prompt,
+            };
           }
         }
         await checkTake(source, catalog, verified);

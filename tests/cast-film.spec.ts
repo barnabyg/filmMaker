@@ -448,6 +448,17 @@ test("direct Cast final retains a replacement on retry after removing the voice"
     /Shot 3.*Render.*Voice references/,
     /Shot 4.*Reuse/,
   ]);
+  await button("Storyboard").click();
+  await page.getByRole("button", { name: /^2\./ }).click();
+  const prompt = page.getByLabel("Render prompt", { exact: true });
+  await prompt.fill(`Unrelated edit. ${await prompt.inputValue()}`);
+  await page
+    .getByLabel("Alice portrait")
+    .selectOption({ label: "alice-right.png" });
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    /Saved revision/,
+  );
   await button("Review & export").click();
   const review = page.getByLabel("Review shot");
   await review.selectOption({ index: 1 });
@@ -484,6 +495,19 @@ test("direct Cast final retains a replacement on retry after removing the voice"
   });
   expect(generator.submissions).toHaveLength(6);
   for (const graph of generator.submissions.slice(4)) {
+    const inputs = (submission: typeof graph) =>
+      Object.values(submission).find(
+        (n) => n.class_type === "MiniMaxH3ReferenceToVideo",
+      )?.inputs;
+    expect(inputs(graph)?.prompt).toEqual(
+      inputs(generator.submissions[1])?.prompt,
+    );
+    const image = Object.values(graph).find(
+      (n) => n.class_type === "LoadImage",
+    );
+    expect(generator.inputs.get(String(image?.inputs.image))).toEqual(
+      await readFile("examples/cast/alice.png"),
+    );
     const audio = Object.values(graph).find(
       (n) => n.class_type === "LoadAudio",
     );
