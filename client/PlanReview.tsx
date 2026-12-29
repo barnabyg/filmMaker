@@ -40,6 +40,8 @@ export function FilmBrief({
   children,
   images,
   imagesReady,
+  planFromText,
+  generateImages,
   createFormat,
   manual,
   scenarioRef,
@@ -58,6 +60,8 @@ export function FilmBrief({
   children: React.ReactNode;
   images: React.ReactNode;
   imagesReady: boolean;
+  planFromText: boolean;
+  generateImages: boolean;
   createFormat: Ref<HTMLDivElement>;
   manual?: () => void;
   scenarioRef: Ref<HTMLTextAreaElement>;
@@ -179,7 +183,11 @@ export function FilmBrief({
       )}
       {!makingCut && (
         <>
-          <p>Review the proposal before saving. No video will render.</p>
+          <p>
+            {planFromText
+              ? "Plan shots uses Wan text only · 16 fps default. No video will render."
+              : "Review the proposal before saving. No video will render."}
+          </p>
           <div className="board-actions">
             <button
               type="button"
@@ -228,29 +236,32 @@ export function FilmBrief({
             </select>
           </label>
         </div>
-        {!makingCut && (
-          <div className="board-actions">
-            <button
-              type="button"
-              disabled={
-                !imagesReady ||
-                (reviewing && !stale) ||
-                !brief.scenario.trim() ||
-                !!target.blocker
-              }
-              onClick={(e) => {
-                planButton.current = e.currentTarget;
-                setGuided(true);
-                plan(true);
-              }}
-            >
-              {planning && guided
-                ? "Planning timed beats…"
-                : "Plan timed beats"}
-            </button>
-          </div>
-        )}
       </details>
+      {!makingCut && (
+        <div className="board-actions">
+          <button
+            type="button"
+            disabled={
+              !imagesReady ||
+              (reviewing && !stale) ||
+              !brief.scenario.trim() ||
+              !!target.blocker
+            }
+            onClick={(e) => {
+              planButton.current = e.currentTarget;
+              setGuided(true);
+              plan(true);
+            }}
+          >
+            {planning && guided ? "Planning timed beats…" : "Plan timed beats"}
+          </button>
+          <small>
+            {generateImages
+              ? "Can generate missing images with Wan."
+              : "Uses selected images only."}
+          </small>
+        </div>
+      )}
       {!makingCut && guided && failure}
       {makingCut && <div ref={firstCut} className="first-cut" />}
     </section>
@@ -475,7 +486,10 @@ export function PlanReview({
   }
   return (
     <section ref={panel} className="plan-review" aria-label="Proposed changes">
-      <h3>Proposed · Storyboard</h3>
+      <h3>
+        Proposed · Storyboard{" "}
+        <small>“Use this plan” saves the storyboard immediately.</small>
+      </h3>
       <p>
         {shots.length} shots ·{" "}
         {Number(shots.reduce((n, s) => n + s.duration, 0).toFixed(3))} s

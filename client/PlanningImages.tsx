@@ -91,9 +91,8 @@ export function PlanningImages({
         Allow automatic image generation · Create missing references with Wan
       </label>
       <p>
-        Timed beats and first cuts may need portraits, settings or opening
-        frames. This also controls new opening frames at render time. You can
-        always request a single image separately.
+        Applies to Plan timed beats, first cuts and new opening frames at render
+        time. Plan shots never generates images.
       </p>
       {board.shots.map((shot, index) => {
         if (!shot.locked && !shot.state?.preserve) return null;

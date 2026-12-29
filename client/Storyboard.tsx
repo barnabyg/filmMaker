@@ -1,3 +1,4 @@
+import { resolveRuntime } from "../shared/timing.ts";
 import { shotTitle } from "./shotTitle.ts";
 import { PromptEditor } from "./PromptEditor.tsx";
 import { ContinuityEditor } from "./ContinuityEditor.tsx";
@@ -26,7 +27,7 @@ import {
   type Brief,
   type Storyboard as Board,
 } from "../shared/storyboard.ts";
-import type { Take } from "../shared/types.ts";
+import { textProfile, type Take } from "../shared/types.ts";
 import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { useLibraryImport } from "./LibraryImport.tsx";
@@ -183,12 +184,14 @@ export function Storyboard({
     cast?: Board["cast"];
     shots: Shot[];
     brief?: Brief;
+    defaults?: Board["defaults"];
     base: Board;
     id: string;
   } | null>(null);
   const [proposedIndex, setProposedIndex] = useState(0);
   const proposedBoard = proposal && {
     ...board,
+    defaults: proposal.defaults ?? board.defaults,
     cast: proposal.cast ?? board.cast,
     brief: proposal.brief ?? board.brief,
     shots: proposal.shots,
@@ -463,7 +466,21 @@ export function Storyboard({
       .then((images) => images.forEach(assets.onImport))
       .catch((e) => setError(String(e)));
   }
+  const planFromText =
+    !board.shots.length &&
+    board.defaults?.profile === h3Profile.id &&
+    !assets.images.length &&
+    !board.defaults.references?.length;
   async function plan(guided: boolean) {
+    const defaults =
+      !guided && planFromText
+        ? { ...board.defaults, profile: textProfile.id }
+        : board.defaults;
+    const brief = {
+      ...board.brief,
+      runtime: resolveRuntime(board.brief).seconds,
+      runtimeEdited: board.brief.runtimeEdited ?? board.brief.runtime !== 20,
+    };
     const prepareReferences = guided && automaticImages(board, assets.images);
     const planningImageIds = selectedImageIds(board, assets.images);
     setOperation("planning");
@@ -476,6 +493,8 @@ export function Storyboard({
         cast?: Board["cast"];
       }>(`${endpoint}/plan`, {
         ...board,
+        defaults,
+        brief,
         planningImageIds,
         ...(guided && {
           guided,
@@ -485,7 +504,13 @@ export function Storyboard({
         }),
       });
       setProposedIndex(0);
-      setProposal({ ...result, base: board, id: crypto.randomUUID() });
+      setProposal({
+        ...result,
+        brief: result.brief ?? brief,
+        defaults,
+        base: board,
+        id: crypto.randomUUID(),
+      });
       navigation.navigateIfUnchanged("Storyboard");
       setStatus("Review the proposed changes");
     } catch (e) {
@@ -946,6 +971,8 @@ export function Storyboard({
         <div hidden={stage !== "Brief"} className="planning-stage">
           <fieldset disabled={briefDisabled}>
             <FilmBrief
+              planFromText={planFromText}
+              generateImages={automaticImages(board, assets.images)}
               imagesReady={assets.ready}
               manual={
                 !proposal && !board.shots.length
