@@ -206,12 +206,10 @@ test("matching a duplicate speaker reconciles the timed cue before acceptance", 
     return {
       ...result,
       additions: [{ id: "copy", name: "courier" }],
-      deliveries: deliveries
-        .slice(0, 2)
-        .map((line, i) => ({
-          ...line,
-          memberId: i ? "copy" : request.cast?.[0]?.id,
-        })),
+      deliveries: deliveries.slice(0, 2).map((line, i) => ({
+        ...line,
+        memberId: i ? "copy" : request.cast?.[0]?.id,
+      })),
     };
   };
   await button("Plan timed beats").click();
@@ -226,6 +224,12 @@ test("matching a duplicate speaker reconciles the timed cue before acceptance", 
   await page.getByRole("button", { name: /^2\. hands over/i }).click();
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
     /Courier \(S1\).*Yours,.*Courier \(S1\).*Take it\./,
+  );
+  await button("Lock shot").click();
+  await button("Create").click();
+  await button("Plan timed beats").click();
+  await expect(page.getByLabel("Shot changes")).toContainText(
+    /Courier \(S1\).*Yours,.*Courier \(S1\).*Take it\./s,
   );
 });
 test("Plan shots builds H3 speech for the classroom from the exact scenario lines", async ({
