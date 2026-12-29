@@ -9,7 +9,8 @@ import type { Beat } from "./timed-plan.ts";
 
 export type Speech = Omit<Performance, "shotId">;
 
-export const soundGuide = `For each numbered line assign one delivery, in order, e.g. "deliveries":[{"line":1,"shot":2,"speaker":"Courier","language":"English","offScreen":false}]. Use stable speaker names from the scenario, including off-screen voices. Preserve supplied language and speaker. Only H3 can speak. Allow 150 words/min plus a quarter second per line within the visible cut. Never put speech in the action phrase. Use [] if no lines. Each beat also needs "ambience" (background and level at a scene change, empty string to continue the previous scene) and "silence" (true only for deliberate silence). No dialogue or music in ambience. `;
+export const deliveryGuide = `For each numbered line assign one delivery, in order, e.g. "deliveries":[{"line":1,"shot":2,"speaker":"Courier","language":"English","offScreen":false}]. Use stable speaker names from the scenario, including off-screen voices. Preserve supplied language and speaker. Only H3 can speak.`;
+export const soundGuide = `${deliveryGuide} Allow 150 words/min plus a quarter second per line within the visible cut. Never put speech in the action phrase. Use [] if no lines. Each beat also needs "ambience" (background and level at a scene change, empty string to continue the previous scene) and "silence" (true only for deliberate silence). No dialogue or music in ambience. `;
 export const audioSchema = {
   deliveries: {
     type: "array",
@@ -27,6 +28,112 @@ export const audioSchema = {
     },
   },
 };
+
+function readDeliveries(
+  lines: ReturnType<typeof scenarioLines>,
+  outline: unknown,
+  count: number,
+) {
+  if (
+    !outline ||
+    typeof outline !== "object" ||
+    !("deliveries" in outline) ||
+    !Array.isArray(outline.deliveries) ||
+    outline.deliveries.length !== lines.length
+  )
+    throw new StoryboardError(
+      `Return a deliveries array. Assign all ${lines.length} lines to audible H3 shots, including “${lines[0].text}”.`,
+    );
+  const { deliveries } = outline;
+  return lines.map((line) => {
+    const delivery = deliveries[line.line - 1];
+    if (
+      delivery?.line !== line.line ||
+      !Number.isInteger(delivery.shot) ||
+      delivery.shot < 0 ||
+      delivery.shot > count ||
+      typeof delivery.speaker !== "string" ||
+      !delivery.speaker.trim() ||
+      typeof delivery.language !== "string" ||
+      !delivery.language.trim() ||
+      typeof delivery.offScreen !== "boolean"
+    )
+      throw new StoryboardError(
+        `Assign shot, speaker and language for line ${line.line} “${line.text}”.`,
+      );
+    return { line, delivery };
+  });
+}
+
+// Plan shots has no timed beats. Bind each delivery to the selected shot
+// and use the original quote for both the editable dialogue and H3 prompt.
+export function assignShotSpeech(
+  lines: ReturnType<typeof scenarioLines>,
+  reply: unknown,
+  shots: { profile: string; prompt: unknown; dialogue: string; id?: string }[],
+  board: Storyboard,
+) {
+  const voices = new Map<string, number>();
+  const assigned = shots.map(() => ({
+    texts: [] as string[],
+    cues: [] as string[],
+  }));
+  let last = 1;
+  for (const { line, delivery } of readDeliveries(lines, reply, shots.length)) {
+    const index = delivery.shot - 1;
+    if (delivery.shot < last || shots[index]?.profile !== h3Profile.id)
+      throw new StoryboardError(
+        "Assign each line in order to a speaking H3 shot.",
+      );
+    last = delivery.shot;
+    const speaker: string = line.speaker ?? delivery.speaker.trim();
+    const language: string = line.language ?? delivery.language.trim();
+    if (/[<>\r\n]/.test(speaker) || /[[\]<>\r\n]/.test(language))
+      throw new StoryboardError("Use plain speaker and language names.");
+    const key = speaker.toLowerCase();
+    const voice = voices.get(key) ?? voices.size + 1;
+    voices.set(key, voice);
+    assigned[index].texts.push(line.text);
+    assigned[index].cues.push(
+      `${speaker} (S${voice})${delivery.offScreen ? " off-screen" : ""} says <d>[${language}] ${line.text}</d>`,
+    );
+  }
+  return shots.map((shot, i) => {
+    const { texts, cues } = assigned[i];
+    const dialogue = texts.join("\n");
+    const locked = board.shots.find((s) => s.locked && s.id === shot.id);
+    if (locked) {
+      if (locked.dialogue !== dialogue)
+        throw new StoryboardError(
+          "Keep the original dialogue on locked shots.",
+        );
+      return shot;
+    }
+    if (shot.profile !== h3Profile.id) return { ...shot, dialogue: "" };
+    const prompt = shot.prompt;
+    if (
+      !prompt ||
+      typeof prompt !== "object" ||
+      !("description" in prompt) ||
+      typeof prompt.description !== "string"
+    )
+      throw new StoryboardError(
+        "Supply a detailed H3 prompt with description.",
+      );
+    if (/<\/?d>/i.test(JSON.stringify(prompt)))
+      throw new StoryboardError(
+        "Omit dialogue tags from H3 prompts. Supply deliveries separately.",
+      );
+    return {
+      ...shot,
+      dialogue,
+      prompt: {
+        ...prompt,
+        description: [prompt.description, ...cues].join(" "),
+      },
+    };
+  });
+}
 
 export function planSound(
   board: Storyboard,
@@ -55,33 +162,13 @@ export function planSound(
       );
   }
   if (!lines.length) return;
-  if (
-    !outline ||
-    typeof outline !== "object" ||
-    !("deliveries" in outline) ||
-    !Array.isArray(outline.deliveries) ||
-    outline.deliveries.length !== lines.length
-  )
-    throw new StoryboardError(
-      `Assign all ${lines.length} lines to audible H3 shots, including “${lines[0].text}”.`,
-    );
   const voices = new Map<string, number>();
   let cursor = 0;
-  for (const line of lines) {
-    const delivery = outline.deliveries[line.line - 1];
-    if (
-      delivery?.line !== line.line ||
-      !Number.isInteger(delivery.shot) ||
-      (delivery.shot !== 0 && !beats[delivery.shot - 1]) ||
-      typeof delivery.speaker !== "string" ||
-      !delivery.speaker.trim() ||
-      typeof delivery.language !== "string" ||
-      !delivery.language.trim() ||
-      typeof delivery.offScreen !== "boolean"
-    )
-      throw new StoryboardError(
-        `Assign shot, speaker and language for line ${line.line} “${line.text}”.`,
-      );
+  for (const { line, delivery } of readDeliveries(
+    lines,
+    outline,
+    beats.length,
+  )) {
     const old = previous[line.line - 1];
     const retained = old?.text === line.text ? old : undefined;
     const speaker =

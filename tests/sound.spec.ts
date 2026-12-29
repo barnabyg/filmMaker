@@ -181,6 +181,85 @@ function propose({ stage, beats }: Request) {
   };
 }
 
+test("Plan shots builds H3 speech for the classroom from the exact scenario lines", async ({
+  page,
+  studio,
+}) => {
+  const scenario =
+    'A student approaches her teacher in a classroom. She says "I need to get a top grade this year." The teacher replies "Then you will need to work harder". The student storms out of the classroom.';
+  const lines = [
+    "I need to get a top grade this year.",
+    "Then you will need to work harder",
+  ];
+  const actions = [
+    "approaches her teacher",
+    "asks about her grade",
+    "replies to the student",
+    "storms out",
+  ];
+  const requests: Request[] = [];
+  studio.reply = (request) => {
+    requests.push(request);
+    const { shots } = propose({
+      stage: "shots",
+      beats: actions.map((action) => ({
+        action,
+        profile: "h3-ref2va@1",
+        duration: 5,
+      })),
+    });
+    if (!shots) throw Error("Expected shots");
+    for (const [i, shot] of shots.entries()) {
+      shot.dialogue = lines[i - 1] ?? "";
+      shot.subjects = i === 2 ? "Teacher" : "Student";
+      if (typeof shot.prompt !== "string") {
+        shot.prompt.references[0].description = "a classroom";
+        shot.prompt.summary = "A conversation at <Subject 1>.";
+        shot.prompt.description = `In <Subject 1> the ${shot.subjects} ${shot.action}.`;
+      }
+    }
+    if (requests.length === 1) return { shots };
+    for (const shot of shots) shot.dialogue = "";
+    return {
+      shots,
+      deliveries: [
+        { ...deliveries[0], speaker: "Student", shot: 2 },
+        { ...deliveries[1], speaker: "Teacher", shot: 3 },
+      ],
+    };
+  };
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByLabel("Project workflow").selectOption("h3-ref2va@1");
+  await button("Plan from a brief").click();
+  await page.getByLabel("Scenario").fill(scenario);
+  await button("Plan shots").click();
+  await expect(button("Use this plan")).toBeVisible();
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toMatchObject({
+    repair: { problem: expect.stringContaining("deliveries") },
+    lines: lines.map((text, i) => ({ line: i + 1, text })),
+  });
+  await button("Use this plan").click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 1",
+  );
+  await page.reload();
+  for (const [i, speaker] of ["Student", "Teacher"].entries()) {
+    await page
+      .getByRole("button", { name: new RegExp(actions[i + 1]) })
+      .click();
+    await expect(page.getByLabel("Shot dialogue")).toHaveValue(lines[i]);
+    const prompt = await page
+      .getByLabel("Render prompt", { exact: true })
+      .inputValue();
+    expect(prompt).toContain(`${speaker} (S${i + 1})`);
+    expect(prompt.match(/<d>.*?<\/d>/g)).toEqual([
+      `<d>[English] ${lines[i]}</d>`,
+    ]);
+  }
+});
+
 test("three scenes keep quoted dialogue in order through planning and reload", async ({
   page,
   studio,

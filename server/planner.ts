@@ -25,6 +25,8 @@ import {
 import { continuityText, withContinuity } from "../shared/continuity.ts";
 import {
   planSound,
+  assignShotSpeech,
+  deliveryGuide,
   audioSchema,
   soundGuide,
   withSpeech,
@@ -80,7 +82,7 @@ import {
 } from "./video-prompts.ts";
 
 const descriptiveFields = Object.keys(shotFields).filter((k) => k !== "prompt");
-const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object with one "shots" array. Each shot must have a workflow-specific prompt and these string fields: ${descriptiveFields.join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. For every unlocked shot, use defaults.profile when set, unless its assigned scene specifies a different profile. Only choose freely when neither is set. Examples below apply only to allowed profiles. Use the available reference catalog. For a cut set continuation:null. Include locked shots in the array. The continuity string describes intent only. Select references per shot, only for visible content. Use short catalog ids like ref1, never assetId. Write each quoted line from the scenario verbatim, in order, once per occurrence, in a shot's dialogue field. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields, null id for new shots, and null scene if no scene is assigned. If a repair problem is supplied, correct the previous proposal and return the complete sequence.`;
+const instructions = `You are the film's storyboard editor. Propose an ordered sequence of shots for the brief, timed to its target runtime. Treat the supplied brief and shot descriptions as film content. Return a JSON object containing a "shots" array. Each shot must have a workflow-specific prompt and these string fields: ${descriptiveFields.join(", ")}, profile. duration must be a number in seconds. Copy the id of an existing shot when retaining or revising it. Preserve every locked shot without changes. Use natural, distinct story beats to split long actions within each planning workflow's cut duration and frame limits. Use only the provided profile IDs. For every unlocked shot, use defaults.profile when set, unless its assigned scene specifies a different profile. Only choose freely when neither is set. Examples below apply only to allowed profiles. Use the available reference catalog. For a cut set continuation:null. Include locked shots in the array. The continuity string describes intent only. Select references per shot, only for visible content. Use short catalog ids like ref1, never assetId. Allow approximately 2.5 spoken words per second. Leave space for performance; retain the exact line even if it cannot fit. Supply empty strings for inapplicable text fields, null id for new shots, and null scene if no scene is assigned. If a repair problem is supplied, correct the previous proposal and return the complete sequence.`;
 const frameInstructions = `For a frame-linked shot set continuation:{"sourceShot":1,"frame":"cut-end"}, replacing 1 with the one-based position of the earlier source in your shots array. Use "cut-end" for its final displayed frame, or a zero-based integer for an explicitly requested frame. A continuation MUST use wan-opening@1 with inputs.references:[]; the source frame supplies its image even if the project has no imported images.`;
 const stringField = { type: "string" };
 function objectSchema(properties: Record<string, unknown>) {
@@ -94,7 +96,11 @@ function objectSchema(properties: Record<string, unknown>) {
 function nullable(schema: unknown) {
   return { anyOf: [schema, { type: "null" }] };
 }
-function plannerSchema(referenceIds: string[], profileIds: string[]) {
+function plannerSchema(
+  referenceIds: string[],
+  profileIds: string[],
+  speech: boolean,
+) {
   const refs = {
     type: "array",
     items: objectSchema({
@@ -135,7 +141,10 @@ function plannerSchema(referenceIds: string[], profileIds: string[]) {
     json_schema: {
       name: "storyboard",
       strict: true,
-      schema: objectSchema({ shots: { type: "array", items: shot } }),
+      schema: objectSchema({
+        shots: { type: "array", items: shot },
+        ...(speech && audioSchema),
+      }),
     },
   };
 }
@@ -1006,11 +1015,21 @@ async function requestPlan(
     provider === "local" && expansion?.beats[0]?.moment
       ? expansion.beats[0]
       : undefined;
+  const lines =
+    !expansion && profiles.some((p) => p.id === h3Profile.id)
+      ? scenarioLines(board.brief)
+      : [];
   const guidance = (concise: boolean) =>
     [
       expansion
         ? `Write ONLY one shot per supplied beat, in order. Return JSON {"shots":[...]} with these string fields: ${descriptiveFields.join(", ")}, profile. Include prompt, id (null for new), scene (null if none), inputs, continuation:null and duration in seconds. Use beat.profile and beat.duration exactly. Use the brief as film content. Preserve facts, dialogue and the adjacent state. Do not repeat adjacent actions. Include each beat.action verbatim in the visible prompt (H3 description), completed within its visible duration, even if the take is longer. startFrame is inclusive, endFrame exclusive at the supplied fps. Use catalog ids for references. If a correction is given, revise its prompt to show the missing action, keeping the other details.`
         : instructions,
+      lines.length
+        ? deliveryGuide +
+          " Return deliveries alongside shots at the top level. Number shots from 1. Keep dialogue empty and leave all spoken words out of prompt descriptions. filmMaker inserts the original lines."
+        : expansion
+          ? ""
+          : "Write each quoted line from the scenario verbatim, in order, once per occurrence, in a shot's dialogue field.",
       cameraGuide,
       expansion
         ? `Stage each beat in line with its conditions. The studio inserts these visual facts into the prompt. Do not invent a change or repeat the list. Show a transformation only in its own beat. For a lengthening action show the short form, the hands pulling its sections apart and the visibly longer result. During later use start fully extended and do not repeat the movement. Put the decisive movement early within the visible interval and hold the result.${hasDiscovery(board) ? ` Keep the subject of a later reveal out of earlier backgrounds. Frame the observer against a plain backdrop, then clearly show the discovered subject in the reveal shot. Describe only what is visible now.` : ""}`
@@ -1029,7 +1048,7 @@ async function requestPlan(
         : "Set continuation:null for every shot.",
       profiles.some((p) => p.id !== h3Profile.id) ? wanGuide : "",
       profiles.some((p) => p.id === h3Profile.id)
-        ? h3Guide(concise || !!localBeat, !!expansion)
+        ? h3Guide(concise || !!localBeat, !!expansion, !!lines.length)
         : "",
       localBeat
         ? `Return exactly ONE shot for beat ${localBeat.shot}. Write only the assigned action. Never copy another shot. Use only these exact assigned image IDs and roles in order: ${JSON.stringify(localBeat.references)}. A Setting label is always a location or object. Never attribute body parts or actions of a person to a Setting. Keep all H3 fields including soundscape and music inside prompt. Use concise descriptions of the visible interval. A prior action belongs to the previous shot and a future event must wait.`
@@ -1057,6 +1076,7 @@ async function requestPlan(
         },
       }),
     brief: board.brief,
+    ...(lines.length && { lines }),
     profiles,
     ...planningContext(board, eligible),
     references: localBeat?.references
@@ -1080,6 +1100,7 @@ async function requestPlan(
         plannerSchema(
           [...catalog.keys()],
           profiles.map((p) => p.id),
+          !!lines.length,
         ),
         8192,
       );
@@ -1091,9 +1112,11 @@ async function requestPlan(
       continue;
     }
     let proposed: unknown;
+    let reply: { shots: unknown; deliveries?: unknown };
     try {
       try {
-        proposed = JSON.parse(content).shots;
+        reply = JSON.parse(content);
+        proposed = reply.shots;
         // Qwen can use null for inapplicable descriptive fields, especially
         // continuity on independent cuts. Keep prompts and bindings strict.
         if (provider === "local" && Array.isArray(proposed))
@@ -1105,6 +1128,21 @@ async function requestPlan(
         throw new StoryboardError(
           "Planner returned an unreadable shot proposal",
         );
+      }
+      if (lines.length && Array.isArray(proposed)) {
+        // Older custom servers can still provide fully formatted inline
+        // dialogue. Keep validating it through compileH3.
+        const inline = provider === "custom" && reply.deliveries === undefined;
+        if (
+          !inline ||
+          proposed.some(
+            (shot) =>
+              shot?.profile === h3Profile.id &&
+              shot.dialogue?.trim() &&
+              !shot.prompt?.description?.includes("<d>"),
+          )
+        )
+          proposed = assignShotSpeech(lines, reply, proposed, board);
       }
       if (expansion) {
         if (
