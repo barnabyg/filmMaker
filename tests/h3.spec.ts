@@ -64,6 +64,10 @@ test("reordering same-named character and setting images preserves prompt meanin
     const character = page.getByLabel("Character image", { exact: true });
     const selected = await character.inputValue();
     await character.selectOption("");
+    await prompt.fill("She walks into <Picture 1>.");
+    await render.click();
+    await expect(page.getByRole("alert")).toContainText("“She” needs context");
+    expect(generator.submissions).toHaveLength(0);
     await prompt.fill("Pan through <Picture 1>.");
     await expect(page.getByText("<Picture 1> · Setting")).toBeVisible();
     await expect(render).toBeEnabled();
@@ -76,11 +80,11 @@ test("reordering same-named character and setting images preserves prompt meanin
     ).toBeVisible();
     await expect(render).toBeDisabled();
     await prompt.fill(
-      "The cyclist in <Picture 1> enters the room in <Picture 2>.",
+      "She enters the room in <Picture 2> wearing the outfit in <Picture 1>.",
     );
     await page.getByRole("button", { name: "Swap picture order" }).click();
     await expect(prompt).toHaveValue(
-      "The cyclist in <Picture 2> enters the room in <Picture 1>.",
+      "She enters the room in <Picture 1> wearing the outfit in <Picture 2>.",
     );
     generator.faults.holdResponse = true;
     await render.click();

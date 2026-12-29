@@ -227,6 +227,37 @@ test("an old success cannot clear a newer connection failure on Render", async (
   expect(project.submissions).toHaveLength(0);
 });
 
+test("a viewpoint needs a camera position in this shot even when the previous shot locates Maya", async ({
+  page,
+  project,
+}) => {
+  const prompt = page.getByLabel("Render prompt", { exact: true });
+  await prompt.fill("Maya stands behind the ticket counter.");
+  await page.getByRole("button", { name: "Add shot", exact: true }).click();
+  const ambiguous = "From Maya’s perspective, the courier approaches.";
+  await prompt.fill(ambiguous);
+  const check = page.getByRole("button", { name: "Check storyboard" });
+  await check.click();
+  const correction = page.getByRole("link", {
+    name: /Shot 2.*camera position/i,
+  });
+  await expect(correction).toBeVisible();
+  await expect(page.getByLabel("Workflow check")).toContainText(
+    "“From Maya’s perspective”",
+  );
+  await correction.click();
+  await expect(prompt).toHaveValue(ambiguous);
+  await prompt.fill(
+    "Eye-level POV from behind the ticket counter, looking across the lobby as the courier approaches the counter.",
+  );
+  await check.click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "2 shots ready",
+  );
+  await expect(correction).toHaveCount(0);
+  expect(project.submissions).toHaveLength(0);
+});
+
 test("a duration correction opens the failing shot and checks without rendering", async ({
   page,
   project,

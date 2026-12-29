@@ -7,7 +7,7 @@ import { checkGraph, inventory, type Inventory } from "./capabilities.ts";
 import { editorialSettings, nextDelivery } from "./editorial.ts";
 import { FilmError, films, startCut } from "./films.ts";
 import { finalGraph, type WorkflowGraph } from "./generator.ts";
-import { checkFiles } from "./production.ts";
+import { checkTakeInputs } from "./production.ts";
 import { readStoryboard } from "./storyboard.ts";
 import { storedGraph, storeTake } from "./takes.ts";
 
@@ -69,7 +69,7 @@ export async function promoteDraft(
     catalog ??= await inventory();
     try {
       const graph = finalGraph(storedGraph(take.draftTakeId), take);
-      await checkFiles(take, verified);
+      await checkTakeInputs(take, verified);
       checkGraph(graph, catalog, take.loras, take.voices);
       jobs.push({ take, graph });
     } catch (error) {
