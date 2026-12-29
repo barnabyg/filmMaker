@@ -83,8 +83,9 @@ export function FilmBrief({
   const planButton = useRef<HTMLButtonElement | null>(null);
   const [guided, setGuided] = useState(false);
   const [firstCutSelected, setFirstCutSelected] = useState(false);
-  const makingCut = !existing && !reviewing && firstCutSelected;
   const target = resolveRuntime(brief);
+  const makingCut =
+    !existing && !reviewing && firstCutSelected && !target.blocker;
   const planLabel = existing ? "Propose changes" : "Plan shots";
   const operation = guided ? "Plan timed beats" : planLabel;
   const failure = error && (
@@ -128,7 +129,7 @@ export function FilmBrief({
               step="any"
               min="0.001"
               max="3600"
-              value={brief.runtime || ""}
+              value={target.seconds || ""}
               onInput={(e) =>
                 change({
                   ...brief,
@@ -159,7 +160,7 @@ export function FilmBrief({
             <input
               type="radio"
               name="destination"
-              checked={!firstCutSelected}
+              checked={!makingCut}
               onChange={() => setFirstCutSelected(false)}
             />
             Show me the storyboard first
@@ -168,10 +169,11 @@ export function FilmBrief({
             <input
               type="radio"
               name="destination"
-              checked={firstCutSelected}
+              disabled={!!target.blocker}
+              checked={makingCut}
               onChange={() => setFirstCutSelected(true)}
             />
-            Make a first cut
+            Make a first cut <small>(20–60 s)</small>
           </label>
         </fieldset>
       )}

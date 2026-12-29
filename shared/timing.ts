@@ -1,6 +1,37 @@
 import type { Brief } from "./storyboard.ts";
 
+const durationWords: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+};
+
 function scenarioTimes(text: string) {
+  // A sequence of timed segments describes a sum, even when durations repeat.
+  const parts = text.trim().split(/,?\s+(?:followed by|then|and then|and)\s+/i);
+  if (parts.length > 1) {
+    const durations = parts.map((part) => {
+      const match = /^([a-z]+|\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s) of\b/i.exec(
+        part,
+      );
+      if (!match) return 0;
+      return durationWords[match[1].toLowerCase()] ?? Number(match[1]);
+    });
+    if (durations.every(Boolean))
+      return [Number(durations.reduce((a, b) => a + b).toFixed(3))];
+  }
   const times = new Set<number>();
   for (const match of text.matchAll(
     /\b(\d+(?:\.\d+)?|one|twenty|thirty|forty|fifty|sixty)[\s-]*(seconds?|secs?|s|minutes?|mins?)\b/gi,
@@ -20,15 +51,7 @@ function scenarioTimes(text: string) {
       continue;
     if (/\b(?:for|waits?|pauses?|after|within|takes?|lasts?)\s*$/i.test(before))
       continue;
-    const words: Record<string, number> = {
-      one: 1,
-      twenty: 20,
-      thirty: 30,
-      forty: 40,
-      fifty: 50,
-      sixty: 60,
-    };
-    const n = words[match[1].toLowerCase()] ?? Number(match[1]);
+    const n = durationWords[match[1].toLowerCase()] ?? Number(match[1]);
     times.add(n * (/^m/i.test(match[2]) ? 60 : 1));
   }
   return [...times];
@@ -50,7 +73,7 @@ export function resolveRuntime(brief: Brief) {
     !explicit && times.length > 1
       ? `Scenario mentions ${mentioned}. Enter one target runtime.`
       : !(seconds >= 20 && seconds <= 60)
-        ? "Guided planning needs 20–60 seconds. Edit the target or use Plan shots."
+        ? "Guided planning needs 20–60 seconds. Use Plan shots for other lengths."
         : undefined;
   return { seconds, explanation, blocker };
 }
