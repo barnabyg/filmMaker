@@ -58,7 +58,10 @@ function App() {
   return (
     <>
       <header>
-        <a href="/">filmMaker</a>
+        <a href="/">
+          filmMaker
+          {inProject && <span className="projects-link"> · Projects</span>}
+        </a>
         {inProject && (
           <h1 className="project-title" title={project.name}>
             {project.name}

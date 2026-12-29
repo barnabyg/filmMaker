@@ -1,6 +1,6 @@
 import type { Cut } from "../shared/film.ts";
 import type { ProjectSummary } from "../shared/types.ts";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./stages.css";
 
 const stages = ["Brief", "Storyboard", "Generate", "Review & export"] as const;
@@ -25,17 +25,36 @@ export function useStages(resume: ProjectSummary["resume"] = "setup") {
   const [librarySlot, setLibrarySlot] = useState<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const visit = useRef(0);
+  useEffect(() => {
+    function restore(event: PopStateEvent) {
+      const stage = event.state?.filmStage;
+      if (!stages.includes(stage)) return;
+      visit.current++;
+      select(stage);
+      setTesting(!!event.state.testing);
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  function record(next: Stage, test = false) {
+    history.replaceState({ filmStage: selected, testing }, "");
+    history.pushState({ filmStage: next, testing: test }, "");
+  }
   const submittedFrom = visit.current;
   function navigateIfUnchanged(next: Stage) {
     if (submittedFrom === visit.current) navigate(next);
   }
   function navigate(next: Stage) {
     // Reselecting the current stage can skip a render and reuse its callbacks.
-    if (testing || next !== selected) visit.current++;
+    if (testing || next !== selected) {
+      record(next);
+      visit.current++;
+    }
     select(next);
     setTesting(false);
   }
   function toggleTest() {
+    record(selected, !testing);
     visit.current++;
     select(selected);
     setTesting(!testing);
