@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { castIssue, castDetails } from "../shared/cast.ts";
 import { generatedCard, maxReferenceDetails } from "../shared/production.ts";
 import type { CastMember, Storyboard } from "../shared/storyboard.ts";
-import type { useProjectImages } from "./ImagePicker.tsx";
+import { referenceLabels, type useProjectImages } from "./ImagePicker.tsx";
 
 export function CastEditor({
   board,
@@ -22,15 +22,16 @@ export function CastEditor({
   const nameField = useRef<HTMLInputElement>(null);
   const cast = board.cast ?? [];
   const images = new Map(assets.images.map((i) => [i.id, i]));
+  const referenceName = referenceLabels(board, assets.images);
   function label(id: string) {
-    return board.library?.[id]?.name || images.get(id)?.name || id;
+    return referenceName(id) || id;
   }
   function create(id?: string): CastMember {
     const image = id && images.get(id);
     const card = image && (board.library?.[image.id] ?? generatedCard(image));
     return {
       id: crypto.randomUUID(),
-      name: id ? label(id) : "",
+      name: id ? board.library?.[id]?.name || images.get(id)?.name || id : "",
       appearance: card ? card.details : "",
       costume: "",
       portraitIds: id ? [id] : [],

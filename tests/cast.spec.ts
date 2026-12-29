@@ -391,6 +391,9 @@ test("a playable storyboard without Cast keeps earlier takes and protects assign
       .getByLabel("Off-screen speaker · Ahoy")
       .selectOption({ label: "Captain" });
     await expect(page.getByLabel("Show Captain")).not.toBeChecked();
+    await expect(
+      page.getByLabel("Off-screen speaker · Ahoy"),
+    ).toHaveAccessibleDescription(/Captain.*S2.*prompt/i);
     await button("Save storyboard").click();
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 4",
@@ -426,5 +429,65 @@ test("a playable storyboard without Cast keeps earlier takes and protects assign
   } finally {
     await studio.stop();
     await generator.stop();
+  }
+});
+
+test("keyboard users can distinguish same-name portraits and change the default", async ({
+  page,
+}, info) => {
+  const studio = await startStudio(info.outputPath("library"));
+  try {
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const key = (value: string) => page.keyboard.press(value);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Twins");
+    await button("Create project").click();
+    await button("References").press("Enter");
+    await page.getByLabel("Import reference").drop({
+      files: await Promise.all(
+        ["rider", "approach"].map(async (file) => ({
+          name: "portrait.jpg",
+          mimeType: "image/jpeg",
+          buffer: await readFile(`examples/cyclist/${file}.jpg`),
+        })),
+      ),
+    });
+    const names = ["portrait.jpg · c6db3d41", "portrait.jpg · 9deab908"];
+    for (const name of names) await expect(button(name)).toBeVisible();
+    await key("Escape");
+    await expect(button("References")).toBeFocused();
+    await key("Shift+Tab");
+    await expect(button("Cast")).toBeFocused();
+    await key("Enter");
+    await expect(button("New member")).toBeFocused();
+    await key("Enter");
+    await expect(page.getByRole("dialog").getByLabel("Name")).toBeFocused();
+    await page.keyboard.type("Alice");
+    for (let i = 0; i < 4; i++) await key("Tab");
+    for (const name of names) {
+      await expect(button(name)).toBeFocused();
+      await key("Space");
+      await expect(button(name)).toHaveAttribute("aria-pressed", "true");
+      await key("Tab");
+    }
+    const portrait = page.getByLabel("Default portrait");
+    await expect(portrait).toBeFocused();
+    await key("End");
+    await expect(portrait.locator("option:checked")).toHaveText(names[1]);
+    await key("Tab");
+    await expect(button("Add member")).toBeFocused();
+    await key("Enter");
+    await key("Escape");
+    await expect(button("Cast")).toBeFocused();
+    await button("Storyboard").press("Enter");
+    await button("Add shot").press("Enter");
+    await page.getByLabel("Show Alice").press("Space");
+    await expect(
+      page.getByLabel("Alice portrait").locator("option:checked"),
+    ).toHaveText(`Default · ${names[1]}`);
+  } finally {
+    await studio.stop();
   }
 });

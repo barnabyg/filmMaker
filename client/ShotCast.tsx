@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type {
   CastMember,
   Shot,
@@ -26,6 +27,7 @@ export function ShotCast({
   update: (changes: Partial<Shot>) => void;
   referenceName: (id: string) => string | undefined;
 }) {
+  const cue = useId();
   const cast = shot.cast ?? [];
   const visible = members.filter((m) =>
     cast.some((link) => link.memberId === m.id),
@@ -143,29 +145,37 @@ export function ShotCast({
       {brief.performances?.map(
         (line, i) =>
           line.shotId === shot.id && (
-            <label key={JSON.stringify([i, line.text])}>
-              {line.offScreen ? "Off-screen speaker" : "Speaker"} · {line.text}
-              <select
-                value={line.memberId ?? ""}
-                onChange={(e) =>
-                  updateBrief({
-                    ...brief,
-                    performances: brief.performances?.map((p) =>
-                      p === line
-                        ? { ...p, memberId: e.target.value || undefined }
-                        : p,
-                    ),
-                  })
-                }
-              >
-                <option value="">Unlinked · {line.speaker}</option>
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div key={JSON.stringify([i, line.text])}>
+              <label>
+                {line.offScreen ? "Off-screen speaker" : "Speaker"} ·{" "}
+                {line.text}
+                <select
+                  aria-describedby={cue + i}
+                  value={line.memberId ?? ""}
+                  onChange={(e) =>
+                    updateBrief({
+                      ...brief,
+                      performances: brief.performances?.map((p) =>
+                        p === line
+                          ? { ...p, memberId: e.target.value || undefined }
+                          : p,
+                      ),
+                    })
+                  }
+                >
+                  <option value="">Unlinked · {line.speaker}</option>
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <small id={cue + i}>
+                Planned cue · {line.speaker} (S{line.voice}). Linking a person
+                leaves the voice number and render prompt unchanged.
+              </small>
+            </div>
           ),
       )}
     </fieldset>

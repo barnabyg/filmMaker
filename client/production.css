@@ -301,11 +301,6 @@ header:has(.project-title) :focus-visible {
     grid-auto-columns: 8rem;
   }
 }
-.library-grid strong {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .library-grid button {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);

@@ -21,7 +21,7 @@ import {
   type ReviewShot,
 } from "./plan-changes.ts";
 import { openingProfile } from "../shared/opening.ts";
-import type { useProjectImages } from "./ImagePicker.tsx";
+import { referenceLabels, type useProjectImages } from "./ImagePicker.tsx";
 import { resolveRuntime } from "../shared/timing.ts";
 import { h3Profile } from "../shared/h3.ts";
 import { CheckField } from "./CheckField.tsx";
@@ -385,8 +385,7 @@ export function PlanReview({
   const unused = planningImages(board, assets.images).filter(
     (asset) => !usage.has(asset.id),
   );
-  const name = (id: string) =>
-    board.library?.[id]?.name || images.get(id)?.name;
+  const name = referenceLabels(board, assets.images);
   const { proposals, promptIds, removed } = comparePlan(board, proposed, {
     cut,
     output,

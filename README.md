@@ -12,6 +12,8 @@ On the configured Windows PC, double-click **run.bat** in the project folder. It
 
 ## Build a Cast
 
+If two images share a name, use the short hash beside each name to match a portrait across References, Cast and the storyboard. Linking an existing line to a person keeps the planned voice number and prompt. See the [Studio Cast walkthrough](docs/cast-review.md) for the keyboard path and controlled input checks.
+
 Open **Cast** beside **References** in any project. Choose **New member**, enter a name and choose **Add member**. Record lasting features in **Fixed appearance** and clothing in **Default costume**. A voice number is an optional dialogue cue and cannot guarantee the same voice across takes. Each person needs a distinct name even after case and spacing differences are removed.
 
 Import images in **References**. Select one and choose **Create cast member** to start from its name and persistent details, or edit an existing person in **Cast** and toggle their portraits. Choose a default portrait or leave **None** selected. A **Character** reference supplies an image to a workflow. It never creates a person automatically.

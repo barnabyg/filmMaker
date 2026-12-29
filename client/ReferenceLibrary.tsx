@@ -17,7 +17,7 @@ import {
   type Binding,
 } from "../shared/production.ts";
 import { LibraryImport, type useLibraryImport } from "./LibraryImport.tsx";
-import type { useProjectImages } from "./ImagePicker.tsx";
+import { referenceLabels, type useProjectImages } from "./ImagePicker.tsx";
 export function ReferenceLibrary({
   createMember,
   endpoint,
@@ -103,6 +103,7 @@ export function ReferenceLibrary({
   }
   const planning = new Set(selectedImageIds(board, assets.images));
   const usage = referenceUsage(board);
+  const label = referenceLabels(board, assets.images);
   const uses = usage.get(selected) ?? [];
   const affected = [...new Set(uses.map(({ index }) => index))];
   return (
@@ -146,13 +147,13 @@ export function ReferenceLibrary({
           <button
             type="button"
             key={i.id}
-            aria-label={board.library?.[i.id]?.name || i.name}
+            aria-label={label(i.id)}
             aria-describedby={`planning-${i.id}`}
             aria-pressed={i.id === selected}
             onClick={() => select(i.id)}
           >
             <img src={`${assets.endpoint}/${i.id}`} alt="" />
-            <strong>{board.library?.[i.id]?.name || i.name}</strong>
+            <strong>{label(i.id)}</strong>
             <small>
               {board.library?.[i.id]?.category ??
                 generatedCard(i)?.category ??

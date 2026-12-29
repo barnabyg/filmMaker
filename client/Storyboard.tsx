@@ -45,7 +45,7 @@ import {
   isH3Film,
 } from "../shared/production.ts";
 import { h3Size } from "../shared/native.ts";
-import type { useProjectImages } from "./ImagePicker.tsx";
+import { referenceLabels, type useProjectImages } from "./ImagePicker.tsx";
 import { api, ApiError } from "./api.ts";
 import {
   clearDraft,
@@ -716,12 +716,7 @@ export function Storyboard({
   const readyTake = take?.status === "ready" ? take : undefined;
   const previewUrl = useMemo(() => cutPreview(cut), [cut]);
   const picture = resolved?.references[0]?.imageId ?? "";
-  function referenceName(id: string) {
-    return (
-      board.library?.[id]?.name ||
-      assets.images.find((image) => image.id === id)?.name
-    );
-  }
+  const referenceName = referenceLabels(board, assets.images);
   const pictureName = referenceName(picture);
   const fieldIssue =
     !checked && invalidExport === "fps"
