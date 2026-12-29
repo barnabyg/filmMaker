@@ -516,6 +516,10 @@ test("keyboard users can distinguish same-name portraits and change the default"
     await expect(page.getByRole("dialog").getByLabel("Name")).toBeFocused();
     await page.keyboard.type("Alice");
     for (let i = 0; i < 4; i++) await key("Tab");
+    await expect(
+      page.getByLabel("Upload voice reference for Alice"),
+    ).toBeFocused();
+    await key("Tab");
     await expect(page.getByLabel("Import reference")).toBeFocused();
     await key("Tab");
     for (const name of names) {

@@ -18,6 +18,8 @@ Try [The key](examples/cast/README.md) with two portraits and a shared opening i
 
 Open **Cast** beside **References** in any project. Choose **New member**, enter a name and choose **Add member**. Record lasting features in **Fixed appearance** and clothing in **Default costume**. A voice number is an optional dialogue cue and cannot guarantee the same voice across takes. Each person needs a distinct name even after case and spacing differences are removed.
 
+In **Cast**, choose **Upload voice reference** before planning or edit an existing member. Choose a PCM WAV or MP3 up to 30 seconds and 16 MiB. Play it beside the person's name to check the recording. **Replace voice reference** and **Remove voice reference** leave the voice number, portraits and dialogue intact. Apply the changes and save the storyboard. The project keeps a copy of each successful upload, including earlier versions, until you delete the project.
+
 Import portraits in **Cast → New member** or import images in **References**. The first portrait you link for a new member becomes the default. Choose **None** for text-only guidance. In **References**, select a portrait and choose **Create cast member** to reuse its name and persistent details. Edit an existing person in **Cast** to link or unlink portraits. A **Character** reference supplies an image to a workflow. It never creates a person automatically.
 
 Close Cast and choose **Save storyboard**. Reopening the project restores the roster without a planner. Unlinking a portrait keeps the library image and previous takes. If an image is missing, restore the file or unlink it before saving. Remove shot assignments before removing a person.

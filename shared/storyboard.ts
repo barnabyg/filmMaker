@@ -1,3 +1,4 @@
+import type { VoiceReference } from "./voice-reference.ts";
 import type { FilmPreset, H3Resolution } from "./native.ts";
 import type { Fact } from "./continuity.ts";
 import type { ProductionSettings, ReferenceCard } from "./production.ts";
@@ -91,6 +92,7 @@ export interface CastMember {
   appearance: string;
   costume: string;
   voice?: number;
+  voiceReference?: VoiceReference;
   portraitIds: string[];
   defaultPortraitId?: string;
 }
