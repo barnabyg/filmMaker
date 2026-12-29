@@ -23,6 +23,8 @@ import {
   type Brief,
   type Performance,
   type Shot,
+  type ShotCastMember,
+  type CastMember,
   type Storyboard,
 } from "../shared/storyboard.ts";
 export class StoryboardError extends InputError {}
@@ -324,6 +326,32 @@ export function parseCast(raw: unknown) {
   if (problem) throw new StoryboardError(problem);
   return cast;
 }
+export function validateCastLinks(
+  links: ShotCastMember[],
+  members: ReadonlyMap<string, CastMember>,
+  context = "",
+) {
+  const used = new Set<string>();
+  for (const link of links) {
+    const member = members.get(link?.memberId);
+    if (!member)
+      throw new StoryboardError(
+        `${context}Unknown cast member ID. Use an existing ID or propose a new person.`,
+      );
+    if (used.has(member.id))
+      throw new StoryboardError(
+        `${context}Choose each visible person once per shot.`,
+      );
+    used.add(member.id);
+    if (
+      link.portraitId !== undefined &&
+      !member.portraitIds.includes(link.portraitId)
+    )
+      throw new StoryboardError(
+        `${context}Choose a linked portrait of ${member.name}.`,
+      );
+  }
+}
 export function parseBoard(data: Record<string, unknown>): Storyboard {
   if (
     !Number.isSafeInteger(data.revision) ||
@@ -383,22 +411,7 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
       );
       if (conflict) throw new StoryboardError(`Shot ${index + 1}: ${conflict}`);
     }
-    const used = new Set<string>();
-    for (const link of shot.cast ?? []) {
-      const member = members.get(link.memberId);
-      if (!member || used.has(link.memberId))
-        throw new StoryboardError(
-          `Shot ${index + 1}: choose each cast member once from this project.`,
-        );
-      used.add(link.memberId);
-      if (
-        link.portraitId !== undefined &&
-        !member.portraitIds.includes(link.portraitId)
-      )
-        throw new StoryboardError(
-          `Shot ${index + 1}: choose a linked portrait of ${member.name}.`,
-        );
-    }
+    validateCastLinks(shot.cast ?? [], members, `Shot ${index + 1}: `);
   }
   for (const line of brief.performances ?? [])
     if (line.memberId !== undefined && !members.has(line.memberId))

@@ -65,7 +65,12 @@ import {
   type Shot,
   type Storyboard,
 } from "../shared/storyboard.ts";
-import { parseCast, parseShot, StoryboardError } from "./storyboard.ts";
+import {
+  validateCastLinks,
+  parseCast,
+  parseShot,
+  StoryboardError,
+} from "./storyboard.ts";
 import {
   localCompletion,
   localReplyLimit,
@@ -150,22 +155,13 @@ function plannedLinks(
   if (links === undefined || original?.locked) return original?.cast;
   if (!Array.isArray(links))
     throw new StoryboardError("Give each shot a cast array.");
-  const used = new Set<string>();
-  return links.map((link) => {
-    const member = board.cast?.find((m) => m.id === link?.memberId);
-    if (!member)
-      throw new StoryboardError(
-        "Unknown cast member ID. Use an existing ID or propose a new person.",
-      );
-    if (used.has(member.id))
-      throw new StoryboardError("Choose each visible person once per shot.");
-    used.add(member.id);
-    const prior = original?.cast?.find((l) => l.memberId === member.id);
-    const portraitId = prior?.portraitId ?? link.portraitId ?? undefined;
-    if (portraitId !== undefined && !member.portraitIds.includes(portraitId))
-      throw new StoryboardError("Use a linked portrait.");
+  const planned = links.map((link) => {
+    const prior = original?.cast?.find((l) => l.memberId === link?.memberId);
+    const portraitId = prior?.portraitId ?? link?.portraitId ?? undefined;
     return { ...link, portraitId };
   });
+  validateCastLinks(planned, new Map(board.cast?.map((m) => [m.id, m])));
+  return planned;
 }
 
 function plannerSchema(
