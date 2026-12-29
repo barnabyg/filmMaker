@@ -10,6 +10,7 @@ import { footage, numberedTake } from "./footage.ts";
 import { playFilm } from "./cyclist.ts";
 
 type Request = {
+  references?: { id: string; assetId: string }[];
   cast?: { id: string; portraitIds: string[] }[];
   stage: string;
   beats: { action: string; profile: string; duration: number }[];
@@ -309,6 +310,119 @@ test("Plan shots builds H3 speech for the classroom from the exact scenario line
       `<d>[English] ${lines[i]}</d>`,
     ]);
   }
+});
+
+test("Plan shots keeps H3 picture numbers separate from classroom speakers", async ({
+  page,
+  studio,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Open library").click();
+  await page
+    .getByLabel("Import reference")
+    .drop({ files: ["examples/cast/alice.png", "examples/cast/bob.png"] });
+  await button("bob.png").waitFor();
+  await button("Close library").click();
+  await button("Cast").click();
+  for (const [name, image] of [
+    ["Woman", "alice.png"],
+    ["Professor", "bob.png"],
+  ]) {
+    await button("New member").click();
+    await page.getByRole("dialog").getByLabel("Name").fill(name);
+    await button(image).click();
+    await page.getByLabel("Default portrait").selectOption({ label: image });
+    await button("Add member").click();
+  }
+  await button("Close Cast").click();
+  await button("Plan from a brief").click();
+  const scenario = `Woman approaches Professor, a middle-aged man with grey hair.
+[Woman]: "I really need to get a top grade in this class."
+Professor looks away, then turns back towards Woman.
+[Professor]: "Then you will have to work harder."
+[Woman]: "Annoying!"
+Woman walks away.`;
+  await page.getByLabel("Scenario").fill(scenario);
+  const speakers = ["Woman", "Professor", "Woman"];
+  let ambiguous = true;
+  studio.reply = (request) => {
+    const actions = [
+      "Woman approaches Professor",
+      "Professor looks away, then turns back towards Woman",
+      "Woman walks away",
+    ];
+    const { shots } = propose({
+      ...request,
+      stage: "shots",
+      beats: actions.map((action) => ({
+        action,
+        profile: "h3-ref2va@1",
+        duration: 6,
+      })),
+    });
+    return {
+      deliveries: speakers.map((speaker, i) => ({
+        ...deliveries[i],
+        speaker,
+        shot: i + 1,
+        language: "English",
+        offScreen: false,
+      })),
+      shots: shots?.map((shot, i) => {
+        const member = request.cast?.[i % 2];
+        const imageId = request.references?.find(
+          (r) => r.assetId === member?.portraitIds[0],
+        )?.id;
+        const second = i === 1;
+        return {
+          ...shot,
+          subjects: speakers[i],
+          cast: [{ memberId: member?.id, principal: true }],
+          prompt: {
+            style: "Realism",
+            soundscape: "Footsteps",
+            music: "None",
+            references: [
+              {
+                role: "Character",
+                imageId,
+                description: speakers[i],
+                retention: "fully_preserved",
+                preserve: "Keep facial features.",
+              },
+            ],
+            summary: second ? "<Subject 2> looks away." : shot.action,
+            description:
+              second && ambiguous
+                ? "<Subject 1> looks at <Subject 2>."
+                : shot.action.replace(speakers[i], "<Subject 1>"),
+          },
+        };
+      }),
+    };
+  };
+  await button("Plan shots").click();
+  const failure = page.getByRole("alert");
+  await expect(failure).toContainText("Plan shots failed");
+  await expect(failure).toContainText("Proposed shot 2");
+  await expect(failure).toContainText("only one reference image");
+  await expect(page.getByLabel("Scenario")).toHaveValue(scenario);
+  ambiguous = false;
+  await button("Plan shots").click();
+  await button("Use this plan").click();
+  await page.getByRole("button", { name: /2\. Professor looks away/ }).click();
+  const prompt = await page
+    .getByLabel("Render prompt", { exact: true })
+    .inputValue();
+  expect(prompt).toContain("<Subject 1> is Professor in <Picture 1>");
+  expect(prompt).toContain(
+    "summary: [reference generation] Professor looks away, then turns back towards Woman",
+  );
+  expect(prompt).not.toContain("<Subject 2>");
+  expect(prompt).toContain(
+    "Professor (S2) says <d>[English] Then you will have to work harder.</d>",
+  );
 });
 
 test("three scenes keep quoted dialogue in order through planning and reload", async ({
@@ -953,6 +1067,9 @@ test("timed cast keeps the returning voice separate from the cutaway", async ({
   };
   await button("Plan timed beats").click();
   await expect(page.getByRole("alert")).toContainText("Unknown cast member");
+  await expect(page.getByRole("alert")).toContainText(
+    "Plan timed beats failed",
+  );
   bad = false;
   await button("Plan timed beats").click();
   const changes = page.getByLabel("Shot changes");

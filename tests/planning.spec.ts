@@ -421,7 +421,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await plan.press("Enter");
     await expect(
       page.getByRole("alert").filter({ hasText: "Retry with Propose changes" }),
-    ).toBeVisible();
+    ).toContainText("Propose changes failed");
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page
       .getByRole("button", { name: /2\. Brake beside the station/ })

@@ -57,6 +57,7 @@ export function h3Guide(concise: boolean, timed = false, deliveries = false) {
   return `For h3-ref2va@1 set inputs=null and continuation=null. Carry action across cuts through continuity, prompt descriptions and matching references. The prompt must be a JSON object, never prose. The top-level subjects field is a string. The references array is inside prompt. Follow this complete shot example exactly for the JSON structure, replacing all content and ids:
 {${deliveries ? '"deliveries":[],' : ""}"shots":[{"id":null,"profile":"h3-ref2va@1","duration":5,"scene":null,"continuation":null,"continuity":"Cut","inputs":null,"framing":"Wide pan","action":"Waves break","subjects":"Waves and stone quay","startState":"Calm","endState":"Rising spray","sound":"Surf","dialogue":"","prompt":{"references":[{"imageId":"ref2","role":"Setting","description":"the harbour with a stone quay","retention":"partially_preserved","preserve":"Keep the quay layout and change the tide."}],"summary":"Waves break across <Subject 1>.","style":"Naturalistic coastal photography.","description":"A wide view of <Subject 1> opens on still water. A slow pan follows spray across the quay.","soundscape":"Surf crashes against stone.","music":"None."}}]}
 First decide what is actually visible in this shot. Select one or two distinct catalog images in prompt.references, at most one Character and one Setting. Defaults are candidates only. Use names, categories, details, scene changes and assigned roles. Do not invent features of unseen assets. Omit absent characters even if they speak off screen. An empty establishing shot uses only a relevant Setting. If nothing fits choose Wan text when allowed, otherwise report the missing reference with an empty references array.
+Restart numbering for every shot. In both summary and description, number only the images in this shot's prompt.references. With one image the ONLY label is <Subject 1>, even for ref2, the second cast member or speaker S2. Write other people by name in plain prose. With two images a Setting always represents a place or object, never a second actor.
 filmMaker writes subject_definitions and retention_analysis in array order. For each subject describe the visible content and defining features as a noun phrase. Choose retention from ${markers.join(", ")} and explain exactly what stays or changes in preserve. No picture tokens. Summarize the main action and reference relationships using the defined labels. In prompt.description use <Subject 1> and, if selected, <Subject 2> at their first visible appearance in array order. Omit references with no visible role. Write one or two style sentences. Begin description directly with the action. filmMaker adds the shot heading. Write detailed playback in English, concrete framing, movement amplitude, direction and speed, action beats and closing state. ${length} No extra shots or timestamps. ${dialogue} Preserve visible text. Music is audience-only score or None. Do not repeat dialogue in either.`;
 }
 
@@ -66,6 +67,7 @@ export function compileH3(
   dialogue: string,
   assigned?: Binding[],
   framing = "",
+  action?: string,
 ) {
   if (
     !draft ||
@@ -82,7 +84,12 @@ export function compileH3(
       "H3 needs one or two relevant images. Import a matching reference or choose Automatic planning.",
     );
   const labels = subjects.map((_, i) => `<Subject ${i + 1}>`);
-  function field(record: unknown, key: string, allowSubjects = false) {
+  function field(
+    record: unknown,
+    key: string,
+    allowSubjects = false,
+    fallback?: string,
+  ) {
     const value = (record as Record<string, unknown>)?.[key];
     if (typeof value !== "string") throw Error(`Provide H3 ${key}.`);
     const content =
@@ -90,20 +97,40 @@ export function compileH3(
         ? value.trim().replace(/^\[Shot 1\]\s*/i, "")
         : value.trim();
     if (!content) throw Error(`Provide H3 ${key}.`);
+    let missingPicture = false;
     for (const [tag] of content.matchAll(
       /<(?:picture|subject|video|audio)\b[^>]*>|\[shot\s+\d+\]/gi,
-    ))
+    )) {
+      if (allowSubjects && subjects.length === 1 && tag === "<Subject 2>") {
+        missingPicture = true;
+        continue;
+      }
       if (!allowSubjects || !labels.includes(tag))
         throw Error(
           `Unexpected ${tag} in H3 ${key}. Use only defined subjects in summary and description.`,
         );
+    }
+    if (missingPicture) {
+      if (fallback) return fallback;
+      throw Error(
+        `The planner referred to a second picture in the H3 ${key}, but this shot has only one reference image. Use the person's name for anyone without a portrait in this shot.`,
+      );
+    }
     return content;
   }
   const references: PictureAssignment[] = [];
   const definitions: string[] = [],
     retention: string[] = [];
-  let summary = field(draft, "summary", true);
   let description = field(draft, "description", true);
+  // Only replace a redundant overview. The detailed shot must already
+  // identify the real picture without any ambiguous labels.
+  const fallback =
+    description.includes(labels[0]) &&
+    typeof action === "string" &&
+    !/[<>]|\[shot\s+\d+\]/i.test(action)
+      ? action.trim()
+      : undefined;
+  let summary = field(draft, "summary", true, fallback);
   // Keep the planner's own account of where a subject appears, even if
   // it put that information only in the overview.
   if (
