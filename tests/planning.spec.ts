@@ -553,16 +553,8 @@ test("switch planners across restarts without sharing credentials or falling bac
     const plan = page.getByRole("button", { name: "Plan shots" });
     await page.getByRole("button", { name: "Plan from a brief" }).click();
     await page.getByLabel("Scenario").fill("A cyclist.");
-    await plan.click();
-    await expect(
-      page
-        .getByRole("alert")
-        .filter({ hasText: "MiniMax H3 needs at least one reference image" }),
-    ).toBeVisible();
+    await expect(page.getByText(/Wan text only/)).toBeVisible();
     expect(requests.some((r) => r.url === "/v1/chat/completions")).toBe(false);
-    await page.getByRole("button", { name: "Storyboard", exact: true }).click();
-    await page.getByLabel("Project workflow").selectOption("wan-text@1");
-    await page.getByRole("button", { name: "Create", exact: true }).click();
     await plan.click();
     await expect(header).toContainText("Planning shots");
     await expect(header).toContainText("Qwen4-35B");

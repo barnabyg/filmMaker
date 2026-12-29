@@ -3,6 +3,55 @@ import { expect, test } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { generateFilm, startStudio } from "./studio.ts";
 
+test("linking portraits in Cast shows both shot references after reopening", async ({
+  page,
+}, info) => {
+  const studio = await startStudio(info.outputPath("library"));
+  try {
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Meeting");
+    await button("Create project").click();
+    await button("Cast").click();
+    for (const name of ["Alice", "Bob"]) {
+      await button("New member").click();
+      await page.getByRole("dialog").getByLabel("Name").fill(name);
+      const file = `${name.toLowerCase()}.png`;
+      await page
+        .getByLabel("Import reference")
+        .setInputFiles(`examples/cast/${file}`);
+      await button(file).click();
+      await expect(
+        page.getByLabel("Default portrait").locator("option:checked"),
+      ).toHaveText(file);
+      await button("Add member").click();
+    }
+    await button("Close Cast").click();
+    await button("Storyboard").click();
+    await button("Add first shot").click();
+    await page.getByLabel("Render prompt", { exact: true }).fill("Meeting");
+    for (const name of ["Alice", "Bob"])
+      await page.getByLabel(`Show ${name}`).check();
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 1",
+    );
+    await page.reload();
+    await button("Storyboard").click();
+    const preview = page.getByRole("region", { name: "Preview of shot 1" });
+    await expect(preview.getByRole("img")).toHaveAccessibleName("alice.png");
+    await button("Reference 1 of 2 · Next").click();
+    await expect(preview.getByRole("img")).toHaveAccessibleName("bob.png");
+    await page.getByLabel("Bob text only").check();
+    await expect(
+      page.getByRole("group", { name: "Visible cast · 2" }),
+    ).toContainText(/Show Bob.*Text only/);
+  } finally {
+    await studio.stop();
+  }
+});
+
 test("visible Cast follows the shot through blocking, close-ups and a cutaway", async ({
   page,
 }, info) => {
@@ -466,6 +515,8 @@ test("keyboard users can distinguish same-name portraits and change the default"
     await expect(page.getByRole("dialog").getByLabel("Name")).toBeFocused();
     await page.keyboard.type("Alice");
     for (let i = 0; i < 4; i++) await key("Tab");
+    await expect(page.getByLabel("Import reference")).toBeFocused();
+    await key("Tab");
     for (const name of names) {
       await expect(button(name)).toBeFocused();
       await key("Space");
@@ -474,6 +525,7 @@ test("keyboard users can distinguish same-name portraits and change the default"
     }
     const portrait = page.getByLabel("Default portrait");
     await expect(portrait).toBeFocused();
+    await expect(portrait.locator("option:checked")).toHaveText(names[0]);
     await key("End");
     await expect(portrait.locator("option:checked")).toHaveText(names[1]);
     await key("Tab");

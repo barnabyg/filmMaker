@@ -18,7 +18,7 @@ Try [The key](examples/cast/README.md) with two portraits and a shared opening i
 
 Open **Cast** beside **References** in any project. Choose **New member**, enter a name and choose **Add member**. Record lasting features in **Fixed appearance** and clothing in **Default costume**. A voice number is an optional dialogue cue and cannot guarantee the same voice across takes. Each person needs a distinct name even after case and spacing differences are removed.
 
-Import images in **References**. Select one and choose **Create cast member** to start from its name and persistent details, or edit an existing person in **Cast** and toggle their portraits. Choose a default portrait or leave **None** selected. A **Character** reference supplies an image to a workflow. It never creates a person automatically.
+Import portraits in **Cast → New member** or import images in **References**. The first portrait you link for a new member becomes the default. Choose **None** for text-only guidance. In **References**, select a portrait and choose **Create cast member** to reuse its name and persistent details. Edit an existing person in **Cast** to link or unlink portraits. A **Character** reference supplies an image to a workflow. It never creates a person automatically.
 
 Close Cast and choose **Save storyboard**. Reopening the project restores the roster without a planner. Unlinking a portrait keeps the library image and previous takes. If an image is missing, restore the file or unlink it before saving. Remove shot assignments before removing a person.
 
@@ -150,7 +150,7 @@ $env:COMFYUI_URL = 'http://127.0.0.1:8189'
 pwsh -File ./scripts/start-studio.ps1
 ```
 
-Open [the local studio](http://127.0.0.1:4173) and create a project. **Create** opens with **Scenario**, **Target runtime** and **Film format**. Write dialogue in quotation marks in **Scenario**, placing each line in its scene. Expand **Planning options** for visual style, the project workflow or timed beats. Choose **Save storyboard** to save a partial brief with no shots. Reopen the project to continue writing. A browser draft is a local recovery copy. Restoring it leaves the saved revision unchanged until you save.
+Open [the local studio](http://127.0.0.1:4173) and create a project. **Create** opens with **Scenario**, **Target runtime** and **Film format**. Write dialogue in quotation marks in **Scenario**, placing each line in its scene. Expand **Planning options** for visual style and workflow. For a new MiniMax H3 storyboard with an empty library and no inherited references, **Plan shots** proposes Wan text shots. Accepting the plan switches the project workflow to Wan text. For a 20–60 s film, use **Plan timed beats** with automatic image generation enabled to prepare missing references. Check the editable total runtime before planning. Choose **Save storyboard** to save a partial brief with no shots. Reopen the project to continue writing. A browser draft is a local recovery copy. Restoring it leaves the saved revision unchanged until you save.
 
 **Plan shots** and **Plan timed beats** send the current Cast and portrait choices to the planner. In **Shot changes**, review proposed additions, positions, actions and costume changes. Use **Match** to reuse a person or enter a distinct name before accepting a duplicate. **Edit shot** lets you correct the visible cast and link a timed line independently. Check the prompt after a correction. A voice number is a cue, with no guarantee of the same voice across takes. **Discard proposal** leaves the roster and shots unchanged.
 
@@ -187,6 +187,8 @@ High renders more pixels. Memory requirements depend on clip length, model weigh
 ### Render a draft cut
 
 Save the desired final format in the storyboard. Open **Render** to compare the actual draft and final dimensions and aspect ratios. Both use the displayed running time and frame rate. New H3-only films start at 24 fps. A previous export rate or an explicit change takes precedence. For older projects with individual shot sizes, choose and save a film aspect ratio before using **Draft**.
+
+After rendering, the monitor shows the full cut unless you selected a shot. Choose **Show full cut** to return from a selected take or **Review cut** to download the film.
 
 **Render draft** checks both sizes and submits just the draft shots. Presets use the smaller size in the table. Custom H3 drafts keep the target ratio where the 32-pixel grid permits it and never enlarge a small target. Matching sizes need just one pass. **Render final now** still starts a fresh single pass at the selected final size.
 

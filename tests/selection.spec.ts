@@ -5,6 +5,55 @@ import { generateFilm, startStudio } from "./studio.ts";
 import { playFilm } from "./cyclist.ts";
 import { footage } from "./footage.ts";
 
+test("a short text-only plan uses the displayed total and keeps Wan after reopening", async ({
+  page,
+  studio,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Create").click();
+  await page
+    .getByLabel("Scenario")
+    .fill("One second of rain followed by one second of lightning");
+  const requests: unknown[] = [];
+  studio.reply = (request) => {
+    requests.push(request);
+    return {
+      shots: ["Rain", "Lightning"].map((action) => ({
+        action,
+        profile: "wan-text@1",
+        duration: 1,
+        prompt: action,
+        subjects: "Sky",
+        framing: "Wide",
+        sound: "",
+        startState: "",
+        endState: "",
+        continuity: "Cut",
+        dialogue: "",
+        inputs: null,
+        continuation: null,
+      })),
+    };
+  };
+  await button("Plan shots").click();
+  await button("Use this plan").click({ timeout: 15000 });
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  expect(requests[0]).toMatchObject({
+    brief: { runtime: 2 },
+    defaults: { profile: "wan-text@1" },
+  });
+  await page.reload();
+  await button("Storyboard").click();
+  await expect(page.getByText("Total cut length · 2 s")).toBeVisible();
+  await expect(page.getByLabel("Workflow check")).toContainText(
+    "Workflow ready",
+  );
+  expect(studio.generator.submissions).toHaveLength(0);
+});
+
 for (const mobile of [false, true]) {
   test(`Correct a workshop setting by keyboard before rendering offline · ${mobile ? "phone" : "desktop"}`, async ({
     page,

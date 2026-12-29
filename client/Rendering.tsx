@@ -84,6 +84,7 @@ export function Rendering({
         ? i
         : latest;
     }, -1);
+  const wholeFilm = cut.status === "ready" && selected === undefined;
   const remaining =
     phase === "rendering" && cut.startedAt
       ? estimate(progress, cut.startedAt, now)
@@ -143,7 +144,11 @@ export function Rendering({
             </button>
           )}
           {(cut.status === "ready" || cut.status === "review") && (
-            <button type="button" onClick={() => navigate("Review & export")}>
+            <button
+              className="primary"
+              type="button"
+              onClick={() => navigate("Review & export")}
+            >
               Review cut
             </button>
           )}
@@ -186,8 +191,20 @@ export function Rendering({
             )}
           </div>
         )}
-        <section className="render-screen" aria-label="Shot preview">
-          {preview >= 0 ? (
+        <section
+          className="render-screen"
+          aria-label={wholeFilm ? "Full cut" : "Shot preview"}
+        >
+          {wholeFilm ? (
+            <video
+              controls
+              preload="metadata"
+              aria-label="Full cut player"
+              src={`/api/films/${cut.id}/media`}
+            >
+              <track kind="captions" />
+            </video>
+          ) : preview >= 0 ? (
             <video
               key={cut.takeIds[preview]}
               controls
@@ -218,13 +235,15 @@ export function Rendering({
         </section>
         <div className="render-line">
           <span>
-            {preview >= 0
-              ? `Preview · Shot ${preview + 1}`
-              : "Preview available after the first shot"}
+            {wholeFilm
+              ? "Full cut"
+              : preview >= 0
+                ? `Preview · Shot ${preview + 1} of ${progress.length}`
+                : "Preview available after the first shot"}
           </span>
           {selected !== undefined && (
             <button type="button" onClick={() => select(undefined)}>
-              Follow latest
+              {cut.status === "ready" ? "Show full cut" : "Follow latest"}
             </button>
           )}
         </div>
@@ -261,7 +280,7 @@ export function Rendering({
                   type="button"
                   disabled={p.status !== "ready"}
                   data-state={p.status}
-                  aria-pressed={preview === i}
+                  aria-pressed={!wholeFilm && preview === i}
                   onClick={() => select(i)}
                 >
                   <span className="render-line">

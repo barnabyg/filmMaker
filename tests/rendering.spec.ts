@@ -169,8 +169,11 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     await expect(monitor.getByText("100%")).toBeVisible({ timeout: 30000 });
     await expect(button("Review cut")).toBeVisible({ timeout: 30000 });
     await expect(video).toBeVisible();
-    await button("Follow latest").click();
-    await expect(monitor.getByLabel("Rendered shot 3")).toBeVisible();
+    await button("Show full cut").click();
+    await expect(monitor.getByLabel("Full cut player")).toHaveAttribute(
+      "src",
+      /\/media$/,
+    );
     await button("Review cut").click();
     await expect(page.getByLabel("Film player")).toBeVisible();
     return { before, during };

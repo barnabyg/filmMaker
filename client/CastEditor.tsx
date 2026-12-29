@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { LibraryImport, type useLibraryImport } from "./LibraryImport.tsx";
 import { castIssue, castDetails } from "../shared/cast.ts";
 import { generatedCard, maxReferenceDetails } from "../shared/production.ts";
 import type { CastMember, Storyboard } from "../shared/storyboard.ts";
@@ -8,12 +9,14 @@ export function CastEditor({
   board,
   assets,
   portrait,
+  imports,
   edit,
   close,
 }: {
   board: Storyboard;
   assets: ReturnType<typeof useProjectImages>;
   portrait?: string;
+  imports: ReturnType<typeof useLibraryImport>;
   edit: (board: Storyboard) => void;
   close: () => void;
 }) {
@@ -41,6 +44,7 @@ export function CastEditor({
   const [member, setMember] = useState<CastMember | undefined>(() =>
     portrait ? create(portrait) : undefined,
   );
+  const [explicitNone, setExplicitNone] = useState<string>();
   const [missing, setMissing] = useState(new Set<string>());
   const unavailable = (id: string) =>
     missing.has(id) || (assets.ready && !images.has(id));
@@ -186,9 +190,10 @@ export function CastEditor({
           <section aria-label="Portraits">
             <h3>Portraits</h3>
             <p>
-              Choose any number of library images. Import new portraits in
-              References.
+              Select a portrait below to link it. The first one becomes the
+              default for a new member.
             </p>
+            <LibraryImport {...imports} />
             <div className="library-grid">
               {[...new Set([...images.keys(), ...member.portraitIds])].map(
                 (id) => {
@@ -209,9 +214,13 @@ export function CastEditor({
                             ? member.portraitIds.filter((p) => p !== id)
                             : [...member.portraitIds, id],
                           defaultPortraitId:
-                            member.defaultPortraitId === id
-                              ? undefined
-                              : member.defaultPortraitId,
+                            !editing &&
+                            !member.portraitIds.length &&
+                            explicitNone !== member.id
+                              ? id
+                              : member.defaultPortraitId === id
+                                ? undefined
+                                : member.defaultPortraitId,
                         })
                       }
                     >
@@ -243,9 +252,10 @@ export function CastEditor({
               Default portrait
               <select
                 value={member.defaultPortraitId ?? ""}
-                onChange={(e) =>
-                  update({ defaultPortraitId: e.target.value || undefined })
-                }
+                onChange={(e) => {
+                  setExplicitNone(e.target.value ? undefined : member.id);
+                  update({ defaultPortraitId: e.target.value || undefined });
+                }}
               >
                 <option value="">None</option>
                 {member.portraitIds.map((id) => (
@@ -256,6 +266,13 @@ export function CastEditor({
               </select>
             </label>
           </section>
+          {!member.defaultPortraitId && images.size > 0 && (
+            <small role="status">
+              {member.portraitIds.length
+                ? "Text only by default. Select a default portrait to use it in shots."
+                : "No portrait linked. Select an image above or continue with text only."}
+            </small>
+          )}
           {member.portraitIds.some(unavailable) && (
             <p role="alert">Unlink missing portraits to continue.</p>
           )}
@@ -264,6 +281,7 @@ export function CastEditor({
             type="button"
             className="primary"
             disabled={
+              imports.uploading ||
               !member.name.trim() ||
               !!issue ||
               member.portraitIds.some(unavailable)
@@ -300,6 +318,10 @@ export function CastEditor({
                     : m.portraitIds.length
                       ? `${m.portraitIds.length} portraits`
                       : "No portraits"}
+                  {m.portraitIds.length > 0 &&
+                    (m.defaultPortraitId
+                      ? ` · Default · ${label(m.defaultPortraitId)}`
+                      : " · Text only")}
                 </span>
                 {shots.length > 0 && (
                   <small>{shots.join(", ")} · Remove assignments first.</small>

@@ -40,6 +40,8 @@ export function FilmBrief({
   children,
   images,
   imagesReady,
+  planFromText,
+  generateImages,
   createFormat,
   manual,
   scenarioRef,
@@ -58,6 +60,8 @@ export function FilmBrief({
   children: React.ReactNode;
   images: React.ReactNode;
   imagesReady: boolean;
+  planFromText: boolean;
+  generateImages: boolean;
   createFormat: Ref<HTMLDivElement>;
   manual?: () => void;
   scenarioRef: Ref<HTMLTextAreaElement>;
@@ -83,8 +87,9 @@ export function FilmBrief({
   const planButton = useRef<HTMLButtonElement | null>(null);
   const [guided, setGuided] = useState(false);
   const [firstCutSelected, setFirstCutSelected] = useState(false);
-  const makingCut = !existing && !reviewing && firstCutSelected;
   const target = resolveRuntime(brief);
+  const makingCut =
+    !existing && !reviewing && firstCutSelected && !target.blocker;
   const planLabel = existing ? "Propose changes" : "Plan shots";
   const operation = guided ? "Plan timed beats" : planLabel;
   const failure = error && (
@@ -128,7 +133,7 @@ export function FilmBrief({
               step="any"
               min="0.001"
               max="3600"
-              value={brief.runtime || ""}
+              value={target.seconds || ""}
               onInput={(e) =>
                 change({
                   ...brief,
@@ -159,7 +164,7 @@ export function FilmBrief({
             <input
               type="radio"
               name="destination"
-              checked={!firstCutSelected}
+              checked={!makingCut}
               onChange={() => setFirstCutSelected(false)}
             />
             Show me the storyboard first
@@ -168,16 +173,21 @@ export function FilmBrief({
             <input
               type="radio"
               name="destination"
-              checked={firstCutSelected}
+              disabled={!!target.blocker}
+              checked={makingCut}
               onChange={() => setFirstCutSelected(true)}
             />
-            Make a first cut
+            Make a first cut <small>(20–60 s)</small>
           </label>
         </fieldset>
       )}
       {!makingCut && (
         <>
-          <p>Review the proposal before saving. No video will render.</p>
+          <p>
+            {planFromText
+              ? "Plan shots uses Wan text only · 16 fps default. No video will render."
+              : "Review the proposal before saving. No video will render."}
+          </p>
           <div className="board-actions">
             <button
               type="button"
@@ -226,29 +236,32 @@ export function FilmBrief({
             </select>
           </label>
         </div>
-        {!makingCut && (
-          <div className="board-actions">
-            <button
-              type="button"
-              disabled={
-                !imagesReady ||
-                (reviewing && !stale) ||
-                !brief.scenario.trim() ||
-                !!target.blocker
-              }
-              onClick={(e) => {
-                planButton.current = e.currentTarget;
-                setGuided(true);
-                plan(true);
-              }}
-            >
-              {planning && guided
-                ? "Planning timed beats…"
-                : "Plan timed beats"}
-            </button>
-          </div>
-        )}
       </details>
+      {!makingCut && (
+        <div className="board-actions">
+          <button
+            type="button"
+            disabled={
+              !imagesReady ||
+              (reviewing && !stale) ||
+              !brief.scenario.trim() ||
+              !!target.blocker
+            }
+            onClick={(e) => {
+              planButton.current = e.currentTarget;
+              setGuided(true);
+              plan(true);
+            }}
+          >
+            {planning && guided ? "Planning timed beats…" : "Plan timed beats"}
+          </button>
+          <small>
+            {generateImages
+              ? "Can generate missing images with Wan."
+              : "Uses selected images only."}
+          </small>
+        </div>
+      )}
       {!makingCut && guided && failure}
       {makingCut && <div ref={firstCut} className="first-cut" />}
     </section>
@@ -473,7 +486,10 @@ export function PlanReview({
   }
   return (
     <section ref={panel} className="plan-review" aria-label="Proposed changes">
-      <h3>Proposed · Storyboard</h3>
+      <h3>
+        Proposed · Storyboard{" "}
+        <small>“Use this plan” saves the storyboard immediately.</small>
+      </h3>
       <p>
         {shots.length} shots ·{" "}
         {Number(shots.reduce((n, s) => n + s.duration, 0).toFixed(3))} s

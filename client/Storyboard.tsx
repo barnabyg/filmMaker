@@ -1,3 +1,4 @@
+import { resolveRuntime } from "../shared/timing.ts";
 import { shotTitle } from "./shotTitle.ts";
 import { PromptEditor } from "./PromptEditor.tsx";
 import { ContinuityEditor } from "./ContinuityEditor.tsx";
@@ -26,7 +27,7 @@ import {
   type Brief,
   type Storyboard as Board,
 } from "../shared/storyboard.ts";
-import type { Take } from "../shared/types.ts";
+import { textProfile, type Take } from "../shared/types.ts";
 import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { useLibraryImport } from "./LibraryImport.tsx";
@@ -167,9 +168,10 @@ export function Storyboard({
     }
   });
   const [failedReference, setFailedReference] = useState("");
+  const [previewReference, setPreviewReference] = useState("");
   function showReference(id: string) {
     setFailedReference("");
-    setAsset(id);
+    setPreviewReference(id);
     setPreview("reference");
   }
   const [operation, setOperation] =
@@ -183,12 +185,14 @@ export function Storyboard({
     cast?: Board["cast"];
     shots: Shot[];
     brief?: Brief;
+    defaults?: Board["defaults"];
     base: Board;
     id: string;
   } | null>(null);
   const [proposedIndex, setProposedIndex] = useState(0);
   const proposedBoard = proposal && {
     ...board,
+    defaults: proposal.defaults ?? board.defaults,
     cast: proposal.cast ?? board.cast,
     brief: proposal.brief ?? board.brief,
     shots: proposal.shots,
@@ -463,7 +467,21 @@ export function Storyboard({
       .then((images) => images.forEach(assets.onImport))
       .catch((e) => setError(String(e)));
   }
+  const planFromText =
+    !board.shots.length &&
+    board.defaults?.profile === h3Profile.id &&
+    !assets.images.length &&
+    !board.defaults.references?.length;
   async function plan(guided: boolean) {
+    const defaults =
+      !guided && planFromText
+        ? { ...board.defaults, profile: textProfile.id }
+        : board.defaults;
+    const brief = {
+      ...board.brief,
+      runtime: resolveRuntime(board.brief).seconds,
+      runtimeEdited: board.brief.runtimeEdited ?? board.brief.runtime !== 20,
+    };
     const prepareReferences = guided && automaticImages(board, assets.images);
     const planningImageIds = selectedImageIds(board, assets.images);
     setOperation("planning");
@@ -476,6 +494,8 @@ export function Storyboard({
         cast?: Board["cast"];
       }>(`${endpoint}/plan`, {
         ...board,
+        defaults,
+        brief,
         planningImageIds,
         ...(guided && {
           guided,
@@ -485,7 +505,13 @@ export function Storyboard({
         }),
       });
       setProposedIndex(0);
-      setProposal({ ...result, base: board, id: crypto.randomUUID() });
+      setProposal({
+        ...result,
+        brief: result.brief ?? brief,
+        defaults,
+        base: board,
+        id: crypto.randomUUID(),
+      });
       navigation.navigateIfUnchanged("Storyboard");
       setStatus("Review the proposed changes");
     } catch (e) {
@@ -627,6 +653,7 @@ export function Storyboard({
     const result = await preflight();
     if (!result) return;
     if ("target" in result) {
+      setExpanded(false);
       correct(result.target);
       return;
     }
@@ -665,6 +692,14 @@ export function Storyboard({
     let field =
       document.getElementById(`board-${target.field}`) ??
       document.getElementById("board-check");
+    if (target.field === "references" && target.shotId) {
+      const selected = board.shots.find((s) => s.id === target.shotId);
+      if (selected && !effectiveInputs(board, selected).references.length)
+        field =
+          layout.current?.querySelector<HTMLButtonElement>(
+            ".production-inspector button.shot-reference",
+          ) ?? field;
+    }
     if (field?.matches(":disabled"))
       field = document.getElementById("board-unlock");
     for (
@@ -724,7 +759,15 @@ export function Storyboard({
   const take = shot && shotTakes.get(shot.id);
   const readyTake = take?.status === "ready" ? take : undefined;
   const previewUrl = useMemo(() => cutPreview(cut), [cut]);
-  const picture = resolved?.references[0]?.imageId ?? "";
+  const pictures = resolved?.references ?? [];
+  const pictureIndex =
+    preview === "reference"
+      ? Math.max(
+          0,
+          pictures.findIndex((r) => r.imageId === previewReference),
+        )
+      : 0;
+  const picture = pictures[pictureIndex]?.imageId ?? "";
   const referenceName = referenceLabels(board, assets.images);
   const pictureName = referenceName(picture);
   const fieldIssue =
@@ -776,7 +819,11 @@ export function Storyboard({
       disabled={checkDisabled}
       onClick={continueToRender}
     >
-      {dirty ? "Save & continue to render" : "Continue to render"}
+      {checked?.target.field === "references" && editing
+        ? "Fix references"
+        : dirty
+          ? "Save & continue to render"
+          : "Continue to render"}
     </button>
   );
   const checkButton = (
@@ -830,6 +877,7 @@ export function Storyboard({
           board={board}
           assets={assets}
           portrait={castOpen.portrait}
+          imports={imports}
           edit={edit}
           close={() => {
             flushSync(() => setCastOpen(undefined));
@@ -946,6 +994,8 @@ export function Storyboard({
         <div hidden={stage !== "Brief"} className="planning-stage">
           <fieldset disabled={briefDisabled}>
             <FilmBrief
+              planFromText={planFromText}
+              generateImages={automaticImages(board, assets.images)}
               imagesReady={assets.ready}
               manual={
                 !proposal && !board.shots.length
@@ -1047,6 +1097,19 @@ export function Storyboard({
               {shot && picture && !readyTake && (
                 <span>{take ? `Take ${take.status}` : "No take yet"}</span>
               )}
+              {pictures.length > 1 &&
+                (!readyTake || preview === "reference") && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      showReference(
+                        pictures[(pictureIndex + 1) % pictures.length].imageId,
+                      )
+                    }
+                  >
+                    Reference {pictureIndex + 1} of {pictures.length} · Next
+                  </button>
+                )}
               {readyTake && picture && (
                 <button
                   type="button"
@@ -1149,8 +1212,8 @@ export function Storyboard({
               {board.shots.map((s, i) => {
                 const shotTake = shotTakes.get(s.id);
                 const pendingTake = pendingTakes.get(s.id);
-                const thumbnailId = effectiveInputs(board, s).references[0]
-                  ?.imageId;
+                const inputs = effectiveInputs(board, s).references;
+                const thumbnailId = inputs[0]?.imageId;
                 return (
                   <li key={s.id}>
                     <input
@@ -1179,6 +1242,9 @@ export function Storyboard({
                               : unavailable.has(shotTake.id)
                                 ? "Unavailable"
                                 : `Take ${shotTake.status}`}
+                          {!shotTake &&
+                            inputs.length > 1 &&
+                            ` · ${inputs.length} references`}
                         </span>
                       </span>
                       {shotTake?.status === "ready" &&
@@ -1383,6 +1449,18 @@ export function Storyboard({
                     />
                   )}
                   {references}
+                  {resolved.profile === h3Profile.id &&
+                    !resolved.references.length &&
+                    !shot.cast?.length &&
+                    !shot.locked &&
+                    !shot.continuation && (
+                      <button
+                        type="button"
+                        onClick={() => updateShot({ profile: textProfile.id })}
+                      >
+                        Use Wan text without images for this shot
+                      </button>
+                    )}
                   {resolved?.derivedPortrait &&
                     resolved.references.length >= 2 && (
                       <button
