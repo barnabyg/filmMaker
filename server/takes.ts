@@ -42,6 +42,15 @@ export function findTake(id: string): Take | undefined {
 }
 export const takePath = (take: Take) =>
   path.join(library, take.projectId, "takes", `${take.id}.mp4`);
+export function inheritedGuidance({
+  profile,
+  shotId,
+  loras,
+  references,
+  cast,
+}: Take) {
+  return { profile, shotId, loras, references, cast };
+}
 export function newTake(
   project: Project,
   prompt: string,

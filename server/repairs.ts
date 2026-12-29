@@ -11,7 +11,7 @@ import { reviewIntervals } from "./interval-repair.ts";
 import { inspectPicture } from "./visual-review.ts";
 import { reviewAudio } from "./audio-review.ts";
 import { repairEvaluator, type Assessment } from "./repair-review.ts";
-import { findTake, newTake, takePath } from "./takes.ts";
+import { inheritedGuidance, findTake, newTake, takePath } from "./takes.ts";
 import { randomInt } from "node:crypto";
 import { inventory, checkTake } from "./capabilities.ts";
 import type { Take } from "../shared/types.ts";
@@ -150,11 +150,7 @@ function replacement(
     seed,
     take.settings,
     {
-      profile: take.profile,
-      shotId: take.shotId,
-      loras: take.loras,
-      references: take.references,
-      cast: take.cast,
+      ...inheritedGuidance(take),
       openingImage: source ? undefined : take.openingImage,
       continuation: source ?? take.continuation,
     },
