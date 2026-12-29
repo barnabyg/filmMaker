@@ -184,22 +184,17 @@ export function ReferenceLibrary({
             alt={card.name || asset.name}
           />
           {!proposed && !pickerRole && (
-            <>
-              <button type="button" onClick={() => createMember(selected)}>
-                Create cast member
-              </button>
-              <ReplaceReference
-                board={board}
-                assets={assets}
-                original={selected}
-                affected={affected}
-                apply={(next, id) => {
-                  edit(next);
-                  select(id);
-                  closeButton.current?.focus();
-                }}
-              />
-            </>
+            <ReplaceReference
+              board={board}
+              assets={assets}
+              original={selected}
+              affected={affected}
+              apply={(next, id) => {
+                edit(next);
+                select(id);
+                closeButton.current?.focus();
+              }}
+            />
           )}
           {asset.generated && (
             <details>
@@ -287,6 +282,11 @@ export function ReferenceLibrary({
               onChange={(e) => change({ details: e.target.value })}
             />
           </CheckField>
+          {!proposed && !pickerRole && (
+            <button type="button" onClick={() => createMember(selected)}>
+              Create cast member
+            </button>
+          )}
           <SceneChanges
             card={card}
             board={board}
