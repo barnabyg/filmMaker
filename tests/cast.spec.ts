@@ -350,6 +350,7 @@ test("a playable storyboard without Cast keeps earlier takes and protects assign
       page.getByRole("button", { name, exact: true });
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Archive");
+    await page.getByLabel("Full H3 takes").uncheck();
     await button("Create project").click();
     await button("Storyboard").click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
