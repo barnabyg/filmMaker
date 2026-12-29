@@ -49,7 +49,7 @@ wan-opening@1: use one Opening image matching the exact first frame, or [] for a
 export function h3Guide(concise: boolean, timed = false, deliveries = false) {
   const dialogue =
     timed || deliveries
-      ? "filmMaker adds planned speech. Leave dialogue empty and omit speech and <d> tags from all prompts. For soundscape write physical effects only. Keep off-screen speakers out of the picture."
+      ? `filmMaker adds planned speech. Leave dialogue empty and omit spoken words and <d> tags. In prompt.description only, put a standalone [Speech] marker at the moment each assigned line begins, in order, one per ${timed ? "beat.speech entry using its start time" : "delivery for this shot following scenario order"}. For example: She turns. [Speech] She walks away. Put opening speech before the action and leave time for replies and reactions. Use no markers for silent shots. For soundscape write physical effects only. Keep off-screen speakers out of the picture.`
       : "Give speakers stable IDs, e.g. <Subject 1> (S1) whispers <d>[French] Bonjour.</d> with verbatim original dialogue. Soundscape covers ambience and physical sounds only.";
   const length = concise
     ? "Keep each description under 100 words."
