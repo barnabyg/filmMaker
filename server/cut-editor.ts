@@ -11,12 +11,8 @@ import {
   measuredH3Durations,
 } from "../shared/film.ts";
 import { h3Profile } from "../shared/h3.ts";
-import {
-  resolveVoices,
-  voiceIssue,
-  voicePrompt,
-} from "../shared/voice-reference.ts";
-import { castPrompt } from "../shared/cast.ts";
+import { resolveVoices, voiceIssue } from "../shared/voice-reference.ts";
+import { takePrompt } from "./production.ts";
 import type { Project, Take } from "../shared/types.ts";
 import { FilmError, films, startCut } from "./films.ts";
 import { inheritedGuidance, newTake, storeTake, findTake } from "./takes.ts";
@@ -165,9 +161,8 @@ export async function editFilm(
           const issue = voiceIssue(bindings, shot, voices);
           if (issue) throw new FilmError(issue);
           if (voices || take.voices) {
-            const base = castPrompt(shot.prompt, take.cast);
-            const prompt = voicePrompt(base, voices, take.cast);
-            const previous = voicePrompt(base, take.voices, take.cast);
+            const prompt = takePrompt(shot.prompt, { cast: take.cast, voices });
+            const previous = takePrompt(shot.prompt, take);
             if (prompt !== previous && previous !== take.prompt)
               throw new FilmError(
                 "The selected take uses a different script. Preview corrections before changing speakers.",

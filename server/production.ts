@@ -158,6 +158,12 @@ function readSettings(value: unknown): ProductionSettings | undefined {
   }
   return result;
 }
+export function takePrompt(
+  prompt: string,
+  { cast, voices }: Pick<Take, "cast" | "voices">,
+) {
+  return voicePrompt(castPrompt(prompt, cast), voices, cast);
+}
 export function shotTake(
   project: Project,
   board: Storyboard,
@@ -204,11 +210,7 @@ export function shotTake(
     projectId: project.id,
     status: "queued",
     profile,
-    prompt: voicePrompt(
-      castPrompt(shot.prompt, inputs.cast),
-      inputs.voices,
-      inputs.cast,
-    ),
+    prompt: takePrompt(shot.prompt, inputs),
     voices: inputs.voices,
     cast: inputs.cast,
     seed,
