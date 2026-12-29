@@ -1,3 +1,4 @@
+import { resolveVoices } from "./voice-reference.ts";
 import { resolveCast } from "./cast.ts";
 import { h3Profile } from "./h3.ts";
 import {
@@ -149,6 +150,7 @@ export function effectiveInputs(board: Storyboard, shot: Shot) {
       : [];
   return {
     profile,
+    voices: profile === h3Profile.id ? resolveVoices(board, shot) : undefined,
     nativePreset:
       board.filmPreset ??
       shot.inputs?.nativePreset ??

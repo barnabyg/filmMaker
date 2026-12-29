@@ -186,8 +186,8 @@ export function ShotCast({
                 </select>
               </label>
               <small id={cue + i}>
-                Planned cue · {line.speaker} (S{line.voice}). Linking a person
-                leaves the voice number and render prompt unchanged.
+                Planned cue · {line.speaker} (S{line.voice}). Link a person to
+                use their H3 voice reference. The planned cue stays the same.
               </small>
             </div>
           ),

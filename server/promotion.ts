@@ -69,7 +69,7 @@ export async function promoteDraft(
     catalog ??= await inventory();
     const graph = finalGraph(storedGraph(take.draftTakeId), take);
     await checkFiles(take, verified);
-    checkGraph(graph, catalog, take.loras);
+    checkGraph(graph, catalog, take.loras, take.voices);
     jobs.push({ take, graph });
   }
   return startCut(project.id, () => {

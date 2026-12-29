@@ -1,3 +1,4 @@
+import { voiceLabel } from "../shared/voice-reference.ts";
 import { h3Profile, pictureLabel } from "../shared/h3.ts";
 import { openingProfile } from "../shared/opening.ts";
 import type { Shot, Storyboard } from "../shared/storyboard.ts";
@@ -30,7 +31,10 @@ export function ShotReferences({
   open: (trigger: HTMLButtonElement, role: Role) => void;
 }) {
   const index = board.shots.indexOf(shot);
-  const { profile, references, cast, castError } = effectiveInputs(board, shot);
+  const { profile, references, cast, castError, voices } = effectiveInputs(
+    board,
+    shot,
+  );
   const link = shot.continuation;
   const source = board.shots.findIndex((s) => s.id === link?.shotId);
   const take = link?.takeId
@@ -71,6 +75,19 @@ export function ShotReferences({
               : "Wan text starts from the prompt alone. Change workflow in Advanced shot inputs to use an image."}
       </small>
       {castError && <small role="alert">{castError}</small>}
+      {profile === h3Profile.id &&
+        board.brief.performances?.map(
+          (line, i) =>
+            line.shotId === shot.id &&
+            !line.memberId && (
+              <small key={JSON.stringify([i, line.text])}>
+                Unlinked · S{line.voice} · {line.text}
+              </small>
+            ),
+        )}
+      {voices?.map((v, i) => (
+        <small key={v.memberId}>{voiceLabel(v, i)}</small>
+      ))}
       {cast?.map((p) => (
         <small key={p.memberId}>
           {p.name} ·{" "}

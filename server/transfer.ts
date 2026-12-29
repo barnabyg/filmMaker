@@ -2,6 +2,8 @@ import { retryTransfer, httpFailure } from "./retry.ts";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { db } from "./store.ts";
+import { voicePath } from "./voices.ts";
+import type { VoiceReference } from "../shared/voice-reference.ts";
 import { imagePath } from "./assets.ts";
 import type { ImageAsset } from "../shared/opening.ts";
 db.exec(
@@ -10,10 +12,10 @@ db.exec(
 function imageName(name: string, subfolder: string) {
   return subfolder ? `${subfolder}/${name}` : name;
 }
-export async function transferImage(
+export async function transferAsset(
   backend: string,
   projectId: string,
-  asset: ImageAsset,
+  asset: ImageAsset | VoiceReference,
   onResponse: () => void,
 ): Promise<string> {
   return retryTransfer(async () => {
@@ -47,14 +49,24 @@ export async function transferImage(
           `Could not verify ComfyUI input (${res.status})`,
         );
     }
-    const bytes = await readFile(imagePath(projectId, asset));
+    const bytes = await readFile(
+      "duration" in asset
+        ? voicePath(projectId, asset)
+        : imagePath(projectId, asset),
+    );
     if (createHash("sha256").update(bytes).digest("hex") !== asset.sha256)
-      throw Error("The project image no longer matches the imported version");
+      throw Error("The project asset no longer matches the imported version");
     const form = new FormData();
     form.set(
       "image",
       new Blob([new Uint8Array(bytes)], { type: asset.mime }),
-      asset.sha256 + (asset.mime === "image/png" ? ".png" : ".jpg"),
+      asset.sha256 +
+        {
+          "image/png": ".png",
+          "image/jpeg": ".jpg",
+          "audio/wav": ".wav",
+          "audio/mpeg": ".mp3",
+        }[asset.mime],
     );
     form.set("subfolder", "filmMaker");
     form.set("type", "input");
@@ -67,7 +79,7 @@ export async function transferImage(
     if (!res.ok)
       throw httpFailure(
         res.status,
-        "ComfyUI image upload failed (" +
+        "ComfyUI asset upload failed (" +
           res.status +
           "): " +
           (await res.text()).slice(0, 500),
@@ -79,7 +91,7 @@ export async function transferImage(
       typeof subfolder !== "string" ||
       type !== "input"
     )
-      throw Error("ComfyUI returned an invalid input image location");
+      throw Error("ComfyUI returned an invalid input asset location");
     db.prepare(
       "INSERT OR REPLACE INTO uploaded_images(backend,sha256,name,subfolder) VALUES(?,?,?,?)",
     ).run(instance, asset.sha256, name, subfolder);

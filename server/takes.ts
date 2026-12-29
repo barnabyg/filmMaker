@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { qwen } from "./qwen.ts";
 import { InputError } from "./http.ts";
 import { h3Profile } from "../shared/h3.ts";
-import { h3Loaders } from "./h3.ts";
+import { h3AudioLoaders, h3Loaders } from "./h3.ts";
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -11,7 +11,7 @@ import type { Project, Take, RenderSettings } from "../shared/types.ts";
 import { openingProfile, textProfile } from "../shared/types.ts";
 import { db, library } from "./store.ts";
 import { importImage } from "./assets.ts";
-import { transferImage } from "./transfer.ts";
+import { transferAsset } from "./transfer.ts";
 import {
   backend,
   buildGraph,
@@ -210,7 +210,7 @@ async function work() {
           }
         }
         if (take.openingImage) {
-          graph["15"].inputs.image = await transferImage(
+          graph["15"].inputs.image = await transferAsset(
             backend,
             take.projectId,
             take.openingImage,
@@ -218,10 +218,18 @@ async function work() {
           );
         }
         for (const [index, ref] of (take.references ?? []).entries()) {
-          graph[h3Loaders[index]].inputs.image = await transferImage(
+          graph[h3Loaders[index]].inputs.image = await transferAsset(
             backend,
             take.projectId,
             ref.image,
+            onBackendResponse,
+          );
+        }
+        for (const [i, v] of (take.voices ?? []).entries()) {
+          graph[h3AudioLoaders[i]].inputs.audio = await transferAsset(
+            backend,
+            take.projectId,
+            v.asset,
             onBackendResponse,
           );
         }

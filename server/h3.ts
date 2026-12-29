@@ -1,3 +1,6 @@
+import audioReference from "../profiles/h3-ref2va-v3.json" with {
+  type: "json",
+};
 import thirdReference from "../profiles/h3-ref2va-v2.json" with {
   type: "json",
 };
@@ -42,6 +45,7 @@ export function resolveReferences(
     return { role, image };
   });
 }
+export const h3AudioLoaders = ["141", "142", "143"] as const;
 export const h3Loaders = ["137", "139", "140"] as const;
 export function h3Graph(take: Take): WorkflowGraph {
   const nodes: WorkflowGraph = structuredClone(template);
@@ -55,6 +59,16 @@ export function h3Graph(take: Take): WorkflowGraph {
     Object.assign(nodes, structuredClone(thirdReference));
     nodes["136"].inputs["ref_images.ref_image_2"] = [h3Loaders[2], 0];
   }
+  take.voices?.forEach(({ asset }, i) => {
+    const id = h3AudioLoaders[i];
+    if (!id)
+      throw Error(
+        "H3 accepts up to three voice references. Split the shot or remove a recording.",
+      );
+    nodes[id] = structuredClone(audioReference["141"]);
+    nodes[id].inputs.audio = asset.sha256;
+    nodes["136"].inputs[`ref_audios.ref_audio_${i}`] = [id, 0];
+  });
   take.references.forEach((ref, i) => {
     nodes[h3Loaders[i]].inputs.image = ref.image.sha256;
   });

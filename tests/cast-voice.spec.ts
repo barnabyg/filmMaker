@@ -1,32 +1,7 @@
-import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { recording } from "./recording.ts";
 import { test, expect, type Locator } from "@playwright/test";
 import { startStudio } from "./studio.ts";
 
-function recording(format: string, duration = 1) {
-  const file = test.info().outputPath(`sample.${format}`);
-  execFileSync(
-    "ffmpeg",
-    [
-      "-y",
-      "-v",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      `sine=frequency=440:duration=${duration}`,
-      "-ar",
-      "16000",
-      file,
-    ],
-    { windowsHide: true, timeout: 60000 },
-  );
-  return {
-    name: `sample.${format}`,
-    mimeType: "application/octet-stream",
-    buffer: readFileSync(file),
-  };
-}
 async function play(audio: Locator) {
   await expect(audio).toBeVisible();
   await audio.evaluate(async (node: HTMLAudioElement) => {
