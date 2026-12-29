@@ -560,7 +560,7 @@ export function FilmStudio({
                 Draft {draft.width} × {draft.height} · {aspect(draft)}
                 {draft.width === width &&
                   draft.height === height &&
-                  " · Same size, one pass"}
+                  " · Same size, one pass. No resolution savings. Approval skips a second render."}
               </p>
             )}
             <p>
