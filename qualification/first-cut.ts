@@ -49,6 +49,7 @@ export async function firstCut(
   return withBrowser(async (page) => {
     await page.goto(url);
     await page.getByLabel("Project name").fill(name);
+    await page.getByLabel("Full H3 takes").uncheck();
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByLabel("Scenario").fill(scenario);
     if (options.runtime !== undefined)

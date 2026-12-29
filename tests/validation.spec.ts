@@ -12,6 +12,7 @@ const test = base.extend<{
     try {
       await page.goto(studio.url);
       await page.getByLabel("Project name").fill("Moonrise");
+      await page.getByLabel("Full H3 takes").uncheck();
       await page.getByRole("button", { name: "Create project" }).click();
       await page
         .getByRole("button", { name: "Storyboard", exact: true })

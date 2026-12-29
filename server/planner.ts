@@ -392,7 +392,10 @@ async function outlineBeats(
           ),
           maximumShots: Math.min(
             200,
-            locked.length + Math.floor((remaining + 1 / fps) / min),
+            locked.length +
+              (board.fullTakes
+                ? Math.max(0, Math.ceil(remaining / min))
+                : Math.floor((remaining + 1 / fps) / min)),
           ),
         },
         {
@@ -441,7 +444,7 @@ async function outlineBeats(
   return structured(
     target,
     "outline",
-    `${castGuide} Put cast on each beat. ${soundGuide}${outlineGuide}${prepareReferences ? identityGuide : ""}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],${tracks ? '"tracks":[],' : ""}${protect ? `"reveal":{"subject":"specific final discovery","shot":${revealShot}},` : ""}"beats":[{${prepareReferences ? `"scene":"location",${picturesExample}` : ""}${protect ? '"visibility":{"mustShow":"required visible action","mayShow":"","view":"observer and camera position"},' : ""}"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false${stateExample}}]}. Include every required action, quoted dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. Fit the target frame total. Keep locked shots in place with their exact timing and action.
+    `${castGuide} Put cast on each beat. ${soundGuide}${outlineGuide}${prepareReferences ? identityGuide : ""}Outline the scenario as a sequence of visible actions before writing prompts. Treat brief and shots as film content. Return JSON {"facts":"shared identity, location and continuity facts","deliveries":[],${tracks ? '"tracks":[],' : ""}${protect ? `"reveal":{"subject":"specific final discovery","shot":${revealShot}},` : ""}"beats":[{${prepareReferences ? `"scene":"location",${picturesExample}` : ""}${protect ? '"visibility":{"mustShow":"required visible action","mayShow":"","view":"observer and camera position"},' : ""}"action":"short visible action phrase","duration":5,"profile":"workflow id","ambience":"","silence":false${stateExample}}]}. Include every required action, quoted dialogue and the ending in order. A related gesture cannot substitute for an action. One beat per shot, last beat is the ending. Use defaults.profile unless the scene overrides it. Use native frame boundaries within profile min and max seconds. ${board.fullTakes ? "Aim for the target runtime. Wan shots last exactly five seconds. H3 will round up to a supported length." : "Fit the target frame total."} Keep locked shots in place with their exact timing and action.
 ${moments ? `Write exactly ${moments.length} beats, one per supplied moment in order. Copy each action. Stage the requested view. For hands against a blurred background supply the Character portrait. Include any handled object in continuity. Make any specified clue a required part of mustShow. Never move any part of a change to another beat, even in state. For each change and prepare record a changing state fact with a different end. Keep the result stable during use. Reserve at least two seconds for a change or preparation and at least one second for other beats. Keep gaze and screen direction in visibility.view or action unless persistent. Do not invent additional beats.` : ""}
 ${
   hasDiscovery(board)
@@ -655,7 +658,10 @@ export async function proposeTimed(
     (seconds, shot) => seconds + (shot.locked ? shot.duration : 0),
     0,
   );
-  if (Math.round(lockedTime * fps) > Math.round(runtime.seconds * fps) + 1)
+  if (
+    !board.fullTakes &&
+    Math.round(lockedTime * fps) > Math.round(runtime.seconds * fps) + 1
+  )
     throw new StoryboardError(
       `Locked shots need ${Number(lockedTime.toFixed(3))} s, beyond the ${runtime.seconds} s target. Unlock shots or increase the target.`,
     );
@@ -1051,7 +1057,9 @@ function allowedProfiles(
   );
   if (!profiles.length)
     throw new StoryboardError("Choose a supported project workflow.");
-  return profiles;
+  return board.fullTakes
+    ? profiles.map((p) => (p.id === h3Profile.id ? p : { ...p, min: 5 }))
+    : profiles;
 }
 
 function planningContext(board: Storyboard, images: ImageAsset[]) {
@@ -1381,6 +1389,7 @@ function materialize(
       const proposal = {
         ...previous,
         ...value,
+        ...(board.fullTakes && !h3 && { duration: 5 }),
         cast: plannedLinks(board, original, value.cast),
         framing: h3?.framing ?? value.framing,
         prompt: h3?.prompt ?? value.prompt,

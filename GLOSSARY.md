@@ -6,7 +6,7 @@
 - **Continuity fact** — a named subject's attribute, such as a lamp's power or a prop's owner. Its closing value carries forward until a visible change or an explained discontinuity.
 - **Persistent identity** — a [continuity fact](docs/persistent-identities.md) describing the stable visible features of one named person, setting or prop. State, location and ownership can change independently.
 - **Storyboard** — an ordered, editable plan of shots. A saved revision can be rendered after the planner disconnects.
-- **Shot** — one planned action or camera view, with a duration in the cut and instructions for generating its footage.
+- **Shot** — one planned action or camera view, with a duration target and instructions for generating its footage. In full-take projects the H3 take sets the actual shot length and Wan contributes five seconds, before manual trims.
 - **Take** — one render of a shot, with its media and the settings and reference inputs used to produce it. A shot can have several takes.
 - **Cut** — an ordered selection of takes, source offsets and trims with a common export size and frame rate. A finished cut has a playable MP4.
 - **Observed action interval** — the source frames that show a planned action in a particular take. [Interval repair](docs/action-intervals.md) keeps this evidence separate from the planned timing.

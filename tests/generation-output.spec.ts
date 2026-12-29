@@ -13,6 +13,7 @@ test("Generate summarises the draft and submits the shared output for the saved 
       page.getByRole("button", { name, exact: true });
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Night train");
+    await page.getByLabel("Full H3 takes").uncheck();
     await button("Create project").click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");

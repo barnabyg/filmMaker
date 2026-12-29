@@ -28,6 +28,7 @@ const test = base.extend<{
         page.getByRole("button", { name, exact: true });
       await page.goto(studio.url);
       await page.getByLabel("Project name").fill("Journey");
+      await page.getByLabel("Full H3 takes").uncheck();
       await button("Create project").click();
       await expect(page).toHaveURL(/project=/);
       const endpoint = `${studio.url}/api/projects/${new URL(page.url()).searchParams.get("project")}`;

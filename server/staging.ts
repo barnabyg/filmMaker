@@ -83,8 +83,9 @@ export function readMoments(
     );
   if (protect) checkFirstAppearance(board.brief.scenario, result);
   if (
-    shortest > board.brief.runtime + 1 / fps ||
-    longest < board.brief.runtime - 1 / fps
+    !board.fullTakes &&
+    (shortest > board.brief.runtime + 1 / fps ||
+      longest < board.brief.runtime - 1 / fps)
   )
     throw new StoryboardError(
       `These moments need ${shortest}–${longest} s. Adjust the number of shots for ${board.brief.runtime} s without combining changes and use.`,

@@ -15,6 +15,7 @@ export function nextDelivery({ delivery }: Cut) {
 
 export function editorialSettings(cut?: Cut) {
   return {
+    h3Durations: cut?.h3Durations,
     observedMotion: cut?.observedMotion,
     trims: cut?.trims,
     sourceOffsets: cut?.sourceOffsets,
@@ -30,6 +31,7 @@ export function editorialDraft(
 ): Cut | undefined {
   if (
     current.board.revision >= board.revision ||
+    current.board.fullTakes !== board.fullTakes ||
     current.board.shots.length !== board.shots.length
   )
     return;
@@ -44,6 +46,7 @@ export function editorialDraft(
     const previous = old.get(shot.id);
     if (
       !previous ||
+      (board.fullTakes && previous.shot.duration !== shot.duration) ||
       !isDeepStrictEqual(
         effectiveInputs(current.board, previous.shot),
         effectiveInputs(board, shot),

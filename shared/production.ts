@@ -111,11 +111,32 @@ export function inputTarget(
     shotId: shot.id,
   };
 }
+export function shotProfile(board: Storyboard, shot: Shot) {
+  return (
+    shot.profile ||
+    board.scenes?.[shot.scene || ""]?.profile ||
+    board.defaults?.profile ||
+    textProfile.id
+  );
+}
+
+// A workflow can change at shot, scene or project level.
+export function withWanDurations(board: Storyboard): Storyboard {
+  if (!board.fullTakes) return board;
+  return {
+    ...board,
+    shots: board.shots.map((shot) =>
+      shot.duration !== 5 && shotProfile(board, shot) !== h3Profile.id
+        ? { ...shot, duration: 5 }
+        : shot,
+    ),
+  };
+}
+
 export function effectiveInputs(board: Storyboard, shot: Shot) {
   const defaults = board.defaults ?? {};
   const scene = board.scenes?.[shot.scene || ""] ?? {};
-  const profile =
-    shot.profile || scene.profile || defaults.profile || textProfile.id;
+  const profile = shotProfile(board, shot);
   const opening = profile === openingProfile.id;
   const pair: TakeLora[] =
     opening && shot.loraStrength !== null

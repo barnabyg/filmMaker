@@ -23,6 +23,7 @@ import {
 import { openingProfile } from "../shared/opening.ts";
 import { referenceLabels, type useProjectImages } from "./ImagePicker.tsx";
 import { resolveRuntime } from "../shared/timing.ts";
+import { shotSeconds } from "../shared/film.ts";
 import { h3Profile } from "../shared/h3.ts";
 import { CheckField } from "./CheckField.tsx";
 import {
@@ -277,7 +278,7 @@ export function FilmBrief({
     </>
   );
 }
-export function dialogueNotes(shots: Shot[], brief: Brief) {
+export function dialogueNotes(shots: Shot[], brief: Brief, board: Storyboard) {
   const notes: string[] = [];
   if (brief.performances) {
     for (const [i, shot] of shots.entries()) {
@@ -303,9 +304,10 @@ export function dialogueNotes(shots: Shot[], brief: Brief) {
   }
   for (const [i, s] of shots.entries()) {
     const words = s.dialogue.trim().split(/\s+/).filter(Boolean).length;
-    if (words > 2.5 * s.duration)
+    const seconds = Number(shotSeconds(board, s).toFixed(3));
+    if (words > 2.5 * seconds)
       notes.push(
-        `Shot ${i + 1} dialogue needs approximately ${(words / 2.5).toFixed(1)} s at 150 words/min. The shot has ${s.duration} s.`,
+        `Shot ${i + 1} dialogue needs approximately ${(words / 2.5).toFixed(1)} s at 150 words/min. The shot has ${seconds} s.`,
       );
   }
   return [...new Set(notes)];
@@ -492,8 +494,10 @@ export function PlanReview({
       </h3>
       <p>
         {shots.length} shots ·{" "}
-        {Number(shots.reduce((n, s) => n + s.duration, 0).toFixed(3))} s
-        proposed · target {brief.runtime} s
+        {Number(
+          shots.reduce((n, s) => n + shotSeconds(board, s), 0).toFixed(3),
+        )}{" "}
+        s proposed · target {brief.runtime} s
         {shots.length > 0 && proposals.every((p) => !shotIssue(p.s)) && (
           <>
             {" "}
@@ -501,7 +505,11 @@ export function PlanReview({
             {Number(
               proposals
                 .reduce((seconds, p) => {
-                  const timing = takeTiming(p.s.profile, p.s.duration);
+                  const timing = takeTiming(
+                    p.s.profile,
+                    p.s.duration,
+                    board.fullTakes,
+                  );
                   return seconds + timing.frames / timing.fps;
                 }, 0)
                 .toFixed(3),
@@ -693,7 +701,7 @@ export function PlanReview({
                     </p>
                   ))}
                 <p>
-                  {s.duration} s ·{" "}
+                  {Number(shotSeconds(board, s).toFixed(3))} s ·{" "}
                   {s.locked
                     ? "Locked"
                     : !old
@@ -727,7 +735,11 @@ export function PlanReview({
                     )
                     .map((k) => (
                       <div key={k}>
-                        <dt>{fields[k]}</dt>
+                        <dt>
+                          {board.fullTakes && k === "duration"
+                            ? "Target duration (seconds)"
+                            : fields[k]}
+                        </dt>
                         <dd>
                           {old && <del>{fieldValue(old, k)} → </del>}
                           {fieldValue(s, k)}
@@ -810,10 +822,17 @@ export function PlanReview({
                           />
                         )}
                         <label>
-                          Shot {i + 1} duration (seconds)
+                          Shot {i + 1}{" "}
+                          {board.fullTakes && s.profile === h3Profile.id
+                            ? "target duration"
+                            : "duration"}{" "}
+                          (seconds)
                           <input
                             type="number"
                             step="any"
+                            readOnly={
+                              board.fullTakes && s.profile !== h3Profile.id
+                            }
                             value={s.duration || ""}
                             onChange={(e) =>
                               update(s.id, { duration: Number(e.target.value) })
@@ -851,7 +870,7 @@ export function PlanReview({
             · {shotTitle(s)}
           </p>
         ))}
-        {dialogueNotes(shots, brief).map((note) => (
+        {dialogueNotes(shots, brief, board).map((note) => (
           <p key={note} role="alert">
             {note}
           </p>

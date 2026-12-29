@@ -221,6 +221,7 @@ export const test = base.extend<{
     try {
       await page.goto(app.url);
       await page.getByLabel("Project name").fill("Arrival");
+      await page.getByLabel("Full H3 takes").uncheck();
       await page.getByRole("button", { name: "Create project" }).click();
       await page
         .getByRole("button", { name: "Storyboard", exact: true })

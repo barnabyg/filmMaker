@@ -71,8 +71,10 @@ async function reviewSource(
             ...cut,
             board: {
               ...cut.board,
+              fullTakes: false,
               shots: [{ ...shot, duration: frames / fps }],
             },
+            h3Durations: undefined,
             sourceOffsets: undefined,
             trims: undefined,
           },

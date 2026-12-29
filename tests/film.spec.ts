@@ -23,6 +23,7 @@ async function exportWhileAway(
     const page = await context.newPage();
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Rain and thunder");
+    await page.getByLabel("Full H3 takes").uncheck();
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
@@ -174,6 +175,7 @@ async function exportWhileAway(
         try {
           await other.goto(studio.url);
           await other.getByLabel("Project name").fill("Separate project");
+          await other.getByLabel("Full H3 takes").uncheck();
           await other.getByRole("button", { name: "Create project" }).click();
           await other
             .getByRole("button", { name: "Storyboard", exact: true })
@@ -353,6 +355,7 @@ test("a failed replacement leaves the last verified film playable", async ({
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Revisions");
+    await page.getByLabel("Full H3 takes").uncheck();
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");

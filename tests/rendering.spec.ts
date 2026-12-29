@@ -1,5 +1,6 @@
 import { longPrompt, promptViewports } from "./long-prompt.ts";
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
+import { footage } from "./footage.ts";
 import { startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
@@ -49,6 +50,7 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
       await page.getByLabel("Render prompt", { exact: true }).fill(prompt);
     }
     await button("Save storyboard").click();
+    generator.wanByLength.set(81, footage("red", 81 / 16, false));
     generator.faults.holdFirst = true;
     generator.faults.holdSecond = true;
     await button("Continue to render").click();

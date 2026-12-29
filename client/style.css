@@ -158,6 +158,10 @@ select {
   padding: 0.7rem;
   border-radius: 4px;
 }
+form label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+}
 form {
   display: grid;
   gap: 1rem;

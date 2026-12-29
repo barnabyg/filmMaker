@@ -12,7 +12,7 @@ import {
 import { InputError } from "./http.ts";
 import { checkContinuity } from "../shared/continuity.ts";
 import { parseSettings, dictionary, parseCard } from "./production.ts";
-import { effectiveInputs } from "../shared/production.ts";
+import { effectiveInputs, withWanDurations } from "../shared/production.ts";
 import { db } from "./store.ts";
 import {
   views,
@@ -420,8 +420,9 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
   for (const line of brief.performances ?? [])
     if (line.memberId !== undefined && !members.has(line.memberId))
       throw new StoryboardError("Choose a speaker from this project's Cast.");
-  return {
+  const board: Storyboard = {
     revision: Number(data.revision),
+    ...(data.fullTakes === true && { fullTakes: true }),
     filmPreset,
     h3Resolution,
     brief,
@@ -441,6 +442,7 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
     cast,
     shots,
   };
+  return withWanDurations(board);
 }
 function lockedCast(board: Storyboard, shot: Shot) {
   const speakers = board.brief.performances

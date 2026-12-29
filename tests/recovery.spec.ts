@@ -20,6 +20,7 @@ async function makeFilm(
 ) {
   await page.goto(url);
   await page.getByLabel("Project name").fill("Restored edit");
+  await page.getByLabel("Full H3 takes").uncheck();
   await page.getByRole("button", { name: "Create project" }).click();
   await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await page.getByLabel("Project workflow").selectOption("wan-text@1");
@@ -98,6 +99,7 @@ test("retry of a failed Same seed retake keeps its generated opening and seed", 
     const click = (name: string) =>
       page.getByRole("button", { name, exact: true }).click();
     await page.getByLabel("Project name").fill("Yellow bicycle");
+    await page.getByLabel("Full H3 takes").uncheck();
     await click("Create project");
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-opening@1");

@@ -40,6 +40,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Station");
+    await page.getByLabel("Full H3 takes").uncheck();
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     const add = page.getByRole("button", { name: "Add shot", exact: true });
@@ -166,6 +167,7 @@ test("a failed source holds its continuation and independent shots can finish", 
   try {
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Missing frame");
+    await page.getByLabel("Full H3 takes").uncheck();
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");

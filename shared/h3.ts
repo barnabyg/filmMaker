@@ -9,6 +9,15 @@ export const h3Profile = {
   cutLengths: [10, 15],
   roles: ["Character", "Setting"],
 } as const;
+// MiniMaxH3ReferenceToVideo accepts 17k + 5 frames. Stay within
+// its trained range and round up so the planned performance fits.
+export function h3TakeFrames(seconds: number) {
+  return Math.max(
+    124,
+    Math.min(362, 5 + 17 * Math.ceil((seconds * 24 - 5) / 17)),
+  );
+}
+
 export function h3SettingsForDuration(seconds: number) {
   if (
     !Number.isFinite(seconds) ||

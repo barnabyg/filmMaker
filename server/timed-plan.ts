@@ -118,13 +118,16 @@ export function allocateBeats(
       throw new StoryboardError(
         `Shot ${i + 1} needs a supported workflow and duration.`,
       );
-    const seconds = locked
-      ? duration
-      : Math.max(
-          p.min,
-          minimum(moments?.[i]),
-          Math.min(p.max, Math.round(duration * p.fps) / p.fps),
-        );
+    const seconds =
+      board.fullTakes && profile !== h3Profile.id
+        ? 5
+        : locked
+          ? duration
+          : Math.max(
+              p.min,
+              minimum(moments?.[i]),
+              Math.min(p.max, Math.round(duration * p.fps) / p.fps),
+            );
     return {
       cast: locked ? original.cast : item.cast,
       ...(prepareReferences &&
@@ -170,6 +173,7 @@ export function allocateBeats(
   ) {
     if (board.shots[i]?.locked) continue;
     const beat = beats[i];
+    if (board.fullTakes && beat.profile !== h3Profile.id) continue;
     const profile = planningProfiles.find((p) => p.id === beat.profile);
     if (!profile) throw new StoryboardError("Choose a supported workflow.");
     const desired = beat.duration + target / fps - seconds;
@@ -183,6 +187,7 @@ export function allocateBeats(
   }
   const shots = beats.map((beat) => ({
     ...blankShot(),
+    profile: beat.profile,
     duration: beat.duration,
   }));
   const timeline = cutTimeline({
@@ -208,7 +213,10 @@ export function allocateBeats(
     beat.endFrame = interval.endFrame;
   }
   const actual = beats.at(-1)?.endFrame;
-  if (actual === undefined || Math.abs(actual - target) > 1)
+  if (
+    actual === undefined ||
+    (!board.fullTakes && Math.abs(actual - target) > 1)
+  )
     throw new StoryboardError(
       `The outline gives ${actual} frames at ${fps} fps. Change the number of beats to fit ${target} frames while preserving locked shots.`,
     );

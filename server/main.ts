@@ -232,10 +232,10 @@ async function projectRoute(
       return;
     }
     if (req.method === "POST") {
-      const { name } = await body(req);
+      const { name, fullTakes } = await body(req);
       if (typeof name !== "string" || !name.trim() || name.length > 200)
         throw new InputError("Enter a project name (1–200 characters)");
-      json(res, createProject(name.trim()), 201);
+      json(res, createProject(name.trim(), fullTakes === true), 201);
       return;
     }
   }

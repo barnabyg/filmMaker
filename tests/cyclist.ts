@@ -11,6 +11,7 @@ export async function planCyclist(
 ) {
   await page.goto(url);
   await page.getByLabel("Project name").fill("The signal box");
+  await page.getByLabel("Full H3 takes").uncheck();
   await page.getByRole("button", { name: "Create project" }).click();
   await page.getByRole("button", { name: "References", exact: true }).click();
   for (const [name, category, details] of [

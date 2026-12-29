@@ -24,6 +24,7 @@ const test = base.extend({
 
 async function createProject(page: Page, name: string) {
   await page.getByLabel("Project name").fill(name);
+  await page.getByLabel("Full H3 takes").uncheck();
   await page.getByRole("button", { name: "Create project" }).click();
   await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await expect(page.getByLabel("Storyboard status")).toHaveText(

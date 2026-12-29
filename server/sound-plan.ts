@@ -298,6 +298,8 @@ export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
   const timeline = cutTimeline({
     board,
     settings: { ...defaultExport, fps },
+    takeIds: cut?.takeIds,
+    h3Durations: cut?.h3Durations,
     trims: cut?.trims,
     sourceOffsets: cut?.sourceOffsets,
   });

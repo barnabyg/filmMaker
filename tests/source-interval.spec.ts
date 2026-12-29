@@ -18,6 +18,7 @@ test("a five-second shot slides with its sound inside a ten-second take without 
     await page.getByLabel("Project name").fill("Count the frames");
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
+    await page.getByLabel("Full H3 takes").uncheck();
     await button("Create project").click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
