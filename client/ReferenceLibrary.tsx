@@ -19,6 +19,7 @@ import {
 import { LibraryImport, type useLibraryImport } from "./LibraryImport.tsx";
 import type { useProjectImages } from "./ImagePicker.tsx";
 export function ReferenceLibrary({
+  createMember,
   endpoint,
   board,
   edit,
@@ -34,6 +35,7 @@ export function ReferenceLibrary({
   proposed = false,
   update,
 }: {
+  createMember: (portrait: string) => void;
   endpoint: string;
   board: Storyboard;
   edit: (b: Storyboard) => void;
@@ -151,7 +153,9 @@ export function ReferenceLibrary({
               {board.library?.[i.id]?.category ??
                 generatedCard(i)?.category ??
                 "Image"}
-              {!usage.has(i.id) && " · Unused"}
+              {board.cast?.some((m) => m.portraitIds.includes(i.id))
+                ? " · Cast portrait"
+                : !usage.has(i.id) && " · Unused"}
             </small>
             <small id={`planning-${i.id}`}>
               {planning.has(i.id)
@@ -175,17 +179,22 @@ export function ReferenceLibrary({
             alt={card.name || asset.name}
           />
           {!proposed && !pickerRole && (
-            <ReplaceReference
-              board={board}
-              assets={assets}
-              original={selected}
-              affected={affected}
-              apply={(next, id) => {
-                edit(next);
-                select(id);
-                closeButton.current?.focus();
-              }}
-            />
+            <>
+              <button type="button" onClick={() => createMember(selected)}>
+                Create cast member
+              </button>
+              <ReplaceReference
+                board={board}
+                assets={assets}
+                original={selected}
+                affected={affected}
+                apply={(next, id) => {
+                  edit(next);
+                  select(id);
+                  closeButton.current?.focus();
+                }}
+              />
+            </>
           )}
           {asset.generated && (
             <details>

@@ -1,0 +1,303 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { castIssue } from "../shared/cast.ts";
+import { generatedCard, maxReferenceDetails } from "../shared/production.ts";
+import type { CastMember, Storyboard } from "../shared/storyboard.ts";
+import type { useProjectImages } from "./ImagePicker.tsx";
+
+export function CastEditor({
+  board,
+  assets,
+  portrait,
+  edit,
+  close,
+}: {
+  board: Storyboard;
+  assets: ReturnType<typeof useProjectImages>;
+  portrait?: string;
+  edit: (board: Storyboard) => void;
+  close: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const newMember = useRef<HTMLButtonElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  const cast = board.cast ?? [];
+  const images = new Map(assets.images.map((i) => [i.id, i]));
+  function label(id: string) {
+    return board.library?.[id]?.name || images.get(id)?.name || id;
+  }
+  function create(id?: string): CastMember {
+    const image = id && images.get(id);
+    const card = image && (board.library?.[image.id] ?? generatedCard(image));
+    return {
+      id: crypto.randomUUID(),
+      name: id ? label(id) : "",
+      appearance: card ? card.details : "",
+      costume: "",
+      portraitIds: id ? [id] : [],
+      defaultPortraitId: id,
+    };
+  }
+  const [member, setMember] = useState<CastMember | undefined>(() =>
+    portrait ? create(portrait) : undefined,
+  );
+  const [missing, setMissing] = useState(new Set<string>());
+  const unavailable = (id: string) =>
+    missing.has(id) || (assets.ready && !images.has(id));
+  function uses(id: string, portraitId?: string) {
+    return board.shots.flatMap((shot, i) => {
+      const visible = shot.cast?.some(
+        (link) =>
+          link.memberId === id &&
+          (!portraitId || link.portraitId === portraitId),
+      );
+      const speaking =
+        !portraitId &&
+        board.brief.performances?.some(
+          (p) => p.shotId === shot.id && p.memberId === id,
+        );
+      return visible || speaking ? [`Shot ${i + 1}`] : [];
+    });
+  }
+  const editing = cast.some((m) => m.id === member?.id);
+  useLayoutEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  useLayoutEffect(() => {
+    if (member?.id) nameField.current?.select();
+    else newMember.current?.focus();
+  }, [member?.id]);
+  function update(changes: Partial<CastMember>) {
+    if (member) setMember({ ...member, ...changes });
+  }
+  const issue =
+    member?.name.trim() &&
+    castIssue([...cast.filter((m) => m.id !== member.id), member]);
+  function apply() {
+    if (!member) return;
+    const next = { ...member, name: member.name.trim() };
+    edit({
+      ...board,
+      cast: editing
+        ? cast.map((m) => (m.id === next.id ? next : m))
+        : [...cast, next],
+    });
+    setMember(undefined);
+  }
+  return (
+    <dialog
+      className="production-pane reference-library"
+      aria-label="Cast"
+      ref={dialog}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (member) setMember(undefined);
+        else close();
+      }}
+    >
+      <div className="reference-heading">
+        <h2>Cast</h2>
+        <button
+          type="button"
+          onClick={() => (member ? setMember(undefined) : close())}
+        >
+          {member ? "Cancel" : "Close Cast"}
+        </button>
+      </div>
+      {member ? (
+        <div className="card-fields">
+          <label>
+            Name
+            <input
+              ref={nameField}
+              maxLength={255}
+              value={member.name}
+              onChange={(e) => update({ name: e.target.value })}
+            />
+          </label>
+          <label>
+            Fixed appearance
+            <textarea
+              maxLength={maxReferenceDetails}
+              value={member.appearance}
+              onChange={(e) => update({ appearance: e.target.value })}
+            />
+          </label>
+          <label>
+            Default costume
+            <textarea
+              maxLength={maxReferenceDetails}
+              value={member.costume}
+              onChange={(e) => update({ costume: e.target.value })}
+            />
+          </label>
+          <label>
+            Voice number
+            <input
+              type="number"
+              min={1}
+              step={1}
+              value={member.voice ?? ""}
+              onChange={(e) =>
+                update({
+                  voice: e.target.value ? Number(e.target.value) : undefined,
+                })
+              }
+            />
+          </label>
+          <small>
+            Optional dialogue cue. A voice number cannot guarantee the same
+            voice across takes.
+          </small>
+          <section aria-label="Portraits">
+            <h3>Portraits</h3>
+            <p>
+              Choose any number of library images. Import new portraits in
+              References.
+            </p>
+            <div className="library-grid">
+              {[...new Set([...images.keys(), ...member.portraitIds])].map(
+                (id) => {
+                  const linked = member.portraitIds.includes(id);
+                  const required = uses(member.id, id);
+                  return (
+                    <button
+                      type="button"
+                      key={id}
+                      disabled={
+                        required.length > 0 || (!linked && unavailable(id))
+                      }
+                      aria-pressed={linked}
+                      aria-label={label(id)}
+                      onClick={() =>
+                        update({
+                          portraitIds: linked
+                            ? member.portraitIds.filter((p) => p !== id)
+                            : [...member.portraitIds, id],
+                          defaultPortraitId:
+                            member.defaultPortraitId === id
+                              ? undefined
+                              : member.defaultPortraitId,
+                        })
+                      }
+                    >
+                      {unavailable(id) ? (
+                        <span>Missing portrait</span>
+                      ) : (
+                        <img
+                          src={`${assets.endpoint}/${id}`}
+                          alt=""
+                          onError={() =>
+                            setMissing((prev) => new Set(prev).add(id))
+                          }
+                        />
+                      )}
+                      <strong>{label(id)}</strong>
+                      <small>
+                        {required.length
+                          ? required.join(", ")
+                          : linked
+                            ? "Linked"
+                            : "Link portrait"}
+                      </small>
+                    </button>
+                  );
+                },
+              )}
+            </div>
+            <label>
+              Default portrait
+              <select
+                value={member.defaultPortraitId ?? ""}
+                onChange={(e) =>
+                  update({ defaultPortraitId: e.target.value || undefined })
+                }
+              >
+                <option value="">None</option>
+                {member.portraitIds.map((id) => (
+                  <option key={id} value={id}>
+                    {label(id)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </section>
+          {member.portraitIds.some(unavailable) && (
+            <p role="alert">Unlink missing portraits to continue.</p>
+          )}
+          {issue && <p role="alert">{issue}</p>}
+          <button
+            type="button"
+            className="primary"
+            disabled={
+              !member.name.trim() ||
+              !!issue ||
+              member.portraitIds.some(unavailable)
+            }
+            onClick={apply}
+          >
+            {editing ? "Apply changes" : "Add member"}
+          </button>
+        </div>
+      ) : (
+        <>
+          <p>
+            Define people for this project. Save the storyboard to keep your
+            changes.
+          </p>
+          <button
+            type="button"
+            ref={newMember}
+            onClick={() => setMember(create())}
+          >
+            New member
+          </button>
+          {!cast.length && <p>No cast members yet.</p>}
+          {cast.map((m) => {
+            const shots = uses(m.id);
+            return (
+              <div key={m.id} className="board-actions">
+                <button type="button" onClick={() => setMember(m)}>
+                  Edit {m.name}
+                </button>
+                <span>
+                  {m.portraitIds.length === 1
+                    ? "1 portrait"
+                    : m.portraitIds.length
+                      ? `${m.portraitIds.length} portraits`
+                      : "No portraits"}
+                </span>
+                {shots.length > 0 && (
+                  <small>{shots.join(", ")} · Remove assignments first.</small>
+                )}
+                <button
+                  type="button"
+                  disabled={
+                    shots.length > 0 ||
+                    board.brief.performances?.some((p) => p.memberId === m.id)
+                  }
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Remove " +
+                          m.name +
+                          " from Cast? The images stay in References.",
+                      )
+                    ) {
+                      edit({
+                        ...board,
+                        cast: cast.filter((item) => item.id !== m.id),
+                      });
+                      newMember.current?.focus();
+                    }
+                  }}
+                >
+                  Remove {m.name}
+                </button>
+              </div>
+            );
+          })}
+        </>
+      )}
+    </dialog>
+  );
+}

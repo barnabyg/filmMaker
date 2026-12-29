@@ -31,6 +31,7 @@ import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { useLibraryImport } from "./LibraryImport.tsx";
 import { ShotReferences, assignmentTitle } from "./ShotReferences.tsx";
+import { CastEditor } from "./CastEditor.tsx";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
 import { h3Profile } from "../shared/h3.ts";
@@ -128,6 +129,8 @@ export function Storyboard({
     report,
   } = useStoryboardChecks(endpoint, board);
   const [pickerRole, setPickerRole] = useState<Binding["role"]>();
+  const [castOpen, setCastOpen] = useState<{ portrait?: string }>();
+  const castTrigger = useRef<HTMLButtonElement>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const libraryTrigger = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -812,16 +815,39 @@ export function Storyboard({
   );
   const content = (
     <section className="production storyboard">
+      {castOpen && (
+        <CastEditor
+          board={board}
+          assets={assets}
+          portrait={castOpen.portrait}
+          edit={edit}
+          close={() => {
+            flushSync(() => setCastOpen(undefined));
+            castTrigger.current?.focus();
+          }}
+        />
+      )}
       {navigation.librarySlot &&
         createPortal(
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            disabled={disabled}
-            onClick={(event) => openLibrary(event.currentTarget)}
-          >
-            References
-          </button>,
+          <>
+            <button
+              type="button"
+              ref={castTrigger}
+              aria-haspopup="dialog"
+              disabled={disabled || !!proposal}
+              onClick={() => setCastOpen({})}
+            >
+              Cast
+            </button>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              disabled={disabled}
+              onClick={(event) => openLibrary(event.currentTarget)}
+            >
+              References
+            </button>
+          </>,
           navigation.librarySlot,
         )}
       {assets.error && (
@@ -834,6 +860,10 @@ export function Storyboard({
       )}
       {libraryOpen && (
         <ReferenceLibrary
+          createMember={(portrait) => {
+            closeLibrary();
+            setCastOpen({ portrait });
+          }}
           endpoint={endpoint}
           pickerRole={pickerRole}
           closeButton={closeButton}

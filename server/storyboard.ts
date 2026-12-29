@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { castIssue } from "../shared/cast.ts";
+import { imagePath, projectImages } from "./assets.ts";
 import { migrateBrief, scenarioLimit } from "../shared/dialogue.ts";
 import {
   h3Size,
@@ -104,6 +107,10 @@ function parsePerformance(value: unknown): Performance {
   )
     throw new StoryboardError("Invalid dialogue timing or voice.");
   return {
+    memberId:
+      p.memberId === undefined
+        ? undefined
+        : textField(p.memberId, "speaker ID", 64),
     text: textField(p.text, "line"),
     speaker: textField(p.speaker, "speaker"),
     language: textField(p.language, "language"),
@@ -225,6 +232,7 @@ export function parseShot(value: unknown): Shot {
   return {
     ...input,
     ...fields,
+    cast: parseCastLinks(s.cast),
     ...(staging && { staging }),
     ...(state && {
       state: {
@@ -258,6 +266,48 @@ function parsePlanningImages(value: unknown) {
   return [...new Set<string>(value)];
 }
 
+function parseCastLinks(raw: unknown) {
+  if (raw === undefined) return;
+  if (!Array.isArray(raw))
+    throw new StoryboardError("Expected a list of cast assignments.");
+  return raw.map((value) => {
+    const link = record(value);
+    return {
+      memberId: textField(link.memberId, "cast ID", 64),
+      portraitId:
+        link.portraitId === undefined
+          ? undefined
+          : textField(link.portraitId, "portrait ID", 64),
+    };
+  });
+}
+function parseCast(raw: unknown) {
+  if (raw === undefined) return;
+  if (!Array.isArray(raw))
+    throw new StoryboardError("Expected a list of cast members.");
+  const cast = raw.map((value) => {
+    const m = record(value);
+    if (m.voice !== undefined && typeof m.voice !== "number")
+      throw new StoryboardError("Invalid voice number.");
+    if (!Array.isArray(m.portraitIds))
+      throw new StoryboardError("Choose portraits from the library.");
+    return {
+      id: textField(m.id, "cast ID", 64),
+      name: textField(m.name, "cast name", 255).trim(),
+      appearance: textField(m.appearance, "fixed appearance"),
+      costume: textField(m.costume, "costume"),
+      voice: m.voice,
+      portraitIds: m.portraitIds.map((id) => textField(id, "portrait ID", 64)),
+      defaultPortraitId:
+        m.defaultPortraitId === undefined
+          ? undefined
+          : textField(m.defaultPortraitId, "default portrait", 64),
+    };
+  });
+  const problem = castIssue(cast);
+  if (problem) throw new StoryboardError(problem);
+  return cast;
+}
 export function parseBoard(data: Record<string, unknown>): Storyboard {
   if (
     !Number.isSafeInteger(data.revision) ||
@@ -302,11 +352,35 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
   });
   if (new Set(shots.map((s) => s.id)).size !== shots.length)
     throw new StoryboardError("Shot identities must be unique");
+  const cast = parseCast(data.cast);
+  const brief = parseBrief(data.brief);
+  const members = new Map(cast?.map((m) => [m.id, m]));
+  for (const [index, shot] of shots.entries()) {
+    const used = new Set<string>();
+    for (const link of shot.cast ?? []) {
+      const member = members.get(link.memberId);
+      if (!member || used.has(link.memberId))
+        throw new StoryboardError(
+          `Shot ${index + 1}: choose each cast member once from this project.`,
+        );
+      used.add(link.memberId);
+      if (
+        link.portraitId !== undefined &&
+        !member.portraitIds.includes(link.portraitId)
+      )
+        throw new StoryboardError(
+          `Shot ${index + 1}: choose a linked portrait of ${member.name}.`,
+        );
+    }
+  }
+  for (const line of brief.performances ?? [])
+    if (line.memberId !== undefined && !members.has(line.memberId))
+      throw new StoryboardError("Choose a speaker from this project's Cast.");
   return {
     revision: Number(data.revision),
     filmPreset,
     h3Resolution,
-    brief: parseBrief(data.brief),
+    brief,
     defaults: parseSettings(data.defaults, { scope: "project" }),
     scenes: dictionary(data.scenes, (x, scene) => {
       const shotId = shots.find((s) => s.scene === scene)?.id;
@@ -320,6 +394,7 @@ export function parseBoard(data: Record<string, unknown>): Storyboard {
     planningImageIds: parsePlanningImages(data.planningImageIds),
     allowImageGeneration: data.allowImageGeneration,
     library: dictionary(data.library, parseCard),
+    cast,
     shots,
   };
 }
@@ -339,6 +414,17 @@ export function saveStoryboard(
       profile: effectiveInputs(board, shot).profile,
     });
     if (issue) throw new StoryboardError(`Shot ${index + 1}: ${issue}`);
+  }
+  const portraits = new Set(board.cast?.flatMap((m) => m.portraitIds));
+  if (portraits.size) {
+    const images = new Map(projectImages(projectId).map((i) => [i.id, i]));
+    for (const id of portraits) {
+      const image = images.get(id);
+      if (!image || !existsSync(imagePath(projectId, image)))
+        throw new StoryboardError(
+          "A portrait is missing. Open Cast and unlink it or restore the image.",
+        );
+    }
   }
   board.revision++;
   db.prepare(
