@@ -29,7 +29,7 @@ export async function promoteDraft(
     (!retry &&
       latest?.approvedDraftId === current.id &&
       latest.status === "failed") ||
-    current.board.revision !== revision ||
+    current.board.revision !== (retry?.board.revision ?? revision) ||
     readStoryboard(project.id).revision !== revision
   )
     throw new FilmError(

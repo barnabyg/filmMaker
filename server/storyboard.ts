@@ -1,3 +1,4 @@
+import { voiceInputs } from "../shared/voice-reference.ts";
 import { projectVoice } from "./voices.ts";
 import { existsSync } from "node:fs";
 import { castIssue, castIdentityIssue, castDetails } from "../shared/cast.ts";
@@ -475,6 +476,7 @@ function lockedCast(board: Storyboard, shot: Shot) {
       ];
     }) ?? [],
     speakers?.some(Boolean) ? speakers : [],
+    voiceInputs(effectiveInputs(board, shot).voices),
   ]);
 }
 export function saveStoryboard(

@@ -18,6 +18,16 @@ export interface VoiceBinding {
   asset: VoiceReference;
   offScreen: boolean;
 }
+// The order sets the audio slots. Re-uploading identical bytes keeps the same input.
+export function voiceInputs(voices?: VoiceBinding[]) {
+  return voices?.map(({ memberId, name, voice, asset, offScreen }) => [
+    memberId,
+    name,
+    voice,
+    asset.sha256,
+    offScreen,
+  ]);
+}
 export function resolveVoices(board: Storyboard, shot: Shot) {
   const voices = new Map<string, VoiceBinding>();
   for (const line of board.brief.performances ?? []) {

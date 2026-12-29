@@ -10,7 +10,11 @@ import {
   cutTimeline,
   measuredH3Durations,
 } from "../shared/film.ts";
-import type { Project } from "../shared/types.ts";
+import { h3Profile } from "../shared/h3.ts";
+import { effectiveInputs } from "../shared/production.ts";
+import { projectImages } from "./assets.ts";
+import { shotTake } from "./production.ts";
+import type { Project, Take } from "../shared/types.ts";
 import { FilmError, films, startCut } from "./films.ts";
 import { inheritedGuidance, newTake, storeTake, findTake } from "./takes.ts";
 
@@ -134,18 +138,43 @@ export async function editFilm(
       marked.has(shot.id) || updates.has(i) ? [i] : [],
     ),
   );
+  const saved = readStoryboard(project.id);
+  const sources = new Map<number, Take>();
   if (jobs.size) {
     const catalog = await inventory(),
       verified = new Set<string>();
     for (const i of jobs) {
       const take = findTake(takeIds[i]);
-      if (!take) throw new FilmError(`Shot ${i + 1}: Source take unavailable`);
+      if (take?.status !== "ready")
+        throw new FilmError(`Shot ${i + 1}: Source take unavailable`);
       const update = updates.get(i);
       const prepared = update
         ? { ...take, openingImage: undefined, continuation: update.proposed }
         : take;
       try {
-        await checkTake(prepared, catalog, verified);
+        const shot = saved.shots.find((s) => s.id === board.shots[i].id);
+        let source = prepared;
+        // A marked retake uses the saved speaker bindings, even when comparing
+        // against a cut from before the recording was added or removed.
+        if (shot && marked.has(shot.id) && take.profile === h3Profile.id) {
+          const inputs = effectiveInputs(saved, shot);
+          if (
+            inputs.profile === h3Profile.id &&
+            (inputs.voices || take.voices)
+          ) {
+            const { width, height } = take.settings;
+            source = shotTake(
+              project,
+              saved,
+              shot,
+              projectImages(project.id),
+              take.seed,
+              { width, height },
+            );
+          }
+        }
+        await checkTake(source, catalog, verified);
+        sources.set(i, source);
       } catch (e) {
         throw new FilmError(`Shot ${i + 1}: ${(e as Error).message}`);
       }
@@ -154,7 +183,9 @@ export async function editFilm(
   return startCut(project.id, () => {
     if (
       films(project.id).current?.id !== current.id ||
-      (editorial && readStoryboard(project.id).revision !== board.revision)
+      ((editorial || jobs.size) &&
+        readStoryboard(project.id).revision !== saved.revision) ||
+      (editorial && saved.revision !== board.revision)
     )
       throw new FilmError("The current cut changed during preflight.");
     const visiting = new Set<number>();
@@ -178,8 +209,8 @@ export async function editFilm(
       const update = updates.get(i);
       if (update && !update.proposed.binding?.pinnedTake)
         render(update.source - 1);
-      const take = findTake(takeIds[i]);
-      if (take?.status !== "ready")
+      const take = sources.get(i);
+      if (!take)
         throw new FilmError("The selected source take is unavailable.");
       const seed =
         marked.has(shot.id) && data.seed === "fresh"

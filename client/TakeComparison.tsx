@@ -1,3 +1,4 @@
+import { voiceLabel } from "../shared/voice-reference.ts";
 import { useEffect, useRef, useState } from "react";
 import {
   availableFrames,
@@ -100,6 +101,11 @@ export function TakeComparison({
           ))}
         </select>
       </label>
+      {choice?.voices?.map((voice, i) => (
+        <small key={voice.memberId}>
+          {voiceLabel(voice, i)} · {voice.asset.sha256.slice(0, 12)}
+        </small>
+      ))}
       <video
         ref={player}
         key={`${id}-${side}-${shift}`}

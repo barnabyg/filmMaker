@@ -1,3 +1,4 @@
+import { voiceInputs } from "../shared/voice-reference.ts";
 import { nativeMediaProblem } from "./media.ts";
 import { isDeepStrictEqual } from "node:util";
 import { existsSync } from "node:fs";
@@ -20,7 +21,8 @@ import {
   type Cut,
 } from "../shared/film.ts";
 import { projectImages } from "./assets.ts";
-import { findTake, takePath } from "./takes.ts";
+import { h3Profile } from "../shared/h3.ts";
+import { inheritedGuidance, newTake, findTake, takePath } from "./takes.ts";
 import { shotTake } from "./production.ts";
 import { checkTiming } from "./sound-plan.ts";
 import { inventory, checkTake } from "./capabilities.ts";
@@ -88,6 +90,7 @@ function renderInputs(
     "Workflow version": profile,
     Prompt: prompt,
     Cast: take.cast,
+    "Voice references": voiceInputs(take.voices),
     "Render settings": settings,
     Adapters: (loras ?? []).map(({ file, stage, strength }) => ({
       file,
@@ -122,6 +125,7 @@ export async function prepareShots(
   focus?: string,
   sourceCut?: Cut,
   target?: typeof settings,
+  replay = false,
 ) {
   if (!board.shots.length) throw new InputError("Add a shot to the storyboard");
   checkTiming(board, settings.fps, sourceCut);
@@ -166,14 +170,18 @@ export async function prepareShots(
         throw new InputError("Duration is less than one export frame.", {
           field: "duration",
         });
-      const take = shotTake(
-        project,
-        board,
-        shot,
-        images,
-        randomInt(2 ** 32),
-        size,
-      );
+      const candidate = candidates.get(shot.id);
+      const previous = candidate && findTake(candidate.id);
+      const take =
+        replay && previous?.profile === h3Profile.id
+          ? newTake(
+              project,
+              previous.prompt,
+              previous.seed,
+              previous.settings,
+              inheritedGuidance(previous),
+            )
+          : shotTake(project, board, shot, images, randomInt(2 ** 32), size);
       if (shot.continuation) {
         if (take.profile !== openingProfile.id)
           throw Error("This workflow cannot continue from a source frame.");
@@ -184,8 +192,6 @@ export async function prepareShots(
         );
         take.status = "waiting";
       }
-      const candidate = candidates.get(shot.id);
-      const previous = candidate && findTake(candidate.id);
       if (previous?.draftTakeId && previous.profile === take.profile)
         take.draftTakeId = previous.draftTakeId;
       const before =

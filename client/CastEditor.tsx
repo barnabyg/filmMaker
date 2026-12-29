@@ -1,7 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { LibraryImport, type useLibraryImport } from "./LibraryImport.tsx";
 import { castIssue, castDetails } from "../shared/cast.ts";
-import { generatedCard, maxReferenceDetails } from "../shared/production.ts";
+import { h3Profile } from "../shared/h3.ts";
+import {
+  shotProfile,
+  generatedCard,
+  maxReferenceDetails,
+} from "../shared/production.ts";
 import type { CastMember, Storyboard } from "../shared/storyboard.ts";
 import { referenceLabels, type useProjectImages } from "./ImagePicker.tsx";
 import { maxVoiceSeconds, maxVoiceMiB } from "../shared/voice-reference.ts";
@@ -143,17 +148,32 @@ export function CastEditor({
     }
   }
   const original = cast.find((m) => m.id === member?.id);
+  const affected =
+    member &&
+    original &&
+    (member.voiceReference?.sha256 !== original.voiceReference?.sha256 ||
+      (original.voiceReference && member.name.trim() !== original.name))
+      ? board.shots.flatMap((shot, i) =>
+          shotProfile(board, shot) === h3Profile.id &&
+          board.brief.performances?.some(
+            (line) => line.shotId === shot.id && line.memberId === member.id,
+          )
+            ? [i + 1]
+            : [],
+        )
+      : [];
   const locked =
     member && original
       ? board.shots.findIndex(
-          (s) =>
+          (s, i) =>
             s.locked &&
-            s.cast?.some(
-              (link) =>
-                link.memberId === member.id &&
-                JSON.stringify(castDetails(original, link)) !==
-                  JSON.stringify(castDetails(member, link)),
-            ),
+            (affected.includes(i + 1) ||
+              s.cast?.some(
+                (link) =>
+                  link.memberId === member.id &&
+                  JSON.stringify(castDetails(original, link)) !==
+                    JSON.stringify(castDetails(member, link)),
+              )),
         )
       : -1;
   const issue =
@@ -273,6 +293,12 @@ export function CastEditor({
             Optional PCM WAV or MP3 up to {maxVoiceSeconds} seconds and{" "}
             {maxVoiceMiB} MiB. H3 uses this voice for linked dialogue.
           </small>
+          {affected.length > 0 && (
+            <small role="status">
+              Voice changes affect {affected.length === 1 ? "shot" : "shots"}{" "}
+              {affected.join(", ")}.
+            </small>
+          )}
           {uploading && <p role="status">Checking recording…</p>}
           {voiceError && <p role="alert">{voiceError}</p>}
           <VoicePreview member={member} endpoint={voiceEndpoint} />
