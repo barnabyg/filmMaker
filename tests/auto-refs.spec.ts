@@ -524,6 +524,33 @@ test("use the matching portrait among unrelated images and bind places in pictur
   }
 });
 
+test("the generated H3 portrait follows a proposed principal across cuts", async ({
+  page,
+  studio,
+}) => {
+  studio.reply = (request) => ({
+    ...plan(
+      request,
+      beats.map((beat) => ({
+        ...beat,
+        cast: [{ memberId: "cyclist", principal: true }],
+      })),
+    ),
+    additions: [{ id: "cyclist", name: "Cyclist" }],
+  });
+  await planStation(page);
+  await page.getByRole("button", { name: "Use this plan" }).click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 1",
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+  await expect(
+    page.getByText(/Cyclist · Character · <Picture 1>/),
+  ).toBeVisible();
+  expect(studio.generator.submissions).toHaveLength(2);
+});
+
 test("changing camera angle reuses the chosen Cast portrait without generating another", async ({
   page,
   studio,

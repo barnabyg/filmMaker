@@ -1,4 +1,4 @@
-import { resolveCast } from "../shared/cast.ts";
+import { castNameKey, resolveCast } from "../shared/cast.ts";
 import { identityPictures } from "./identity-pictures.ts";
 import { visibleIdentities } from "../shared/identity.ts";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
@@ -328,8 +328,10 @@ export async function preparePictures(
   const { replacements } = outline;
   const missing = new Map<string, Picture>();
   const checks: StillCheck[] = [];
+  const linkPortraits: (() => void)[] = [];
   function assign(images: ImageAsset[]) {
     checks.length = 0;
+    linkPortraits.length = 0;
     const catalog = referenceCatalog(board, images);
     const byId = new Map([...library, ...images].map((im) => [im.id, im]));
     for (const [i, beat] of beats.entries()) {
@@ -379,6 +381,7 @@ export async function preparePictures(
         continue;
       }
       beat.references = beat.pictures.flatMap((picture) => {
+        let linkPortrait: ((id: string) => void) | undefined;
         if (picture.role === "Character" && beat.cast?.length) {
           const link =
             beat.cast.find((person) => person.principal) ??
@@ -398,6 +401,19 @@ export async function preparePictures(
             check(id, true);
             return [{ role: picture.role, imageId: card.id }];
           }
+          if (
+            !member ||
+            board.cast?.some((m) => m.id === member.id) ||
+            castNameKey(member.name) !== castNameKey(picture.subject)
+          )
+            throw new StoryboardError(
+              `Shot ${beat.shot}: link the Character portrait to the principal in Cast and select it before planning.`,
+            );
+          linkPortrait = (imageId) => {
+            if (!member.portraitIds.includes(imageId))
+              member.portraitIds.push(imageId);
+            link.portraitId = imageId;
+          };
         }
         const key = pictureKey(picture);
         const matches = catalog.filter((card) => {
@@ -426,6 +442,8 @@ export async function preparePictures(
           return [];
         }
         check(selected.assetId, picture.role === "Character");
+        if (linkPortrait)
+          linkPortraits.push(() => linkPortrait(selected.assetId));
         return [{ role: picture.role, imageId: selected.id }];
       });
     }
@@ -480,6 +498,8 @@ export async function preparePictures(
         "Check the assigned references before retrying.",
       );
   }
+  // Only bind approved images, after any replacement or recovery.
+  for (const link of linkPortraits) link();
   // Prompt writing can still fail after all images have been collected.
   // Keep this batch available to an unchanged retry until another plan replaces it.
   return { images, ...outline };
