@@ -44,7 +44,21 @@ export function voiceIssue(
   shot: Shot,
   voices?: VoiceBinding[],
 ) {
-  for (const v of voices ?? []) {
+  if (!voices?.length) return;
+  if (voices.length > 3)
+    return `H3 accepts up to three voice references. This shot uses recordings for ${voices.map((v) => v.name).join(", ")}. Split the shot or remove a recording in Cast.`;
+  for (const v of voices) {
+    const shared = board.brief.performances?.find(
+      (line) =>
+        line.shotId === shot.id &&
+        line.memberId &&
+        line.memberId !== v.memberId &&
+        line.voice === v.voice,
+    );
+    if (shared) {
+      const other = board.cast?.find((m) => m.id === shared.memberId);
+      return `${v.name} and ${other?.name ?? shared.speaker} share voice cue S${v.voice}. Relink the line or assign distinct voice numbers and plan timed beats again.`;
+    }
     const conflict = board.brief.performances?.find(
       (line) =>
         line.shotId === shot.id &&

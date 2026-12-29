@@ -1,4 +1,4 @@
-import { voiceLabel } from "../shared/voice-reference.ts";
+import { voiceLabel, voiceIssue } from "../shared/voice-reference.ts";
 import { h3Profile, pictureLabel } from "../shared/h3.ts";
 import { openingProfile } from "../shared/opening.ts";
 import type { Shot, Storyboard } from "../shared/storyboard.ts";
@@ -35,6 +35,7 @@ export function ShotReferences({
     board,
     shot,
   );
+  const voiceError = voiceIssue(board, shot, voices);
   const link = shot.continuation;
   const source = board.shots.findIndex((s) => s.id === link?.shotId);
   const take = link?.takeId
@@ -85,9 +86,27 @@ export function ShotReferences({
               </small>
             ),
         )}
-      {voices?.map((v, i) => (
-        <small key={v.memberId}>{voiceLabel(v, i)}</small>
-      ))}
+      {profile === h3Profile.id &&
+        board.cast?.map((member) => {
+          if (member.voiceReference) return null;
+          const line = board.brief.performances?.find(
+            (p) => p.shotId === shot.id && p.memberId === member.id,
+          );
+          return (
+            line && (
+              <small key={member.id}>
+                {member.name} · S{line.voice} · No voice reference
+              </small>
+            )
+          );
+        })}
+      {voiceError ? (
+        <small role="alert">{voiceError}</small>
+      ) : (
+        voices?.map((v, i) => (
+          <small key={v.memberId}>{voiceLabel(v, i)}</small>
+        ))
+      )}
       {cast?.map((p) => (
         <small key={p.memberId}>
           {p.name} ·{" "}
