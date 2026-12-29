@@ -360,6 +360,8 @@ Film export checks all shots after an edit or reload. **Save storyboard** can sa
 
 ## Workflows and opening images
 
+For two people in a shared shot, supply a single opening image showing both. The [two-portrait preflight](docs/cast-preflight.md) found no matching still workflow on the dedicated installation.
+
 All production ComfyUI workflows ship as versioned API graphs in filmMaker's `profiles` directory. The studio freezes a copy at queue time, then binds uploaded inputs and saves the submitted graph with each take. Edits in ComfyUI's saved-workflow folder cannot affect queued jobs. The configured generator supplies its installed nodes, models and LoRAs.
 
 With the [dedicated ComfyUI instance](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio) running on port 8189, launch the studio from the filmMaker repository root in PowerShell 7.
