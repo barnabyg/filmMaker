@@ -1,6 +1,6 @@
 import { castIssue } from "../shared/cast.ts";
 import { ShotCast } from "./ShotCast.tsx";
-import { scenarioLines, scenarioLimit } from "../shared/dialogue.ts";
+import { cue, scenarioLines, scenarioLimit } from "../shared/dialogue.ts";
 import {
   ShotReferences,
   assignmentRoles,
@@ -362,21 +362,59 @@ export function PlanReview({
   }
   const proposed = { ...board, shots, cast: members, brief };
   const problem = castIssue(members);
-  function match(id: string, target: string) {
+  const [pending, setPending] = useState<{
+    id: string;
+    target: string;
+    from: number;
+    voice: number;
+  }>();
+  function match(id: string, target: string, confirmed = false) {
+    setPending(undefined);
     if (!target) return;
+    const lines = brief.performances ?? [];
+    const voice =
+      lines.find((p) => p.memberId === target)?.voice ??
+      members.find((m) => m.id === target)?.voice;
+    const conflict = lines.find((p) => p.memberId === id && p.voice !== voice);
+    if (voice && conflict && !confirmed) {
+      setPending({ id, target, voice, from: conflict.voice });
+      return;
+    }
+    const performances = brief.performances?.map((p) =>
+      p.memberId === id
+        ? { ...p, memberId: target, voice: voice ?? p.voice }
+        : p,
+    );
     revise({
-      cast: members.filter((m) => m.id !== id),
+      cast: members
+        .filter((m) => m.id !== id)
+        .map((m) => {
+          const portraits = members.find(
+            (person) => person.id === id,
+          )?.portraitIds;
+          return m.id === target && portraits?.length
+            ? {
+                ...m,
+                portraitIds: [...new Set([...m.portraitIds, ...portraits])],
+              }
+            : m;
+        }),
       shots: shots.map((s) => ({
         ...s,
+        prompt: lines.reduce(
+          (prompt, line, i) =>
+            line.memberId === id && line.shotId === s.id && performances
+              ? prompt.replace(cue(line), () => cue(performances[i]))
+              : prompt,
+          s.prompt,
+        ),
         cast: s.cast?.map((l) =>
           l.memberId === id ? { ...l, memberId: target } : l,
         ),
       })),
       brief: {
         ...brief,
-        performances: brief.performances?.map((p) =>
-          p.memberId === id ? { ...p, memberId: target } : p,
-        ),
+        performances,
       },
     });
   }
@@ -474,7 +512,10 @@ export function PlanReview({
           className="primary"
           onClick={apply}
           disabled={
-            !!problem || stale || proposals.some((p) => !!shotIssue(p.s))
+            !!pending ||
+            !!problem ||
+            stale ||
+            proposals.some((p) => !!shotIssue(p.s))
           }
         >
           Use this plan
@@ -569,7 +610,7 @@ export function PlanReview({
                   Match {m.name}
                   <select
                     aria-label={`Match ${m.name}`}
-                    value=""
+                    value={pending?.id === m.id ? pending.target : ""}
                     onChange={(e) => match(m.id, e.target.value)}
                   >
                     <option value="">Keep as new person</option>
@@ -593,10 +634,26 @@ export function PlanReview({
               )}
             </fieldset>
           ))}
-        {problem && (
-          <p role="alert">
-            {problem} Match an existing person or rename the addition.
-          </p>
+        {pending ? (
+          <div role="alert">
+            This match changes the proposed voice from S{pending.from} to S
+            {pending.voice}.
+            <button
+              type="button"
+              onClick={() => match(pending.id, pending.target, true)}
+            >
+              Match and use S{pending.voice}
+            </button>
+            <button type="button" onClick={() => setPending(undefined)}>
+              Cancel match
+            </button>
+          </div>
+        ) : (
+          problem && (
+            <p role="alert">
+              {problem} Match an existing person or rename the addition.
+            </p>
+          )
         )}
         <ol>
           {proposals.map((proposal, i) => {

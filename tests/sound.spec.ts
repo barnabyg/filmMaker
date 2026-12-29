@@ -182,6 +182,52 @@ function propose({ stage, beats }: Request) {
   };
 }
 
+test("matching a duplicate speaker reconciles the timed cue before acceptance", async ({
+  page,
+  studio,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Cast").click();
+  await button("New member").click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Courier");
+  await page.getByLabel("Voice number").fill("1");
+  await button("Add member").click();
+  await button("Close Cast").click();
+  await page.getByLabel("Project workflow").selectOption("");
+  await button("Plan from a brief").click();
+  await page.getByText("Planning options", { exact: true }).click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A courier says “Yours,” then “Take it.”");
+  studio.reply = (request) => {
+    const result = propose(request);
+    if (!result.beats) return result;
+    return {
+      ...result,
+      additions: [{ id: "copy", name: "courier" }],
+      deliveries: deliveries
+        .slice(0, 2)
+        .map((line, i) => ({
+          ...line,
+          memberId: i ? "copy" : request.cast?.[0]?.id,
+        })),
+    };
+  };
+  await button("Plan timed beats").click();
+  await page.getByLabel("Match courier").selectOption({ label: "Courier" });
+  await expect(button("Use this plan")).toBeDisabled();
+  await expect(page.getByRole("alert")).toContainText(/S2.*S1/);
+  await button("Match and use S1").click();
+  await button("Use this plan").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await page.getByRole("button", { name: /^2\. hands over/i }).click();
+  await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
+    /Courier \(S1\).*Yours,.*Courier \(S1\).*Take it\./,
+  );
+});
 test("Plan shots builds H3 speech for the classroom from the exact scenario lines", async ({
   page,
   studio,

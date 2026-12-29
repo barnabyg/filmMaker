@@ -1,4 +1,4 @@
-import { scenarioLines } from "../shared/dialogue.ts";
+import { cue, scenarioLines } from "../shared/dialogue.ts";
 import { checkMotion } from "./staging.ts";
 import type { Performance, Storyboard } from "../shared/storyboard.ts";
 import { h3Profile } from "../shared/h3.ts";
@@ -280,10 +280,6 @@ export function planSound(
       );
     }
   }
-}
-
-function cue(line: Speech) {
-  return `${line.speaker} (S${line.voice})${line.offScreen ? " off-screen" : ""} speaks from ${line.start} to ${line.end} seconds: <d>[${line.language}] ${line.text}</d>`;
 }
 
 export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
