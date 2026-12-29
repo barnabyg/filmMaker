@@ -87,7 +87,10 @@ export function resolveCast(
     if (profile !== h3Profile.id)
       return {
         references,
-        castError: `Wan cannot use ${member.name} as a separate portrait. Choose H3 or mark ${member.name} as text only. For a shared view, supply a Wan opening image.`,
+        castError:
+          shot.cast.length > 1
+            ? `Wan cannot use ${member.name} as a separate portrait. It cannot combine portraits. For a shared Wan opening image, supply a still showing everyone and tick Text only for all. For H3, choose one Principal person with a portrait and tick Text only for the others.`
+            : `Wan cannot use ${member.name} as a separate portrait. Choose H3 or mark ${member.name} as text only. For a shared view, supply a Wan opening image.`,
       };
     if (shot.cast.length > 1 && !link.principal)
       return {

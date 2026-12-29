@@ -221,10 +221,7 @@ test("Wan requires explicit portrait omission and tracks a shared opening throug
       profile: "h3-ref2va@1",
       duration: 5,
       prompt: "Wide pan.",
-      cast: [
-        { memberId: "Alice", principal: true },
-        { memberId: "Bob", textOnly: true },
-      ],
+      cast: [{ memberId: "Alice", principal: true }, { memberId: "Bob" }],
     };
     await open([
       shot,
@@ -241,6 +238,11 @@ test("Wan requires explicit portrait omission and tracks a shared opening throug
     await page.getByText("Advanced shot inputs", { exact: true }).click();
     await page.getByLabel("Planned workflow").selectOption("wan-opening@1");
     await expect(page.getByText(/Wan cannot use Alice/)).toBeVisible();
+    await expect(
+      page.getByText(
+        /cannot combine portraits.*opening image.*H3.*principal person.*text only/i,
+      ),
+    ).toBeVisible();
     await button("Save storyboard").click();
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 2",
@@ -253,12 +255,17 @@ test("Wan requires explicit portrait omission and tracks a shared opening throug
     expect(generator.submissions).toHaveLength(0);
     await button("Storyboard").click();
     await page.getByLabel("Alice text only").check();
+    await page.getByLabel("Bob text only").check();
     await button("Choose opening image for shot 1").click();
     await button("signal-box.jpg").click();
     await button("Use as opening image").click();
     await expect(
       page.getByText("Alice · Opening image · signal-box.jpg"),
     ).toBeVisible();
+    await expect(
+      page.getByText("Bob · Opening image · signal-box.jpg"),
+    ).toBeVisible();
+    expect(generator.submissions).toHaveLength(0);
     await button("Save storyboard").click();
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 3",

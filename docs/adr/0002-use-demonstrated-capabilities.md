@@ -38,6 +38,10 @@ Check the saved plan, references, selected takes and intervals, workflow support
 
 Optional local review provides timecoded advice where possible. It cannot choose a take, block delivery, spend the retry budget or authorise the next pass. No routine score sheets. Preserve the existing qualified Automatic path and its safeguards separately. No live combination has qualified.
 
+## Shared Cast shots
+
+The [two-portrait preflight](../cast-preflight.md) found no suitable versioned graph and installed weights. Keep composition unavailable until a bounded trial demonstrates both identities in the still and the moving shot. Accept a supplied Wan opening, or let the filmmaker choose one H3 principal portrait and describe the others in text. Never try a prompt-only still to resolve a portrait conflict.
+
 ## Evidence to collect next
 
 1. [Record camera capabilities](https://github.com/barnabyg/filmMaker/issues/110) and [preserve camera intent](https://github.com/barnabyg/filmMaker/issues/111) through the actual inputs.
