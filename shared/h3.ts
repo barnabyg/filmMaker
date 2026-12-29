@@ -4,11 +4,13 @@ export const h3Profile = {
   id: "h3-ref2va@1",
   name: "MiniMax H3 · Ref2VA",
   settings: { width: 640, height: 352, frames: 243, fps: 24 },
+  maxVoices: 3,
   minCutSeconds: 4,
   maxCutSeconds: 15,
   cutLengths: [10, 15],
   roles: ["Character", "Setting"],
 } as const;
+export const voiceLimitMessage = `H3 accepts up to ${h3Profile.maxVoices} voice references.`;
 // MiniMaxH3ReferenceToVideo accepts 17k + 5 frames. Stay within
 // its trained range and round up so the planned performance fits.
 export function h3TakeFrames(seconds: number) {

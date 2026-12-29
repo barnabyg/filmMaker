@@ -1,3 +1,4 @@
+import { h3Profile, voiceLimitMessage } from "./h3.ts";
 import type { CastInput } from "./cast.ts";
 import type { Storyboard, Shot } from "./storyboard.ts";
 
@@ -55,8 +56,8 @@ export function voiceIssue(
   voices?: VoiceBinding[],
 ) {
   if (!voices?.length) return;
-  if (voices.length > 3)
-    return `H3 accepts up to three voice references. This shot uses recordings for ${voices.map((v) => v.name).join(", ")}. Split the shot or remove a recording in Cast.`;
+  if (voices.length > h3Profile.maxVoices)
+    return `${voiceLimitMessage} This shot uses recordings for ${voices.map((v) => v.name).join(", ")}. Split the shot or remove a recording in Cast.`;
   for (const v of voices) {
     const shared = board.brief.performances?.find(
       (line) =>

@@ -900,7 +900,7 @@ test("H3 conversation keeps dialogue order across mixed recordings and reversed 
 });
 
 for (const [variant, expected] of [
-  ["fourth", /Shot 2: .*three.*Alice.*Bob.*Dee.*Carla.*split/i],
+  ["fourth", /Shot 2: .*3 voice references.*Alice.*Bob.*Dee.*Carla.*split/i],
   ["conflict", /Shot 2: .*Bob.*Carla.*S2.*relink/i],
   ["two slots", /Shot 2: .*Alice.*Bob.*Carla.*ComfyUI.*remove/i],
   ["missing file", /Shot 2: .*Carla.*Carla\.wav.*replace/i],
