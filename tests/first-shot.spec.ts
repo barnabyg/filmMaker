@@ -113,6 +113,44 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
   expect(requests).toHaveLength(0);
 });
 
+test("a two-part brief has one total and browser history preserves the editor", async ({
+  project: page,
+}) => {
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  const scenario = page.getByLabel("Scenario");
+  await scenario.fill("One second of rain followed by one second of lightning");
+  await expect(page.getByLabel("Target runtime")).toHaveValue("2");
+  await expect(
+    page.getByRole("radio", { name: /Make a first cut/ }),
+  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Plan shots" })).toBeEnabled();
+  await page.getByRole("button", { name: "Render", exact: true }).click();
+  await page.goBack();
+  await expect(scenario).toBeVisible();
+  await expect(scenario).toHaveValue(/lightning/);
+  await page.goForward();
+  await expect(
+    page.getByRole("button", { name: "Render", exact: true }),
+  ).toHaveAttribute("aria-current", "step");
+});
+
+test("missing H3 input leads to the image picker or a text-only shot", async ({
+  project: page,
+}) => {
+  await page.getByRole("button", { name: "Add first shot" }).click();
+  await page.getByLabel("Render prompt", { exact: true }).fill("Rain");
+  await page.getByRole("button", { name: "Fix references" }).click();
+  await expect(
+    page.getByRole("button", { name: "Choose character for shot 1" }),
+  ).toBeFocused();
+  await page
+    .getByRole("button", { name: /Use Wan text without images/ })
+    .click();
+  await expect(page.getByLabel("Workflow check")).toContainText(
+    "Workflow ready",
+  );
+});
+
 for (const viewport of [
   { width: 1366, height: 768 },
   { width: 390, height: 844 },
@@ -194,6 +232,7 @@ test("on a phone, the storyboard follows the preview and card editing has a keyb
     page.getByRole("button", { name: "Open library" }),
     page.getByRole("button", { name: "Choose character for shot 1" }),
     page.getByRole("button", { name: "Choose setting for shot 1" }),
+    page.getByRole("button", { name: /Use Wan text without images/ }),
   ];
   for (const action of actions) {
     await page.keyboard.press("Tab");

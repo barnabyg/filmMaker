@@ -653,6 +653,7 @@ export function Storyboard({
     const result = await preflight();
     if (!result) return;
     if ("target" in result) {
+      setExpanded(false);
       correct(result.target);
       return;
     }
@@ -691,6 +692,14 @@ export function Storyboard({
     let field =
       document.getElementById(`board-${target.field}`) ??
       document.getElementById("board-check");
+    if (target.field === "references" && target.shotId) {
+      const selected = board.shots.find((s) => s.id === target.shotId);
+      if (selected && !effectiveInputs(board, selected).references.length)
+        field =
+          layout.current?.querySelector<HTMLButtonElement>(
+            ".production-inspector button.shot-reference",
+          ) ?? field;
+    }
     if (field?.matches(":disabled"))
       field = document.getElementById("board-unlock");
     for (
@@ -810,7 +819,11 @@ export function Storyboard({
       disabled={checkDisabled}
       onClick={continueToRender}
     >
-      {dirty ? "Save & continue to render" : "Continue to render"}
+      {checked?.target.field === "references" && editing
+        ? "Fix references"
+        : dirty
+          ? "Save & continue to render"
+          : "Continue to render"}
     </button>
   );
   const checkButton = (
@@ -1436,6 +1449,18 @@ export function Storyboard({
                     />
                   )}
                   {references}
+                  {resolved.profile === h3Profile.id &&
+                    !resolved.references.length &&
+                    !shot.cast?.length &&
+                    !shot.locked &&
+                    !shot.continuation && (
+                      <button
+                        type="button"
+                        onClick={() => updateShot({ profile: textProfile.id })}
+                      >
+                        Use Wan text without images for this shot
+                      </button>
+                    )}
                   {resolved?.derivedPortrait &&
                     resolved.references.length >= 2 && (
                       <button
