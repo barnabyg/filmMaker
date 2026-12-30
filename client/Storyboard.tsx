@@ -243,6 +243,10 @@ export function Storyboard({
   useEffect(() => onOperation(busy), [busy, onOperation]);
   const [submissionFailure, setSubmissionFailure] = useState("");
   const [saveError, setSaveError] = useState("");
+  const [planRequest, setPlanRequest] = useState<{
+    id: string;
+    started: number;
+  }>();
   const [planError, setPlanError] = useState("");
   const [proposal, setProposal] = useState<{
     filmSettings?: Board["filmSettings"];
@@ -550,6 +554,10 @@ export function Storyboard({
     };
     const prepareReferences = guided && automaticImages(board, assets.images);
     const planningImageIds = selectedImageIds(board, assets.images);
+    const request = guided
+      ? undefined
+      : { id: crypto.randomUUID(), started: Date.now() };
+    setPlanRequest(request);
     setOperation("planning");
     setPlanError("");
     setError("");
@@ -560,6 +568,7 @@ export function Storyboard({
         cast?: Board["cast"];
       }>(`${endpoint}/plan`, {
         ...board,
+        progressId: request?.id,
         defaults,
         brief,
         planningImageIds,
@@ -1155,6 +1164,7 @@ export function Storyboard({
               brief={board.brief}
               change={(brief) => edit({ ...board, brief })}
               plan={plan}
+              request={planRequest}
               error={planError}
               planning={operation === "planning"}
               images={

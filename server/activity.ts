@@ -1,4 +1,8 @@
-import type { StudioActivity, StudioTask } from "../shared/configuration.ts";
+import type {
+  PlanProgress,
+  StudioActivity,
+  StudioTask,
+} from "../shared/configuration.ts";
 import { qwen } from "./qwen.ts";
 
 let nextId = 0;
@@ -22,13 +26,17 @@ export function subscribeActivity(listener: (state: StudioActivity) => void) {
 }
 
 export function beginTask(activity: string, model?: string) {
-  const task = { id: ++nextId, activity, model };
+  const task: StudioTask = { id: ++nextId, activity, model };
   tasks.add(task);
   publish();
   return {
     update(activity: string, model?: string) {
       if (task.activity === activity && task.model === model) return;
       Object.assign(task, { activity, model });
+      publish();
+    },
+    progress(plan: PlanProgress) {
+      task.plan = plan;
       publish();
     },
     stop() {

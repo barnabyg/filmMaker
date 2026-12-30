@@ -75,6 +75,7 @@ import {
 } from "./storyboard.ts";
 import {
   localCompletion,
+  readPlannerStream,
   localReplyLimit,
   plannerTarget,
   selectedPlanner,
@@ -287,15 +288,20 @@ export async function propose(
   project: Project,
   board: Storyboard,
   images: ImageAsset[],
+  progressId?: string,
 ) {
   checkBrief(board, await checkedPlanningImages(project, board, images));
-  const result = await withPlanner("Planning shots", (target) =>
-    requestPlan(project, planningBoard(board), images, target),
+  const result = await withPlanner(
+    "Planning shots",
+    (target) => requestPlan(project, planningBoard(board), images, target),
+    progressId,
   );
   return { ...result, shots: restoreEdits(board, result.shots) };
 }
 
-type PlannerTarget = Awaited<ReturnType<typeof plannerTarget>>;
+type PlannerTarget = Awaited<ReturnType<typeof plannerTarget>> & {
+  progress?: (stage: string, characters?: number) => void;
+};
 
 async function structured<T>(
   target: PlannerTarget,
@@ -879,12 +885,23 @@ export async function proposeTimed(
 async function withPlanner<T>(
   activity: string,
   request: (target: PlannerTarget) => Promise<T>,
+  progressId?: string,
 ) {
   const provider = await selectedPlanner();
   const run = async () => {
     const task = beginTask(activity);
     try {
-      const target = await plannerTarget(provider);
+      const progress = progressId
+        ? (stage: string, characters = 0) =>
+            task.progress({
+              id: progressId,
+              stage,
+              characters,
+              updated: Date.now(),
+            })
+        : undefined;
+      progress?.("Connecting to planner");
+      const target = { ...(await plannerTarget(provider)), progress };
       task.update(activity, target.model.replace(/^koboldcpp\//i, ""));
       return await request(target);
     } finally {
@@ -902,6 +919,7 @@ async function complete(
   context: object,
   schema: object,
   replyCap: number,
+  onText?: (count: number) => void,
 ) {
   const url = new URL(base);
   url.pathname = `${url.pathname.replace(/\/$/, "")}/chat/completions`;
@@ -917,6 +935,7 @@ async function complete(
   const body = JSON.stringify({
     model,
     messages,
+    ...(onText && provider !== "custom" && { stream: true }),
     ...(provider === "local"
       ? {
           max_tokens: limit,
@@ -956,7 +975,11 @@ async function complete(
     throw new StoryboardError(
       `Planner request failed (HTTP ${response.status}). Check the server's planner configuration.`,
     );
-  const envelope = await response.json().catch(() => null);
+  const envelope = response.headers
+    .get("content-type")
+    ?.includes("text/event-stream")
+    ? await readPlannerStream(response, onText)
+    : await response.json().catch(() => null);
   if (envelope?.choices?.[0]?.finish_reason === "length")
     throw new ReplyLimitError(
       provider === "local"
@@ -1252,6 +1275,13 @@ async function requestPlan(
   for (;;) {
     let content: string;
     try {
+      const stage = repair
+        ? "Correcting shots"
+        : concise
+          ? "Retrying with shorter descriptions"
+          : "Drafting shots";
+      const report = target.progress;
+      report?.(stage);
       const system = guidance(concise);
       content = await complete(
         target,
@@ -1266,7 +1296,9 @@ async function requestPlan(
           !!expansion,
         ),
         8192,
+        report && ((count) => report(stage, count)),
       );
+      report?.("Checking shots");
     } catch (error) {
       if (!(error instanceof ReplyLimitError) || concise) throw error;
       concise = true;

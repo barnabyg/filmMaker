@@ -37,7 +37,15 @@ export interface Configuration {
   models: { file: string; present: boolean }[];
 }
 
+export interface PlanProgress {
+  id: string;
+  stage: string;
+  characters: number;
+  updated: number;
+}
+
 export interface StudioTask {
+  plan?: PlanProgress;
   id: number;
   activity: string;
   model?: string;

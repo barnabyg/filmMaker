@@ -398,7 +398,15 @@ async function projectRoute(
               exportSettings(board, data.settings).fps,
               { prepareReferences: data.prepareReferences === true },
             )
-          : await propose(project, board, images),
+          : await propose(
+              project,
+              board,
+              images,
+              typeof data.progressId === "string" &&
+                /^[a-f0-9-]{36}$/.test(data.progressId)
+                ? data.progressId
+                : undefined,
+            ),
       );
     } else if (req.method === "GET") json(res, readStoryboard(id));
     else {
