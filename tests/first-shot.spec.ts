@@ -110,6 +110,10 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
   await expect(permission).toBeFocused();
   await page.keyboard.press("Space");
   await expect(permission).not.toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(stage("Choose Setting")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(stage("New Setting")).toBeFocused();
   expect(requests).toHaveLength(0);
 });
 

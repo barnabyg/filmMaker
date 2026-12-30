@@ -13,6 +13,13 @@ export interface StudioManifest {
   entries: ArchiveEntry[];
 }
 
+export const decisions = {
+  K: "Keep local",
+  A: "Adopt incoming",
+  C: "Import separate copy",
+} as const;
+export type Decision = keyof typeof decisions;
+
 export interface ImportPreview {
   token: string;
   bytes: number;
@@ -21,6 +28,21 @@ export interface ImportPreview {
     id: string;
     kind: ArchiveEntry["kind"];
     name: string;
-    action: "Add" | "Skip" | "Conflict";
+    action:
+      | "Add"
+      | "Skip"
+      | "Conflict"
+      | "Newer descendant"
+      | "Older ancestor"
+      | "Divergent histories"
+      | "Additional history"
+      | "Retired locally";
+    sameName: boolean;
+    local?: {
+      name: string;
+      revision: string;
+      incoming: string;
+      fields: string[];
+    };
   }[];
 }

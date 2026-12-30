@@ -1,5 +1,9 @@
 import { useState } from "react";
-import type { ImportPreview } from "../shared/studio-archive.ts";
+import {
+  decisions,
+  type Decision,
+  type ImportPreview,
+} from "../shared/studio-archive.ts";
 
 export function StudioImport({ onImported }: { onImported: () => void }) {
   const [open, setOpen] = useState(false);
@@ -9,7 +13,13 @@ export function StudioImport({ onImported }: { onImported: () => void }) {
     file: File;
     preview: ImportPreview;
   }>();
+  const [choices, setChoices] = useState<Record<string, Decision>>({});
+  function choice(c: ImportPreview["changes"][number]) {
+    return choices[c.id] ?? (c.action === "Older ancestor" ? "K" : "");
+  }
   async function submit(file: File, token?: string) {
+    const codes = review?.preview.changes.map((c) => choice(c) || "-").join("");
+    setChoices({});
     setError("");
     setReview(undefined);
     setBusy(true);
@@ -18,7 +28,14 @@ export function StudioImport({ onImported }: { onImported: () => void }) {
         method: "POST",
         headers: {
           "Content-Type": "application/octet-stream",
-          ...(token ? { "X-Studio-Preview": token } : {}),
+          ...(token
+            ? {
+                "X-Studio-Preview": token,
+                ...(codes && /[KAC]/.test(codes)
+                  ? { "X-Studio-Decisions": codes }
+                  : {}),
+              }
+            : {}),
         },
         body: file,
       });
@@ -70,21 +87,70 @@ export function StudioImport({ onImported }: { onImported: () => void }) {
             {preview.changes.map((c) => (
               <li key={c.id}>
                 {c.action} {c.kind} “{c.name}” · {c.id.slice(0, 8)}
+                {c.sameName && (
+                  <strong> · Same name, distinct identities</strong>
+                )}
+                {c.local && c.action !== "Skip" && (
+                  <>
+                    <p>
+                      Local “{c.local.name}” ({c.local.revision.slice(0, 8)}) →
+                      incoming ({c.local.incoming.slice(0, 8)}).{" "}
+                      {c.local.fields.length
+                        ? `Changed ${c.local.fields.join(", ")}`
+                        : "Same current details."}
+                    </p>
+                    {c.action === "Conflict" && (
+                      <p>
+                        Incompatible revision identities. Adoption unavailable.
+                      </p>
+                    )}
+                    <label>
+                      Decision for {c.name}
+                      <select
+                        value={choice(c)}
+                        onChange={(e) =>
+                          setChoices({
+                            ...choices,
+                            [c.id]: e.target.value as Decision,
+                          })
+                        }
+                      >
+                        <option value="" disabled>
+                          Choose…
+                        </option>
+                        {(["K", "A", "C"] as const).map((code) =>
+                          code === "A" && c.action === "Conflict" ? null : (
+                            <option key={code} value={code}>
+                              {decisions[code]}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                    {choice(c) && (
+                      <p>
+                        {choice(c) === "K"
+                          ? "Keep local history unchanged."
+                          : choice(c) === "C"
+                            ? "Keep local and add a distinct entry with incoming history."
+                            : "Make incoming current and retain local history."}
+                      </p>
+                    )}
+                  </>
+                )}
               </li>
             ))}
           </ul>
-          {preview.changes.some((c) => c.action === "Conflict") ? (
-            <p role="alert">
-              Resolve conflicting revisions before importing this collection.
-            </p>
-          ) : (
-            <button
-              type="button"
-              onClick={() => submit(review.file, preview.token)}
-            >
-              Confirm import
-            </button>
-          )}
+          <p>Film selections stay pinned.</p>
+          <button
+            type="button"
+            disabled={preview.changes.some(
+              (c) => c.local && c.action !== "Skip" && !choice(c),
+            )}
+            onClick={() => submit(review.file, preview.token)}
+          >
+            Confirm import
+          </button>
         </>
       )}
       <button
