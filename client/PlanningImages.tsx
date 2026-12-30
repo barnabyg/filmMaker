@@ -101,10 +101,7 @@ export function PlanningImages({
         />
         Allow automatic image generation · Create missing references with Wan
       </label>
-      <p>
-        Applies to Plan timed beats and new opening frames at render time. Plan
-        shots never generates images.
-      </p>
+      <p>Applies to Plan timed beats and new opening frames at render time.</p>
       {board.shots.map((shot, index) => {
         if (!shot.locked && !shot.state?.preserve) return null;
         const kept = effectiveInputs(board, shot).references.map(

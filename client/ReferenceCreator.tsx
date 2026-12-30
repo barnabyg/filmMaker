@@ -138,7 +138,7 @@ export function ReferenceCreator({
           </div>
           <p>
             Images saved in the library.{" "}
-            {!error && "Choose Plan shots to continue."}
+            {!error && "Choose either planning method to continue."}
           </p>
         </>
       ) : (

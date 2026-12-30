@@ -156,6 +156,26 @@
 .brief-runtime {
   grid-column: 1 / -1;
 }
+.planning-choice {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 14px;
+  align-items: center;
+}
+.planning-choice legend {
+  padding: 0;
+  margin-bottom: 10px;
+}
+.planning-choice small {
+  color: #bfd0da;
+  line-height: 1.4;
+}
+@media (max-width: 480px) {
+  .planning-choice {
+    grid-template-columns: 1fr;
+  }
+}
 .planning-options {
   width: 100%;
 }

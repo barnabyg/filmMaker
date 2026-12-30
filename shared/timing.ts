@@ -73,7 +73,7 @@ export function resolveRuntime(brief: Brief) {
     !explicit && times.length > 1
       ? `Scenario mentions ${mentioned}. Enter one target runtime.`
       : !(seconds >= 20 && seconds <= 60)
-        ? "Guided planning needs 20–60 seconds. Use Plan shots for other lengths."
+        ? "Timed beats require a target of 20–60 seconds."
         : undefined;
   return { seconds, explanation, blocker };
 }
