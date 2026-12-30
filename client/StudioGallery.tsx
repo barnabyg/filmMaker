@@ -1,3 +1,4 @@
+import { StudioImport } from "./StudioImport.tsx";
 import { StudioExport } from "./StudioExport.tsx";
 import {
   CharacterVoice,
@@ -66,6 +67,13 @@ export function Gallery<T extends Entry>({
           New {kind}
         </button>
         <StudioExport />
+        <StudioImport
+          onImported={() => {
+            api<T[]>(endpoint)
+              .then(setItems)
+              .catch((e) => setError(e.message));
+          }}
+        />
       </div>
       {items?.length === 0 && (
         <p>

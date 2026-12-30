@@ -12,3 +12,15 @@ export interface StudioManifest {
   version: 1;
   entries: ArchiveEntry[];
 }
+
+export interface ImportPreview {
+  token: string;
+  bytes: number;
+  media: number;
+  changes: {
+    id: string;
+    kind: ArchiveEntry["kind"];
+    name: string;
+    action: "Add" | "Skip" | "Conflict";
+  }[];
+}

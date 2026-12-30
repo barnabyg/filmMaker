@@ -1,3 +1,4 @@
+import { importLibrary } from "./studio-import.ts";
 import { exportLibrary } from "./studio-export.ts";
 import { selectCharacter } from "./character-pin.ts";
 import { voiceHistory } from "./studio-voices.ts";
@@ -157,7 +158,9 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   }
   const images = imagesRoute.exec(url.pathname);
   const allowedType =
-    images || voicesRoute.test(url.pathname)
+    images ||
+    voicesRoute.test(url.pathname) ||
+    url.pathname === "/api/studio-import"
       ? "application/octet-stream"
       : "application/json";
   if (
@@ -175,6 +178,8 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     );
     return;
   }
+  if (req.method === "POST" && url.pathname === "/api/studio-import")
+    return json(res, await importLibrary(req));
   if (req.method === "POST" && url.pathname === "/api/studio-export")
     return exportLibrary(res, await body(req, 1024 * 1024));
   if (req.method === "POST" && url.pathname === "/api/studio-images/generate")
