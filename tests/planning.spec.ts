@@ -626,6 +626,7 @@ test("local planning retries a truncated four-shot H3 proposal with concise desc
   page,
 }, info) => {
   const limits: number[] = [];
+  const draftRequests: { shots: { prompt: string }[] }[] = [];
   const local = createServer(async (req, res) => {
     let data = "";
     for await (const chunk of req) data += chunk;
@@ -634,8 +635,18 @@ test("local planning retries a truncated four-shot H3 proposal with concise desc
       return send({ data: [{ id: "koboldcpp/Qwen4-35B" }] });
     if (req.url === "/api/v1/config/max_context_length")
       return send({ value: 8192 });
-    if (req.url === "/api/extra/tokencount")
+    if (req.url === "/api/extra/tokencount") {
+      const draft = JSON.parse(JSON.parse(data).messages[1].content);
+      if (draft.shots.length) {
+        draftRequests.push(draft);
+        return send({
+          value: draft.shots.some((shot: { prompt: string }) => shot.prompt)
+            ? 6000
+            : 3200,
+        });
+      }
       return send({ value: limits.length ? 1950 : 2000 });
+    }
     const { messages, max_tokens } = JSON.parse(data);
     limits.push(max_tokens);
     if (messages[0].content.includes("350–500 words") || max_tokens < 4500)
@@ -691,6 +702,23 @@ test("local planning retries a truncated four-shot H3 proposal with concise desc
       page.getByRole("region", { name: "Proposed changes" }),
     ).toContainText("Cyclist beat 4");
     expect(limits).toEqual([6160, 6210]);
+    await page.getByRole("button", { name: "Use this plan" }).click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 1",
+    );
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    const replan = page.waitForResponse("**/storyboard/plan");
+    await page.getByRole("button", { name: "Propose changes" }).click();
+    expect((await (await replan).json()).error).toBeUndefined();
+    expect(limits.slice(2)).toEqual([2160, 4960]);
+    const [original, retry] = draftRequests;
+    expect(retry).toEqual({
+      ...original,
+      shots: original.shots.map((shot) => ({ ...shot, prompt: "" })),
+    });
+    await expect(
+      page.getByRole("region", { name: "Proposed changes" }),
+    ).toBeVisible();
   } finally {
     await studio.stop();
     local.close();
