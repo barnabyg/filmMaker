@@ -1,5 +1,6 @@
 import { saveImages } from "./studio-images.ts";
 import type { StudioImages } from "../shared/studio-images.ts";
+import { prepareVoice } from "./studio-voices.ts";
 import { randomUUID } from "node:crypto";
 import type {
   Character,
@@ -54,15 +55,21 @@ export function detail(data: Record<string, unknown>, field: string) {
   return value.trim();
 }
 
-export function saveCharacter(data: Record<string, unknown>): Character {
+export async function saveCharacter(
+  data: Record<string, unknown>,
+): Promise<Character> {
   const name = typeof data.name === "string" ? data.name.trim() : "";
   if (!name || name.length > 200)
     throw new InputError("Enter a Character name (1–200 characters)");
-  return saveEntry("character", data, {
+  const details: CharacterDetails = {
     name,
     appearance: detail(data, "appearance"),
     costume: detail(data, "costume"),
     notes: detail(data, "notes"),
+  };
+  const voice = await prepareVoice(data.id, data.voiceChange);
+  return saveEntry("character", data, details, () => {
+    details.voice = voice();
   });
 }
 
@@ -70,6 +77,7 @@ export function saveEntry<T extends { name: string }>(
   kind: string,
   data: Record<string, unknown>,
   details: T,
+  commitMedia?: () => void,
 ): T & StudioRevision & { images: StudioImages } {
   const id = data.id === undefined ? randomUUID() : data.id,
     revisionId = randomUUID();
@@ -93,6 +101,7 @@ export function saveEntry<T extends { name: string }>(
   db.exec("BEGIN");
   try {
     const images = saveImages(parentId, data.images);
+    commitMedia?.();
     db.prepare(
       "INSERT INTO studio_revisions(entry_id,revision_id,parent_id,details) VALUES(?,?,?,?)",
     ).run(id, revisionId, parentId, JSON.stringify({ ...details, images }));

@@ -36,7 +36,19 @@ export function voicePath(projectId: string, asset: VoiceReference) {
 }
 
 const run = promisify(execFile);
-async function decode(file: string, format: string) {
+export function recordingFormat(name: unknown) {
+  if (
+    typeof name !== "string" ||
+    name.length > 255 ||
+    !/\.(wav|mp3)$/i.test(name)
+  )
+    throw new InputError(
+      "Choose a WAV or MP3 file with a name up to 255 characters.",
+    );
+  return name.toLowerCase().endsWith(".wav") ? "wav" : "mp3";
+}
+
+export async function decodeRecording(file: string, format: string) {
   const rate = 16000;
   const options = { windowsHide: true, timeout: 60000 };
   const input = [
@@ -115,10 +127,7 @@ export async function uploadVoice(
   name: string | undefined,
   req: IncomingMessage,
 ) {
-  if (!name || name.length > 255 || !/\.(wav|mp3)$/i.test(name))
-    throw new InputError(
-      "Choose a WAV or MP3 file with a name up to 255 characters.",
-    );
+  const format = recordingFormat(name);
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -129,10 +138,10 @@ export async function uploadVoice(
   }
   if (!size) throw new InputError("The recording is empty.");
   const bytes = Buffer.concat(chunks);
-  const format = name.toLowerCase().endsWith(".wav") ? "wav" : "mp3";
+
   const voice: VoiceReference = {
     id: randomUUID(),
-    name,
+    name: name ?? "",
     mime: format === "wav" ? "audio/wav" : "audio/mpeg",
     duration: 0,
     sha256: createHash("sha256").update(bytes).digest("hex"),
@@ -141,7 +150,7 @@ export async function uploadVoice(
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, bytes, { flag: "wx" });
   try {
-    voice.duration = await decode(file, format);
+    voice.duration = await decodeRecording(file, format);
     db.prepare(
       "INSERT INTO voice_assets(id,project_id,record) VALUES(?,?,?)",
     ).run(voice.id, projectId, JSON.stringify(voice));

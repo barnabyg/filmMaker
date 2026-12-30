@@ -1,3 +1,4 @@
+import { recording } from "./recording.ts";
 import { startGenerator } from "./generator.ts";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
@@ -49,6 +50,8 @@ test("a generated portrait can be replaced and restored without losing the other
     await button("New Character").click();
     await label("Character name").fill("Shaw");
     await label("Notes").fill("Station master");
+    const voice = recording("wav");
+    await label("Upload voice reference").setInputFiles(voice);
     await label("Upload portrait").setInputFiles("examples/cyclist/rider.jpg");
     await label("Portrait description").fill("Side profile");
     await button("Generate portrait").click();
@@ -59,6 +62,16 @@ test("a generated portrait can be replaced and restored without losing the other
       await page.request.get(studio.url + initial)
     ).body();
     await shaw.click();
+    await label("Replace portrait 2").setInputFiles({
+      name: "broken.png",
+      mimeType: "image/png",
+      buffer: Buffer.from("broken"),
+    });
+    await expect(page.getByRole("alert")).toContainText("PNG or JPEG");
+    await expect(label("Default portrait 2")).toBeChecked();
+    await expect(
+      page.getByRole("img", { name: "Side profile" }),
+    ).toHaveAttribute("src", String(initial));
     await label("Replace portrait 2").setInputFiles(
       "examples/cyclist/approach.jpg",
     );
@@ -89,6 +102,12 @@ test("a generated portrait can be replaced and restored without losing the other
     await expect(shaw.locator("img")).toHaveCount(0);
     await shaw.click();
     await expect(label("Portrait 1 description")).toHaveValue("rider.jpg");
+    const voiceUrl = await label("Voice preview").evaluate(
+      (audio: HTMLAudioElement) => audio.src,
+    );
+    expect(
+      (await (await page.request.get(voiceUrl)).body()).equals(voice.buffer),
+    ).toBe(true);
     await button("Restore portrait 2").click();
     await expect(label("Portrait 2 description")).toHaveValue("Side profile");
   } finally {

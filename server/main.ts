@@ -1,3 +1,4 @@
+import { voiceHistory } from "./studio-voices.ts";
 import { studioMedia } from "./studio-media.ts";
 import { characters, retireEntry, saveCharacter } from "./studio-library.ts";
 import { nativePresets, nativeSize } from "../shared/native.ts";
@@ -173,6 +174,8 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     const { mediaType, bytes } = studioMedia(media[1]);
     return serveMedia(req, res, bytes, mediaType);
   }
+  const voices = /^\/api\/characters\/([\w-]+)\/voices$/.exec(url.pathname);
+  if (req.method === "GET" && voices) return json(res, voiceHistory(voices[1]));
   const retireCharacter = /^\/api\/characters\/([\w-]+)\/retire$/.exec(
     url.pathname,
   );
@@ -183,7 +186,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   if (url.pathname === "/api/characters") {
     if (req.method === "GET") return json(res, characters());
     if (req.method === "POST")
-      return json(res, saveCharacter(await body(req, 64 * 1024 * 1024)));
+      return json(res, await saveCharacter(await body(req, 64 * 1024 * 1024)));
   }
   if (
     url.pathname === "/api/configuration" ||

@@ -1,4 +1,9 @@
 import { ImageEditor, GalleryImage } from "./ImageEditor.tsx";
+import {
+  CharacterVoice,
+  voiceChange,
+  type VoiceDraft,
+} from "./CharacterVoice.tsx";
 import { useState, useEffect } from "react";
 import type { Character } from "../shared/studio-library.ts";
 import { api } from "./api.ts";
@@ -74,6 +79,7 @@ export function CharacterEditor({
   const [error, setError] = useState("");
   const [imageBusy, setImageBusy] = useState(false);
   const [images, setImages] = useState(character?.images);
+  const [voice, setVoice] = useState<VoiceDraft>();
   const [busy, setBusy] = useState(false);
   return (
     <form
@@ -87,6 +93,7 @@ export function CharacterEditor({
               id: character?.id,
               revisionId: character?.revisionId,
               ...Object.fromEntries(new FormData(e.currentTarget)),
+              voiceChange: await voiceChange(voice),
             }),
           );
         } catch (error) {
@@ -135,6 +142,15 @@ export function CharacterEditor({
         kind="portrait"
         images={images}
         onChange={setImages}
+      />
+      <CharacterVoice
+        character={character}
+        draft={voice}
+        onChange={(next) => {
+          setVoice(next);
+          setError("");
+        }}
+        disabled={busy}
       />
       <div className="studio-actions">
         <button type="submit" disabled={busy || imageBusy}>
