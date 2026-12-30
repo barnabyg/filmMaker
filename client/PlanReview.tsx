@@ -664,7 +664,7 @@ export function PlanReview({
             const { s, prior, old, changes, promptChanged, referencesChanged } =
               proposal;
             const open = expanded.includes(s.id);
-            const words = s.prompt.match(/\S+/g)?.length ?? 0;
+            const words = s.renderPrompt.match(/\S+/g)?.length ?? 0;
             return (
               <li key={s.id} id={`proposal-${s.id}`} tabIndex={-1}>
                 <strong>
@@ -777,9 +777,15 @@ export function PlanReview({
                 {open && (
                   <>
                     {old && promptChanged && (
-                      <PromptValue label="Previous prompt" text={old.prompt} />
+                      <PromptValue
+                        label="Previous prompt"
+                        text={old.renderPrompt}
+                      />
                     )}
-                    <PromptValue label="Proposed prompt" text={s.prompt} />
+                    <PromptValue
+                      label="Proposed prompt"
+                      text={s.renderPrompt}
+                    />
                   </>
                 )}
                 {!s.locked && (

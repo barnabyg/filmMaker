@@ -1,10 +1,10 @@
 import { promptContextIssue } from "./prompt-context.ts";
-import { voicePrompt, voiceIssue } from "../shared/voice-reference.ts";
-import { castPrompt } from "../shared/cast.ts";
+import { voiceIssue } from "../shared/voice-reference.ts";
 import { nativePresets, nativeSize } from "../shared/native.ts";
 import { readFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import {
+  takePrompt,
   categories,
   filmSize,
   effectiveInputs,
@@ -159,22 +159,6 @@ function readSettings(value: unknown): ProductionSettings | undefined {
   }
   return result;
 }
-export function takePrompt(
-  prompt: string,
-  { cast, voices, setting }: Pick<Take, "cast" | "voices" | "setting">,
-) {
-  if (setting?.description) {
-    const sound = prompt.indexOf("\n\noverall_soundscape:");
-    const end = sound < 0 ? prompt.length : sound;
-    prompt =
-      prompt.slice(0, end) +
-      "\nSetting · " +
-      setting.description +
-      "." +
-      prompt.slice(end);
-  }
-  return voicePrompt(castPrompt(prompt, cast), voices, cast);
-}
 export function shotTake(
   project: Project,
   board: Storyboard,
@@ -221,7 +205,7 @@ export function shotTake(
     projectId: project.id,
     status: "queued",
     profile,
-    prompt: takePrompt(shot.prompt, inputs),
+    prompt: takePrompt(shot, inputs),
     voices: inputs.voices,
     cast: inputs.cast,
     setting: inputs.setting,

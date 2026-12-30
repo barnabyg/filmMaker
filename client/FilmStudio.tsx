@@ -5,7 +5,12 @@ import { CutHistory } from "./CutHistory.tsx";
 import { CutRepairs } from "./CutRepairs.tsx";
 import { CorrectionPreview } from "./CorrectionPreview.tsx";
 import { openingProfile } from "../shared/opening.ts";
-import { effectiveInputs, filmSize, isH3Film } from "../shared/production.ts";
+import {
+  effectiveInputs,
+  filmSize,
+  isH3Film,
+  promptNeedsReview,
+} from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import type { FilmPreset, H3Resolution } from "../shared/native.ts";
 import "./review.css";
@@ -268,6 +273,11 @@ export function FilmStudio({
   const durationLabel = invalidExportField(output)
     ? "—"
     : `${Number(((cutTimeline({ board, settings: output }).at(-1)?.endFrame ?? 0) / fps).toFixed(3))} s`;
+  const reviewPrompts = board.shots.flatMap((shot, i) =>
+    shot.manualPrompt && promptNeedsReview(shot, effectiveInputs(board, shot))
+      ? [i + 1]
+      : [],
+  );
   const stillCount = board.shots.filter((shot) => {
     const { profile, references } = effectiveInputs(board, shot);
     return (
@@ -363,6 +373,14 @@ export function FilmStudio({
           className="production-pane render-empty"
         >
           <h2>{starting ? "Starting film" : "Render film"}</h2>
+          {reviewPrompts.length > 0 && (
+            <p role="alert">
+              References changed for{" "}
+              {reviewPrompts.length === 1 ? "shot" : "shots"}{" "}
+              {reviewPrompts.join(", ")}. Review the manual prompts in
+              Storyboard. Rendering will use your text unchanged.
+            </p>
+          )}
           <section className="film-summary" aria-label="Film summary">
             <strong>{projectName}</strong>
             <p>

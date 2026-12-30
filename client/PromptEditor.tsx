@@ -1,22 +1,97 @@
 import { type Ref, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { CheckField } from "./CheckField.tsx";
+import { h3Profile } from "../shared/h3.ts";
+import type { Shot } from "../shared/storyboard.ts";
+import {
+  automaticPrompt,
+  type effectiveInputs,
+  promptNeedsReview,
+  promptSource,
+  takePrompt,
+} from "../shared/production.ts";
 
 const limit = 12000;
 
 export function PromptEditor({
   ref,
   number,
-  prompt,
+  shot,
+  inputs,
   update,
 }: {
   ref: Ref<HTMLTextAreaElement>;
   number: number;
-  prompt: string;
-  update: (prompt: string) => void;
+  shot: Shot;
+  inputs: ReturnType<typeof effectiveInputs>;
+  update: (changes: Partial<Shot>) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [expanded, setExpanded] = useState(false);
+  const h3 = inputs.profile === h3Profile.id;
+  const manual = h3 ? shot.manualPrompt : undefined;
+  const prompt = h3 ? takePrompt(shot, inputs) : shot.prompt;
+  const stale = promptNeedsReview(shot, inputs);
+  const assembled =
+    h3 &&
+    (prompt !== shot.prompt ||
+      !!manual ||
+      prompt.includes("subject_definitions:"));
+  function customize(
+    text: string,
+    source = manual?.source ?? promptSource(shot, inputs),
+  ) {
+    update({ manualPrompt: { text, source } });
+  }
+  const controls = h3 && (
+    <div className="prompt-mode">
+      {manual ? (
+        <>
+          {stale ? (
+            <strong role="alert">
+              References changed. Review the picture and audio tags in your
+              manual prompt.
+            </strong>
+          ) : (
+            <small>Manual · H3 will use this text exactly as written.</small>
+          )}
+          {stale && (
+            <button
+              type="button"
+              onClick={() => customize(prompt, promptSource(shot, inputs))}
+            >
+              Keep my prompt
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => update({ manualPrompt: undefined })}
+          >
+            Reset to automatic
+          </button>
+          <details>
+            <summary>Compare automatic prompt</summary>
+            <div className="prompt-text">
+              {automaticPrompt(shot.prompt, inputs)}
+            </div>
+          </details>
+        </>
+      ) : assembled ? (
+        <small>
+          Automatic · Editing this text switches to a manual H3 prompt.
+          Reference files stay attached.
+        </small>
+      ) : (
+        <button
+          type="button"
+          disabled={!prompt.trim()}
+          onClick={() => customize(prompt)}
+        >
+          Use manual prompt
+        </button>
+      )}
+    </div>
+  );
   const field = (
     <CheckField field="prompt" label="Render prompt">
       <textarea
@@ -25,7 +100,11 @@ export function PromptEditor({
         rows={4}
         maxLength={limit}
         value={prompt}
-        onChange={(event) => update(event.target.value)}
+        onChange={(event) =>
+          assembled
+            ? customize(event.target.value)
+            : update({ prompt: event.target.value })
+        }
       />
     </CheckField>
   );
@@ -50,6 +129,7 @@ export function PromptEditor({
         Expand editor
       </button>
       {!expanded && count}
+      {!expanded && controls}
       <dialog
         className="prompt-dialog"
         ref={dialog}
@@ -60,6 +140,7 @@ export function PromptEditor({
         }}
       >
         {expanded && field}
+        {expanded && controls}
         <div className="prompt-actions">
           {expanded && count}
           <button type="button" onClick={() => dialog.current?.close()}>

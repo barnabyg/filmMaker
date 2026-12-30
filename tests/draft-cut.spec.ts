@@ -454,7 +454,7 @@ test("failed final submission keeps both cuts and retries just that approved sho
     expect(generator.submissions[8]["136"].inputs).toMatchObject({
       width: 1024,
       height: 576,
-      prompt: "<Picture 1> walks in.\nRider, <Subject 1> in <Picture 1>.",
+      prompt: "<Picture 1> walks in.",
     });
     await button("Review & export").click();
     await expect(button("Show approved draft")).toBeVisible();

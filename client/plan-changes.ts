@@ -8,7 +8,7 @@ import {
 } from "../shared/film.ts";
 import { sourceFrame } from "../shared/source-frame.ts";
 import type { Take } from "../shared/types.ts";
-import { effectiveInputs, filmSize } from "../shared/production.ts";
+import { effectiveInputs, filmSize, takePrompt } from "../shared/production.ts";
 import { nativeSize } from "../shared/native.ts";
 import {
   planningProfiles,
@@ -39,6 +39,7 @@ export interface ReviewContext {
 }
 
 export type ReviewShot = Shot & {
+  renderPrompt: string;
   transition: string;
   transitionLabel: string;
   visibleCast: string;
@@ -142,13 +143,12 @@ function reviewShots(
         .filter(Boolean)
         .join("\n");
     }
-    const { profile, nativePreset, references, loras } = effectiveInputs(
-      board,
-      shot,
-    );
+    const inputs = effectiveInputs(board, shot);
+    const { profile, nativePreset, references, loras } = inputs;
     const { width, height } = size || nativeSize(profile, nativePreset);
     const resolved = {
       ...shot,
+      renderPrompt: takePrompt(shot, inputs),
       linkedSpeakers: (board.brief.performances ?? [])
         .filter((line) => line.shotId === shot.id && line.memberId)
         .map(
@@ -201,7 +201,7 @@ function reviewShots(
         (
           [
             "profile",
-            "prompt",
+            "renderPrompt",
             "size",
             "adapters",
             "transition",
@@ -237,7 +237,11 @@ export function comparePlan(
     const old = prior?.shot;
     const referencesChanged = changedReferences(old, s);
     const changes = (Object.keys(fields) as (keyof typeof fields)[]).filter(
-      (key) => !old || old[key] !== s[key],
+      (key) =>
+        !old ||
+        (key === "prompt" && (old.manualPrompt || s.manualPrompt)
+          ? old.renderPrompt !== s.renderPrompt
+          : old[key] !== s[key]),
     );
     return {
       s,

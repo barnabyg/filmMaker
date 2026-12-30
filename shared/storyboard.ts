@@ -50,6 +50,7 @@ export interface ShotCastMember {
   textOnly?: boolean;
 }
 export type Shot = Record<keyof typeof shotFields, string> & {
+  manualPrompt?: { text: string; source: string };
   frozenCast?: CastMember[];
   cast?: ShotCastMember[];
   portraitFirst?: boolean;
@@ -198,7 +199,11 @@ export function shotValidation(shot: Shot, exportFrames?: number) {
       message: `Duration must be ${profile.min}–${profile.max} s for ${profile.name}${profile.fps ? ` on a ${profile.fps} fps frame boundary` : ""}`,
     };
   }
-  if (!shot.prompt.trim())
+  const prompt =
+    shot.profile === h3Profile.id
+      ? (shot.manualPrompt?.text ?? shot.prompt)
+      : shot.prompt;
+  if (!prompt.trim())
     return { field: "prompt", message: "Enter a render prompt" };
 }
 export function shotIssue(shot: Shot): string {

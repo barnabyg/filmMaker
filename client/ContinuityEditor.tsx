@@ -13,7 +13,8 @@ export function ContinuityEditor({
   index: number;
   update: (changes: Partial<Shot>) => void;
 }) {
-  const { state, prompt } = shots[index];
+  const { state, prompt: base, manualPrompt } = shots[index];
+  const prompt = manualPrompt?.text ?? base;
   if (!state) return null;
   const { text, message, stale, issue, conditions, entries } =
     checkContinuity(shots)[index];
@@ -99,7 +100,10 @@ export function ContinuityEditor({
               disabled={nextPrompt.length > 12000}
               onClick={() =>
                 update({
-                  prompt: nextPrompt,
+                  prompt: withContinuity(base, text, state.applied),
+                  ...(manualPrompt && {
+                    manualPrompt: { ...manualPrompt, text: nextPrompt },
+                  }),
                   state: { ...state, applied: text },
                 })
               }

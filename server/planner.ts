@@ -1134,6 +1134,8 @@ function planningContext(board: Storyboard, images: ImageAsset[]) {
     })),
     shots: board.shots.map((shot) => ({
       ...shot,
+      manualPrompt: undefined,
+      prompt: shot.manualPrompt?.text ?? shot.prompt,
       inputs: inputs(shot.inputs),
       openingImageId:
         shot.openingImageId && ids.has(shot.openingImageId)
@@ -1515,6 +1517,7 @@ function materialize(
       const proposal = {
         ...previous,
         ...value,
+        manualPrompt: undefined,
         ...(board.fullTakes && !h3 && { duration: 5 }),
         cast: plannedLinks(board, original, value.cast),
         settingId:

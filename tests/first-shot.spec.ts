@@ -230,6 +230,10 @@ test("on a phone, the storyboard follows the preview and card editing has a keyb
     page.getByRole("button", { name: "Expand editor" }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Use manual prompt" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
   const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
   await expect(duration).toBeFocused();
   await duration.fill("2");

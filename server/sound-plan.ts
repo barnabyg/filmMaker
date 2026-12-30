@@ -1,4 +1,5 @@
 import { cue, scenarioLines } from "../shared/dialogue.ts";
+import { castNameKey } from "../shared/cast.ts";
 import { checkMotion } from "./staging.ts";
 import type {
   Performance,
@@ -77,6 +78,12 @@ function readDeliveries(
   });
 }
 
+function recordedSpeaker(board: Storyboard, speaker: string) {
+  const key = castNameKey(speaker);
+  const matches = board.cast?.filter((m) => castNameKey(m.name) === key);
+  if (matches?.length === 1 && matches[0].voiceReference) return matches[0].id;
+}
+
 function voiceAssignments(board: Storyboard) {
   const voices = new Map<string, number>();
   const reserved = new Set(board.cast?.map((m) => m.voice));
@@ -137,7 +144,7 @@ export function assignShotSpeech(
     const language: string = line.language ?? delivery.language.trim();
     if (/[<>\r\n]/.test(speaker) || /[[\]<>\r\n]/.test(language))
       throw new StoryboardError("Use plain speaker and language names.");
-    const memberId = delivery.memberId ?? undefined;
+    const memberId = delivery.memberId ?? recordedSpeaker(board, speaker);
     assigned[index].push({
       memberId,
       speaker,
@@ -386,7 +393,8 @@ export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
       effectiveInputs(board, shot).profile !== h3Profile.id
     )
       fail(`Wan is silent. “${assigned[0].text}” needs H3.`);
-    const [picture, sound = ""] = shot.prompt.split("\n\noverall_soundscape:");
+    const prompt = shot.manualPrompt?.text ?? shot.prompt;
+    const [picture, sound = ""] = prompt.split("\n\noverall_soundscape:");
     const playback = picture.split("\n[Shot 1] ")[1] ?? "";
     let start = 0;
     for (const line of assigned) {
@@ -414,7 +422,7 @@ export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
       start = index + expected.length;
     }
     if (
-      (shot.prompt.match(/<d>/gi)?.length ?? 0) !== assigned.length ||
+      (prompt.match(/<d>/gi)?.length ?? 0) !== assigned.length ||
       shot.dialogue !== assigned.map((line) => line.text).join("\n")
     )
       fail("The dialogue and render prompt must match the plan exactly.");

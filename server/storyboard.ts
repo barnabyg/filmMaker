@@ -193,6 +193,8 @@ export function parseShot(value: unknown): Shot {
   const fields = Object.fromEntries(
     Object.keys(shotFields).map((key) => [key, textField(s[key], key)]),
   ) as Pick<Shot, keyof typeof shotFields>;
+  const manual =
+    s.manualPrompt === undefined ? undefined : record(s.manualPrompt);
   let staging: Staging | undefined;
   if (s.staging !== undefined) {
     const data = record(s.staging);
@@ -253,6 +255,12 @@ export function parseShot(value: unknown): Shot {
   return {
     ...input,
     ...fields,
+    ...(manual && {
+      manualPrompt: {
+        text: textField(manual.text, "manual H3 prompt"),
+        source: textField(manual.source, "prompt inputs", 128 * 1024),
+      },
+    }),
     cast: parseCastLinks(s.cast, s.locked),
     viewId: s.viewId == null ? s.viewId : textField(s.viewId, "View ID", 80),
     settingId:

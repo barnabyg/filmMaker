@@ -449,7 +449,7 @@ test("fit a 40 s film across H3 groups and repair an action present only in the 
   await expect(page.getByText("Total cut length · 40 s")).toBeVisible();
   await page.getByRole("button", { name: /2\. enters the signal box/ }).click();
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
-    /\[Shot 1\] .*?\bwide\b.*?<Subject 1> enters the signal box.*outside.*inside\.[\r\n]+overall_soundscape:/is,
+    /\[Shot 1\] .*?\bwide\b.*?<Subject 1> enters the signal box.*outside.*inside\.[\r\n]+rider\.png, <Subject 1> in <Picture 1>\.[\r\n]+overall_soundscape:/is,
   );
   const groups = requests.filter((r) => r.stage === "expand");
   expect(groups.map((r) => r.beats.map((b) => b.shot))).toEqual([
