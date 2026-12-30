@@ -7,10 +7,13 @@ import type { ArchiveEntry, ImportPreview } from "../shared/studio-archive.ts";
 import { db } from "./store.ts";
 import { InputError } from "./http.ts";
 import { storeMedia } from "./studio-media.ts";
-import { validateManifest, validateHistory } from "./studio-manifest.ts";
+import {
+  archiveLimits,
+  validateManifest,
+  validateHistory,
+} from "./studio-manifest.ts";
 
-const MiB = 1024 * 1024;
-const limit = 256 * MiB;
+const limit = archiveLimits.bytes;
 
 async function unpack(archive: Buffer) {
   const reader = new ZipReader(new Uint8ArrayReader(archive), {
@@ -25,6 +28,7 @@ async function unpack(archive: Buffer) {
   try {
     for await (const entry of reader.getEntriesGenerator()) {
       path = entry.filename;
+      if (files.has(path)) throw new InputError("Duplicate ZIP member.");
       const manifest = path === "manifest.json";
       const mode = entry.externalFileAttributes >>> 28;
       if (
@@ -39,8 +43,11 @@ async function unpack(archive: Buffer) {
         throw new InputError("Unsafe path, link or unsupported ZIP member.");
       bytes += entry.uncompressedSize;
       if (
-        files.size >= 4097 ||
-        entry.uncompressedSize > (manifest ? 16 : 32) * MiB ||
+        files.size >= archiveLimits.originals + 1 ||
+        entry.uncompressedSize >
+          (manifest
+            ? archiveLimits.manifestBytes
+            : archiveLimits.originalBytes) ||
         bytes > limit
       )
         throw new InputError("ZIP exceeds import limits.");

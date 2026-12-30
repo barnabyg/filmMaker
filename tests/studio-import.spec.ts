@@ -247,6 +247,14 @@ test("rejects ambiguous ZIPs, malformed histories and damaged dependencies witho
     };
     await bad(await zip({ ...manifest, version: 2 }), /version/i);
     await bad(await zip(manifest, [["../bad", Buffer.from("bad")]]), /unsafe/i);
+    const twice = await zip(manifest, [["manifest.jsoX", Buffer.from("{}")]]);
+    for (
+      let i = twice.indexOf("manifest.jsoX");
+      i !== -1;
+      i = twice.indexOf("manifest.jsoX", i + 1)
+    )
+      twice.write("manifest.json", i);
+    await bad(twice, /duplicate/i);
     const name = `media/${"a".repeat(64)}`;
     await bad(
       await zip(manifest, [[name, Buffer.from("bad"), 0xa1ff0000]]),
@@ -495,6 +503,46 @@ test("review competing histories, cancel, recheck and adopt without losing local
     } finally {
       await fresh.stop();
     }
+  } finally {
+    await studio.stop();
+  }
+});
+
+test("oversized combined backup asks for a smaller selection before download", async ({
+  request,
+}, info) => {
+  const studio = await startStudio(info.outputPath("large"));
+  try {
+    const url = `${studio.url}/api/studio-import`;
+    // Each batch fits, but their combined manifest exceeds 16 MiB.
+    const notes = "台".repeat(4000);
+    for (let i = 0; i < 2; i++) {
+      const entries = Array.from({ length: 240 }, () => {
+        const entry = place();
+        Object.assign(entry.revisions[0], {
+          notes,
+          layout: notes,
+          features: notes,
+        });
+        return entry;
+      });
+      const data = await zip({ version: 1, entries });
+      const preview = await request.post(url, { data, headers });
+      expect(preview.ok()).toBeTruthy();
+      const commit = await request.post(url, {
+        data,
+        headers: {
+          ...headers,
+          "X-Studio-Preview": (await preview.json()).token,
+        },
+      });
+      expect(commit.ok()).toBeTruthy();
+    }
+    const result = await request.post(`${studio.url}/api/studio-export`, {
+      data: { scope: "all" },
+    });
+    expect(result.status()).toBe(400);
+    expect((await result.json()).error).toMatch(/fewer entries/i);
   } finally {
     await studio.stop();
   }

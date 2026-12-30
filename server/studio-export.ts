@@ -7,7 +7,14 @@ import { studioMedia, readMedia } from "./studio-media.ts";
 import type { StudioMedia } from "../shared/studio-media.ts";
 import type { ArchiveEntry, StudioManifest } from "../shared/studio-archive.ts";
 import { db } from "./store.ts";
+import { archiveLimits } from "./studio-manifest.ts";
 import { InputError } from "./http.ts";
+
+function tooLarge(): never {
+  throw new InputError(
+    "Backup exceeds import limits. Select fewer entries and export separate ZIP files.",
+  );
+}
 
 function snapshot({ scope, ids }: Record<string, unknown>): StudioManifest {
   let selected: Set<string> | undefined;
@@ -25,6 +32,7 @@ function snapshot({ scope, ids }: Record<string, unknown>): StudioManifest {
     "SELECT revision_id,parent_id,details FROM studio_revisions WHERE entry_id=? ORDER BY rowid",
   );
   const entries: ArchiveEntry[] = [];
+  let detailsBytes = 0;
   for (const row of db
     .prepare(
       "SELECT id,kind,current_revision FROM studio_entries WHERE retired=0 AND kind IN ('character','setting') ORDER BY rowid",
@@ -37,12 +45,18 @@ function snapshot({ scope, ids }: Record<string, unknown>): StudioManifest {
         : scope !== "all" && scope !== `${row.kind}s`
     )
       continue;
-    const revisions = history.all(id).map((r) => ({
-      ...JSON.parse(String(r.details)),
-      id,
-      revisionId: r.revision_id,
-      parentId: r.parent_id,
-    }));
+    const revisions = [];
+    for (const r of history.iterate(id)) {
+      const details = String(r.details);
+      detailsBytes += Buffer.byteLength(details);
+      if (detailsBytes > archiveLimits.manifestBytes) tooLarge();
+      revisions.push({
+        ...JSON.parse(details),
+        id,
+        revisionId: r.revision_id,
+        parentId: r.parent_id,
+      });
+    }
     entries.push({
       id,
       kind: row.kind === "character" ? "character" : "setting",
@@ -74,6 +88,11 @@ function checkOriginals(manifest: StudioManifest) {
         throw error;
       return;
     }
+    if (
+      checked.size >= archiveLimits.originals ||
+      size > archiveLimits.originalBytes
+    )
+      tooLarge();
     const original = studioMedia(sha256, error);
     if (
       original.mediaType !== mediaType ||
@@ -92,7 +111,7 @@ function checkOriginals(manifest: StudioManifest) {
         check(revision.name, revision.voice.recording);
     }
   }
-  return checked.keys();
+  return checked;
 }
 
 export async function exportLibrary(
@@ -101,6 +120,21 @@ export async function exportLibrary(
 ) {
   const manifest = snapshot(data);
   const originals = checkOriginals(manifest);
+  let nodes = 0;
+  const json = JSON.stringify(manifest, (_, value) => {
+    if (++nodes > archiveLimits.values) tooLarge();
+    return value;
+  });
+  const manifestBytes = Buffer.byteLength(json);
+  // Stored ZIP members have no compression expansion. Reserve 512 bytes
+  // per pair of headers (names up to 70 bytes) and one for the directory trailer.
+  let bytes = manifestBytes + 512 * (originals.size + 2);
+  for (const original of originals.values()) bytes += original.size;
+  if (
+    manifestBytes > archiveLimits.manifestBytes ||
+    bytes > archiveLimits.bytes
+  )
+    tooLarge();
   res.writeHead(200, {
     "content-type": "application/zip",
     "content-disposition": 'attachment; filename="studio-library.zip"',
@@ -110,8 +144,8 @@ export async function exportLibrary(
     level: 0,
     useWebWorkers: false,
   });
-  await zip.add("manifest.json", new TextReader(JSON.stringify(manifest)));
-  for (const sha of originals)
+  await zip.add("manifest.json", new TextReader(json));
+  for (const sha of originals.keys())
     await zip.add(`media/${sha}`, new Uint8ArrayReader(readMedia(sha)));
   await zip.close();
 }

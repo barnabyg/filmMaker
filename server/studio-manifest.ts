@@ -15,6 +15,15 @@ import type { StudioManifest } from "../shared/studio-archive.ts";
 import type { StudioMedia } from "../shared/studio-media.ts";
 import { InputError } from "./http.ts";
 
+const MiB = 1024 * 1024;
+export const archiveLimits = {
+  bytes: 256 * MiB,
+  originals: 4096,
+  manifestBytes: 16 * MiB,
+  values: 500000,
+  originalBytes: 32 * MiB,
+};
+
 const uuid = z.uuid().lowercase();
 const revision = { revisionId: uuid, parentId: uuid.nullable() };
 const label = z
@@ -103,7 +112,7 @@ function parse(raw: Uint8Array): StudioManifest {
     data = JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(raw),
       (_, value) => {
-        if (++nodes > 500000)
+        if (++nodes > archiveLimits.values)
           throw new InputError("Manifest exceeds import limits.");
         return value;
       },
