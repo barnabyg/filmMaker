@@ -290,7 +290,7 @@ export async function preparePictures(
   const { generatedIds } = outline;
   const library = projectImages(projectId);
   function eligible(images: ImageAsset[]) {
-    if (!board.planningImageIds) return images;
+    if (!board.planningImageIds) return planningImages(board, images);
     return planningImages(
       {
         ...board,

@@ -46,6 +46,7 @@ import {
   type Binding,
   automaticImages,
   selectedImageIds,
+  libraryImages,
   withWanDurations,
   effectiveInputs,
   isH3Film,
@@ -84,12 +85,15 @@ export function Storyboard({
   projectId,
   projectName,
   takes,
-  assets,
+  assets: projectAssets,
   children,
   onOperation,
 }: {
   navigation: Navigation;
-  children: (projectWorkflow?: string) => ReactNode;
+  children: (
+    assets: ReturnType<typeof useProjectImages>,
+    projectWorkflow?: string,
+  ) => ReactNode;
   onOperation: (label: string) => void;
   projectId: string;
   projectName: string;
@@ -100,6 +104,10 @@ export function Storyboard({
   const editing = stage === "Storyboard";
   const endpoint = `/api/projects/${projectId}/storyboard`;
   const [board, setBoard] = useState<Board>(blankStoryboard);
+  const assets = {
+    ...projectAssets,
+    images: libraryImages(board, projectAssets.images),
+  };
   const [selection, select] = useState("");
   const [marked, setMarked] = useState<string[]>([]);
   function mark(id: string, checked: boolean) {
@@ -1035,6 +1043,7 @@ export function Storyboard({
                 board.defaults?.profile === h3Profile.id &&
                 !proposal && (
                   <ReferenceCreator
+                    key={board.removedImageIds?.length ?? 0}
                     board={board}
                     assets={assets}
                     endpoint={endpoint}
@@ -1647,7 +1656,7 @@ export function Storyboard({
             </section>
           </fieldset>
         </div>
-        {children(board.defaults?.profile)}
+        {children(assets, board.defaults?.profile)}
       </div>
       <section className="board-save" aria-label="Storyboard controls">
         {stage !== "Generate" && (

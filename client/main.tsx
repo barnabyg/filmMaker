@@ -85,7 +85,7 @@ function App() {
             takes={takeState.takes}
             assets={assets}
           >
-            {(projectWorkflow) => (
+            {(assets, projectWorkflow) => (
               <section
                 hidden={navigation.stage !== "Standalone test render"}
                 className="take-workbench"

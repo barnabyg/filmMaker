@@ -110,6 +110,7 @@ export interface Storyboard {
   defaults?: ProductionSettings;
   scenes?: Record<string, ProductionSettings>;
   planningImageIds?: string[];
+  removedImageIds?: string[];
   allowImageGeneration?: boolean;
   library?: Record<string, ReferenceCard>;
   shots: Shot[];

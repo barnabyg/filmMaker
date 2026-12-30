@@ -4,6 +4,57 @@ import { once } from "node:events";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
 
+test("remove an accidental image from the library and planning across reloads", async ({
+  page,
+}, info) => {
+  const studio = await startStudio(info.outputPath("library"));
+  try {
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await page.goto(studio.url);
+    await page.getByLabel("Project name").fill("Remove image");
+    await button("Create project").click();
+    await button("Choose images").click();
+    await page
+      .getByLabel("Import reference")
+      .setInputFiles(["examples/cast/alice.png", "examples/cast/bob.png"]);
+    await button("bob.png").click();
+    await page.getByLabel("Reference name").fill("Wrong image");
+    await button("Close library").click();
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 1",
+    );
+    await button("Choose images").click();
+    await button("Wrong image").click();
+    page.once("dialog", (d) => d.dismiss());
+    await button("Remove image from library").click();
+    await expect(button("Wrong image")).toBeVisible();
+    page.once("dialog", (d) => d.accept());
+    await button("Remove image from library").click();
+    await expect(button("Wrong image")).toHaveCount(0);
+    await expect(button("alice.png")).toHaveAttribute("aria-pressed", "true");
+    await button("Close library").click();
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    await page.reload();
+    await button("Choose images").click();
+    await expect(button("alice.png")).toBeVisible();
+    await expect(button("Wrong image")).toHaveCount(0);
+    await expect(button("bob.png")).toHaveCount(0);
+    const project = new URL(page.url()).searchParams.get("project");
+    const board = await (
+      await page.request.get(`${studio.url}/api/projects/${project}/storyboard`)
+    ).json();
+    expect(board.planningImageIds).toHaveLength(1);
+    expect(board.library).toEqual({});
+  } finally {
+    await studio.stop();
+  }
+});
+
 test("retry only the missing setting after the second still fails", async ({
   page,
 }, info) => {

@@ -1,7 +1,8 @@
 import { beginTask } from "./activity.ts";
 import { randomInt, randomUUID } from "node:crypto";
 import { h3Profile } from "../shared/h3.ts";
-import type { Binding } from "../shared/production.ts";
+import { libraryImages, type Binding } from "../shared/production.ts";
+import { parseImageIds } from "./storyboard.ts";
 import type { ImageAsset } from "../shared/opening.ts";
 import {
   defaultReferenceQuality,
@@ -63,7 +64,15 @@ export function createReferences(
       };
     });
   if (!jobs.length) throw new InputError("Choose a character or setting.");
-  if (!single && jobs.length + projectImages(projectId).length !== 2)
+  if (
+    !single &&
+    jobs.length +
+      libraryImages(
+        { removedImageIds: parseImageIds(prompts.removedImageIds) },
+        projectImages(projectId),
+      ).length !==
+      2
+  )
     throw new InputError(
       "The reference library has changed. Reload the project and check the missing images.",
     );
