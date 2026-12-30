@@ -17,6 +17,12 @@ function replacement(
   return next.find((p) => p.studioId === source?.studioId)?.id ?? id;
 }
 
+function removed(latest: Character | Setting, pin: PinnedImage) {
+  return !latest.images.items.some(
+    (item) => item.id === pin.studioId && !item.removed,
+  );
+}
+
 function changes(
   previous: PinnedImage[],
   defaultId: string | undefined,
@@ -34,14 +40,13 @@ function changes(
         " → " +
         (nextDefault?.description ?? "None"),
     );
+  for (const before of previous)
+    if (removed(latest, before))
+      notes.push(`${before.description} removed · assigned copies stay pinned`);
   for (const item of latest.images.items) {
+    if (item.removed) continue;
     const before = previous.find((p) => p.studioId === item.id);
-    if (item.removed) {
-      if (before)
-        notes.push(
-          `${before.description} removed · assigned copies stay pinned`,
-        );
-    } else if (!before) notes.push(`Added ${item.description}`);
+    if (!before) notes.push(`Added ${item.description}`);
     else if (before.revisionId !== item.versions.at(-1)?.revisionId)
       notes.push(`${before.description} → ${item.description} (new version)`);
   }
@@ -179,11 +184,7 @@ export function StudioUpdate(props: Props) {
             (member.portraitOverride ||
               member.defaultPortraitId !== old.defaultPortraitId ||
               !!old.portraits.find(
-                (p) =>
-                  p.id === member.defaultPortraitId &&
-                  latest.images.items.some(
-                    (v) => v.id === p.studioId && v.removed,
-                  ),
+                (p) => p.id === member.defaultPortraitId && removed(latest, p),
               )));
         const keepVoice =
           update === "portraits" ||
@@ -256,9 +257,7 @@ export function StudioUpdate(props: Props) {
         const view = (id?: string | null) =>
           id === null ? null : replacement(old.views, views, id);
         const removedDefault = old.views.some(
-          (p) =>
-            p.id === old.defaultViewId &&
-            latest.images.items.some((v) => v.id === p.studioId && v.removed),
+          (p) => p.id === old.defaultViewId && removed(latest, p),
         );
         result.preferredViewId = replace
           ? undefined

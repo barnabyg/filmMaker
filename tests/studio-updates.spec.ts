@@ -323,3 +323,90 @@ test("a removed film view stays pinned after a Setting update", async ({
     await studio.stop();
   }
 });
+test("adopting an older archive keeps assigned defaults absent from its history", async ({
+  page,
+}, info) => {
+  const studio = await startStudio(info.outputPath("library"));
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const post = async (path: string, data: unknown) => {
+    const response = await page.request.post(`${studio.url}/api/${path}`, {
+      data,
+    });
+    await expect(response).toBeOK();
+    return response.json();
+  };
+  try {
+    const shaw = await post("characters", { name: "Shaw" });
+    const station = await post("settings", { name: "Station" });
+    const backup = await (
+      await page.request.post(`${studio.url}/api/studio-export`, {
+        data: { scope: "all" },
+      })
+    ).body();
+    const images = (description: string) => ({
+      defaultId: "draft",
+      items: [
+        {
+          id: "draft",
+          description,
+          removed: false,
+          upload: {
+            filename: "photo.png",
+            src:
+              "data:image/png;base64," +
+              readFileSync("examples/cast/alice.png").toString("base64"),
+          },
+        },
+      ],
+    });
+    const { id } = await post("projects", { name: "Arrival" });
+    const member = await post(
+      `projects/${id}/cast`,
+      await post("characters", { ...shaw, images: images("Profile") }),
+    );
+    const place = await post(
+      `projects/${id}/settings`,
+      await post("settings", { ...station, images: images("Platform") }),
+    );
+    await post(`projects/${id}/storyboard`, stationFilm(member, place));
+    await page.goto(`${studio.url}/settings`);
+    await button("Import library").click();
+    await page
+      .getByLabel("Studio ZIP")
+      .setInputFiles({
+        name: "before.zip",
+        mimeType: "application/zip",
+        buffer: backup,
+      });
+    for (const name of ["Shaw", "Station"])
+      await page
+        .getByLabel(`Decision for ${name}`)
+        .selectOption({ label: "Adopt incoming" });
+    await button("Confirm import").click();
+    await expect(button("Import library")).toBeVisible();
+    await page.goto(`${studio.url}/?project=${id}`);
+    await button("Create").click();
+    await button("Review update for Station").click();
+    await expect(page.getByText(/Platform removed/)).toBeVisible();
+    await button("Update Setting").click();
+    await button("Cast").click();
+    await button("Review update for Shaw").click();
+    await expect(page.getByText(/Profile removed/)).toBeVisible();
+    await button("Portraits only").click();
+    await button("Close Cast").click();
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    const saved = await (
+      await page.request.get(`${studio.url}/api/projects/${id}/storyboard`)
+    ).json();
+    expect(saved.cast[0].defaultPortraitId).toBe(member.defaultPortraitId);
+    expect(saved.filmSettings[0].preferredViewId).toBe(
+      place.setting.defaultViewId,
+    );
+  } finally {
+    await studio.stop();
+  }
+});
