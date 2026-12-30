@@ -1,10 +1,19 @@
 import { defineConfig } from "@playwright/test";
 
-// Group the costliest files by summed test seconds from Actions run 52823336649.
-// The last runner takes the complement, including any new tests.
+// Group expensive files by summed test seconds from Actions runs 52823336649
+// and 52824300005. The last runner takes all remaining and new tests.
 const groups = [
-  ["visual-review", "retake", "auto-refs", "sound", "h3-pairs", "film"],
-  ["pirate", "identities", "validation", "draft"],
+  [
+    "visual-review",
+    "retake",
+    "auto-refs",
+    "sound",
+    "h3-pairs",
+    "film",
+    "identities",
+    "draft",
+  ],
+  ["pirate"],
   [
     "reveal",
     "affected",
@@ -21,6 +30,7 @@ const groups = [
     "reliability",
     "planning",
     "selection",
+    "validation",
   ],
   [
     "first-cut",
@@ -36,17 +46,21 @@ const groups = [
 function verificationGroup(index: number) {
   if (Number(process.env.VERIFY_TOTAL) !== groups.length + 1)
     throw new Error("Verify matrix and test groups disagree");
-  if (index === groups.length + 1) return { testIgnore: groups.flat() };
+  if (index === groups.length + 1)
+    return { testIgnore: groups.flat(), workers: 3 };
   const testMatch = groups[index - 1];
   if (!testMatch) throw new Error("Invalid verification group");
-  return { testMatch };
+  // The concurrent video encodes in pirate slow down with a third worker.
+  return {
+    testMatch,
+    workers: testMatch.includes("**/pirate.spec.ts") ? 2 : 3,
+  };
 }
 
 const shard = process.env.VERIFY_SHARD;
 
 export default defineConfig({
   ...(shard && verificationGroup(Number(shard))),
-  workers: shard ? 3 : undefined,
   reporter: shard ? "list" : undefined,
   testDir: "./tests",
   timeout: 120000,
