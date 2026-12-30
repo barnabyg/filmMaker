@@ -210,6 +210,11 @@
   gap: 8px;
   margin-left: auto;
 }
+#cast-update {
+  display: block;
+  color: #98e3cb;
+  white-space: nowrap;
+}
 header nav {
   display: flex;
   gap: 8px;

@@ -120,6 +120,8 @@ Send the ZIP as `application/octet-stream` to `POST /api/studio-import` for an [
 
 ## Adopt an update in one film
 
+When a shared Character changes, the film’s **Cast** button shows **Update available**. Hover over the notice to see the names. The film keeps its saved versions until you accept an update. After accepting, choose **Save storyboard**. If the film already has a cut, use **Render → Preview corrections** to see which shots need rendering. A voice recording affects linked dialogue. A portrait affects shots that use that picture.
+
 In **Characters** or **Settings**, open a saved entry. **Saved films** shows which projects have selected it and the short revision IDs of their details and media. Select a film to open it. Changes made in the library stay there until you adopt them.
 
 From **Cast** or the film’s **Settings**, choose **Review update**. Compare the descriptions, changed media, overrides and assigned shots. **Keep current** makes no changes. **Voice only** updates the recording. **Portraits only** updates pictures, name and descriptive details. Use **Update both** to take both changes or **Update Setting** for a location. Film overrides stay in place unless you check **Replace film overrides**. A replacement follows the selected portrait or view. A removed picture stays pinned where it was assigned. Pick a surviving picture or text only to resolve it.
