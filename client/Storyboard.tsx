@@ -121,15 +121,38 @@ export function Storyboard({
   }
   const selectedShots = board.shots.filter((s) => marked.includes(s.id));
   function lockShot(shot: Shot, locked: boolean) {
+    const place = board.filmSettings?.find((p) => p.id === shot.settingId);
+    const old = shot.lockedSetting?.setting.views.find(
+      (v) => v.id === shot.viewId,
+    );
+    const current =
+      old && place?.setting.views.find((v) => v.studioId === old.studioId);
     return {
       ...shot,
       locked,
-      lockedSetting: locked
-        ? board.filmSettings?.find((p) => p.id === shot.settingId)
-        : undefined,
+      lockedSetting: locked ? (shot.lockedSetting ?? place) : undefined,
+      viewId: !locked && current ? current.id : shot.viewId,
       cast: locked
         ? shot.cast
-        : shot.cast?.map(({ lockedName, ...link }) => link),
+        : shot.cast?.map(({ lockedName, ...link }) => {
+            const prior = shot.frozenCast?.find(
+              (m) => m.id === link.memberId,
+            )?.character;
+            const source = prior?.portraits.find(
+              (p) => p.id === link.portraitId,
+            );
+            if (!source) return link;
+            const current = board.cast?.find(
+              (m) => m.id === link.memberId,
+            )?.character;
+            return {
+              ...link,
+              portraitId: current?.portraits.find(
+                (p) => p.studioId === source.studioId,
+              )?.id,
+            };
+          }),
+      frozenCast: locked ? shot.frozenCast : undefined,
     };
   }
   function lockSelection(locked: boolean) {

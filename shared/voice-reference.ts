@@ -1,5 +1,5 @@
 import { h3Profile, voiceLimitMessage } from "./h3.ts";
-import type { CastInput } from "./cast.ts";
+import { shotMembers, type CastInput } from "./cast.ts";
 import type { Storyboard, Shot } from "./storyboard.ts";
 
 export interface VoiceReference {
@@ -30,10 +30,11 @@ export function voiceInputs(voices?: VoiceBinding[]) {
   ]);
 }
 export function resolveVoices(board: Storyboard, shot: Shot) {
+  const members = shotMembers(board.cast ?? [], shot);
   const voices = new Map<string, VoiceBinding>();
   for (const line of board.brief.performances ?? []) {
     if (line.shotId !== shot.id || !line.memberId) continue;
-    const person = board.cast?.find((m) => m.id === line.memberId);
+    const person = members.find((m) => m.id === line.memberId);
     if (!person?.voiceReference) continue;
     const prior = voices.get(person.id);
     if (prior) {

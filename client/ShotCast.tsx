@@ -3,6 +3,7 @@ import {
   shotSetting,
   type FilmSetting,
 } from "../shared/film-settings.ts";
+import { shotMembers } from "../shared/cast.ts";
 import { useId } from "react";
 import type {
   CastMember,
@@ -32,6 +33,7 @@ export function ShotCast({
   update: (changes: Partial<Shot>) => void;
   referenceName: (id: string) => string | undefined;
 }) {
+  members = shotMembers(members, shot);
   const cue = useId();
   const cast = shot.cast ?? [];
   const visible = members.filter((m) =>

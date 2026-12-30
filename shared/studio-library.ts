@@ -1,5 +1,14 @@
 import type { StudioImages } from "./studio-images.ts";
 import type { StudioMedia } from "./studio-media.ts";
+export interface StudioUse {
+  projectId: string;
+  selectionId: string;
+  name: string;
+  revisionId: string;
+  images: string | null;
+  voice?: string;
+}
+
 export interface StudioRevision {
   id: string;
   revisionId: string;

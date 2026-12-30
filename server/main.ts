@@ -8,6 +8,7 @@ import { studioMedia } from "./studio-media.ts";
 import {
   characters,
   retireEntry,
+  studioUsage,
   saveCharacter,
   settings,
   saveSetting,
@@ -193,6 +194,8 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   }
   const voices = /^\/api\/characters\/([\w-]+)\/voices$/.exec(url.pathname);
   if (req.method === "GET" && voices) return json(res, voiceHistory(voices[1]));
+  const usage = /^\/api\/studio-usage\/([\w-]+)$/.exec(url.pathname);
+  if (usage && req.method === "GET") return json(res, studioUsage(usage[1]));
   const retireLibraryEntry =
     /^\/api\/(character|setting)s\/([\w-]+)\/retire$/.exec(url.pathname);
   if (retireLibraryEntry && req.method === "POST") {

@@ -1011,13 +1011,30 @@ test("a cutaway uses the selected shot view over film text only and keeps locked
         profile: "h3-ref2va@1",
         prompt: "Rain at dawn.",
       },
+      {
+        ...blankShot(),
+        duration: 5,
+        profile: "h3-ref2va@1",
+        prompt: "Rain at dusk.",
+      },
     ]);
     const board = await (
       await page.request.get(`${endpoint}/storyboard`)
     ).json();
     await expect(
       await page.request.post(`${endpoint}/storyboard`, {
-        data: { ...board, filmSettings: [{ ...pin, preferredViewId: null }] },
+        data: {
+          ...board,
+          shots: [
+            board.shots[0],
+            {
+              ...board.shots[1],
+              settingId: pin.id,
+              viewId: pin.setting.views[1].id,
+            },
+          ],
+          filmSettings: [{ ...pin, preferredViewId: null }],
+        },
       }),
     ).toBeOK();
     await page.reload();
@@ -1032,13 +1049,39 @@ test("a cutaway uses the selected shot view over film text only and keeps locked
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 3",
     );
+    entry.images.items[1].upload = {
+      filename: "replacement.jpg",
+      src: `data:image/jpeg;base64,${images[0].data.toString("base64")}`,
+    };
+    await expect(
+      await page.request.post(new URL("/api/settings", endpoint).href, {
+        data: { ...entry, layout: "Three tracks" },
+      }),
+    ).toBeOK();
     await page.reload();
-    generator.outputOverrides.set(1, footage("blue", 5, true));
+    await button("Create").click();
+    await button("Review update for Station").click();
+    await button("Update Setting").click();
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 4",
+    );
+    await page.reload();
+    for (const i of [1, 2])
+      generator.outputOverrides.set(i, footage("blue", 5, true));
     await generateFilm(page);
     await expect
       .poll(() => generator.submissions.length, { timeout: 60000 })
-      .toBe(1);
-    const [graph] = generator.submissions;
+      .toBe(2);
+    const [graph, changed] = generator.submissions;
+    const updated = changed["136"].inputs;
+    expect(updated.prompt).toMatch(/Rain at dusk.*Three tracks/s);
+    const [replacement] = updated["ref_images.ref_image_0"] as string[];
+    expect(
+      generator.inputs
+        .get(String(changed[replacement].inputs.image))
+        ?.equals(images[0].data),
+    ).toBe(true);
     const h3 = graph["136"].inputs;
     expect(h3.prompt).toMatch(
       /Rain at dawn.*Station.*Two tracks.*Brass clock/s,
@@ -1050,6 +1093,15 @@ test("a cutaway uses the selected shot view over film text only and keeps locked
         ?.equals(images[2].data),
     ).toBe(true);
     expect(h3["ref_images.ref_image_1"]).toBeUndefined();
+    await button("Storyboard").click();
+    await button("Unlock shot").click();
+    await expect(
+      page.getByLabel("Shot view").locator("option:checked"),
+    ).toHaveText("Office");
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 5",
+    );
   } finally {
     await stop();
   }

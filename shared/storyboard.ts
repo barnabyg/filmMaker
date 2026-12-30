@@ -50,6 +50,7 @@ export interface ShotCastMember {
   textOnly?: boolean;
 }
 export type Shot = Record<keyof typeof shotFields, string> & {
+  frozenCast?: CastMember[];
   cast?: ShotCastMember[];
   portraitFirst?: boolean;
   settingId?: string;
@@ -95,6 +96,8 @@ export interface Brief {
   style: string;
 }
 export interface CastMember {
+  portraitOverride?: boolean;
+  voiceOverride?: boolean;
   character?: CharacterPin;
   id: string;
   name: string;

@@ -1,3 +1,5 @@
+import type { Storyboard } from "../shared/storyboard.ts";
+import type { StudioUse } from "../shared/studio-library.ts";
 import { saveImages } from "./studio-images.ts";
 import type { StudioImages } from "../shared/studio-images.ts";
 import { prepareVoice } from "./studio-voices.ts";
@@ -123,6 +125,36 @@ export function saveEntry<T extends { name: string }>(
     throw error;
   }
 }
+export function studioUsage(entryId: string) {
+  const uses: StudioUse[] = [];
+  for (const row of db
+    .prepare(
+      "SELECT id,name,content FROM projects JOIN storyboards ON projects.id=storyboards.project_id ORDER BY name",
+    )
+    .iterate()) {
+    const board: Storyboard = JSON.parse(String(row.content));
+    const project = { projectId: String(row.id), name: String(row.name) };
+    for (const { id, character } of board.cast ?? [])
+      if (character?.id === entryId)
+        uses.push({
+          ...project,
+          selectionId: id,
+          revisionId: character.revisionId,
+          images: character.portraitRevisionId,
+          voice: character.voice?.revisionId,
+        });
+    for (const { id, setting } of board.filmSettings ?? [])
+      if (setting.id === entryId)
+        uses.push({
+          ...project,
+          selectionId: id,
+          revisionId: setting.revisionId,
+          images: setting.viewRevisionId,
+        });
+  }
+  return uses;
+}
+
 export function retireEntry(kind: string, id: string, revisionId: unknown) {
   if (
     typeof revisionId !== "string" ||

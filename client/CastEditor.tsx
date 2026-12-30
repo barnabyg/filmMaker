@@ -1,3 +1,4 @@
+import { StudioUpdate } from "./StudioUpdate.tsx";
 import { api } from "./api.ts";
 import { GalleryImage } from "./ImageEditor.tsx";
 import type { Character } from "../shared/studio-library.ts";
@@ -172,7 +173,9 @@ export function CastEditor({
       if (controller.signal.aborted) return;
       if (!response.ok) throw new Error(result.error);
       setMember((current) =>
-        current?.id === id ? { ...current, voiceReference: result } : current,
+        current?.id === id
+          ? { ...current, voiceReference: result, voiceOverride: true }
+          : current,
       );
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -370,7 +373,10 @@ export function CastEditor({
                 type="button"
                 disabled={uploading}
                 onClick={() =>
-                  update({ voiceReference: member.character?.voiceReference })
+                  update({
+                    voiceReference: member.character?.voiceReference,
+                    voiceOverride: undefined,
+                  })
                 }
               >
                 Use pinned voice
@@ -382,7 +388,7 @@ export function CastEditor({
               type="button"
               disabled={uploading}
               onClick={() => {
-                update({ voiceReference: undefined });
+                update({ voiceReference: undefined, voiceOverride: true });
                 setVoiceError("");
               }}
             >
@@ -422,7 +428,7 @@ export function CastEditor({
                     onClick={() =>
                       update(
                         member.character
-                          ? { defaultPortraitId: id }
+                          ? { defaultPortraitId: id, portraitOverride: true }
                           : {
                               portraitIds: linked
                                 ? member.portraitIds.filter((p) => p !== id)
@@ -472,7 +478,10 @@ export function CastEditor({
                 value={member.defaultPortraitId ?? ""}
                 onChange={(e) => {
                   setExplicitNone(e.target.value ? undefined : member.id);
-                  update({ defaultPortraitId: e.target.value || undefined });
+                  update({
+                    defaultPortraitId: e.target.value || undefined,
+                    portraitOverride: member.character ? true : undefined,
+                  });
                 }}
               >
                 <option value="">None</option>
@@ -556,6 +565,7 @@ export function CastEditor({
           {!cast.length && <p>No cast members yet.</p>}
           {cast.map((m) => {
             const shots = uses(m.id);
+            const latest = characters.find((c) => c.id === m.character?.id);
             return (
               <div key={m.id} className="board-actions">
                 <button
@@ -576,13 +586,27 @@ export function CastEditor({
                       ? ` · Default · ${label(m.defaultPortraitId, m)}`
                       : " · Text only")}
                 </span>
+                {latest && (
+                  <StudioUpdate
+                    board={board}
+                    projectId={projectId}
+                    member={m}
+                    latest={latest}
+                    assets={assets}
+                    edit={edit}
+                  />
+                )}
                 <VoicePreview member={m} endpoint={voiceEndpoint} />
                 {m.voiceReference && (
                   <button
                     type="button"
                     disabled={selecting}
                     onClick={() =>
-                      setMember({ ...m, voiceReference: undefined })
+                      setMember({
+                        ...m,
+                        voiceReference: undefined,
+                        voiceOverride: true,
+                      })
                     }
                   >
                     Remove voice reference for {m.name}

@@ -26,18 +26,33 @@ export async function pinSetting(
       "Setting changed or retired. Choose again from the library.",
     );
   const { images, ...details } = current;
-  const views = await pinImages(projectId, images, "setting");
+  const prior =
+    data.previous === undefined
+      ? undefined
+      : parseFilmSettings(projectId, [data.previous])?.[0];
+  if (prior && prior.setting.id !== current.id)
+    throw new InputError("Choose the same Setting to update.");
+  const id = prior?.id ?? randomUUID();
+  const views = await pinImages(
+    projectId,
+    images,
+    "setting",
+    prior?.setting.views,
+    data.retain,
+  );
   const setting: SettingPin = {
     ...details,
     views,
     viewRevisionId: images.revisionId,
     defaultViewId: views.find((v) => v.studioId === images.defaultId)?.id,
   };
-  const id = randomUUID();
+
   db.prepare(
-    "INSERT INTO film_setting_pins(project_id,id,revision_id,content) VALUES(?,?,?,?)",
+    "INSERT OR IGNORE INTO film_setting_pins(project_id,id,revision_id,content) VALUES(?,?,?,?)",
   ).run(projectId, id, setting.revisionId, JSON.stringify(setting));
-  return { id, setting };
+  return (
+    parseFilmSettings(projectId, [{ id, setting }])?.[0] ?? { id, setting }
+  );
 }
 
 export function parseFilmSettings(
