@@ -1,3 +1,4 @@
+import { submitFirstCut } from "../qualification/first-cut.ts";
 import { expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { test, plan, rider, station, mockDraft } from "./planning-fixture.ts";
@@ -13,14 +14,7 @@ test("a legacy first cut retains the text workflow default without an image perm
   await page.getByLabel("Scenario").fill("A cyclist approaches a station.");
   const permission = page.getByLabel("Allow automatic image generation");
   await expect(permission).not.toBeChecked();
-  await page.route("**/films", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    const data = route.request().postDataJSON();
-    delete data.allowImageGeneration;
-    await route.continue({ postData: JSON.stringify(data) });
-  });
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  await button("Render draft").click();
+  await submitFirstCut(page);
   await expect(button("Render")).toHaveAttribute("aria-current", "step");
   await page.reload();
   await button("Create").click();
@@ -68,24 +62,8 @@ test("first cut respects a deselected setting after restart and generates only t
     if (req.references) catalogs.push(req.references.map((r) => r.name));
     return plan(req);
   };
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  let delayed = false;
-  await page.route("**/films", async (route) => {
-    if (!delayed && route.request().method() === "POST") {
-      delayed = true;
-      await button("Review & export").click();
-    }
-    await route.continue();
-  });
-  await button("Render draft").click();
-  await expect(page.getByLabel("Storyboard status")).toHaveText(
-    "Saved revision 1",
-  );
-  await expect(button("Review & export")).toHaveAttribute(
-    "aria-current",
-    "step",
-  );
-  await button("Render").click();
+  const jobStarted = await submitFirstCut(page);
+  expect(jobStarted.board.allowImageGeneration).toBe(false);
   const job = page.getByLabel("Film job", { exact: true });
   await expect(job).toContainText(/Setting.*Station.*generation is off/);
   expect(studio.generator.submissions).toHaveLength(0);
@@ -94,8 +72,7 @@ test("first cut respects a deselected setting after restart and generates only t
   await button("Create").click();
   await expect(page.getByLabel("Plan with Station")).not.toBeChecked();
   await expect(permission).not.toBeChecked();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  await button("Render draft").click();
+  await submitFirstCut(page);
   await expect(job).toContainText(/Setting.*Station.*generation is off/);
   expect(studio.generator.submissions).toHaveLength(0);
   await button("Create").click();
@@ -103,7 +80,7 @@ test("first cut respects a deselected setting after restart and generates only t
   const { generator } = studio;
   await mockDraft(generator);
   generator.outputOverrides.set(2, generator.outputOverrides.get(4) as Buffer);
-  await button("Render draft").click();
+  await submitFirstCut(page);
   await expect(button("Review cut")).toBeVisible({ timeout: 60000 });
   expect(generator.submissions).toHaveLength(3);
   expect(generator.submissions[0]["5"].inputs.text).toContain(station.details);

@@ -816,7 +816,6 @@ export function Storyboard({
   const disabled = briefDisabled || !assets.ready;
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const [createFormat, setCreateFormat] = useState<HTMLDivElement | null>(null);
-  const [firstCut, setFirstCut] = useState<HTMLDivElement | null>(null);
   const showDetails = correction && !disabled && !proposal;
   const checkSummary =
     proposal && !editing ? (
@@ -1035,7 +1034,6 @@ export function Storyboard({
               createFormat={setCreateFormat}
               profile={board.defaults?.profile ?? ""}
               changeProfile={changePlanningWorkflow}
-              firstCut={setFirstCut}
               scenarioRef={scenarioRef}
               existing={!!board.shots.length}
               stale={stale}
@@ -1601,25 +1599,14 @@ export function Storyboard({
               <FilmStudio
                 board={board}
                 createFormat={createFormat}
-                firstCut={firstCut}
                 automaticImages={
                   assets.ready
                     ? automaticImages(board, assets.images)
                     : undefined
                 }
-                planningImageIds={selectedImageIds(board, assets.images)}
                 onImages={refreshImages}
-                onFirstCut={(next, submitted) => {
-                  if (submitted) {
-                    if (
-                      pendingDraft.current !== submitted &&
-                      pendingDraft.current
-                    )
-                      return;
-                    clearMatchingDraft();
-                    setDirty(false);
-                    navigation.navigateIfUnchanged("Generate");
-                  } else if (disabled || dirty || proposal) return;
+                onFirstCut={(next) => {
+                  if (disabled || dirty || proposal || draft) return;
                   invalidate();
                   setBoard(next);
                   setSaved(next);

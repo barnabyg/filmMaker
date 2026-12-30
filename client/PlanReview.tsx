@@ -46,7 +46,6 @@ export function FilmBrief({
   createFormat,
   manual,
   scenarioRef,
-  firstCut,
   brief,
   change,
   plan,
@@ -66,7 +65,6 @@ export function FilmBrief({
   createFormat: Ref<HTMLDivElement>;
   manual?: () => void;
   scenarioRef: Ref<HTMLTextAreaElement>;
-  firstCut: Ref<HTMLDivElement>;
   brief: Brief;
   change: (next: Brief) => void;
   plan: (guided: boolean) => void;
@@ -87,12 +85,11 @@ export function FilmBrief({
   }, []);
   const planButton = useRef<HTMLButtonElement | null>(null);
   const [guided, setGuided] = useState(false);
-  const [firstCutSelected, setFirstCutSelected] = useState(false);
   const target = resolveRuntime(brief);
-  const makingCut =
-    !existing && !reviewing && firstCutSelected && !target.blocker;
   const planLabel = existing ? "Propose changes" : "Plan shots";
   const operation = guided ? "Plan timed beats" : planLabel;
+  const planDisabled =
+    !imagesReady || (reviewing && !stale) || !brief.scenario.trim();
   const failure = error && (
     <p role="alert">
       <strong>{operation} failed.</strong> {error} Your storyboard is unchanged.
@@ -147,7 +144,6 @@ export function FilmBrief({
           <p>
             Guided target · {target.seconds} s · {target.explanation}
           </p>
-          {target.blocker && <p>{target.blocker}</p>}
         </div>
       </div>
       <div ref={createFormat} />
@@ -158,56 +154,62 @@ export function FilmBrief({
           to discard it.
         </p>
       )}
-      {!existing && !reviewing && (
-        <fieldset className="board-actions">
-          <legend>How far should we go?</legend>
-          <label>
-            <input
-              type="radio"
-              name="destination"
-              checked={!makingCut}
-              onChange={() => setFirstCutSelected(false)}
-            />
-            Show me the storyboard first
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="destination"
-              disabled={!!target.blocker}
-              checked={makingCut}
-              onChange={() => setFirstCutSelected(true)}
-            />
-            Make a first cut <small>(20–60 s)</small>
-          </label>
-        </fieldset>
-      )}
-      {!makingCut && (
-        <>
-          <p>
-            {planFromText
-              ? "Plan shots uses Wan text only · 16 fps default. No video will render."
-              : "Review the proposal before saving. No video will render."}
-          </p>
-          <div className="board-actions">
-            <button
-              type="button"
-              className={reviewing ? undefined : "primary"}
-              disabled={
-                !imagesReady || (reviewing && !stale) || !brief.scenario.trim()
-              }
-              onClick={(e) => {
-                planButton.current = e.currentTarget;
-                setGuided(false);
-                plan(false);
-              }}
-            >
-              {planning && !guided ? "Planning shots…" : planLabel}
-            </button>
-          </div>
-          {!guided && failure}
-        </>
-      )}
+      <fieldset className="planning-choice">
+        <legend>
+          Choose either method to propose an editable storyboard from your
+          scenario. Review it before saving. No video will render.
+        </legend>
+        <button
+          type="button"
+          className={reviewing ? undefined : "primary"}
+          aria-describedby="shots-description"
+          disabled={planDisabled}
+          onClick={(e) => {
+            planButton.current = e.currentTarget;
+            setGuided(false);
+            plan(false);
+          }}
+        >
+          {planning && !guided ? "Planning shots…" : planLabel}
+        </button>
+        <small id="shots-description">
+          Propose shots directly for any positive runtime up to 3,600 seconds.
+          No new images.
+          {planFromText && " Uses Wan text only · 16 fps default."}
+        </small>
+        <button
+          type="button"
+          aria-describedby="beats-description"
+          disabled={planDisabled || !!target.blocker}
+          onClick={(e) => {
+            planButton.current = e.currentTarget;
+            setGuided(true);
+            plan(true);
+          }}
+        >
+          {planning && guided ? "Planning timed beats…" : "Plan timed beats"}
+        </button>
+        <small id="beats-description">
+          {target.blocker ? (
+            <>
+              {target.blocker}{" "}
+              {target.seconds > 0 && target.seconds <= 3600 && (
+                <>
+                  Use <strong>{planLabel}</strong> instead.
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              Fit actions to a target of 20–60 seconds.{" "}
+              {generateImages
+                ? "Can generate missing stills with Wan."
+                : "Enable automatic image generation to create missing stills."}
+            </>
+          )}
+        </small>
+      </fieldset>
+      {failure}
       <details className="planning-options">
         <summary>Planning options</summary>
         <div className="shot-fields">
@@ -238,33 +240,6 @@ export function FilmBrief({
           </label>
         </div>
       </details>
-      {!makingCut && (
-        <div className="board-actions">
-          <button
-            type="button"
-            disabled={
-              !imagesReady ||
-              (reviewing && !stale) ||
-              !brief.scenario.trim() ||
-              !!target.blocker
-            }
-            onClick={(e) => {
-              planButton.current = e.currentTarget;
-              setGuided(true);
-              plan(true);
-            }}
-          >
-            {planning && guided ? "Planning timed beats…" : "Plan timed beats"}
-          </button>
-          <small>
-            {generateImages
-              ? "Can generate missing images with Wan."
-              : "Uses selected images only."}
-          </small>
-        </div>
-      )}
-      {!makingCut && guided && failure}
-      {makingCut && <div ref={firstCut} className="first-cut" />}
     </section>
   );
   return (
