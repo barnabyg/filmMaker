@@ -19,12 +19,12 @@ export function storeMedia(
   return { filename, mediaType, size: bytes.length, sha256 };
 }
 
-export function studioMedia(sha256: string) {
+export function studioMedia(sha256: string, missing?: InputError) {
   const row = db
     .prepare("SELECT media_type,bytes FROM studio_media WHERE sha256=?")
     .get(sha256);
   if (!row || !(row.bytes instanceof Uint8Array))
-    throw new InputError("Studio media unavailable.");
+    throw missing ?? new InputError("Studio media unavailable.");
   return { mediaType: String(row.media_type), bytes: row.bytes };
 }
 export function readMedia(sha256: string) {

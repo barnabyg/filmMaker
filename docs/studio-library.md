@@ -56,6 +56,20 @@ Use **Edit** in Cast to choose a costume, portrait, recording or voice number fo
 - Send the full details with the existing `id` and current `revisionId` to edit. Each save appends an immutable snapshot identified by a fresh UUID. Its parent is the preceding revision of that identity, or null at creation. The snapshot and current pointer commit together. Stale writes fail.
 - `POST /api/characters/{id}/retire` takes the current `revisionId`. Retirement hides the entry from selection and retains all snapshots. Project deletion owns only project data.
 
+## Export a library
+
+From either gallery choose **Export library**. Select the entire collection, Characters only, Settings only or **Choose individual entries**. For a mixed backup, tick Professor Shaw and the station. Check the thumbnails and short IDs to distinguish identical names. Select **Download ZIP**. Allow space for the original files. Before sharing, remember that the archive includes old notes, removed pictures and earlier recordings. Retired entries and films are excluded.
+
+Open `studio-library.zip` with a ZIP viewer. Expect one `manifest.json` and one `media/<sha256>` file per distinct original, including earlier versions. If an original is missing or damaged, the studio identifies the entry and stops before downloading.
+
+### ZIP version 1
+
+Send JSON to `POST /api/studio-export` with `scope` set to `all`, `characters`, `settings` or `selection`. For `selection`, include `ids` as a non-empty array of active entry UUIDs. An invalid or empty selection fails with a JSON error. A successful response is `application/zip`.
+
+The UTF-8 manifest follows [StudioManifest](../shared/studio-archive.ts). Its top level has `version` (number 1) and `entries` (array). Each entry contains its `kind` (`character` or `setting`), `id`, `currentRevisionId` and `revisions`. Every revision is a complete Character or Setting API snapshot including identity, revision ID, parent ID and image collection. Parents precede children. Follow the current pointer to identify the active snapshot. A missing voice recording or an image marked removed retains the history in earlier snapshots.
+
+Resolve each `images.items[].versions[].media` and `voice.recording` to the relative ZIP member `media/<sha256>` using its lowercase SHA-256 hex digest. Check the original byte count against `size`. The `filename` is a display name with directory information stripped. Identical originals share a member regardless of display name or owner.
+
 ## Contract for media, film selection and portable archives
 
 The following conventions govern subsequent media and transfer features.

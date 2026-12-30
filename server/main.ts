@@ -1,3 +1,4 @@
+import { exportLibrary } from "./studio-export.ts";
 import { selectCharacter } from "./character-pin.ts";
 import { pinSetting } from "./film-settings.ts";
 import { voiceHistory } from "./studio-voices.ts";
@@ -175,6 +176,8 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     );
     return;
   }
+  if (req.method === "POST" && url.pathname === "/api/studio-export")
+    return exportLibrary(res, await body(req, 1024 * 1024));
   if (req.method === "POST" && url.pathname === "/api/studio-images/generate")
     return json(res, await generateStudioImage(await body(req)));
   const media = /^\/api\/studio-media\/([a-f0-9]{64})$/.exec(url.pathname);

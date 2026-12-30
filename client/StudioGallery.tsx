@@ -1,3 +1,4 @@
+import { StudioExport } from "./StudioExport.tsx";
 import {
   CharacterVoice,
   voiceChange,
@@ -56,9 +57,16 @@ export function Gallery<T extends Entry>({
   return (
     <>
       <h1>{kind}s</h1>
-      <button type="button" disabled={!items} onClick={() => setEditing("new")}>
-        New {kind}
-      </button>
+      <div className="library-actions">
+        <button
+          type="button"
+          disabled={!items}
+          onClick={() => setEditing("new")}
+        >
+          New {kind}
+        </button>
+        <StudioExport />
+      </div>
       {items?.length === 0 && (
         <p>
           Create a {kind} to reuse in your films. A name is enough to start.
