@@ -1,3 +1,4 @@
+import { studioMedia } from "./studio-media.ts";
 import { characters, retireEntry, saveCharacter } from "./studio-library.ts";
 import { nativePresets, nativeSize } from "../shared/native.ts";
 import { awaitingDecision } from "../shared/film.ts";
@@ -93,10 +94,10 @@ async function body(
 async function serveMedia(
   req: IncomingMessage,
   res: ServerResponse,
-  file: string,
+  file: string | Uint8Array,
   mime = "video/mp4",
 ) {
-  const { size } = await stat(file);
+  const size = typeof file === "string" ? (await stat(file)).size : file.length;
   let start = 0,
     end = size - 1;
   const range = req.headers.range;
@@ -116,10 +117,15 @@ async function serveMedia(
   }
   res.writeHead(range ? 206 : 200, {
     "content-type": mime,
+    "x-content-type-options": "nosniff",
     "accept-ranges": "bytes",
     "content-length": end - start + 1,
     ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
   });
+  if (typeof file !== "string") {
+    res.end(file.subarray(start, end + 1));
+    return;
+  }
   await pipeline(createReadStream(file, { start, end }), res);
 }
 const writes = new Map<string, number>();
@@ -156,6 +162,11 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     );
     return;
   }
+  const media = /^\/api\/studio-media\/([a-f0-9]{64})$/.exec(url.pathname);
+  if (req.method === "GET" && media) {
+    const { mediaType, bytes } = studioMedia(media[1]);
+    return serveMedia(req, res, bytes, mediaType);
+  }
   const retireCharacter = /^\/api\/characters\/([\w-]+)\/retire$/.exec(
     url.pathname,
   );
@@ -165,7 +176,8 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   }
   if (url.pathname === "/api/characters") {
     if (req.method === "GET") return json(res, characters());
-    if (req.method === "POST") return json(res, saveCharacter(await body(req)));
+    if (req.method === "POST")
+      return json(res, saveCharacter(await body(req, 64 * 1024 * 1024)));
   }
   if (
     url.pathname === "/api/configuration" ||
