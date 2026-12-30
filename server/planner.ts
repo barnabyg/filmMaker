@@ -1,4 +1,4 @@
-import { castNameKey } from "../shared/cast.ts";
+import { uniqueCastName } from "../shared/cast.ts";
 import { preferredView } from "../shared/film-settings.ts";
 import { scenarioLines, scenarioLimit } from "../shared/dialogue.ts";
 import {
@@ -1414,13 +1414,7 @@ function portraitLink(
   if (!image || image.generated || image.origin === "setting")
     throw Error("Choose a portrait for a Cast member.");
   const base = (board.library?.[imageId]?.name || image.name).slice(0, 70);
-  let name = base;
-  for (
-    let i = 2;
-    cast.some((m) => castNameKey(m.name) === castNameKey(name));
-    i++
-  )
-    name = `${base} ${i}`;
+  const name = uniqueCastName(cast, base);
   const id = randomUUID();
   cast.push({
     id,

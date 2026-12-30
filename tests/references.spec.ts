@@ -68,6 +68,12 @@ test("retry only the missing setting after the second still fails", async ({
       page.getByRole("button", { name, exact: true });
     await button("Create project").click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await button("Cast").click();
+    await button("New Character").click();
+    await page.getByLabel("Character name").fill("Character   reference.png");
+    await button("Save Character").click();
+    await expect(button("Edit Character   reference.png")).toBeVisible();
+    await button("Close Cast").click();
     await button("Plan from a brief").click();
     await page.getByLabel("Scenario").fill("A rider arrives at the station.");
     await button("Create missing references").click();
@@ -106,6 +112,8 @@ test("retry only the missing setting after the second still fails", async ({
     await expect(page.getByText("References ready for MiniMax H3")).toBeVisible(
       { timeout: 30000 },
     );
+    await button("Cast").click();
+    await expect(button("Edit Character reference.png 2")).toBeVisible();
     expect(generator.submissions).toHaveLength(2);
     for (const graph of generator.submissions)
       expect(graph["107"].inputs).toMatchObject({ width: 640, height: 368 });

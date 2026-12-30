@@ -273,3 +273,9 @@ export function castIssue(cast: CastMember[]) {
       return "Choose a linked portrait as the default.";
   }
 }
+export function uniqueCastName(cast: CastMember[], base: string) {
+  const names = new Set(cast.map((m) => castNameKey(m.name)));
+  let name = base;
+  for (let i = 2; names.has(castNameKey(name)); i++) name = `${base} ${i}`;
+  return name;
+}

@@ -1,3 +1,4 @@
+import { uniqueCastName } from "../shared/cast.ts";
 import { useRef, useState } from "react";
 import {
   h3Profile,
@@ -97,13 +98,7 @@ export function ReferenceCreator({
       const portrait = pair.find((item) => item.role === "Character")?.image;
       const cast = [...(board.cast ?? [])];
       if (portrait && !cast.some((m) => m.portraitIds.includes(portrait.id))) {
-        let name = portrait.name;
-        for (
-          let i = 2;
-          cast.some((m) => m.name.toLowerCase() === name.toLowerCase());
-          i++
-        )
-          name = `${portrait.name} ${i}`;
+        const name = uniqueCastName(cast, portrait.name);
         cast.push({
           id: crypto.randomUUID(),
           name,
