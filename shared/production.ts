@@ -1,4 +1,4 @@
-import { preferredView, shotSetting } from "./film-settings.ts";
+import { preferredView, shotSetting, shotViewId } from "./film-settings.ts";
 import { resolveVoices } from "./voice-reference.ts";
 import { resolveCast } from "./cast.ts";
 import { h3Profile } from "./h3.ts";
@@ -219,8 +219,7 @@ export function effectiveInputs(board: Storyboard, shot: Shot) {
         }))
       : [];
   const place = shotSetting(board.filmSettings, shot);
-  const viewId =
-    shot.viewId === undefined && place ? preferredView(place) : shot.viewId;
+  const viewId = shotViewId(place, shot);
   const view = place?.setting.views.find((v) => v.id === viewId);
   let references: Binding[] =
     shot.inputs?.references ??
@@ -230,10 +229,9 @@ export function effectiveInputs(board: Storyboard, shot: Shot) {
     scene.references ??
     defaults.references ??
     [];
-  if (place && profile === h3Profile.id) {
+  if (view && profile === h3Profile.id) {
     references = references.filter((r) => r.role !== "Setting");
-    if (view)
-      references = [...references, { role: "Setting", imageId: view.id }];
+    references = [...references, { role: "Setting", imageId: view.id }];
   }
   const setting = place
     ? {

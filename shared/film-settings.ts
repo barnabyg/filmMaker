@@ -29,3 +29,11 @@ export function shotSetting(
     settings?.find((s) => s.id === shot.settingId)
   );
 }
+export function shotViewId(
+  place: FilmSetting | undefined,
+  shot: { viewId?: string | null },
+) {
+  return shot.viewId === undefined && place
+    ? preferredView(place)
+    : shot.viewId;
+}

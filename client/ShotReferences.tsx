@@ -1,3 +1,4 @@
+import { shotSetting, shotViewId } from "../shared/film-settings.ts";
 import { voiceLabel, voiceIssue } from "../shared/voice-reference.ts";
 import { h3Profile, pictureLabel } from "../shared/h3.ts";
 import { openingProfile } from "../shared/opening.ts";
@@ -9,10 +10,17 @@ type Role = Binding["role"];
 export function assignmentTitle(role: Role, index: number) {
   return `Choose ${role.toLowerCase()} for shot ${index + 1}`;
 }
-export function assignmentRoles(profile: string, shot: Shot): readonly Role[] {
+export function assignmentRoles(
+  profile: string,
+  shot: Shot,
+  board: Storyboard,
+): readonly Role[] {
   if (shot.continuation) return [];
   if (profile === openingProfile.id) return ["Opening image"];
-  return profile === h3Profile.id && !shot.settingId ? ["Setting"] : [];
+  return profile === h3Profile.id &&
+    !shotViewId(shotSetting(board.filmSettings, shot), shot)
+    ? ["Setting"]
+    : [];
 }
 
 export function ShotReferences({
@@ -53,7 +61,7 @@ export function ShotReferences({
         ? `Opening image · ${name(opening.imageId) ?? "Missing image"}`
         : "Opening image from prompt or library"
       : "Text only";
-  const roles = assignmentRoles(profile, shot);
+  const roles = assignmentRoles(profile, shot, board);
   const order = [
     ...references.map((r) => r.role),
     ...roles.filter((role) => !references.some((r) => r.role === role)),
@@ -140,7 +148,7 @@ export function ShotReferences({
               <small>Change portrait in Visible cast</small>
             </span>
           ) : null;
-        if (role === "Setting" && shot.settingId && id)
+        if (role === "Setting" && !roles.includes(role) && shot.settingId && id)
           return (
             <span key={id} className="shot-reference">
               <img

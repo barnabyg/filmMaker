@@ -51,7 +51,8 @@ export function FilmImages({
   }, []);
 
   const inputs = shot && effectiveInputs(board, shot);
-  const roles = shot && inputs ? assignmentRoles(inputs.profile, shot) : [];
+  const roles =
+    shot && inputs ? assignmentRoles(inputs.profile, shot, board) : [];
   const target = shot ? board.shots.indexOf(shot) : -1;
   const title =
     pickerRole && target >= 0

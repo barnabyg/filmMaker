@@ -427,7 +427,10 @@ export function PlanReview({
   const targets = proposals.flatMap(({ s }, i) =>
     s.locked
       ? []
-      : assignmentRoles(s.profile, s).map((role) => ({ role, index: i })),
+      : assignmentRoles(s.profile, s, proposed).map((role) => ({
+          role,
+          index: i,
+        })),
   );
   const [target, setTarget] = useState(0);
   const choice = targets[target] ?? targets[0];
@@ -734,7 +737,7 @@ export function PlanReview({
                 </dl>
                 {(s.references.length > 0 ||
                   referencesChanged ||
-                  assignmentRoles(s.profile, s).length > 0) && (
+                  assignmentRoles(s.profile, s, proposed).length > 0) && (
                   <div className="review-references">
                     {old &&
                       referencesChanged &&

@@ -1106,3 +1106,72 @@ test("a cutaway uses the selected shot view over film text only and keeps locked
     await stop();
   }
 });
+test("a text-only Setting leaves the H3 Setting input available for a prop", async ({
+  page,
+}, info) => {
+  const { endpoint, images, button, generator, stop } = await setup(
+    page,
+    info,
+    [],
+  );
+  try {
+    const entry = await (
+      await page.request.post(new URL("/api/settings", endpoint).href, {
+        data: { name: "Station", layout: "Two tracks" },
+      })
+    ).json();
+    const pin = await (
+      await page.request.post(`${endpoint}/settings`, { data: entry })
+    ).json();
+    const board = await (
+      await page.request.get(`${endpoint}/storyboard`)
+    ).json();
+    await expect(
+      await page.request.post(`${endpoint}/storyboard`, {
+        data: {
+          ...board,
+          filmSettings: [pin],
+          shots: [
+            {
+              ...blankShot(),
+              profile: "h3-ref2va@1",
+              duration: 5,
+              prompt: "Hold on the brass clock.",
+              settingId: pin.id,
+              viewId: null,
+            },
+          ],
+        },
+      }),
+    ).toBeOK();
+    await page.reload();
+    await button("Storyboard").click();
+    const choose = button("Choose setting for shot 1");
+    await expect(choose).toBeVisible();
+    await choose.click();
+    await button("signal-box.jpg").click();
+    await button("Use as setting").click();
+    await expect(choose).toContainText("signal-box.jpg");
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    await page.reload();
+    generator.outputOverrides.set(1, footage("blue", 5, true));
+    await generateFilm(page);
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 60000 })
+      .toBe(1);
+    const [graph] = generator.submissions;
+    const inputs = graph["136"].inputs;
+    expect(inputs.prompt).toContain("Two tracks");
+    const [node] = inputs["ref_images.ref_image_0"] as string[];
+    expect(
+      generator.inputs
+        .get(String(graph[node].inputs.image))
+        ?.equals(images[2].data),
+    ).toBe(true);
+  } finally {
+    await stop();
+  }
+});

@@ -522,7 +522,12 @@ export async function preparePictures(
           };
         }
         const candidate = outline.places?.find((p) => p.id === beat.settingId);
-        if (picture.role === "Setting" && beat.settingId && !candidate) {
+        if (
+          picture.role === "Setting" &&
+          !picture.stillLife &&
+          beat.settingId &&
+          !candidate
+        ) {
           const place = board.filmSettings?.find(
             (p) => p.id === beat.settingId,
           );
@@ -568,7 +573,7 @@ export async function preparePictures(
           return [];
         }
         check(selected.assetId, picture.role === "Character");
-        if (picture.role === "Setting" && candidate) {
+        if (picture.role === "Setting" && !picture.stillLife && candidate) {
           const image = byId.get(selected.assetId);
           if (image?.generated)
             bindImages.push(() => {
