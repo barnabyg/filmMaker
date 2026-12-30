@@ -1,9 +1,19 @@
 name: Verify
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
-  verify:
+  shard:
+    strategy:
+      fail-fast: true
+      matrix:
+        index: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -14,5 +24,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run verify
+        env:
+          VERIFY_SHARD: ${{ matrix.index }}
+          VERIFY_TOTAL: ${{ strategy.job-total }}
+
+  # Keep the existing required check name for branch protection.
+  verify:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.shard.result }}" = success
