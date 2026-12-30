@@ -244,7 +244,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
         await expect(toggle).toHaveAttribute("aria-expanded", "true");
         const text = long.getByText(/Ready now/);
         expect(await text.innerText()).toContain(
-          `${longDescription}\n\noverall_soundscape:`,
+          `${longDescription}\nrider.png, <Subject 1> in <Picture 1>.\n\noverall_soundscape:`,
         );
         expect((await bounds(text)).width).toBeGreaterThan(
           (await bounds(long)).width * 0.85,

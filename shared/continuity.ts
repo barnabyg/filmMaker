@@ -105,7 +105,8 @@ export function checkContinuity(shots: Shot[]) {
       const text = continuityText(conditions);
       const stale =
         shot.state &&
-        (text !== shot.state.applied || !shot.prompt.includes(text));
+        (text !== shot.state.applied ||
+          !(shot.manualPrompt?.text ?? shot.prompt).includes(text));
       const message =
         issue ||
         (stale

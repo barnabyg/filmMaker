@@ -7,7 +7,7 @@ import {
   type RepairRun,
 } from "../shared/film.ts";
 import { voiceInputs } from "../shared/voice-reference.ts";
-import { takePrompt } from "./production.ts";
+import { automaticPrompt } from "../shared/production.ts";
 import { reviewIntervals } from "./interval-repair.ts";
 import { inspectPicture } from "./visual-review.ts";
 import { reviewAudio } from "./audio-review.ts";
@@ -172,6 +172,7 @@ function retake(
   if (result.status === "omission") {
     if (
       !candidate.pass ||
+      shot.manualPrompt ||
       !shot.action.trim() ||
       take.prompt.includes(shot.action)
     )
@@ -181,7 +182,7 @@ function retake(
       /(?=\n\noverall_soundscape:)|$/,
       () => ` ${shot.action}`,
     );
-    const prompt = takePrompt(shot.prompt, take);
+    const prompt = automaticPrompt(shot.prompt, take);
     if (prompt.length > 12000)
       throw Error("Corrected prompt exceeds 12000 characters.");
     return {

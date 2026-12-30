@@ -11,6 +11,7 @@ import { footage, numberedTake } from "./footage.ts";
 import { playFilm } from "./cyclist.ts";
 
 type Request = {
+  filmSettings?: { settingId: string }[];
   references?: { id: string; assetId: string }[];
   cast?: { id: string; portraitIds: string[] }[];
   stage: string;
@@ -316,6 +317,192 @@ test("Plan shots builds H3 speech for the classroom from the exact scenario line
   }
 });
 
+test("Plan shots links recorded library speakers when the planner omits Cast IDs", async ({
+  page,
+  studio,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const origin = new URL(page.url()).origin;
+  const people = ["Alice", "Bob"];
+  const samples = [recording("wav"), recording("wav", 1, 660)];
+  for (const [i, name] of people.entries()) {
+    const filename = `${name.toLowerCase()}.png`;
+    await expect(
+      await page.request.post(`${origin}/api/characters`, {
+        data: {
+          name,
+          voiceChange: {
+            filename: `${name}.wav`,
+            base64: samples[i].buffer.toString("base64"),
+          },
+          images: {
+            defaultId: name,
+            items: [
+              {
+                id: name,
+                description: name,
+                removed: false,
+                upload: {
+                  filename,
+                  src: `data:image/png;base64,${(await readFile(`examples/cast/${filename}`)).toString("base64")}`,
+                },
+              },
+            ],
+          },
+        },
+      }),
+    ).toBeOK();
+  }
+  await expect(
+    await page.request.post(`${origin}/api/settings`, {
+      data: { name: "Station" },
+    }),
+  ).toBeOK();
+  await button("Create").click();
+  const dialog = page.getByRole("dialog");
+  await button("Choose characters").click();
+  for (const name of people)
+    await dialog.getByRole("button", { name: new RegExp(name) }).click();
+  await button("Add 2 characters").click();
+  await button("Choose settings").click();
+  await dialog.getByRole("button", { name: /Station/ }).click();
+  await button("Add 1 setting").click();
+  await expect(dialog).toBeHidden();
+  await page
+    .getByLabel("Scenario")
+    .fill(
+      'Alice and Bob meet at the station.\n[Bob]: "Ready?"\n[Alice]: "Yes."',
+    );
+  studio.reply = (request) => {
+    const shot = propose({
+      ...request,
+      stage: "shots",
+      beats: [
+        { action: "meet at the station", profile: "h3-ref2va@1", duration: 5 },
+      ],
+    }).shots?.[0];
+    return {
+      shots: [
+        {
+          ...shot,
+          subjects: "Alice and Bob",
+          settingId: request.filmSettings?.[0].settingId,
+          cast: request.cast?.map((m) => ({ memberId: m.id })),
+          prompt: {
+            style: "Realism",
+            soundscape: "Footsteps",
+            music: "None",
+            summary: "Two people meet.",
+            description: "<Subject 1> and <Subject 2> meet at the station.",
+            references: request.cast?.map((m, i) => ({
+              imageId: request.references?.find(
+                (r) => r.assetId === m.portraitIds[0],
+              )?.id,
+              role: "Character",
+              description: people[i],
+              retention: "fully_preserved",
+              preserve: "Keep facial features.",
+            })),
+          },
+        },
+      ],
+      deliveries: ["Bob", "Alice"].map((speaker, i) => ({
+        ...deliveries[i],
+        shot: 1,
+        speaker,
+        memberId: null,
+      })),
+    };
+  };
+  await expect(button("Plan shots")).toBeEnabled();
+  await button("Plan shots").click();
+  await expect(button("Use this plan")).toBeVisible();
+  await page.getByRole("button", { name: /Shot 1 render prompt/ }).click();
+  const prompt = await page
+    .getByRole("region", { name: "Proposed prompt" })
+    .locator(".prompt-text")
+    .innerText();
+  expect(prompt).toMatch(
+    /subject_definitions:.*<Audio 1>.*<Audio 2>.*summary: \[reference generation \+ audio reference\].*retention_analysis:.*<Audio 1>: reference.*<Audio 2>: reference/s,
+  );
+  await button("Use this plan").click();
+  await expect(page.getByText(/Bob · S1 · <Audio 1> · Bob.wav/)).toBeVisible();
+  await expect(
+    page.getByText(/Alice · S2 · <Audio 2> · Alice.wav/),
+  ).toBeVisible();
+  const editor = page.getByLabel("Render prompt", { exact: true });
+  await expect(editor).toHaveValue(prompt);
+  await button("Expand editor for shot 1").click();
+  const manual = prompt
+    .replace("Two people meet.", "Two people meet in soft light.")
+    .replace("retain only the vocal timbre", "keep the quiet vocal timbre");
+  expect(manual).not.toBe(prompt);
+  await editor.fill(manual);
+  await button("Close editor").click();
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 2",
+  );
+  await page.reload();
+  await button("Storyboard").click();
+  await expect(editor).toHaveValue(manual);
+  await expect(page.getByText(/References changed/)).toHaveCount(0);
+  const { generator } = studio;
+  generator.outputOverrides.set(1, footage("blue", 5, true));
+  await generateFilm(page);
+  await expect
+    .poll(() => generator.submissions.length, { timeout: 60000 })
+    .toBe(1);
+  const graph = generator.submissions[0];
+  const inputs = graph["136"].inputs;
+  expect(inputs.prompt).toBe(manual);
+  for (const [i, sample] of samples.reverse().entries()) {
+    const [node] = inputs[`ref_audios.ref_audio_${i}`] as string[];
+    expect(
+      generator.inputs
+        .get(String(graph[node].inputs.audio))
+        ?.equals(sample.buffer),
+    ).toBe(true);
+    expect(inputs.prompt).toContain(
+      `<Audio ${i + 1}> is the voice-timbre reference for <Subject ${2 - i}> (S${i + 1})`,
+    );
+  }
+  await expect(page.getByLabel("Film job")).toContainText(/ready/i, {
+    timeout: 60000,
+  });
+  await button("Storyboard").click();
+  // The same two cast members and wording can now point to different pictures.
+  await button("Reverse input order").click();
+  await expect(page.getByText(/References changed\. Review/)).toBeVisible();
+  await expect(editor).toHaveValue(manual);
+  await button("Reverse input order").click();
+  await expect(page.getByText(/References changed\. Review/)).toHaveCount(0);
+  await page.getByLabel("Speaker · Ready?").selectOption("");
+  await expect(page.getByText(/References changed\. Review/)).toBeVisible();
+  await expect(editor).toHaveValue(manual);
+  await button("Render").click();
+  await expect(page.getByText(/References changed for shot 1/)).toBeVisible();
+  await button("Storyboard").click();
+  await page.getByText("Compare automatic prompt").click();
+  await expect(page.locator(".prompt-mode .prompt-text")).not.toContainText(
+    "<Audio 2>",
+  );
+  await button("Keep my prompt").click();
+  await expect(page.getByText(/References changed\. Review/)).toHaveCount(0);
+  await expect(editor).toHaveValue(manual);
+  await button("Reset to automatic").click();
+  await expect(editor).not.toHaveValue(/<Audio 2>|quiet vocal timbre/);
+  await expect(editor).toHaveValue(/<Audio 1>.*\(S2\)/s);
+  await button("Save storyboard").click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 3",
+  );
+  await page.reload();
+  await button("Storyboard").click();
+  await expect(editor).not.toHaveValue(/<Audio 2>|quiet vocal timbre/);
+  await expect(button("Reset to automatic")).toHaveCount(0);
+});
 test("Plan shots keeps H3 picture numbers separate from classroom speakers", async ({
   page,
   studio,

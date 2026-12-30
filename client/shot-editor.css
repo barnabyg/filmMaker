@@ -135,9 +135,26 @@
   grid-template-columns: minmax(0, 1fr);
   width: min(64rem, 94vw);
   height: 90dvh;
-  grid-template-rows: minmax(8rem, 1fr) auto;
+  grid-template-rows: minmax(8rem, 1fr) auto auto;
   padding: clamp(12px, 2vw, 24px);
   gap: 16px;
+}
+.prompt-mode {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.prompt-mode strong {
+  color: #ffcb85;
+}
+.prompt-mode details {
+  width: 100%;
+}
+.prompt-mode .prompt-text {
+  max-height: 24vh;
+  overflow: auto;
 }
 .prompt-dialog label {
   grid-template-rows: auto minmax(0, 1fr);

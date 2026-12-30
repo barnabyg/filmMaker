@@ -1530,10 +1530,11 @@ export function Storyboard({
                     <PromptEditor
                       ref={promptRef}
                       number={index + 1}
-                      prompt={shot.prompt}
-                      update={(prompt) =>
+                      shot={shot}
+                      inputs={resolved}
+                      update={(changes) =>
                         updateShot({
-                          prompt,
+                          ...changes,
                           ...(shot.state && {
                             state: { ...shot.state, preserve: true },
                           }),

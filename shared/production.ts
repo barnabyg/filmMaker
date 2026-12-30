@@ -1,6 +1,6 @@
 import { preferredView, shotSetting, shotViewId } from "./film-settings.ts";
-import { resolveVoices } from "./voice-reference.ts";
-import { resolveCast } from "./cast.ts";
+import { resolveVoices, voiceInputs, voicePrompt } from "./voice-reference.ts";
+import { resolveCast, castPrompt } from "./cast.ts";
 import { h3Profile } from "./h3.ts";
 import {
   h3Size,
@@ -15,7 +15,7 @@ import type {
   Storyboard,
 } from "./storyboard.ts";
 import { openingProfile, type ImageAsset, type TakeLora } from "./opening.ts";
-import { textProfile } from "./types.ts";
+import { textProfile, type Take } from "./types.ts";
 export const maxReferenceDetails = 12000;
 export const maxTriggerLength = 2000;
 export const filmImageCategories = [
@@ -202,6 +202,50 @@ export function withWanDurations(board: Storyboard): Storyboard {
         : shot,
     ),
   };
+}
+
+export function automaticPrompt(
+  prompt: string,
+  { cast, voices, setting }: Pick<Take, "cast" | "voices" | "setting">,
+) {
+  if (setting?.description) {
+    const sound = prompt.indexOf("\n\noverall_soundscape:");
+    const end = sound < 0 ? prompt.length : sound;
+    prompt =
+      prompt.slice(0, end) +
+      "\nSetting · " +
+      setting.description +
+      "." +
+      prompt.slice(end);
+  }
+  return voicePrompt(castPrompt(prompt, cast), voices, cast);
+}
+
+type ShotInputs = ReturnType<typeof effectiveInputs>;
+
+export function takePrompt(shot: Shot, inputs: ShotInputs) {
+  if (inputs.profile === h3Profile.id && shot.manualPrompt)
+    return shot.manualPrompt.text;
+  return automaticPrompt(shot.prompt, inputs);
+}
+
+// Replacing media can leave the generated wording and slot numbers identical.
+export function promptSource(shot: Shot, inputs: ShotInputs) {
+  return JSON.stringify([
+    automaticPrompt(shot.prompt, inputs),
+    inputs.references.map(({ role, imageId }) => [role, imageId]),
+    voiceInputs(inputs.voices),
+    inputs.cast?.map(({ memberId, picture }) => [memberId, picture]),
+    inputs.setting?.id,
+  ]);
+}
+
+export function promptNeedsReview(shot: Shot, inputs: ShotInputs) {
+  return (
+    inputs.profile === h3Profile.id &&
+    !!shot.manualPrompt &&
+    shot.manualPrompt.source !== promptSource(shot, inputs)
+  );
 }
 
 export function effectiveInputs(board: Storyboard, shot: Shot) {
