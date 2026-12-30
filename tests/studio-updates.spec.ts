@@ -460,3 +460,99 @@ test("a lock and library updates in a single save preserve the original shot", a
     await studio.stop();
   }
 });
+test("queued shots and retries submit pinned originals after library replacements", async ({
+  page,
+}, info) => {
+  const generator = await startGenerator(
+    info.outputPath("backend"),
+    false,
+    true,
+  );
+  const studio = await startStudio(info.outputPath("library"), generator.url);
+  const post = async (path: string, data: unknown) => {
+    const res = await page.request.post(`${studio.url}/api/${path}`, { data });
+    await expect(res).toBeOK();
+    return res.json();
+  };
+  const upload = (filename: string) => ({
+    filename,
+    src:
+      "data:image/png;base64," +
+      readFileSync(`examples/cast/${filename}`).toString("base64"),
+  });
+  const images = (filename: string) => ({
+    defaultId: "one",
+    items: [
+      {
+        id: "one",
+        description: filename,
+        removed: false,
+        upload: upload(filename),
+      },
+    ],
+  });
+  const voice = (hz: number) => ({
+    filename: "voice.wav",
+    base64: recording("wav", 1, hz).buffer.toString("base64"),
+  });
+  try {
+    const original = voice(440);
+    const shaw = await post("characters", {
+      name: "Shaw",
+      images: images("alice.png"),
+      voiceChange: original,
+    });
+    const station = await post("settings", {
+      name: "Station",
+      images: images("wide.png"),
+    });
+    const { id } = await post("projects", { name: "Arrival" });
+    const member = await post(`projects/${id}/cast`, shaw);
+    const place = await post(`projects/${id}/settings`, station);
+    const board = stationFilm(member, place, true);
+    board.shots.reverse();
+    board.shots[0].locked = false;
+    await post(`projects/${id}/storyboard`, board);
+    const clip = footage("blue", 5, true);
+    generator.outputOverrides.set(1, clip);
+    generator.outputOverrides.set(2, Buffer.from("invalid footage"));
+    generator.outputOverrides.set(3, clip);
+    await page.goto(`${studio.url}/?project=${id}`);
+    await generateFilm(page);
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 60000 })
+      .toBe(1);
+    shaw.images.items[0].upload = upload("bob.png");
+    station.images.items[0].upload = upload("alice-right.png");
+    await post("characters", { ...shaw, voiceChange: voice(880) });
+    await post("settings", station);
+    generator.release();
+    const retry = page.getByRole("button", { name: "Retry film", exact: true });
+    await expect(retry).toBeEnabled({ timeout: 60000 });
+    await retry.click();
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 60000 })
+      .toBe(3);
+    for (const graph of generator.submissions.slice(1)) {
+      const inputs = graph["136"].inputs;
+      for (const [i, filename] of ["alice.png", "wide.png"].entries()) {
+        const [node] = inputs[`ref_images.ref_image_${i}`] as string[];
+        expect(
+          generator.inputs
+            .get(String(graph[node].inputs.image))
+            ?.equals(readFileSync(`examples/cast/${filename}`)),
+        ).toBe(true);
+      }
+      const [node] = inputs["ref_audios.ref_audio_0"] as string[];
+      expect(
+        generator.inputs
+          .get(String(graph[node].inputs.audio))
+          ?.toString("base64") === original.base64,
+      ).toBe(true);
+    }
+  } finally {
+    generator.release();
+    await studio.stop();
+    await generator.stop();
+  }
+});
