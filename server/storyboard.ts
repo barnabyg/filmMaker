@@ -14,7 +14,11 @@ import {
 import { InputError } from "./http.ts";
 import { checkContinuity } from "../shared/continuity.ts";
 import { parseSettings, dictionary, parseCard } from "./production.ts";
-import { effectiveInputs, withWanDurations } from "../shared/production.ts";
+import {
+  effectiveInputs,
+  imageAssignments,
+  withWanDurations,
+} from "../shared/production.ts";
 import { db } from "./store.ts";
 import {
   views,
@@ -268,7 +272,7 @@ export function parseShot(value: unknown): Shot {
     locked: s.locked,
   };
 }
-function parsePlanningImages(value: unknown) {
+export function parseImageIds(value: unknown) {
   if (value === undefined) return;
   if (
     !Array.isArray(value) ||
@@ -456,12 +460,23 @@ export function parseBoard(
         }) ?? {}
       );
     }),
-    planningImageIds: parsePlanningImages(data.planningImageIds),
+    planningImageIds: parseImageIds(data.planningImageIds),
+    removedImageIds: parseImageIds(data.removedImageIds),
     allowImageGeneration: data.allowImageGeneration,
     library: dictionary(data.library, parseCard),
     cast,
     shots,
   };
+  if (board.removedImageIds?.length) {
+    const assigned = imageAssignments(board);
+    const planning = new Set(board.planningImageIds);
+    if (
+      board.removedImageIds.some((id) => assigned.has(id) || planning.has(id))
+    )
+      throw new StoryboardError(
+        "Unlink removed references from shots, defaults, Cast and planning first.",
+      );
+  }
   return withWanDurations(board);
 }
 function lockedCast(board: Storyboard, shot: Shot) {

@@ -455,6 +455,16 @@ export function CastEditor({
                       : " · Text only")}
                 </span>
                 <VoicePreview member={m} endpoint={voiceEndpoint} />
+                {m.voiceReference && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMember({ ...m, voiceReference: undefined })
+                    }
+                  >
+                    Remove voice reference for {m.name}
+                  </button>
+                )}
                 {shots.length > 0 && (
                   <small>{shots.join(", ")} · Remove assignments first.</small>
                 )}

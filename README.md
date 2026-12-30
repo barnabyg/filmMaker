@@ -12,6 +12,8 @@ On the configured Windows PC, double-click **run.bat** in the project folder. It
 
 ## Build a Cast
 
+To undo a mistaken import, choose **Choose images** on the brief or **Open library** on the storyboard, select the image and choose **Remove image from library**. Unlink or replace any assignments first. For audio, open **Cast**, choose **Remove voice reference** beside the member and select **Apply changes**. Choose **Save storyboard** to keep either change. Removal leaves the original files and stored media for earlier takes intact.
+
 If two images share a name, use the short hash beside each name to match a portrait across References, Cast and the storyboard. Linking an existing line to a person keeps the planned voice number and prompt. See the [Studio Cast walkthrough](docs/cast-review.md) for the keyboard path and controlled input checks.
 
 Try [The key](examples/cast/README.md) with two portraits and a shared opening image. In a new guided plan, changing a Cast portrait updates the matching H3 Character input automatically.

@@ -45,12 +45,47 @@ export function generatedCard({
   };
 }
 export const inputRoles = ["Opening image", "Character", "Setting"] as const;
+export function imageAssignments(board: Storyboard) {
+  const assignments = new Map<string, string>();
+  function record(settings: ProductionSettings | undefined, source: string) {
+    for (const binding of settings?.references ?? [])
+      assignments.set(binding.imageId, source);
+  }
+  record(board.defaults, "project defaults");
+  for (const [scene, settings] of Object.entries(board.scenes ?? {}))
+    record(settings, `scene ${scene}`);
+  board.shots.forEach((shot, index) => {
+    const source = `shot ${index + 1}`;
+    record(shot.inputs, source);
+    if (shot.openingImageId) assignments.set(shot.openingImageId, source);
+  });
+  for (const member of board.cast ?? []) {
+    for (const id of member.portraitIds)
+      assignments.set(id, `Cast (${member.name})`);
+  }
+  return assignments;
+}
+
+// Keep the source assets available to historical takes and film revisions.
+export function libraryImages(
+  board: Pick<Storyboard, "removedImageIds">,
+  images: ImageAsset[],
+) {
+  if (!board.removedImageIds?.length) return images;
+  const removed = new Set(board.removedImageIds);
+  return images.filter((image) => !removed.has(image.id));
+}
+
 // Projects saved before planning selection made the entire library available.
 export function selectedImageIds(board: Storyboard, images: ImageAsset[]) {
-  return board.planningImageIds ?? images.map((image) => image.id);
+  return (
+    board.planningImageIds ??
+    libraryImages(board, images).map((image) => image.id)
+  );
 }
 
 export function planningImages(board: Storyboard, images: ImageAsset[]) {
+  images = libraryImages(board, images);
   if (!board.planningImageIds) return images;
   const selected = new Set(board.planningImageIds);
   return images.filter((image) => selected.has(image.id));
@@ -60,7 +95,9 @@ export function automaticImages(board: Storyboard, images: ImageAsset[]) {
   return (
     board.allowImageGeneration ??
     (board.defaults?.profile !== textProfile.id &&
-      images.every((image) => image.generated || image.generatedForTake))
+      libraryImages(board, images).every(
+        (image) => image.generated || image.generatedForTake,
+      ))
   );
 }
 

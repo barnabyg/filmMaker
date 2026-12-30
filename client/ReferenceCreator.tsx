@@ -77,6 +77,7 @@ export function ReferenceCreator({
         `${endpoint}/references`,
         {
           quality,
+          removedImageIds: board.removedImageIds,
           ...Object.fromEntries(missing.map((role) => [role, prompts[role]])),
         },
       );

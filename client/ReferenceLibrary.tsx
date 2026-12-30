@@ -10,6 +10,7 @@ import type { Storyboard, Shot } from "../shared/storyboard.ts";
 import {
   categories,
   generatedCard,
+  imageAssignments,
   maxReferenceDetails,
   effectiveInputs,
   selectedImageIds,
@@ -105,6 +106,27 @@ export function ReferenceLibrary({
   const usage = referenceUsage(board);
   const label = referenceLabels(board, assets.images);
   const uses = usage.get(selected) ?? [];
+  const assigned = imageAssignments(board).get(selected);
+  function removeImage() {
+    if (
+      !asset ||
+      assigned ||
+      !window.confirm(
+        `Remove “${label(selected)}” from the reference library and planning? Existing takes keep their media. Save the storyboard to keep this change.`,
+      )
+    )
+      return;
+    const library = { ...board.library };
+    delete library[selected];
+    edit({
+      ...board,
+      library,
+      planningImageIds: board.planningImageIds?.filter((id) => id !== selected),
+      removedImageIds: [...(board.removedImageIds ?? []), selected],
+    });
+    select(assets.images.find((image) => image.id !== selected)?.id ?? "");
+    closeButton.current?.focus();
+  }
   const affected = [...new Set(uses.map(({ index }) => index))];
   return (
     <dialog
@@ -286,6 +308,22 @@ export function ReferenceLibrary({
             <button type="button" onClick={() => createMember(selected)}>
               Create cast member
             </button>
+          )}
+          {!proposed && !pickerRole && (
+            <>
+              <button
+                type="button"
+                disabled={!!assigned || imports.uploading}
+                onClick={removeImage}
+              >
+                Remove image from library
+              </button>
+              {assigned && (
+                <small>
+                  Unlink or replace this image in {assigned} before removing it.
+                </small>
+              )}
+            </>
           )}
           <SceneChanges
             card={card}

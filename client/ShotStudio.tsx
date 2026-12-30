@@ -36,18 +36,23 @@ export function ShotStudio({
     workflowId = workflowOverride || projectWorkflow || textProfile.id,
     [preset, setPreset] = useState<NativePreset>("default"),
     [h3Length, setH3Length] = useState(10),
-    [pictures, setPictures] = useState<PictureSlot[]>([
+    [slots, setPictures] = useState<PictureSlot[]>([
       { role: "Character", label: "Character", imageId: "" },
       { role: "Character", label: "Second character", imageId: "" },
       { role: "Setting", label: "Setting", imageId: "" },
     ]),
-    [openingId, setOpeningId] = useState(""),
+    [openingSelection, setOpeningId] = useState(""),
     [uploadingOpening, setUploadingOpening] = useState(false),
     [strength, setStrength] = useState<number | null>(1),
     [selected, setSelected] = useState(""),
     [error, setError] = useState(""),
     [submitting, setSubmitting] = useState(false);
   const endpoint = `/api/projects/${project.id}/takes`;
+  const available = new Set(assets.images.map((image) => image.id));
+  const openingId = available.has(openingSelection) ? openingSelection : "";
+  const pictures = slots.map((slot) =>
+    available.has(slot.imageId) ? slot : { ...slot, imageId: "" },
+  );
   const take = takes.find((t) => t.id === selected) ?? takes[0],
     opening = workflowId === openingProfile.id,
     h3 = workflowId === h3Profile.id,
