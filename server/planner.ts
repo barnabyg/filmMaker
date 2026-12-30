@@ -1214,6 +1214,12 @@ async function requestPlan(
     } catch (error) {
       if (!(error instanceof ReplyLimitError) || concise) throw error;
       concise = true;
+      // Propose changes needs room for the entire replacement sequence.
+      // Keep the editable shot fields and bindings, but don't resend the
+      // compiled H3 render text on the local retry. These are request copies.
+      if (provider === "local" && !expansion)
+        for (const shot of context.shots)
+          if (shot.profile === h3Profile.id) shot.prompt = "";
       // A full invalid proposal in the repair prompt can crowd out its replacement.
       if (repair) repair.previous = undefined;
       continue;
