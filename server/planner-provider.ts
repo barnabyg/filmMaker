@@ -1,5 +1,5 @@
 import { request } from "node:http";
-import { text } from "node:stream/consumers";
+import { Readable } from "node:stream";
 import type {
   PlannerConfiguration,
   PlannerProvider,
@@ -179,14 +179,66 @@ export function localCompletion(url: URL, body: string): Promise<Response> {
         signal: AbortSignal.timeout(30 * 60 * 1000),
       },
       (res) => {
-        text(res)
-          .then((content) =>
-            resolve(new Response(content || null, { status: res.statusCode })),
-          )
-          .catch(reject);
+        const status = res.statusCode ?? 500;
+        if (status !== 200) {
+          res.resume();
+          resolve(new Response(null, { status }));
+          return;
+        }
+        resolve(
+          new Response(Readable.toWeb(res) as ReadableStream<Uint8Array>, {
+            headers: {
+              "content-type": res.headers["content-type"] ?? "application/json",
+            },
+          }),
+        );
       },
     );
     req.on("error", reject);
     req.end(body);
   });
+}
+
+// Chat completions send one JSON delta per SSE data line. Keep draft
+// content on the server and publish only a throttled character count.
+export async function readPlannerStream(
+  response: Response,
+  onText?: (count: number) => void,
+) {
+  let pending = "";
+  let content = "";
+  let finish: string | undefined;
+  let nextUpdate = 0;
+  const interrupted =
+    "The planner stopped sending its reply. Try planning again.";
+  if (!response.body) throw new InputError(interrupted);
+  try {
+    for await (const chunk of response.body.pipeThrough(
+      new TextDecoderStream(),
+    )) {
+      const lines = (pending + chunk).split("\n");
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (data === "[DONE]")
+          return { choices: [{ finish_reason: finish, message: { content } }] };
+        const event = JSON.parse(data);
+        if (event.error) throw new InputError(interrupted);
+        const choice = event.choices?.[0];
+        finish = choice?.finish_reason ?? finish;
+        const delta = choice?.delta?.content;
+        if (typeof delta !== "string" || !delta) continue;
+        content += delta;
+        if (Date.now() >= nextUpdate) {
+          onText?.(content.length);
+          nextUpdate = Date.now() + 500;
+        }
+      }
+    }
+  } catch {
+    throw new InputError(interrupted);
+  }
+  if (!finish) throw new InputError(interrupted);
+  return { choices: [{ finish_reason: finish, message: { content } }] };
 }

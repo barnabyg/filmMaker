@@ -486,14 +486,18 @@ test("switch planners across restarts without sharing credentials or falling bac
           value: JSON.parse(data).messages?.length === 2 ? promptTokens : 0,
         }),
       );
-    await planned;
     replyLimit = JSON.parse(data).max_tokens;
-    if (truncated)
-      return res.end(
-        JSON.stringify({
-          choices: [{ finish_reason: "length", message: { content: "{" } }],
-        }),
+    if (!JSON.parse(data).stream) return res.writeHead(400).end();
+    res.setHeader("Content-Type", "text/event-stream");
+    function send(content: string, finish_reason: string | null = null) {
+      res.write(
+        `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason }] })}\n\n`,
       );
+    }
+    if (truncated) {
+      send("{", "length");
+      return res.end("data: [DONE]\n\n");
+    }
     const content = JSON.stringify({
       shots: [
         {
@@ -506,17 +510,10 @@ test("switch planners across restarts without sharing credentials or falling bac
         },
       ],
     });
-    res.end(
-      JSON.stringify({
-        choices: [
-          {
-            message: {
-              content: `<think></think>\n\`\`\`json\n${content}\n\`\`\``,
-            },
-          },
-        ],
-      }),
-    );
+    send("<think></think>\n```json\n");
+    await planned;
+    send(`${content}\n\`\`\``, "stop");
+    res.end("data: [DONE]\n\n");
   });
   local.listen(0, "127.0.0.1");
   await once(local, "listening");
@@ -566,6 +563,10 @@ test("switch planners across restarts without sharing credentials or falling bac
     await plan.click();
     await expect(header).toContainText("Planning shots");
     await expect(header).toContainText("Qwen4-35B");
+    const progress = page.locator("#shots-description");
+    await expect(progress).toContainText("Drafting shots");
+    await expect(progress).toContainText("24 characters received");
+    await expect(progress).toContainText("No update for", { timeout: 20000 });
     release();
     await expect(
       page.getByRole("region", { name: "Proposed changes" }),
@@ -599,6 +600,7 @@ test("switch planners across restarts without sharing credentials or falling bac
     truncated = true;
     await plan.click();
     await expect(page.getByText(/reached the reply limit/)).toBeVisible();
+    await expect(progress).toContainText("Propose shots directly");
     promptTokens = 8200;
     await plan.click();
     await expect(page.getByText(/8192-token context/)).toBeVisible();

@@ -11,7 +11,7 @@ import { useProjectTakes } from "./useProjectTakes.ts";
 import { useProjectImages } from "./ImagePicker.tsx";
 import { ShotStudio } from "./ShotStudio.tsx";
 import { Storyboard } from "./Storyboard.tsx";
-import { StudioStatus } from "./StudioStatus.tsx";
+import { ActivityProvider, StudioStatus } from "./StudioStatus.tsx";
 import { useStages } from "./Stages.tsx";
 function App() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]),
@@ -191,4 +191,9 @@ function App() {
   );
 }
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<App />);
+if (root)
+  createRoot(root).render(
+    <ActivityProvider>
+      <App />
+    </ActivityProvider>,
+  );

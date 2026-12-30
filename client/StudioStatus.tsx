@@ -1,9 +1,16 @@
-import { useEffect, useState } from "react";
+import {
+  createContext,
+  useContext,
+  type ReactNode,
+  useEffect,
+  useState,
+} from "react";
 import type {
   GpuActivity,
   StudioActivity,
   PlannerConfiguration,
 } from "../shared/configuration.ts";
+import { elapsed } from "./FilmJob.tsx";
 import { api } from "./api.ts";
 
 function selection(config: PlannerConfiguration) {
@@ -73,15 +80,11 @@ const messages = {
   unloading: "Unloading Qwen4",
 };
 
-export function StudioStatus({
-  job,
-  operation,
-  onJob,
-}: {
-  job: string;
-  operation: string;
-  onJob: () => void;
-}) {
+const Activity = createContext<{ state?: StudioActivity; offline: boolean }>({
+  offline: false,
+});
+
+export function ActivityProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<StudioActivity>();
   const [offline, setOffline] = useState(false);
   useEffect(() => {
@@ -96,6 +99,53 @@ export function StudioStatus({
     };
     return () => events.close();
   }, []);
+  return (
+    <Activity.Provider value={{ state, offline }}>{children}</Activity.Provider>
+  );
+}
+
+export function PlanningStatus({
+  request,
+}: {
+  request: { id: string; started: number };
+}) {
+  const { state, offline } = useContext(Activity);
+  const plan = state?.tasks.find((task) => task.plan?.id === request.id)?.plan;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const phase = state?.handoff.phase;
+  const stage = offline
+    ? "Progress unavailable · Reconnecting…"
+    : (plan?.stage ??
+      (phase && phase !== "idle" ? messages[phase] : "Preparing planner"));
+  const quiet = Math.floor((now - (plan?.updated ?? request.started)) / 1000);
+  return (
+    <span className="planning-status">
+      <strong role="status">{stage}</strong>
+      <span> · {elapsed(now - request.started)} elapsed</span>
+      {!!plan?.characters && (
+        <span> · {plan.characters.toLocaleString()} characters received</span>
+      )}
+      {!offline && quiet >= 5 && (
+        <span> · No update for {elapsed(quiet * 1000)}</span>
+      )}
+    </span>
+  );
+}
+
+export function StudioStatus({
+  job,
+  operation,
+  onJob,
+}: {
+  job: string;
+  operation: string;
+  onJob: () => void;
+}) {
+  const { state, offline } = useContext(Activity);
   const phase = state?.handoff.phase ?? "idle";
   const tasks = state?.tasks ?? [];
   const pending = !state

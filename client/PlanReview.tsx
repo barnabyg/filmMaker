@@ -1,3 +1,4 @@
+import { PlanningStatus } from "./StudioStatus.tsx";
 import { castIssue } from "../shared/cast.ts";
 import { ShotCast, ShotSetting } from "./ShotCast.tsx";
 import { cue, scenarioLines, scenarioLimit } from "../shared/dialogue.ts";
@@ -51,6 +52,7 @@ export function FilmBrief({
   change,
   plan,
   planning,
+  request,
   reviewing,
   existing,
   stale,
@@ -71,6 +73,7 @@ export function FilmBrief({
   change: (next: Brief) => void;
   plan: (guided: boolean) => void;
   planning: boolean;
+  request?: { id: string; started: number };
   reviewing: boolean;
   existing: boolean;
   stale: boolean;
@@ -171,9 +174,15 @@ export function FilmBrief({
               {planning && !guided ? "Planning shots…" : planLabel}
             </button>
             <small id="shots-description">
-              Propose shots directly for any positive runtime up to 3,600
-              seconds. No new images.
-              {planFromText && " Uses Wan text only · 16 fps default."}
+              {planning && request ? (
+                <PlanningStatus request={request} />
+              ) : (
+                <>
+                  Propose shots directly for any positive runtime up to 3,600
+                  seconds. No new images.
+                  {planFromText && " Uses Wan text only · 16 fps default."}
+                </>
+              )}
             </small>
             <button
               type="button"

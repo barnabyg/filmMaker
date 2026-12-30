@@ -167,6 +167,12 @@
   padding: 0;
   margin-bottom: 10px;
 }
+.planning-status {
+  font-variant-numeric: tabular-nums;
+}
+.planning-choice .planning-status strong {
+  color: #a1efd5;
+}
 .planning-choice small {
   color: #bfd0da;
   line-height: 1.4;
