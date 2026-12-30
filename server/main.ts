@@ -1,3 +1,4 @@
+import { selectCharacter } from "./character-pin.ts";
 import { voiceHistory } from "./studio-voices.ts";
 import { studioMedia } from "./studio-media.ts";
 import {
@@ -279,6 +280,12 @@ async function projectRoute(
   url: URL,
   images: RegExpExecArray | null,
 ) {
+  const cast = /^\/api\/projects\/([\w-]+)\/cast$/.exec(url.pathname);
+  if (cast && req.method === "POST") {
+    if (!projects().some((p) => p.id === cast[1]))
+      return json(res, { error: "Project not found" }, 404);
+    return json(res, await selectCharacter(cast[1], await body(req)), 201);
+  }
   const voices = voicesRoute.exec(url.pathname);
   if (voices) {
     const [, projectId, id] = voices;

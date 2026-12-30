@@ -36,6 +36,14 @@ Upload PNG or JPEG files up to 32 MiB each. Save in stages for large images, sin
 - `POST /api/studio-images/generate` takes `kind` (portrait or view) and `description` and returns an upload object with a filename and base64 data URL in `src`.
 - Omit `images` on save to retain the collection. To edit, return its complete `items` and `defaultId` (null to clear). Each item has an `id`, `description`, `removed` flag and ordered `versions`. Include an `upload` to add or replace, or `restore` with a previous item revision ID. Use a unique temporary ID for a new item. The server assigns permanent IDs and retains the original bytes and history. Read originals at `GET /api/studio-media/{sha256}`.
 
+## Cast in a film
+
+Open **Cast** in the film brief and choose a Character or **New Character**. Saving a new Character adds it to both the studio and the film. Choose a different Cast name if another member already uses it. **New member** creates a film-only role.
+
+Use **Edit** in Cast to choose a costume, portrait, recording or voice number for this film. Choose **None** for a text-only default. To use an off-screen voice, link dialogue in the storyboard and leave the speaker out of the visible Cast. Save the storyboard to keep the selections. Later Character edits leave this film unchanged.
+
+`POST /api/projects/{projectId}/cast` accepts the active Character’s `id` and `revisionId`. It copies the selected media to project storage and returns a new Cast member. Keep the returned member ID for shot and dialogue links and the `character.pinId` for its immutable defaults when saving the storyboard.
+
 ## Storage and API
 
 - `GET /api/characters` lists active Characters by name. `POST /api/characters` accepts JSON with `name` (1–200 characters), optional `appearance`, `costume` and `notes` (up to 4000 characters each). It returns the saved details with `id`, `revisionId` and `parentId`.

@@ -1,3 +1,4 @@
+import type { CharacterPin } from "./character-pin.ts";
 import type { VoiceReference } from "./voice-reference.ts";
 import type { FilmPreset, H3Resolution } from "./native.ts";
 import type { Fact } from "./continuity.ts";
@@ -90,6 +91,7 @@ export interface Brief {
   style: string;
 }
 export interface CastMember {
+  character?: CharacterPin;
   id: string;
   name: string;
   appearance: string;

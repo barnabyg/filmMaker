@@ -137,11 +137,18 @@ export async function uploadVoice(
     chunks.push(chunk);
   }
   if (!size) throw new InputError("The recording is empty.");
-  const bytes = Buffer.concat(chunks);
+  return importVoice(projectId, name ?? "", Buffer.concat(chunks), format);
+}
 
+export async function importVoice(
+  projectId: string,
+  name: string,
+  bytes: Buffer,
+  format = recordingFormat(name),
+) {
   const voice: VoiceReference = {
     id: randomUUID(),
-    name: name ?? "",
+    name,
     mime: format === "wav" ? "audio/wav" : "audio/mpeg",
     duration: 0,
     sha256: createHash("sha256").update(bytes).digest("hex"),
