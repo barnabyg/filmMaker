@@ -125,7 +125,25 @@ export function Storyboard({
       locked,
       cast: locked
         ? shot.cast
-        : shot.cast?.map(({ lockedName, ...link }) => link),
+        : shot.cast?.map(({ lockedName, ...link }) => {
+            const prior = shot.frozenCast?.find(
+              (m) => m.id === link.memberId,
+            )?.character;
+            const source = prior?.portraits.find(
+              (p) => p.id === link.portraitId,
+            );
+            if (!source) return link;
+            const current = board.cast?.find(
+              (m) => m.id === link.memberId,
+            )?.character;
+            return {
+              ...link,
+              portraitId: current?.portraits.find(
+                (p) => p.studioId === source.studioId,
+              )?.id,
+            };
+          }),
+      frozenCast: locked ? shot.frozenCast : undefined,
     };
   }
   function lockSelection(locked: boolean) {

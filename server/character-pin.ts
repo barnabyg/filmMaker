@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { CharacterPin } from "../shared/character-pin.ts";
+import {
+  changedPortraits,
+  type CharacterPin,
+} from "../shared/character-pin.ts";
 import type { CastMember } from "../shared/storyboard.ts";
 import { characters } from "./studio-library.ts";
 import { pinImages } from "./film-media.ts";
@@ -51,30 +54,56 @@ export async function selectCharacter(
     throw new InputError(
       "Character unavailable or changed. Reopen Cast to refresh.",
     );
+  const prior =
+    selection.pinId === undefined
+      ? undefined
+      : characterPin(projectId, selection.pinId);
+  if (prior && prior.id !== character.id)
+    throw new InputError("Choose the same Character to update.");
   const { images, ...details } = character;
-  const portraits = await pinImages(projectId, images);
-  const defaultPortraitId = portraits.find(
-    (p) => p.studioId === images.defaultId,
-  )?.id;
-  const recording = details.voice?.recording;
-  const voiceReference = recording
-    ? await importVoice(
+  const keepPortraits = prior && selection.update === "voice";
+  const identity =
+    keepPortraits && changedPortraits(prior, character) ? prior : details;
+  const keepVoice =
+    prior &&
+    (selection.update === "portraits" ||
+      prior.voice?.revisionId === details.voice?.revisionId);
+  const portraits = keepPortraits
+    ? prior.portraits
+    : await pinImages(
         projectId,
-        recording.filename,
-        Buffer.from(readMedia(recording.sha256)),
-      )
-    : undefined;
+        images,
+        undefined,
+        prior?.portraits,
+        selection.retain,
+      );
+  const defaultPortraitId = keepPortraits
+    ? prior.defaultPortraitId
+    : portraits.find((p) => p.studioId === images.defaultId)?.id;
+  const recording = details.voice?.recording;
+  const voiceReference = keepVoice
+    ? prior.voiceReference
+    : recording
+      ? await importVoice(
+          projectId,
+          recording.filename,
+          Buffer.from(readMedia(recording.sha256)),
+        )
+      : undefined;
   return {
     id: randomUUID(),
-    name: details.name,
-    appearance: details.appearance,
-    costume: details.costume,
+    name: identity.name,
+    appearance: identity.appearance,
+    costume: identity.costume,
     portraitIds: portraits.map((p) => p.id),
     defaultPortraitId,
     voiceReference,
     character: storePin(projectId, {
-      ...details,
-      portraitRevisionId: images.revisionId,
+      ...identity,
+      voice: keepVoice ? prior.voice : details.voice,
+      portraitRevisionId: keepPortraits
+        ? prior.portraitRevisionId
+        : images.revisionId,
       portraits,
       defaultPortraitId,
       voiceReference,
