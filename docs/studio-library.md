@@ -18,6 +18,12 @@ Describe the ticket office and upload its picture. Add a platform view using ano
 
 `GET /api/settings` lists active Settings. `POST /api/settings` accepts `name` (1–200 characters), optional `layout`, `features`, `notes` (up to 4000 characters each) and `images` using the same format as portraits. Supply the current `id` and `revisionId` when editing. Send the current `revisionId` to `POST /api/settings/{id}/retire` to retire a Setting.
 
+### Choosing a place for a film
+
+In **Create**, enter a scenario, then use **Choose Setting** or **New Setting**. Saving a new place adds it to the studio and selects it in the brief. Choose a preferred view or **Text only** and **Save storyboard**. In a second film choose a different view of the station. Change the studio default and layout, then reopen each film. Each keeps its saved description and view. Unlink assignments before removing a Setting from a film. The library still offers the original entry.
+
+`POST /api/projects/{id}/settings` accepts a current studio `id` and `revisionId`. Append its result to the storyboard’s `filmSettings` and save. Shots use the returned film-local `id` as `settingId`. Omit `preferredViewId` to inherit the pinned default, use a project image ID from `setting.views` for a specific view, or use `null` for text only.
+
 ## Character voices
 
 Install FFmpeg and ffprobe on the system path to validate recordings. Open **Characters**, choose a speaker and upload a PCM WAV or MP3 of up to 30 seconds and 16 MiB. Play the draft and choose **Save Character**. A portrait is optional. Speaker cues belong to individual films.

@@ -7,6 +7,7 @@ import { readMedia } from "./studio-media.ts";
 export async function pinImages(
   projectId: string,
   images: StudioImages,
+  origin?: "setting",
 ): Promise<PinnedImage[]> {
   const pins: PinnedImage[] = [];
   for (const item of images.items) {
@@ -18,6 +19,9 @@ export async function pinImages(
       projectId,
       media.filename,
       Buffer.from(readMedia(media.sha256)),
+      undefined,
+      undefined,
+      origin,
     );
     pins.push({ ...asset, studioId: item.id, revisionId, description });
   }

@@ -36,6 +36,7 @@ import {
 } from "../shared/storyboard.ts";
 import { type Ref, useEffect, useRef, useState } from "react";
 export function FilmBrief({
+  settings,
   profile,
   changeProfile,
   children,
@@ -57,6 +58,7 @@ export function FilmBrief({
 }: {
   profile: string;
   changeProfile: (profile: string) => void;
+  settings: React.ReactNode;
   children: React.ReactNode;
   images: React.ReactNode;
   imagesReady: boolean;
@@ -146,6 +148,7 @@ export function FilmBrief({
           </p>
         </div>
       </div>
+      {settings}
       <div ref={createFormat} />
       {!wide && images}
       {stale && (
