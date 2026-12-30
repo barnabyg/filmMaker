@@ -58,7 +58,11 @@ import {
   draftReferencePrompts,
   checkProposal,
 } from "./planner.ts";
-import { createReferences, resumeGuidedReference } from "./references.ts";
+import {
+  generateStudioImage,
+  createReferences,
+  resumeGuidedReference,
+} from "./references.ts";
 import { koboldConfiguration } from "./kobold.ts";
 import { subscribeActivity } from "./activity.ts";
 import { plannerConfiguration } from "./planner-provider.ts";
@@ -162,6 +166,8 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     );
     return;
   }
+  if (req.method === "POST" && url.pathname === "/api/studio-images/generate")
+    return json(res, await generateStudioImage(await body(req)));
   const media = /^\/api\/studio-media\/([a-f0-9]{64})$/.exec(url.pathname);
   if (req.method === "GET" && media) {
     const { mediaType, bytes } = studioMedia(media[1]);

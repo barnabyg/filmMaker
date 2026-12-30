@@ -1,3 +1,5 @@
+import { saveImages } from "./studio-images.ts";
+import type { StudioImages } from "../shared/studio-images.ts";
 import { randomUUID } from "node:crypto";
 import type {
   Character,
@@ -27,7 +29,7 @@ db.exec(`
 
 export function studioEntries<T extends { name: string }>(
   kind: string,
-): (T & StudioRevision)[] {
+): (T & StudioRevision & { images: StudioImages })[] {
   return db
     .prepare(`SELECT id, revision_id, parent_id, details FROM studio_entries
  JOIN studio_revisions ON current_revision=revision_id WHERE kind=? AND retired=0 ORDER BY studio_entries.rowid`)
@@ -68,7 +70,7 @@ export function saveEntry<T extends { name: string }>(
   kind: string,
   data: Record<string, unknown>,
   details: T,
-): T & StudioRevision {
+): T & StudioRevision & { images: StudioImages } {
   const id = data.id === undefined ? randomUUID() : data.id,
     revisionId = randomUUID();
   const parentId = typeof data.revisionId === "string" ? data.revisionId : null;
@@ -90,9 +92,10 @@ export function saveEntry<T extends { name: string }>(
     );
   db.exec("BEGIN");
   try {
+    const images = saveImages(parentId, data.images);
     db.prepare(
       "INSERT INTO studio_revisions(entry_id,revision_id,parent_id,details) VALUES(?,?,?,?)",
-    ).run(id, revisionId, parentId, JSON.stringify(details));
+    ).run(id, revisionId, parentId, JSON.stringify({ ...details, images }));
     if (parentId !== null)
       db.prepare("UPDATE studio_entries SET current_revision=? WHERE id=?").run(
         revisionId,
@@ -103,11 +106,11 @@ export function saveEntry<T extends { name: string }>(
         "INSERT INTO studio_entries(id,kind,current_revision) VALUES(?,?,?)",
       ).run(id, kind, revisionId);
     db.exec("COMMIT");
+    return { ...details, id, revisionId, parentId, images };
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
-  return { ...details, id, revisionId, parentId };
 }
 export function retireEntry(kind: string, id: string, revisionId: unknown) {
   if (

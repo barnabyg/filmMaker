@@ -1,3 +1,4 @@
+import { ImageEditor, GalleryImage } from "./ImageEditor.tsx";
 import { useState, useEffect } from "react";
 import type { Character } from "../shared/studio-library.ts";
 import { api } from "./api.ts";
@@ -47,7 +48,7 @@ export function Characters() {
         {items?.map((item) => (
           <li key={item.id}>
             <button type="button" onClick={() => setEditing(item)}>
-              <span aria-hidden="true">{Array.from(item.name)[0]}</span>
+              <GalleryImage name={item.name} images={item.images} />
               <strong>{item.name}</strong>
               <small>{item.appearance}</small>
             </button>
@@ -71,6 +72,8 @@ export function CharacterEditor({
   onCancel: () => void;
 }) {
   const [error, setError] = useState("");
+  const [imageBusy, setImageBusy] = useState(false);
+  const [images, setImages] = useState(character?.images);
   const [busy, setBusy] = useState(false);
   return (
     <form
@@ -80,6 +83,7 @@ export function CharacterEditor({
         try {
           onSave(
             await api<Character>("/api/characters", {
+              images,
               id: character?.id,
               revisionId: character?.revisionId,
               ...Object.fromEntries(new FormData(e.currentTarget)),
@@ -126,8 +130,14 @@ export function CharacterEditor({
           defaultValue={character?.notes}
         />
       </label>
+      <ImageEditor
+        onBusyChange={setImageBusy}
+        kind="portrait"
+        images={images}
+        onChange={setImages}
+      />
       <div className="studio-actions">
-        <button type="submit" disabled={busy}>
+        <button type="submit" disabled={busy || imageBusy}>
           Save Character
         </button>
         <button type="button" disabled={busy} onClick={onCancel}>

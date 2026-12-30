@@ -1,3 +1,4 @@
+import type { StudioImages } from "./studio-images.ts";
 export interface StudioRevision {
   id: string;
   revisionId: string;
@@ -11,4 +12,5 @@ export interface CharacterDetails {
   notes: string;
 }
 
-export type Character = StudioRevision & CharacterDetails;
+export type Character = StudioRevision &
+  CharacterDetails & { images: StudioImages };
