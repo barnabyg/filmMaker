@@ -1,3 +1,4 @@
+import { characterPin } from "./character-pin.ts";
 import { voiceInputs } from "../shared/voice-reference.ts";
 import { projectVoice } from "./voices.ts";
 import { existsSync } from "node:fs";
@@ -334,6 +335,10 @@ export function parseCast(raw: unknown, projectId?: string) {
     if (!Array.isArray(m.portraitIds))
       throw new StoryboardError("Choose portraits from the library.");
     return {
+      character:
+        m.character === undefined
+          ? undefined
+          : characterPin(projectId, record(m.character).pinId),
       id: textField(m.id, "cast ID", 64),
       name: textField(m.name, "cast name", 255).trim(),
       appearance: textField(m.appearance, "fixed appearance"),

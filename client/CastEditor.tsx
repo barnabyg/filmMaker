@@ -1,4 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { api } from "./api.ts";
+import { GalleryImage } from "./ImageEditor.tsx";
+import type { Character } from "../shared/studio-library.ts";
+import { CharacterEditor } from "./Characters.tsx";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LibraryImport, type useLibraryImport } from "./LibraryImport.tsx";
 import { castIssue, castDetails } from "../shared/cast.ts";
 import { h3Profile } from "../shared/h3.ts";
@@ -60,8 +64,12 @@ export function CastEditor({
   const cast = board.cast ?? [];
   const images = new Map(assets.images.map((i) => [i.id, i]));
   const referenceName = referenceLabels(board, assets.images);
-  function label(id: string) {
-    return referenceName(id) || id;
+  function label(id: string, owner = member) {
+    return (
+      owner?.character?.portraits.find((p) => p.id === id)?.description ||
+      referenceName(id) ||
+      id
+    );
   }
   function create(id?: string): CastMember {
     const image = id && images.get(id);
@@ -78,6 +86,36 @@ export function CastEditor({
   const [member, setMember] = useState<CastMember | undefined>(() =>
     portrait ? create(portrait) : undefined,
   );
+  const [creating, setCreating] = useState(false);
+  const [characters, setCharacters] = useState<Character[]>([]);
+  const [selecting, setSelecting] = useState(false);
+  const [selectionError, setSelectionError] = useState("");
+  useEffect(() => {
+    api<Character[]>("/api/characters")
+      .then(setCharacters)
+      .catch((e) => setSelectionError(e.message));
+  }, []);
+  async function select({ id, revisionId }: Character) {
+    setSelecting(true);
+    setSelectionError("");
+    try {
+      const next = await api<CastMember>(`/api/projects/${projectId}/cast`, {
+        id,
+        revisionId,
+      });
+      for (const image of next.character?.portraits ?? [])
+        assets.onImport(image);
+      add(next);
+    } catch (error) {
+      setSelectionError(String(error));
+    } finally {
+      setSelecting(false);
+    }
+  }
+  function add(next: CastMember) {
+    if (castIssue([...cast, next])) setMember(next);
+    else edit({ ...board, cast: [...cast, next] });
+  }
   const [explicitNone, setExplicitNone] = useState<string>();
   const [missing, setMissing] = useState(new Set<string>());
   const unavailable = (id: string) =>
@@ -217,21 +255,42 @@ export function CastEditor({
       ref={dialog}
       onCancel={(event) => {
         event.preventDefault();
-        if (member) setMember(undefined);
+        if (selecting) return;
+        if (creating) setCreating(false);
+        else if (member) setMember(undefined);
         else close();
       }}
     >
-      <div className="reference-heading">
-        <h2>Cast</h2>
-        <button
-          type="button"
-          onClick={() => (member ? setMember(undefined) : close())}
-        >
-          {member ? "Cancel" : "Close Cast"}
-        </button>
-      </div>
-      {member ? (
+      {creating && (
+        <CharacterEditor
+          onCancel={() => setCreating(false)}
+          onSave={(saved) => {
+            setCreating(false);
+            setCharacters((items) => [...items, saved]);
+            void select(saved);
+          }}
+        />
+      )}
+      {!creating && (
+        <div className="reference-heading">
+          <h2>Cast</h2>
+          <button
+            type="button"
+            disabled={selecting}
+            onClick={() => (member ? setMember(undefined) : close())}
+          >
+            {member ? "Cancel" : "Close Cast"}
+          </button>
+        </div>
+      )}
+      {creating ? null : member ? (
         <div className="card-fields">
+          {member.character && (
+            <small>
+              From Characters · {member.character.name}. Changes here apply to
+              this film only.
+            </small>
+          )}
           <label>
             Name
             <input
@@ -304,6 +363,19 @@ export function CastEditor({
           )}
           {uploading && <p role="status">Checking recording…</p>}
           {voiceError && <p role="alert">{voiceError}</p>}
+          {member.character?.voiceReference &&
+            member.character.voiceReference.id !==
+              member.voiceReference?.id && (
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() =>
+                  update({ voiceReference: member.character?.voiceReference })
+                }
+              >
+                Use pinned voice
+              </button>
+            )}
           <VoicePreview member={member} endpoint={voiceEndpoint} />
           {member.voiceReference && (
             <button
@@ -320,63 +392,79 @@ export function CastEditor({
           <section aria-label="Portraits">
             <h3>Portraits</h3>
             <p>
-              Select a portrait below to link it. The first one becomes the
-              default for a new member.
+              {member.character
+                ? "Choose this film’s default below. Select None for text only."
+                : "Select a portrait below to link it. The first one becomes the default for a new member."}
             </p>
-            <LibraryImport {...imports} />
+            {!member.character && <LibraryImport {...imports} />}
             <div className="library-grid">
-              {[...new Set([...images.keys(), ...member.portraitIds])].map(
-                (id) => {
-                  const linked = member.portraitIds.includes(id);
-                  const required = uses(member.id, id);
-                  return (
-                    <button
-                      type="button"
-                      key={id}
-                      disabled={
-                        required.length > 0 || (!linked && unavailable(id))
-                      }
-                      aria-pressed={linked}
-                      aria-label={label(id)}
-                      onClick={() =>
-                        update({
-                          portraitIds: linked
-                            ? member.portraitIds.filter((p) => p !== id)
-                            : [...member.portraitIds, id],
-                          defaultPortraitId:
-                            !editing &&
-                            !member.portraitIds.length &&
-                            explicitNone !== member.id
-                              ? id
-                              : member.defaultPortraitId === id
-                                ? undefined
-                                : member.defaultPortraitId,
-                        })
-                      }
-                    >
-                      {unavailable(id) ? (
-                        <span>Missing portrait</span>
-                      ) : (
-                        <img
-                          src={`${assets.endpoint}/${id}`}
-                          alt=""
-                          onError={() =>
-                            setMissing((prev) => new Set(prev).add(id))
-                          }
-                        />
-                      )}
-                      <strong>{label(id)}</strong>
-                      <small>
-                        {required.length
+              {(member.character
+                ? member.portraitIds
+                : [...new Set([...images.keys(), ...member.portraitIds])]
+              ).map((id) => {
+                const linked = member.portraitIds.includes(id);
+                const required = uses(member.id, id);
+                return (
+                  <button
+                    type="button"
+                    key={id}
+                    disabled={
+                      member.character
+                        ? unavailable(id)
+                        : required.length > 0 || (!linked && unavailable(id))
+                    }
+                    aria-pressed={
+                      member.character
+                        ? member.defaultPortraitId === id
+                        : linked
+                    }
+                    aria-label={label(id)}
+                    onClick={() =>
+                      update(
+                        member.character
+                          ? { defaultPortraitId: id }
+                          : {
+                              portraitIds: linked
+                                ? member.portraitIds.filter((p) => p !== id)
+                                : [...member.portraitIds, id],
+                              defaultPortraitId:
+                                !editing &&
+                                !member.portraitIds.length &&
+                                explicitNone !== member.id
+                                  ? id
+                                  : member.defaultPortraitId === id
+                                    ? undefined
+                                    : member.defaultPortraitId,
+                            },
+                      )
+                    }
+                  >
+                    {unavailable(id) ? (
+                      <span>Missing portrait</span>
+                    ) : (
+                      <img
+                        src={`${assets.endpoint}/${id}`}
+                        alt=""
+                        onError={() =>
+                          setMissing((prev) => new Set(prev).add(id))
+                        }
+                      />
+                    )}
+                    <strong>{label(id)}</strong>
+                    <small>
+                      {member.character
+                        ? member.defaultPortraitId === id
+                          ? "Film default"
+                          : "Use as default"
+                        : required.length
                           ? required.join(", ")
                           : linked
                             ? "Linked"
                             : "Link portrait"}
-                      </small>
-                    </button>
-                  );
-                },
-              )}
+                    </small>
+                  </button>
+                );
+              })}
             </div>
             <label>
               Default portrait
@@ -404,7 +492,11 @@ export function CastEditor({
             </small>
           )}
           {member.portraitIds.some(unavailable) && (
-            <p role="alert">Unlink missing portraits to continue.</p>
+            <p role="alert">
+              {member.character
+                ? "Restore missing project portraits to continue."
+                : "Unlink missing portraits to continue."}
+            </p>
           )}
           {issue && <p role="alert">{issue}</p>}
           <button
@@ -428,19 +520,49 @@ export function CastEditor({
             Define people for this project. Save the storyboard to keep your
             changes.
           </p>
+          {selectionError && <p role="alert">{selectionError}</p>}
+          {selecting && <p role="status">Adding Character…</p>}
           <button
             type="button"
+            disabled={selecting}
             ref={newMember}
             onClick={() => setMember(create())}
           >
             New member
           </button>
+          <button
+            type="button"
+            disabled={selecting}
+            onClick={() => setCreating(true)}
+          >
+            New Character
+          </button>
+          <ul className="studio-gallery">
+            {characters.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  aria-label={`Add ${c.name} to Cast`}
+                  disabled={selecting}
+                  onClick={() => void select(c)}
+                >
+                  <GalleryImage name={c.name} images={c.images} />
+                  <strong>{c.name}</strong>
+                  <small>{c.appearance}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
           {!cast.length && <p>No cast members yet.</p>}
           {cast.map((m) => {
             const shots = uses(m.id);
             return (
               <div key={m.id} className="board-actions">
-                <button type="button" onClick={() => setMember(m)}>
+                <button
+                  type="button"
+                  disabled={selecting}
+                  onClick={() => setMember(m)}
+                >
                   Edit {m.name}
                 </button>
                 <span>
@@ -451,13 +573,14 @@ export function CastEditor({
                       : "No portraits"}
                   {m.portraitIds.length > 0 &&
                     (m.defaultPortraitId
-                      ? ` · Default · ${label(m.defaultPortraitId)}`
+                      ? ` · Default · ${label(m.defaultPortraitId, m)}`
                       : " · Text only")}
                 </span>
                 <VoicePreview member={m} endpoint={voiceEndpoint} />
                 {m.voiceReference && (
                   <button
                     type="button"
+                    disabled={selecting}
                     onClick={() =>
                       setMember({ ...m, voiceReference: undefined })
                     }
@@ -471,6 +594,7 @@ export function CastEditor({
                 <button
                   type="button"
                   disabled={
+                    selecting ||
                     shots.length > 0 ||
                     board.brief.performances?.some((p) => p.memberId === m.id)
                   }
@@ -479,7 +603,9 @@ export function CastEditor({
                       window.confirm(
                         "Remove " +
                           m.name +
-                          " from Cast? The images stay in References.",
+                          (m.character
+                            ? " from Cast? The Character stays in the studio."
+                            : " from Cast? The images stay in References."),
                       )
                     ) {
                       edit({
