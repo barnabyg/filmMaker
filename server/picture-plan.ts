@@ -159,7 +159,7 @@ export function referenceCatalog(board: Storyboard, images: ImageAsset[]) {
           }
         : (board.library?.[id] ?? generatedCard(image));
     const role =
-      card?.category === "Location"
+      card?.category === "Location" || card?.category === "Prop"
         ? "Setting"
         : inputRoles.find((r) => r === card?.category);
     return {

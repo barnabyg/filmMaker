@@ -39,7 +39,7 @@ import { ShotReferences, assignmentTitle } from "./ShotReferences.tsx";
 import { FilmSettings } from "./FilmSettings.tsx";
 import { CastEditor } from "./CastEditor.tsx";
 import { ShotCast, ShotSetting } from "./ShotCast.tsx";
-import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
+import { FilmImages } from "./FilmImages.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
 import { h3Profile, swapPictureLabels } from "../shared/h3.ts";
 import { InputInspector, type EditorScope } from "./InputInspector.tsx";
@@ -109,6 +109,14 @@ export function Storyboard({
   const assets = {
     ...projectAssets,
     images: libraryImages(board, projectAssets.images),
+  };
+  const filmImages = {
+    ...assets,
+    images: assets.images.filter(
+      (image) =>
+        !image.origin &&
+        (!image.generated || image.generated.role === "Opening image"),
+    ),
   };
   const [selection, select] = useState("");
   const [marked, setMarked] = useState<string[]>([]);
@@ -181,7 +189,7 @@ export function Storyboard({
     report,
   } = useStoryboardChecks(endpoint, board);
   const [pickerRole, setPickerRole] = useState<Binding["role"]>();
-  const [castOpen, setCastOpen] = useState<{ portrait?: string }>();
+  const [castOpen, setCastOpen] = useState(false);
   const castTrigger = useRef<HTMLButtonElement>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const libraryTrigger = useRef<HTMLButtonElement>(null);
@@ -201,28 +209,20 @@ export function Storyboard({
         ?.focus();
   }
   const [assetId, setAsset] = useState("");
-  function selectImported({ id, name }: ImageAsset, setting: boolean) {
+  const imports = useLibraryImport(assets, ({ id }) => {
     setAsset(id);
-    if (stage !== "Brief") return;
-    const next = { ...board };
-    if (board.planningImageIds && !board.planningImageIds.includes(id))
-      next.planningImageIds = [...board.planningImageIds, id];
-    if (setting && !assets.images.some((image) => image.id === id))
-      next.library = {
-        ...board.library,
-        [id]: { name, category: "Location", details: "", scenes: {} },
-      };
     if (
-      next.library !== board.library ||
-      next.planningImageIds !== board.planningImageIds
+      stage === "Brief" &&
+      board.planningImageIds &&
+      !board.planningImageIds.includes(id)
     )
-      flushSync(() => edit(next));
-  }
-  const imports = useLibraryImport(
-    assets,
-    selectImported,
-    stage === "Brief" && pickerRole === "Setting",
-  );
+      flushSync(() =>
+        edit({
+          ...board,
+          planningImageIds: [...(board.planningImageIds ?? []), id],
+        }),
+      );
+  });
   const [failedReference, setFailedReference] = useState("");
   const [previewReference, setPreviewReference] = useState("");
   function showReference(id: string) {
@@ -900,9 +900,13 @@ export function Storyboard({
     libraryTrigger.current = trigger;
     setAsset(
       (editing &&
-        resolved?.references.find((r) => !role || r.role === role)?.imageId) ||
-        assetId ||
-        assets.images[0]?.id ||
+        resolved?.references.find(
+          (r) =>
+            (!role || r.role === role) &&
+            filmImages.images.some((i) => i.id === r.imageId),
+        )?.imageId) ||
+        filmImages.images.find((i) => i.id === assetId)?.id ||
+        filmImages.images[0]?.id ||
         "",
     );
     setLibraryOpen(true);
@@ -915,7 +919,7 @@ export function Storyboard({
         aria-haspopup="dialog"
         onClick={(event) => openLibrary(event.currentTarget)}
       >
-        Open library
+        Manage images
       </button>
       {shot && (
         <ShotReferences
@@ -935,11 +939,10 @@ export function Storyboard({
           projectId={projectId}
           board={board}
           assets={assets}
-          portrait={castOpen.portrait}
           imports={imports}
           edit={edit}
           close={() => {
-            flushSync(() => setCastOpen(undefined));
+            flushSync(() => setCastOpen(false));
             castTrigger.current?.focus();
           }}
         />
@@ -952,7 +955,7 @@ export function Storyboard({
               ref={castTrigger}
               aria-haspopup="dialog"
               disabled={disabled || !!proposal}
-              onClick={() => setCastOpen({})}
+              onClick={() => setCastOpen(true)}
             >
               Cast
             </button>
@@ -962,7 +965,7 @@ export function Storyboard({
               disabled={disabled}
               onClick={(event) => openLibrary(event.currentTarget)}
             >
-              References
+              Film images
             </button>
           </>,
           navigation.librarySlot,
@@ -976,12 +979,7 @@ export function Storyboard({
         </p>
       )}
       {libraryOpen && (
-        <ReferenceLibrary
-          createMember={(portrait) => {
-            closeLibrary();
-            setCastOpen({ portrait });
-          }}
-          endpoint={endpoint}
+        <FilmImages
           pickerRole={pickerRole}
           closeButton={closeButton}
           close={closeLibrary}
@@ -992,7 +990,7 @@ export function Storyboard({
               ? (next) => edit({ ...board, library: next.library })
               : edit
           }
-          assets={assets}
+          assets={filmImages}
           selected={assetId}
           select={setAsset}
           selectShot={
@@ -1084,7 +1082,9 @@ export function Storyboard({
               images={
                 <PlanningImages
                   board={board}
-                  assets={assets}
+                  assets={filmImages}
+                  available={assets.images}
+                  generate={automaticImages(board, assets.images)}
                   edit={edit}
                   openLibrary={openLibrary}
                 />
@@ -1403,7 +1403,7 @@ export function Storyboard({
                   edit={edit}
                   shot={blankShot()}
                   update={updateShot}
-                  images={assets.images}
+                  images={filmImages.images}
                 />
               )}
               {shot && (
@@ -1604,7 +1604,7 @@ export function Storyboard({
                             edit={edit}
                             shot={shot}
                             update={updateShot}
-                            images={assets.images}
+                            images={filmImages.images}
                           />
                         )}
                         {resolved?.profile === openingProfile.id && (

@@ -8,11 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LibraryImport, type useLibraryImport } from "./LibraryImport.tsx";
 import { castIssue, castDetails } from "../shared/cast.ts";
 import { h3Profile } from "../shared/h3.ts";
-import {
-  shotProfile,
-  generatedCard,
-  maxReferenceDetails,
-} from "../shared/production.ts";
+import { shotProfile, maxReferenceDetails } from "../shared/production.ts";
 import type { CastMember, Storyboard } from "../shared/storyboard.ts";
 import { referenceLabels, type useProjectImages } from "./ImagePicker.tsx";
 import { maxVoiceSeconds, maxVoiceMiB } from "../shared/voice-reference.ts";
@@ -47,7 +43,7 @@ export function CastEditor({
   projectId,
   board,
   assets,
-  portrait,
+
   imports,
   edit,
   close,
@@ -55,7 +51,7 @@ export function CastEditor({
   projectId: string;
   board: Storyboard;
   assets: ReturnType<typeof useProjectImages>;
-  portrait?: string;
+
   imports: ReturnType<typeof useLibraryImport>;
   edit: (board: Storyboard) => void;
   close: () => void;
@@ -73,21 +69,7 @@ export function CastEditor({
       id
     );
   }
-  function create(id?: string): CastMember {
-    const image = id && images.get(id);
-    const card = image && (board.library?.[image.id] ?? generatedCard(image));
-    return {
-      id: crypto.randomUUID(),
-      name: id ? board.library?.[id]?.name || images.get(id)?.name || id : "",
-      appearance: card ? card.details : "",
-      costume: "",
-      portraitIds: id ? [id] : [],
-      defaultPortraitId: id,
-    };
-  }
-  const [member, setMember] = useState<CastMember | undefined>(() =>
-    portrait ? create(portrait) : undefined,
-  );
+  const [member, setMember] = useState<CastMember>();
   const [creating, setCreating] = useState(false);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [selecting, setSelecting] = useState(false);
@@ -536,7 +518,15 @@ export function CastEditor({
             type="button"
             disabled={selecting}
             ref={newMember}
-            onClick={() => setMember(create())}
+            onClick={() =>
+              setMember({
+                id: crypto.randomUUID(),
+                name: "",
+                appearance: "",
+                costume: "",
+                portraitIds: [],
+              })
+            }
           >
             New member
           </button>

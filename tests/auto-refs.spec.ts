@@ -286,7 +286,7 @@ test("a Wan opening still starts a continuous move across prompt groups", async 
   ).toHaveValue("cut-end");
   expect(studio.generator.submissions).toHaveLength(1);
   await page.getByRole("button", { name: /1\. Platform · enters/ }).click();
-  await button("Open library").click();
+  await button("Manage images").click();
   await expect(page.getByLabel("Reference category")).toHaveValue(
     "Opening image",
   );
@@ -378,17 +378,10 @@ test("save the first assigned image even when the second fails", async ({
   ).toBeVisible({ timeout: 30000 });
   await studio.restart();
   await button("Storyboard").click();
-  await button("Open library").click();
-  await button("Cyclist").click();
-  await expect(page.getByLabel("Reference category")).toHaveValue("Character");
-  await expect(page.getByLabel("Persistent details")).toHaveValue(
-    rider.details,
-  );
-  await expect(
-    page.getByLabel("Reference library").getByText(/Wan.*Character.*seed/i),
-  ).toBeVisible();
+  await button("Manage images").click();
+  await expect(button("Cyclist")).toHaveCount(0);
   expect(studio.generator.submissions).toHaveLength(1);
-  await button("Close library").click();
+  await button("Close images").click();
   studio.generator.faults.rejectSetting = false;
   // A fresh outline might describe the pictures differently after restart.
   studio.reply = (req) => (req.stage === "outline" ? {} : plan(req));
@@ -447,11 +440,11 @@ test("use the matching portrait among unrelated images and bind places in pictur
     },
   ];
   studio.reply = (req) => plan(req, outline);
-  await button("Open library").click();
+  await button("Manage images").click();
   for (const [file, subject, category, details] of [
-    ["approach", "Station", "Location", "Bright sun and modern glass"],
-    ["signal-box", "Harbour", "Character", harbour.details],
-    ["rider", rider.subject, "Character", rider.details],
+    ["approach", "Station", "Prop", "Bright sun and modern glass"],
+    ["signal-box", "Harbour", "Style", harbour.details],
+    ["rider", rider.subject, "Costume", rider.details],
   ]) {
     await page
       .getByLabel("Import reference")
@@ -461,7 +454,13 @@ test("use the matching portrait among unrelated images and bind places in pictur
     await page.getByLabel("Reference category").selectOption(category);
     await page.getByLabel("Persistent details").fill(details);
   }
-  await button("Close library").click();
+  await button("Close images").click();
+  await button("Cast").click();
+  await button("New member").click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Cyclist");
+  await button("Cyclist").click();
+  await button("Add member").click();
+  await button("Close Cast").click();
   await button("Plan from a brief").click();
   await page
     .getByLabel("Scenario")
@@ -558,12 +557,12 @@ test("changing camera angle reuses the chosen Cast portrait without generating a
 }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Open library").click();
+  await button("Manage images").click();
   await page
     .getByLabel("Import reference")
     .setInputFiles("examples/cyclist/rider.jpg");
   await expect(button("rider.jpg")).toBeVisible();
-  await button("Close library").click();
+  await button("Close images").click();
   await button("Cast").click();
   await button("New member").click();
   await page.getByRole("dialog").getByLabel("Name").fill("Cyclist");
@@ -593,12 +592,12 @@ test("guided planning maps two Cast portraits by name before generating only the
 }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Open library").click();
+  await button("Manage images").click();
   await page.getByLabel("Import reference").drop({
     files: ["examples/cyclist/rider.jpg", "examples/cyclist/approach.jpg"],
   });
   await expect(button("approach.jpg")).toBeVisible();
-  await button("Close library").click();
+  await button("Close images").click();
   await button("Cast").click();
   for (const [name, image] of [
     ["Cyclist", "rider.jpg"],

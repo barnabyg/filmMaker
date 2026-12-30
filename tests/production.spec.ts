@@ -79,10 +79,10 @@ test("a character's shot inherits the project opening image and scene workflow, 
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page.getByLabel("Project workflow").selectOption("wan-text@1");
-    const open = page.getByRole("button", { name: "Open library" });
+    const open = page.getByRole("button", { name: "Manage images" });
     await expect(open).toBeVisible();
     await open.press("Enter");
-    const close = page.getByRole("button", { name: "Close library" });
+    const close = page.getByRole("button", { name: "Close images" });
     await expect(close).toBeFocused();
     await page.getByLabel("Import reference").setInputFiles({
       name: "rider.png",
@@ -93,7 +93,7 @@ test("a character's shot inherits the project opening image and scene workflow, 
       ),
     });
     await page.getByLabel("Reference name").fill("Night rider");
-    await page.getByLabel("Reference category").selectOption("Character");
+    await page.getByLabel("Reference category").selectOption("Opening image");
     await page.getByLabel("Persistent details").fill("Yellow raincoat");
     await expect(page.getByRole("img", { name: "Night rider" })).toBeInViewport(
       { ratio: 1 },
@@ -289,7 +289,7 @@ test("a long reference library keeps the last keyboard selection, preview and ge
     await page
       .getByLabel("Render prompt", { exact: true })
       .fill("Station at dawn");
-    await button("Open library").click();
+    await button("Manage images").click();
     const upload = page.getByLabel("Import reference");
     const name = page.getByLabel("Reference name");
     for (let i = 1; i <= 20; i++) {
@@ -311,7 +311,7 @@ test("a long reference library keeps the last keyboard selection, preview and ge
       { width: 683, height: 384 },
     ]) {
       await page.setViewportSize(viewport);
-      await button("Close library").focus();
+      await button("Close images").focus();
       for (let i = 0; i <= 20; i++) await page.keyboard.press("Tab");
       const last = button("Station 20.png");
       await expect(last).toBeFocused();
@@ -328,7 +328,7 @@ test("a long reference library keeps the last keyboard selection, preview and ge
         expect(
           await page.evaluate(() => document.documentElement.scrollHeight),
         ).toBe(viewport.height);
-        await expect(button("Close library")).toBeInViewport({ ratio: 1 });
+        await expect(button("Close images")).toBeInViewport({ ratio: 1 });
         await expect(
           page.getByRole("img", { name: "Station 20.png" }),
         ).toBeInViewport({ ratio: 1 });
@@ -337,7 +337,7 @@ test("a long reference library keeps the last keyboard selection, preview and ge
         path: info.outputPath(`library-${viewport.width}.png`),
       });
     }
-    await button("Close library").click();
+    await button("Close images").click();
     for (const action of [
       "Save storyboard",
       "Save & continue to render",
@@ -347,14 +347,14 @@ test("a long reference library keeps the last keyboard selection, preview and ge
     await button("Render").press("Enter");
     await expect(button("Render final now")).toBeDisabled();
     await button("Go to storyboard").press("Enter");
-    await button("Open library").click();
+    await button("Manage images").click();
     await expect(name).toHaveValue("Station 20.png");
     await expect(button("Station 20.png")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await page.keyboard.press("Escape");
-    await expect(button("Open library")).toBeFocused();
+    await expect(button("Manage images")).toBeFocused();
     await button("Add shot").click();
     await expect(page.getByLabel("Preview of shot 2")).toContainText(
       "No take yet",

@@ -71,7 +71,7 @@ test("a ship cutaway repairs a generic H3 prompt and renders only the sea refere
     await page.getByLabel("Project name").fill("Voyage");
     await button("Create project").click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
-    await button("Open library").click();
+    await button("Manage images").click();
     for (const [name, file] of [
       ["captain.jpg", "rider.jpg"],
       ["ocean.jpg", "signal-box.jpg"],
@@ -82,8 +82,8 @@ test("a ship cutaway repairs a generic H3 prompt and renders only the sea refere
       await expect(page.getByLabel("Reference name")).toHaveValue(file);
       await page.getByLabel("Reference name").fill(name);
     }
-    await page.getByLabel("Reference category").selectOption("Location");
-    await button("Close library").click();
+    await page.getByLabel("Reference category").selectOption("Prop");
+    await button("Close images").click();
     await button("Plan from a brief").click();
     await page.getByLabel("Scenario").fill(action);
     const planned = page.waitForResponse((r) =>

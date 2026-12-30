@@ -33,22 +33,17 @@ export function ReferenceCreator({
   const [open, setOpen] = useState(false);
   const [quality, setQuality] = useState<string>(defaultReferenceQuality);
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<ReferenceRole>();
   const [prompts, setPrompts] = useState<
     Partial<Record<ReferenceRole, string>>
   >({});
   const [completed, setCompleted] = useState<TakeReference[]>([]);
   const existing = assets.images.length === 1 ? assets.images[0] : undefined;
-  const assigned = board.defaults?.references?.find(
-    (r) => r.imageId === existing?.id,
-  )?.role;
   const existingRole =
-    selected ??
-    (assigned === "Setting" || assigned === "Character"
-      ? assigned
-      : existing && board.library?.[existing.id]?.category === "Location"
-        ? "Setting"
-        : "Character");
+    existing &&
+    (existing.generated?.role === "Character" ||
+      board.cast?.some((member) => member.portraitIds.includes(existing.id)))
+      ? "Character"
+      : "Setting";
   const missing = h3Profile.roles.filter(
     (role) => !existing || role !== existingRole,
   );
@@ -130,7 +125,7 @@ export function ReferenceCreator({
             },
           }),
       });
-      setSelected(undefined);
+
       if (pair.length === 2)
         setCompleted(pair.sort((a, b) => a.role.localeCompare(b.role)));
     } catch (e) {
@@ -139,7 +134,16 @@ export function ReferenceCreator({
       setOperation("idle");
     }
   }
-  if (assets.images.length >= 2 && !completed.length) return null;
+  if (
+    !completed.length &&
+    (assets.images.length >= 2 ||
+      existing?.origin ||
+      (existing &&
+        existingRole === "Setting" &&
+        existing.generated?.role !== "Setting" &&
+        board.library?.[existing.id]?.category !== "Prop"))
+  )
+    return null;
   return (
     <section
       className="production-pane reference-creator"
@@ -160,7 +164,7 @@ export function ReferenceCreator({
             ))}
           </div>
           <p>
-            Images saved in the library.{" "}
+            Portrait linked in Cast. Images saved with this film.{" "}
             {!error && "Choose either planning method to continue."}
           </p>
         </>
@@ -178,25 +182,16 @@ export function ReferenceCreator({
           </div>
           {!open ? (
             <p>
-              Import a character and a setting in References or create the
+              Choose portraits in Cast and views in Settings, or create the
               missing {existing ? "image" : "images"} with Wan 2.2.
             </p>
           ) : (
             <>
               {existing && (
-                <label>
-                  Use {board.library?.[existing.id]?.name || existing.name} as
-                  <select
-                    value={existingRole}
-                    onChange={(e) =>
-                      setSelected(e.target.value as ReferenceRole)
-                    }
-                  >
-                    {h3Profile.roles.map((role) => (
-                      <option key={role}>{role}</option>
-                    ))}
-                  </select>
-                </label>
+                <p>
+                  Using {board.library?.[existing.id]?.name || existing.name} as{" "}
+                  {existingRole}.
+                </p>
               )}
               <p>
                 Draft from the scenario and visual style with your planner, or

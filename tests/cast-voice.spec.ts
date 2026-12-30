@@ -160,11 +160,11 @@ test("Cast keeps an uploaded voice through saving, renaming and reopening", asyn
     await page.keyboard.press("Escape");
     await button("Close Cast").click();
     await button("Storyboard").click();
-    await button("Open library").click();
+    await button("Manage images").click();
     await button("alice.png").click();
-    await expect(button("Remove image from library")).toBeDisabled();
+    await expect(button("Remove film image")).toBeDisabled();
     await expect(page.getByRole("dialog")).toContainText("Cast (Ally)");
-    await button("Close library").click();
+    await button("Close images").click();
     await button("Cast").click();
     await button("Edit Ally").click();
     expect(await play(page.getByLabel("Voice preview for Ally"))).toBe(

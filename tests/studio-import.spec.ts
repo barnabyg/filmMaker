@@ -4,7 +4,10 @@ import { request } from "node:http";
 import { once } from "node:events";
 
 import { expect, test } from "@playwright/test";
-import { startStudio } from "./studio.ts";
+import { stationFilm } from "./studio-film.ts";
+import { startGenerator } from "./generator.ts";
+import { footage } from "./footage.ts";
+import { generateFilm, startStudio } from "./studio.ts";
 import { recording } from "./recording.ts";
 import { readFile } from "node:fs/promises";
 
@@ -12,6 +15,14 @@ test("preview, cancel and restore both libraries from an independent backup", as
   page,
 }, info) => {
   const library = info.outputPath("destination");
+  const generator = await startGenerator(
+    info.outputPath("renderer"),
+    false,
+    true,
+  );
+  generator.release();
+  generator.outputOverrides.set(1, footage("blue", 5, true));
+  const hall = await readFile("examples/cyclist/signal-box.jpg");
   let studio = await startStudio(info.outputPath("source"));
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
@@ -79,7 +90,7 @@ test("preview, cancel and restore both libraries from an independent backup", as
             removed: false,
             upload: {
               filename: "hall.jpg",
-              src: `data:image/jpeg;base64,${original.toString("base64")}`,
+              src: `data:image/jpeg;base64,${hall.toString("base64")}`,
             },
           },
         ],
@@ -98,7 +109,7 @@ test("preview, cancel and restore both libraries from an independent backup", as
       await archive.setInputFiles(path);
     };
     await preview();
-    await expect(page.getByText(/2 entries.*3 media files/)).toBeVisible();
+    await expect(page.getByText(/2 entries.*4 media files/)).toBeVisible();
     await expect(page.getByText(/Add.*Station/)).toBeVisible();
     await button("Cancel import").click();
     await expect(page.getByRole("button", { name: /Station/ })).toHaveCount(0);
@@ -106,7 +117,7 @@ test("preview, cancel and restore both libraries from an independent backup", as
     await button("Confirm import").click();
     await expect(page.getByRole("button", { name: /Station/ })).toBeVisible();
     await studio.stop();
-    studio = await startStudio(library);
+    studio = await startStudio(library, generator.url);
     const list = async (path: string) =>
       (await page.request.get(`${studio.url}/api/${path}`)).json();
     expect(await list("characters")).toEqual([second]);
@@ -138,6 +149,37 @@ test("preview, cancel and restore both libraries from an independent backup", as
         original,
       ),
     ).toBeTruthy();
+    const { id } = await save("projects", { name: "Restored" });
+    const actor = await save(
+      `projects/${id}/cast`,
+      (await list("characters"))[0],
+    );
+    const place = await save(
+      `projects/${id}/settings`,
+      (await list("settings"))[0],
+    );
+    await save(`projects/${id}/storyboard`, stationFilm(actor, place));
+    await page.goto(`${studio.url}/?project=${id}`);
+    await generateFilm(page);
+    await expect(button("Review cut")).toBeVisible({ timeout: 60000 });
+    await button("Review cut").click();
+    const player = page.getByLabel("Film player");
+    await player.evaluate(async (v: HTMLVideoElement) => v.play());
+    await expect
+      .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0);
+    const [graph] = generator.submissions;
+    for (const [key, kind, bytes] of [
+      ["ref_images.ref_image_0", "image", original],
+      ["ref_images.ref_image_1", "image", hall],
+      ["ref_audios.ref_audio_0", "audio", voice.buffer],
+    ] as const) {
+      const [node] = graph["136"].inputs[key] as string[];
+      expect(
+        generator.inputs.get(String(graph[node].inputs[kind]))?.equals(bytes),
+        key,
+      ).toBe(true);
+    }
     await page.goto(`${studio.url}/characters`);
     await preview();
     const choice = page.getByLabel("Decision for Shaw");
@@ -179,6 +221,7 @@ test("preview, cancel and restore both libraries from an independent backup", as
       .toBe(3);
   } finally {
     await studio.stop();
+    await generator.stop();
   }
 });
 

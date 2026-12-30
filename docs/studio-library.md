@@ -1,6 +1,6 @@
 # Studio Characters and Settings
 
-From the repository root with Node.js 24.13 or newer and PowerShell 7, launch a local studio without a generator.
+From the repository root in PowerShell 7, use Node.js 24.13 or newer with npm, FFmpeg and ffprobe on the path. Gallery and editing checks work without a generator. For a live render, start the [dedicated generator](dedicated-comfyui.md) on port 8189 with the H3 workflow installed.
 
 ```powershell
 npm.cmd ci && npm.cmd start
@@ -8,7 +8,7 @@ npm.cmd ci && npm.cmd start
 
 Open [the studio](http://127.0.0.1:4173/), choose **Characters** and save **Professor Shaw** with just a name. Select the initial in the gallery. Add fixed appearance, default costume and notes, then rename the Character. Create a second Character with the same name. Both should appear after restarting. Choose **Retire Character** on one and confirm. Only the other should remain available. Creating or deleting a project leaves the studio collection intact.
 
-To start with an empty collection, set `FILMMAKER_LIBRARY` to a fresh directory before launching. Keep the previous directory to return to it. There is no conversion of development films.
+For a clean development studio, use the [isolated launch command](#import-a-library) below. Keep your original folder. Existing development films are neither converted nor deleted.
 
 ## Settings
 
@@ -23,6 +23,10 @@ Describe the ticket office and upload its picture. Add a platform view using ano
 In **Create**, enter a scenario, then use **Choose Setting** or **New Setting**. Saving a new place adds it to the studio and selects it in the brief. Choose a preferred view or **Text only** and **Save storyboard**. In a second film choose a different view of the station. Change the studio default and layout, then reopen each film. Each keeps its saved description and view. Unlink assignments before removing a Setting from a film. The library still offers the original entry.
 
 `POST /api/projects/{id}/settings` accepts a current studio `id` and `revisionId`. Append its result to the storyboard’s `filmSettings` and save. Shots use the returned film-local `id` as `settingId`. Omit `preferredViewId` to inherit the pinned default, use a project image ID from `setting.views` for a specific view, or use `null` for text only.
+
+## Film images and shot inputs
+
+Use **Film images** for opening frames, props, costumes and style guidance. A group opening frame does not add anyone to Cast. Select an opening frame for Wan or use a prop in the H3 Setting input. For people, choose **Visible cast** and select a linked portrait. For places, choose **Shot Setting** and a view. A shot choice takes precedence over a film preference, then the saved studio default. Keep temporary lighting and weather in the shot. H3 supports two distinct portraits and one Setting input. Voice slots follow dialogue order independently.
 
 ## Generated people and places
 
@@ -104,7 +108,7 @@ To check a backup, stop the source Studio. From the repository root, run this co
 $env:FILMMAKER_LIBRARY = Join-Path $env:TEMP ([guid]::NewGuid().ToString()); npm.cmd ci && npm.cmd start
 ```
 
-Open [Characters](http://127.0.0.1:4173/characters), preview the ZIP, cancel and verify the gallery stays empty. Import again and confirm. Restart in the same window with `npm.cmd start`. Play a saved voice, inspect the default Setting view and preview an older portrait. Cancel those edits. Preview the same archive again and expect every entry to show **Skip**. Close the PowerShell window to return to your usual library.
+Open [Characters](http://127.0.0.1:4173/characters), preview the ZIP, cancel and verify the gallery stays empty. Import again and confirm. Restart in the same window with `npm.cmd start`. Play a saved voice, inspect the default Setting view and preview an older portrait. Cancel those edits. Preview the same archive again and expect every entry to show **Skip**. Confirm again and check that the gallery counts stay the same. Restore the earlier portrait and save. Create a new project and select the restored Character in **Cast** and station in **Choose Setting**. Add an H3 shot, tick the speaker in **Visible cast**, select the station in **Shot Setting** and write a short prompt. Check the portrait and view, then save. With the generator running, choose **Render → Render final now** and play the result in **Review & export**. The film should work with only the imported collection. Stop the temporary studio and close the PowerShell window to return to your usual library.
 
 Send the ZIP as `application/octet-stream` to `POST /api/studio-import` for an [ImportPreview](../shared/studio-archive.ts). To commit, repeat the same request with the preview token in `X-Studio-Preview`. For decisions, send `X-Studio-Decisions` in preview order, one character per entry. Use `-` for Add and Skip, `K` for keep, `A` for adopt and `C` for copy. The server processes one archive at a time. Both uploaded and unpacked size are limited to 256 MiB, with up to 4096 originals, a 16 MiB manifest containing at most 500,000 JSON values, 32 MiB and 64 megapixels per image, and the usual voice limits. Studio checks archive and manifest size limits before download, including space for ZIP headers. For larger collections export smaller selections. Archive filenames are never used as extraction paths.
 

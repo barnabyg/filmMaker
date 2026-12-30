@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
-import { test } from "./planning-fixture.ts";
+import { test, station } from "./planning-fixture.ts";
 import { generateFilm } from "./studio.ts";
 import { footage } from "./footage.ts";
 import { playFilm } from "./cyclist.ts";
@@ -101,7 +101,7 @@ test("replace a portrait across a finished film and render every shot again", as
   await expect(page.getByLabel("Setting input")).toBeEnabled();
   await page.getByRole("button", { name: /^1\./ }).click();
   await click("Unlock shot");
-  await click("Open library");
+  await click("Manage images");
   await click("actor.jpg");
   await expect(
     page.getByText("Shot 1 · <Picture 1> · Character · Project defaults"),
@@ -118,7 +118,7 @@ test("replace a portrait across a finished film and render every shot again", as
   await expect(dialog.getByAltText("Original reference")).toBeVisible();
   await expect(dialog.getByAltText("Replacement reference")).toBeVisible();
   await click("Apply replacement");
-  await click("Close library");
+  await click("Close images");
   await click("Save storyboard");
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 2",
@@ -177,13 +177,21 @@ test("replace a portrait across a finished film and render every shot again", as
   }
 });
 
-test("protect locked shots and cancel or replace a planned setting from the library", async ({
+test("protect locked shots and cancel or replace a prop in the H3 Setting input", async ({
   page,
   studio,
 }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const click = (name: string) => button(name).click();
+  await click("Manage images");
+  await page
+    .getByLabel("Import reference")
+    .setInputFiles("examples/cyclist/approach.jpg");
+  await page.getByLabel("Reference name").fill(station.subject);
+  await page.getByLabel("Persistent details").fill(station.details);
+  await page.getByLabel("Reference category").selectOption("Prop");
+  await click("Close images");
   await click("Plan from a brief");
   await page
     .getByLabel("Scenario")
@@ -193,7 +201,7 @@ test("protect locked shots and cancel or replace a planned setting from the libr
   await click("Plan timed beats");
   await click("Use this plan");
   await click("Lock shot");
-  await click("Open library");
+  await click("Manage images");
   await page
     .getByLabel("Import reference")
     .setInputFiles("examples/cyclist/signal-box.jpg");
@@ -203,12 +211,12 @@ test("protect locked shots and cancel or replace a planned setting from the libr
   await expect(dialog).toContainText("Unlock shot 1");
   await expect(button("Apply replacement")).toBeDisabled();
   await page.keyboard.press("Escape");
-  await click("Close library");
+  await click("Close images");
   await click("Unlock shot");
   await click("Save storyboard");
   const status = page.getByLabel("Storyboard status");
   await expect(status).toHaveText("Saved revision 2");
-  await click("Open library");
+  await click("Manage images");
   await click("Station");
   let resumeUpload = () => {};
   const waiting = new Promise<void>((resolve) => {
@@ -245,14 +253,14 @@ test("protect locked shots and cancel or replace a planned setting from the libr
     if (action === "Cancel")
       await expect(status).toHaveText("Saved revision 2");
   }
-  await click("Close library");
+  await click("Close images");
   await click("Save storyboard");
   await expect(status).toHaveText("Saved revision 3");
   await page.reload();
-  await click("Open library");
+  await click("Manage images");
   await click("signal-box.jpg");
   await expect(button("Edit shot 1")).toBeVisible();
   await click("Station");
   await expect(page.getByText("No assigned shots")).toBeVisible();
-  expect(studio.generator.submissions).toHaveLength(2);
+  expect(studio.generator.submissions).toHaveLength(1);
 });

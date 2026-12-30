@@ -235,11 +235,11 @@ test("Create plans the workshop from only the selected photographs after reopeni
       "Sarah approaches the workshop and opens the door. Inside she sits at a bench.",
     );
   await page.getByLabel("Target runtime").fill("20");
-  await button("References").click();
+  await button("Film images").click();
   const names = ["Sarah.png", "Holiday.png", "Exterior.png", "Interior.png"];
   await page.getByLabel("Import reference").setInputFiles(names.map(photo));
   await expect(button("Interior.png")).toBeVisible();
-  await button("Close library").click();
+  await button("Close images").click();
   const selected = (name: string) =>
     page.getByRole("checkbox", { name: `Plan with ${name}` });
   await expect(selected("Holiday.png")).toBeChecked();
@@ -306,10 +306,10 @@ test("a delayed or unavailable library cannot overwrite a legacy project's photo
 }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Open library").click();
+  await button("Manage images").click();
   await page.getByLabel("Import reference").setInputFiles(photo("legacy.png"));
   await expect(button("legacy.png")).toBeVisible();
-  await button("Close library").click();
+  await button("Close images").click();
   let fail!: () => void;
   const failure = new Promise<void>((resolve) => {
     fail = resolve;
@@ -362,7 +362,7 @@ test("An empty selection survives reopening and only new Create imports start ch
     await button("Choose images").click();
     await page.getByLabel("Import reference").setInputFiles(names.map(photo));
     await expect(button(names[names.length - 1])).toBeVisible();
-    await button("Close library").click();
+    await button("Close images").click();
   }
   await add("old.png");
   const old = page.getByLabel("Plan with old.png");
@@ -390,10 +390,10 @@ test("Excluded project defaults cannot enter a new Wan opening shot", async ({
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await page.getByLabel("Project workflow").selectOption("wan-opening@1");
-  await button("Open library").click();
+  await button("Manage images").click();
   await page.getByLabel("Import reference").setInputFiles(photo("door.png"));
   await expect(button("door.png")).toBeVisible();
-  await button("Close library").click();
+  await button("Close images").click();
   await page.getByLabel("Reference overrides").selectOption("custom");
   await page
     .getByLabel("Opening image input")

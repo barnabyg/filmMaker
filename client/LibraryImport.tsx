@@ -4,8 +4,7 @@ import { uploadImage, type useProjectImages } from "./ImagePicker.tsx";
 
 export function useLibraryImport(
   assets: ReturnType<typeof useProjectImages>,
-  select: (image: ImageAsset, setting: boolean) => void,
-  setting: boolean,
+  select: (image: ImageAsset) => void,
 ) {
   // Uploads can outlive the dialog. Keep edits made during a multi-file import.
   const latestSelect = useRef(select);
@@ -24,7 +23,7 @@ export function useLibraryImport(
         try {
           const asset = await uploadImage(assets.endpoint, file);
           assets.onImport(asset);
-          latestSelect.current(asset, setting);
+          latestSelect.current(asset);
           setFailures((previous) => {
             if (!previous.has(file)) return previous;
             const next = new Map(previous);

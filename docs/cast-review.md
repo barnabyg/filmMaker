@@ -28,4 +28,4 @@ From the repository root in PowerShell 7 with Node.js 24.24+, npm, FFmpeg and FF
 npm.cmd ci && npm.cmd start
 ```
 
-Open [Studio](http://127.0.0.1:4173). Import rider.jpg and approach.jpg from examples/cyclist in References. Give both the same reference name. In Cast add Alice, link both views with Space and choose the second as default. Add Bob and assign him the first view. Save and reopen. Add an H3 shot showing both. Expect distinct suffixes, Alice's second view and Bob's first view as separate numbered pictures. Choose Bob as principal and mark Alice Text only. Check the portrait summary without rendering.
+Open [Studio](http://127.0.0.1:4173). Import rider.jpg and approach.jpg from examples/cyclist in Film images. Give both the same reference name. In Cast add Alice, link both views with Space and choose the second as default. Add Bob and assign him the first view. Save and reopen. Add an H3 shot showing both. Expect distinct suffixes, Alice's second view and Bob's first view as separate numbered pictures. Choose Bob as principal and mark Alice Text only. Check the portrait summary without rendering.

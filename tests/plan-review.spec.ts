@@ -162,14 +162,14 @@ test("a portrait swap revises the binding even with identical H3 wording", async
 }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Open library").click();
+  await button("Manage images").click();
   for (const file of ["rider.jpg", "signal-box.jpg", "approach.jpg"]) {
     await page
       .getByLabel("Import reference")
       .setInputFiles(`examples/cyclist/${file}`);
     await expect(button(file)).toBeVisible();
   }
-  await button("Close library").click();
+  await button("Close images").click();
   const rider = (image: string) => ({
     ...shot("Cyclist enters", "h3-ref2va@1"),
     prompt: cyclistPrompt(image, "ref2"),
@@ -216,12 +216,12 @@ test("moving scenes shows inherited images and adapters, and preserves a lock", 
 }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Open library").click();
+  await button("Manage images").click();
   await page
     .getByLabel("Import reference")
     .setInputFiles("examples/cyclist/signal-box.jpg");
   await expect(button("signal-box.jpg")).toBeVisible();
-  await button("Close library").click();
+  await button("Close images").click();
   const cyclist = shot("Cyclist stops");
   const guard = shot("Guard waits", "wan-text@1");
   await propose([{ ...cyclist, scene: "Platform" }, guard]);

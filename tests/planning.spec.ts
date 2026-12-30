@@ -12,7 +12,7 @@ async function bounds(locator: Locator) {
 }
 
 async function importReferences(page: Page) {
-  await page.getByRole("button", { name: "Open library" }).click();
+  await page.getByRole("button", { name: "Manage images" }).click();
   for (const name of ["rider.png", "station.png"]) {
     await page.getByLabel("Import reference").setInputFiles({
       name,
@@ -24,7 +24,7 @@ async function importReferences(page: Page) {
     });
     await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   }
-  await page.getByRole("button", { name: "Close library" }).click();
+  await page.getByRole("button", { name: "Close images" }).click();
 }
 const line =
   "I have crossed the river and the lights are finally coming on inside the station";

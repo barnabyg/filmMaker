@@ -104,8 +104,7 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
     page.getByRole("button", { name: "Choose images" }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(stage("Add setting")).toBeFocused();
-  await page.keyboard.press("Tab");
+
   const permission = page.getByLabel("Allow automatic image generation");
   await expect(permission).toBeFocused();
   await page.keyboard.press("Space");
@@ -233,7 +232,7 @@ test("on a phone, the storyboard follows the preview and card editing has a keyb
     back,
     page.getByRole("button", { name: "Move down", exact: true }),
     page.getByRole("button", { name: "Lock shot", exact: true }),
-    page.getByRole("button", { name: "Open library" }),
+    page.getByRole("button", { name: "Manage images" }),
 
     page.getByRole("button", { name: "Choose setting for shot 1" }),
     page.getByRole("button", { name: /Use Wan text without images/ }),

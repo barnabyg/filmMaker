@@ -89,6 +89,9 @@ test("two films keep independent portraits, voices and costume after editing the
       }
       await button("Apply changes").click();
       await button("Close Cast").click();
+      await button("Film images").click();
+      await expect(page.getByRole("dialog").getByRole("img")).toHaveCount(0);
+      await button("Close images").click();
       await button("Save storyboard").click();
       await expect(page.getByLabel("Storyboard status")).toHaveText(
         "Saved revision 1",

@@ -371,14 +371,14 @@ test("Generate keeps the frame rate while correcting a missing H3 reference and 
   const setting = page.getByLabel("Setting input");
   await expect(setting).toBeFocused();
   await expect(setting).toHaveAccessibleDescription(/character image/i);
-  await button("Open library").click();
+  await button("Manage images").click();
   for (const image of ["rider.jpg", "signal-box.jpg"]) {
     await page
       .getByLabel("Import reference")
       .setInputFiles(`examples/cyclist/${image}`);
     await expect(page.getByLabel("Reference name")).toHaveValue(image);
   }
-  await button("Close library").click();
+  await button("Close images").click();
   await button("Cast").click();
   await button("New member").click();
   await page.getByRole("dialog").getByLabel("Name").fill("Rider");
@@ -591,7 +591,7 @@ test("a reference card correction opens the card with the overlong details", asy
   page,
   project,
 }) => {
-  await page.getByRole("button", { name: "Open library" }).click();
+  await page.getByRole("button", { name: "Manage images" }).click();
   await page
     .getByLabel("Import reference")
     .setInputFiles("examples/cyclist/rider.jpg");

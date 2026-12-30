@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
+import { stationFilm } from "./studio-film.ts";
+import { blankStoryboard } from "../shared/storyboard.ts";
 import { recording } from "./recording.ts";
 import { footage } from "./footage.ts";
 import { startGenerator } from "./generator.ts";
@@ -94,63 +95,44 @@ test("update a sequel independently and keep the first film playable", async ({
         defaultId: "alice.png",
       },
     });
+    const view = (filename: string) => ({
+      filename,
+      src:
+        "data:image/jpeg;base64," +
+        readFileSync(`examples/cyclist/${filename}`).toString("base64"),
+    });
+    const station = await post("settings", {
+      name: "Station",
+      images: {
+        items: ["approach.jpg", "signal-box.jpg", "rider.jpg"].map((id) => ({
+          id,
+          description: id,
+          removed: false,
+          upload: view(id),
+        })),
+        defaultId: "approach.jpg",
+      },
+    });
     const films = [];
     for (const name of ["Arrival", "Departure"]) {
       const { id } = await post("projects", { name });
       films.push(id);
       const member = await post(`projects/${id}/cast`, shaw);
       if (name === "Departure") member.costume = "Gold cloak";
-      const shot = {
-        ...blankShot(),
-        duration: 5,
-        profile: "h3-ref2va@1",
-        prompt:
-          "Hold on Shaw.\n[Shot 1] Shaw (S2) speaks from 1 to 2 seconds: <d>[English] Wait!</d>",
-        dialogue: "Wait!",
-        cast: [{ memberId: member.id }],
-      };
-      const brief = {
-        scenario: '"Wait!"',
-        runtime: 5,
-        performances: [
-          {
-            text: "Wait!",
-            memberId: member.id,
-            speaker: "Shaw",
-            voice: 2,
-            shotId: shot.id,
-            offScreen: false,
-            start: 1,
-            end: 2,
-            language: "English",
-          },
-        ],
-        style: "",
-      };
-      const shots = [shot];
-      if (name === "Departure") {
-        const locked = {
-          ...shot,
-          id: crypto.randomUUID(),
-          locked: true,
-          prompt: "Pan to Shaw.",
-          dialogue: "",
-        };
-        shots.push(locked);
-        brief.runtime = 10;
-      }
-      await post(`projects/${id}/storyboard`, {
-        ...blankStoryboard(),
-        brief,
-        shots,
-        cast: [member],
-      });
+      const place = await post(`projects/${id}/settings`, station);
+      if (name === "Departure")
+        place.preferredViewId = place.setting.views[1].id;
+      await post(
+        `projects/${id}/storyboard`,
+        stationFilm(member, place, name === "Departure"),
+      );
     }
     const [a, b] = films;
     async function render(
       id: string,
       portrait: string,
       recording: typeof original,
+      viewFile: string,
     ) {
       await page.goto(`${studio.url}/?project=${id}`);
       const count = generator.submissions.length;
@@ -183,9 +165,22 @@ test("update a sequel independently and keep the first film playable", async ({
           .get(String(graph[picture].inputs.image))
           ?.equals(readFileSync(`examples/cast/${portrait}`)),
       ).toBe(true);
+      function checkView(submission: typeof graph, file: string) {
+        const [node] = submission["136"].inputs[
+          "ref_images.ref_image_1"
+        ] as string[];
+        expect(
+          generator.inputs
+            .get(String(submission[node].inputs.image))
+            ?.equals(readFileSync(`examples/${file}`)),
+        ).toBe(true);
+      }
+      checkView(graph, viewFile);
+      expect(inputs.prompt).toContain("Wait!");
       expect(inputs.prompt).toContain(id === a ? "Green coat" : "Gold cloak");
       if (id === b) {
         const locked = generator.submissions[count + 1];
+        checkView(locked, "cyclist/signal-box.jpg");
         const [old] = locked["136"].inputs[
           "ref_images.ref_image_0"
         ] as string[];
@@ -196,7 +191,16 @@ test("update a sequel independently and keep the first film playable", async ({
         ).toBe(true);
       }
     }
-    await render(a, "alice.png", original);
+    await render(a, "alice.png", original, "cyclist/approach.jpg");
+    async function firstTakes() {
+      return (
+        await page.request.get(`${studio.url}/api/projects/${a}/takes`)
+      ).json();
+    }
+    const originalTakes = await firstTakes();
+    expect(originalTakes).toHaveLength(1);
+    station.images.items[1].upload = image("wide.png");
+    await post("settings", station);
     shaw.images.items[0].upload = image("bob.png");
     await post("characters", {
       ...shaw,
@@ -213,11 +217,21 @@ test("update a sequel independently and keep the first film playable", async ({
       await expect(page.getByText(/Shot 1 · visible/)).toBeVisible();
       await button(choice).click();
       await button("Close Cast").click();
+      if (i) {
+        await button("Create").click();
+        await button("Review update for Station").click();
+        await button("Update Setting").click();
+      }
       await button("Save storyboard").click();
       await expect(page.getByLabel("Storyboard status")).toHaveText(
         `Saved revision ${i + 2}`,
       );
-      await render(b, i ? "bob.png" : "alice.png", replacement);
+      await render(
+        b,
+        i ? "bob.png" : "alice.png",
+        replacement,
+        i ? "cast/wide.png" : "cyclist/signal-box.jpg",
+      );
     }
     await studio.stop();
     studio = await startStudio(library, generator.url);
@@ -232,6 +246,7 @@ test("update a sequel independently and keep the first film playable", async ({
     page.once("dialog", (d) => d.accept());
     await button("Retire Character").click();
     await expect(button("New Character")).toBeVisible();
+    expect(await firstTakes()).toEqual(originalTakes);
     await page.goto(`${studio.url}/?project=${a}`);
     await button("Review & export").click();
     const player = page.getByLabel("Film player");

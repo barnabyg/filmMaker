@@ -58,14 +58,14 @@ const test = base.extend<{
       await page
         .getByRole("button", { name: "Storyboard", exact: true })
         .click();
-      await page.getByRole("button", { name: "Open library" }).click();
+      await page.getByRole("button", { name: "Manage images" }).click();
       await page
         .getByLabel("Import reference")
         .setInputFiles(path.resolve("examples/cyclist/signal-box.jpg"));
       await expect(page.getByLabel("Reference name")).toHaveValue(
         "signal-box.jpg",
       );
-      await page.getByRole("button", { name: "Close library" }).click();
+      await page.getByRole("button", { name: "Close images" }).click();
       await use(studio);
     } finally {
       await app.stop();
@@ -322,12 +322,12 @@ test("Plan shots keeps H3 picture numbers separate from classroom speakers", asy
 }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Open library").click();
+  await button("Manage images").click();
   await page
     .getByLabel("Import reference")
     .drop({ files: ["examples/cast/alice.png", "examples/cast/bob.png"] });
   await button("bob.png").waitFor();
-  await button("Close library").click();
+  await button("Close images").click();
   await button("Cast").click();
   const sample = recording("wav");
   for (const [name, image] of [
@@ -1153,12 +1153,12 @@ test("timed cast keeps the returning voice separate from the cutaway", async ({
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   // Keep the workshop Setting separate from the unused portrait.
-  await button("Open library").click();
+  await button("Manage images").click();
   await page
     .getByLabel("Import reference")
     .setInputFiles("examples/cyclist/rider.jpg");
   await expect(button("rider.jpg")).toBeVisible();
-  await button("Close library").click();
+  await button("Close images").click();
   await button("Cast").click();
   await button("New member").click();
   await page.getByRole("dialog").getByLabel("Name").fill("Courier");

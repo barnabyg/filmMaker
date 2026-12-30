@@ -309,7 +309,7 @@ test("The first-cut API keeps the brief, output and completed references when th
     { timeout: 30000 },
   );
   await button("Storyboard").click();
-  await button("Open library").click();
+  await button("Manage images").click();
   await expect(button("Cyclist")).toBeVisible();
   await studio.restart();
   await button("Render").click();
@@ -566,7 +566,7 @@ test("cancel during a reference survives restart and keeps only the active image
   await expect(job).toContainText("Film cancelled");
   await expect(button("Resume film")).toHaveCount(0);
   await button("Storyboard").click();
-  await button("Open library").click();
+  await button("Manage images").click();
   await expect(button("Cyclist")).toBeVisible();
   expect(generator.submissions).toHaveLength(1);
 });

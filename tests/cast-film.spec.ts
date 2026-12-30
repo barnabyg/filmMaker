@@ -97,7 +97,7 @@ async function prepare(page: Page, studio: Studio, withVoice = true) {
   studio.reply = conversation;
   const button = buttons(page);
   await page.getByLabel("Project workflow").selectOption("");
-  await button("Open library").click();
+  await button("Manage images").click();
   await page.getByLabel("Import reference").drop({
     files: ["alice", "alice-right", "bob", "wide"].map(
       (file) => `examples/cast/${file}.png`,
@@ -106,7 +106,7 @@ async function prepare(page: Page, studio: Studio, withVoice = true) {
   await button("wide.png").click();
   await page.getByLabel("Reference category").selectOption("Opening image");
   await page.getByLabel("Persistent details").fill(opening.details);
-  await button("Close library").click();
+  await button("Close images").click();
   await button("Cast").click();
   for (const [name, image, voice] of [
     ["Alice", "alice.png", "1"],

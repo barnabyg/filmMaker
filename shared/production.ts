@@ -18,13 +18,16 @@ import { openingProfile, type ImageAsset, type TakeLora } from "./opening.ts";
 import { textProfile } from "./types.ts";
 export const maxReferenceDetails = 12000;
 export const maxTriggerLength = 2000;
-export const categories = [
-  "Character",
-  "Costume",
-  "Location",
+export const filmImageCategories = [
   "Opening image",
   "Prop",
+  "Costume",
   "Style",
+] as const;
+export const categories = [
+  ...filmImageCategories,
+  "Character",
+  "Location",
 ] as const;
 export type Category = (typeof categories)[number];
 export interface ReferenceCard {
