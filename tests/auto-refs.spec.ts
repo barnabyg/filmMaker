@@ -456,7 +456,7 @@ test("use the matching portrait among unrelated images and bind places in pictur
   }
   await button("Close images").click();
   await button("Cast").click();
-  await button("New member").click();
+  await button("Create film-only character").click();
   await page.getByRole("dialog").getByLabel("Name").fill("Cyclist");
   await button("Cyclist").click();
   await button("Add member").click();
@@ -564,7 +564,7 @@ test("changing camera angle reuses the chosen Cast portrait without generating a
   await expect(button("rider.jpg")).toBeVisible();
   await button("Close images").click();
   await button("Cast").click();
-  await button("New member").click();
+  await button("Create film-only character").click();
   await page.getByRole("dialog").getByLabel("Name").fill("Cyclist");
   await button("rider.jpg").click();
   await page
@@ -603,7 +603,7 @@ test("guided planning maps two Cast portraits by name before generating only the
     ["Cyclist", "rider.jpg"],
     ["Porter", "approach.jpg"],
   ]) {
-    await button("New member").click();
+    await button("Create film-only character").click();
     await page.getByRole("dialog").getByLabel("Name").fill(name);
     await button(image).click();
     await page.getByLabel("Default portrait").selectOption({ label: image });

@@ -10,6 +10,12 @@ Open [the studio](http://127.0.0.1:4173/), choose **Characters** and save **Prof
 
 For a clean development studio, use the [isolated launch command](#import-a-library) below. Keep your original folder. Existing development films are neither converted nor deleted.
 
+## Choose cast and settings in a film
+
+Create two Characters and one Setting, then start a project and write a scenario. In **Create → In this film**, use **Choose characters**, select both cards and choose **Add 2 characters**. Use **Choose settings** and **Add 1 setting**. Check the names and counts. The planner receives the cast and settings automatically. **Film images** is for additional guidance. When names match, the picker adds a number to the film name. Use **Edit for this film** to change it.
+
+Open **Characters** or **Settings** in the studio header. Edit a shared entry or add another one to this film from its card. **Return to** the film and check the scenario is intact. Use **Save storyboard** and reopen the project. **Cast & settings** gives access to the same panels in Storyboard.
+
 ## Settings
 
 Choose **Settings** from the studio header, then **New Setting**. Name the station and record the layout, distinguishing features and notes that stay true across shots. Leave time of day, lighting and weather for the film.
@@ -20,7 +26,7 @@ Describe the ticket office and upload its picture. Add a platform view using ano
 
 ### Choosing a place for a film
 
-In **Create**, enter a scenario, then use **Choose Setting** or **New Setting**. Saving a new place adds it to the studio and selects it in the brief. Choose a preferred view or **Text only** and **Save storyboard**. In a second film choose a different view of the station. Change the studio default and layout, then reopen each film. Each keeps its saved description and view. Unlink assignments before removing a Setting from a film. The library still offers the original entry.
+In **Create**, enter a scenario, then use **Choose settings** or **New setting**. Saving a new place adds it to the studio and selects it in the brief. Choose a preferred view or **Text only** and **Save storyboard**. In a second film choose a different view of the station. Change the studio default and layout, then reopen each film. Each keeps its saved description and view. Unlink assignments before removing a Setting from a film. The library still offers the original entry.
 
 `POST /api/projects/{id}/settings` accepts a current studio `id` and `revisionId`. Append its result to the storyboard’s `filmSettings` and save. Shots use the returned film-local `id` as `settingId`. Omit `preferredViewId` to inherit the pinned default, use a project image ID from `setting.views` for a specific view, or use `null` for text only.
 
@@ -56,7 +62,7 @@ Upload PNG or JPEG files up to 32 MiB each. Save in stages for large images, sin
 
 ## Cast in a film
 
-Open **Cast** in the film brief and choose a Character or **New Character**. Saving a new Character adds it to both the studio and the film. Choose a different Cast name if another member already uses it. **New member** creates a film-only role.
+Open **Cast** in the film brief and choose a Character or **New Character**. Saving a new Character adds it to both the studio and the film. Choose a different Cast name if another member already uses it. **Create film-only character** creates a film-only role.
 
 Use **Edit** in Cast to choose a costume, portrait, recording or voice number for this film. Choose **None** for a text-only default. To use an off-screen voice, link dialogue in the storyboard and leave the speaker out of the visible Cast. Save the storyboard to keep the selections. Later Character edits leave this film unchanged.
 
@@ -108,7 +114,7 @@ To check a backup, stop the source Studio. From the repository root, run this co
 $env:FILMMAKER_LIBRARY = Join-Path $env:TEMP ([guid]::NewGuid().ToString()); npm.cmd ci && npm.cmd start
 ```
 
-Open [Characters](http://127.0.0.1:4173/characters), preview the ZIP, cancel and verify the gallery stays empty. Import again and confirm. Restart in the same window with `npm.cmd start`. Play a saved voice, inspect the default Setting view and preview an older portrait. Cancel those edits. Preview the same archive again and expect every entry to show **Skip**. Confirm again and check that the gallery counts stay the same. Restore the earlier portrait and save. Create a new project and select the restored Character in **Cast** and station in **Choose Setting**. Add an H3 shot, tick the speaker in **Visible cast**, select the station in **Shot Setting** and write a short prompt. Check the portrait and view, then save. With the generator running, choose **Render → Render final now** and play the result in **Review & export**. The film should work with only the imported collection. Stop the temporary studio and close the PowerShell window to return to your usual library.
+Open [Characters](http://127.0.0.1:4173/characters), preview the ZIP, cancel and verify the gallery stays empty. Import again and confirm. Restart in the same window with `npm.cmd start`. Play a saved voice, inspect the default Setting view and preview an older portrait. Cancel those edits. Preview the same archive again and expect every entry to show **Skip**. Confirm again and check that the gallery counts stay the same. Restore the earlier portrait and save. Create a new project and select the restored Character in **Cast** and station in **Choose settings**. Add an H3 shot, tick the speaker in **Visible cast**, select the station in **Shot Setting** and write a short prompt. Check the portrait and view, then save. With the generator running, choose **Render → Render final now** and play the result in **Review & export**. The film should work with only the imported collection. Stop the temporary studio and close the PowerShell window to return to your usual library.
 
 Send the ZIP as `application/octet-stream` to `POST /api/studio-import` for an [ImportPreview](../shared/studio-archive.ts). To commit, repeat the same request with the preview token in `X-Studio-Preview`. For decisions, send `X-Studio-Decisions` in preview order, one character per entry. Use `-` for Add and Skip, `K` for keep, `A` for adopt and `C` for copy. The server processes one archive at a time. Both uploaded and unpacked size are limited to 256 MiB, with up to 4096 originals, a 16 MiB manifest containing at most 500,000 JSON values, 32 MiB and 64 megapixels per image, and the usual voice limits. Studio checks archive and manifest size limits before download, including space for ZIP headers. For larger collections export smaller selections. Archive filenames are never used as extraction paths.
 

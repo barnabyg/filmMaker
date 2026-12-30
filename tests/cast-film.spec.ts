@@ -112,7 +112,7 @@ async function prepare(page: Page, studio: Studio, withVoice = true) {
     ["Alice", "alice.png", "1"],
     ["Bob", "bob.png", "2"],
   ]) {
-    await button("New member").click();
+    await button("Create film-only character").click();
     await page.getByRole("dialog").getByLabel("Name").fill(name);
     await page.getByLabel("Voice number").fill(voice);
     await button(image).click();

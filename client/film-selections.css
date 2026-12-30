@@ -1,0 +1,281 @@
+.studio-links,
+.film-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.film-nav {
+  width: 100%;
+  border-top: 1px solid #394448;
+}
+#root header:has(.project-title) {
+  padding-block: 0;
+  row-gap: 0;
+}
+#root header:has(.project-title) :is(button, .settings-link) {
+  padding-block: 4px;
+}
+
+#root .project-title::before {
+  content: none;
+}
+.film-selections {
+  width: 100%;
+  min-width: 0;
+}
+.film-pair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 8px;
+}
+@media (min-width: 800px) {
+  .film-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.film-pair > * {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #40525e;
+  background: #192024;
+  padding: 12px;
+  border-radius: 8px;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.film-pair .board-actions {
+  margin: 0 0 6px;
+}
+.film-pair h3 {
+  margin: 0 auto 0 0;
+}
+
+.film-pair p,
+.film-selections small {
+  color: #b4c5cd;
+}
+.film-selections h2 {
+  margin-right: auto;
+}
+.film-pair button.gallery-link {
+  margin-top: auto;
+  align-self: start;
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  color: #a1efd5;
+}
+.cast-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-top: 1px solid #394448;
+  padding-top: 10px;
+}
+.cast-row div {
+  flex: 1;
+  min-width: 6rem;
+}
+.cast-row small {
+  display: block;
+}
+.cast-row img,
+.cast-row span {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #293a3d;
+  color: #a1efd5;
+  font-size: 1.5rem;
+}
+.film-settings article,
+.film-settings label {
+  min-width: 0;
+  max-width: 100%;
+}
+.film-library {
+  width: min(70rem, 94vw);
+  max-height: 88dvh;
+  background: #1d2427;
+  color: inherit;
+  border: 1px solid #52616b;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.film-library:has(.gallery-scroll)[open] {
+  display: flex;
+  flex-direction: column;
+}
+.film-library::backdrop {
+  background: #05090bc0;
+}
+.gallery-scroll {
+  overflow: auto;
+  padding: 0 6px;
+}
+.film-library .studio-gallery button {
+  width: 100%;
+  white-space: normal;
+}
+.film-library .studio-gallery img {
+  max-width: 100%;
+  height: 9rem;
+  object-fit: contain;
+}
+.film-library .studio-gallery li {
+  min-width: 0;
+}
+.film-library .studio-gallery button + button {
+  color: #a1efd5;
+  margin-top: 4px;
+}
+.planning-stage .brief {
+  align-items: stretch;
+}
+.plan-controls {
+  min-width: 0;
+}
+.film-pair .board-actions button:first-of-type,
+.film-library .studio-gallery button[aria-pressed="true"] {
+  color: #a1efd5;
+  background: #203b35;
+  border-color: #528f80;
+}
+
+.brief-main,
+.planning-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.brief-main .board-actions {
+  align-items: center;
+}
+.brief-main .film-selections .board-actions h2 {
+  margin-right: auto;
+}
+.quick-images {
+  display: none;
+}
+@media (max-width: 959px) {
+  .film-selections .quick-images {
+    display: block;
+  }
+  .planning-images > .board-actions > button {
+    display: none;
+  }
+}
+@media (min-width: 960px) and (min-height: 640px) {
+  .planning-stage .production-pane.brief {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 14px;
+    align-content: start;
+  }
+  .planning-side,
+  .brief-main {
+    align-self: stretch;
+    min-height: 0;
+    padding: 4px;
+  }
+  .brief-main {
+    display: contents;
+  }
+  .brief-main > :not(.plan-controls) {
+    grid-column: 1 / -1;
+  }
+  .planning-stage .brief .brief-main > .shot-fields {
+    grid-template-columns: 2fr 1fr;
+  }
+
+  .brief:has(
+    .planning-strip,
+    .planning-options[open],
+    .reference-creator [aria-expanded="true"],
+    .reference-creator img
+  ).production-pane {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-content: stretch;
+  }
+  .brief:has(
+      .planning-strip,
+      .planning-options[open],
+      .reference-creator [aria-expanded="true"],
+      .reference-creator img
+    )
+    .brief-main {
+    display: flex;
+    overflow: auto;
+  }
+  .brief:has(
+      .planning-options[open],
+      .reference-creator [aria-expanded="true"],
+      .reference-creator img
+    )
+    .film-pair {
+    height: 8rem;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .brief-main .film-pair .board-actions {
+    gap: 5px;
+  }
+  .brief-main .film-pair button {
+    padding: 6px 9px;
+  }
+  .brief-main .film-pair h3 {
+    font-size: 1rem;
+  }
+  .brief-main .film-pair > * {
+    overflow: auto;
+    gap: 4px;
+    padding: 8px;
+  }
+  .brief-main .film-pair p {
+    font-size: 0.875rem;
+  }
+  .brief .planning-side > * {
+    flex: none;
+  }
+}
+
+.film-pair .film-settings article {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.film-settings article > div:first-child {
+  flex: 1;
+  min-width: min(10rem, 100%);
+}
+.film-pair .film-settings article > img {
+  width: 6rem;
+  height: 4rem;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.film-settings article > label {
+  flex: 1;
+  min-width: min(11rem, 100%);
+  font-size: 0.875rem;
+}
+.film-settings article select {
+  width: 100%;
+}
+.film-settings article p {
+  white-space: pre-wrap;
+}
+.film-pair .film-settings .board-actions {
+  margin-bottom: 4px;
+}

@@ -13,7 +13,7 @@ import type { Character, Setting } from "../shared/studio-library.ts";
 import { api } from "./api.ts";
 import "./characters.css";
 
-type Entry = Character | Setting;
+export type Entry = Character | Setting;
 type Kind = "Character" | "Setting";
 export interface EditorActions<T> {
   onRetire?: (id: string) => void;
@@ -21,12 +21,18 @@ export interface EditorActions<T> {
   onCancel: () => void;
 }
 
+export interface FilmActions {
+  picking: boolean;
+  action: (item: Entry, preview: ReactNode) => ReactNode;
+}
 export function Gallery<T extends Entry>({
   kind,
+  film,
   summary,
   editor,
 }: {
   kind: Kind;
+  film?: FilmActions;
   summary: (item: T) => string;
   editor: (item: T | undefined, actions: EditorActions<T>) => ReactNode;
 }) {
@@ -58,39 +64,55 @@ export function Gallery<T extends Entry>({
     });
   return (
     <>
-      <h1>{kind}s</h1>
-      <div className="library-actions">
-        <button
-          type="button"
-          disabled={!items}
-          onClick={() => setEditing("new")}
-        >
-          New {kind}
-        </button>
-        <StudioExport />
-        <StudioImport
-          onImported={() => {
-            api<T[]>(endpoint)
-              .then(setItems)
-              .catch((e) => setError(e.message));
-          }}
-        />
-      </div>
+      <h1>
+        {film?.picking && "Choose "}
+        {kind}s
+      </h1>
+      {!film?.picking && (
+        <div className="library-actions">
+          <button
+            type="button"
+            disabled={!items}
+            onClick={() => setEditing("new")}
+          >
+            New {kind}
+          </button>
+          <StudioExport />
+          <StudioImport
+            onImported={() => {
+              api<T[]>(endpoint)
+                .then(setItems)
+                .catch((e) => setError(e.message));
+            }}
+          />
+        </div>
+      )}
       {items?.length === 0 && (
         <p>
           Create a {kind} to reuse in your films. A name is enough to start.
         </p>
       )}
       <ul className="studio-gallery">
-        {items?.map((item) => (
-          <li key={item.id}>
-            <button type="button" onClick={() => setEditing(item)}>
+        {items?.map((item) => {
+          const preview = (
+            <>
               <GalleryImage images={item.images} name={item.name} />
               <strong>{item.name}</strong>
               <small>{summary(item)}</small>
-            </button>
-          </li>
-        ))}
+            </>
+          );
+          return (
+            <li key={item.id}>
+              {!film?.picking && (
+                <button type="button" onClick={() => setEditing(item)}>
+                  {preview}
+                  {film && <small>Edit in library</small>}
+                </button>
+              )}
+              {film?.action(item, preview)}
+            </li>
+          );
+        })}
       </ul>
       {error && <p role="alert">{error}</p>}
     </>

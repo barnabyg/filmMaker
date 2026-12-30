@@ -380,7 +380,7 @@ test("Generate keeps the frame rate while correcting a missing H3 reference and 
   }
   await button("Close images").click();
   await button("Cast").click();
-  await button("New member").click();
+  await button("Create film-only character").click();
   await page.getByRole("dialog").getByLabel("Name").fill("Rider");
   await button("rider.jpg").click();
   await button("Add member").click();

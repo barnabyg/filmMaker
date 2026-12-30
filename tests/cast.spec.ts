@@ -15,7 +15,7 @@ test("linking portraits in Cast shows both shot references after reopening", asy
     await button("Create project").click();
     await button("Cast").click();
     for (const name of ["Alice", "Bob"]) {
-      await button("New member").click();
+      await button("Create film-only character").click();
       await page.getByRole("dialog").getByLabel("Name").fill(name);
       const file = `${name.toLowerCase()}.png`;
       await page
@@ -71,7 +71,7 @@ test("visible Cast follows the shot through blocking, close-ups and a cutaway", 
     await button("Close images").click();
     await button("Cast").click();
     for (const name of ["Alice", "Bob"]) {
-      await button("New member").click();
+      await button("Create film-only character").click();
       await page.getByRole("dialog").getByLabel("Name").fill(name);
       if (name === "Alice") {
         await field("Fixed appearance").fill("Brown eyes");
@@ -231,7 +231,7 @@ test("Cast reuses portraits, renames a person and keeps each project's roster se
     await expect(button("approach.jpg")).toBeVisible();
     await button("Close images").click();
     await button("Cast").click();
-    await button("New member").click();
+    await button("Create film-only character").click();
     await button("rider.jpg").click();
     const dialog = page.getByRole("dialog", { name: "Cast", exact: true });
     const field = (name: string) => dialog.getByLabel(name);
@@ -242,7 +242,7 @@ test("Cast reuses portraits, renames a person and keeps each project's roster se
     await button("approach.jpg").press("Enter");
     await field("Default portrait").selectOption({ label: "approach.jpg" });
     await button("Add member").click();
-    await button("New member").click();
+    await button("Create film-only character").click();
     await field("Name").fill(" ＡLICE ");
     await expect(dialog.getByRole("alert")).toContainText("different name");
     await expect(button("Add member")).toBeDisabled();
@@ -416,7 +416,7 @@ test("a playable storyboard without Cast keeps earlier takes and protects assign
     expect(old.cast).toBeUndefined();
     await page.reload();
     await button("Cast").click();
-    await button("New member").click();
+    await button("Create film-only character").click();
     await page.getByRole("dialog").getByLabel("Name").fill("Captain");
     await button("Add member").click();
     await button("Close Cast").click();
@@ -493,6 +493,7 @@ test("keyboard users can distinguish same-name portraits and change the default"
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Twins");
     await button("Create project").click();
+    await expect(button("Film images")).toBeEnabled();
     await button("Film images").press("Enter");
     await page.getByLabel("Import reference").drop({
       files: await Promise.all(
@@ -510,7 +511,7 @@ test("keyboard users can distinguish same-name portraits and change the default"
     await key("Shift+Tab");
     await expect(button("Cast")).toBeFocused();
     await key("Enter");
-    await expect(button("New member")).toBeFocused();
+    await expect(button("Create film-only character")).toBeFocused();
     await key("Enter");
     await expect(page.getByRole("dialog").getByLabel("Name")).toBeFocused();
     await page.keyboard.type("Alice");

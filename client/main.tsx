@@ -55,7 +55,9 @@ function App() {
   );
   const inProject = project && location.pathname === "/";
   const takeState = useProjectTakes(project?.id, setError);
-  const { header, back, jobStatus, ...navigation } = useStages(project?.resume);
+  const { header, setStudioSlot, back, jobStatus, ...navigation } = useStages(
+    project?.resume,
+  );
   const [operation, setOperation] = useState("");
   const assets = useProjectImages(project?.id, takeState.takes);
   return (
@@ -65,13 +67,9 @@ function App() {
           filmMaker
           {inProject && <span className="projects-link"> · Projects</span>}
         </a>
-        {inProject && (
-          <h1 className="project-title" title={project.name}>
-            {project.name}
-          </h1>
-        )}
-        {inProject && header}
-        {!inProject && (
+        {inProject ? (
+          <div className="studio-links" ref={setStudioSlot} />
+        ) : (
           <>
             <a href="/characters">Characters</a>
             <a href="/settings">Settings</a>
@@ -80,6 +78,14 @@ function App() {
         <a className="settings-link" href="/configuration">
           Configuration
         </a>
+        {inProject && (
+          <div className="film-nav">
+            <h1 className="project-title" title={project.name}>
+              {project.name}
+            </h1>
+            {header}
+          </div>
+        )}
       </header>
       <main className={inProject ? "project-studio" : undefined}>
         {location.pathname === "/configuration" ? (

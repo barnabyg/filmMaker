@@ -82,9 +82,18 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
   await expect(
     page.getByRole("button", { name: /Render draft|Render final now/ }),
   ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Plan shots", exact: true }),
-  ).toBeFocused();
+  for (const name of [
+    "Choose characters",
+    "New character",
+    "Open Characters library",
+    "Choose settings",
+    "New setting",
+    "Open Settings library",
+  ]) {
+    await expect(stage(name)).toBeFocused();
+    await page.keyboard.press("Tab");
+  }
+  await expect(stage("Plan shots")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("button", { name: "Plan timed beats" }),
@@ -109,10 +118,7 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
   await expect(permission).toBeFocused();
   await page.keyboard.press("Space");
   await expect(permission).not.toBeChecked();
-  await page.keyboard.press("Tab");
-  await expect(stage("Choose Setting")).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(stage("New Setting")).toBeFocused();
+
   expect(requests).toHaveLength(0);
 });
 

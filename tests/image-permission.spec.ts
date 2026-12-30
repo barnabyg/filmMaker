@@ -43,7 +43,7 @@ async function photographs(page: Page) {
   }
   await button("Close images").click();
   await button("Cast").click();
-  await button("New member").click();
+  await button("Create film-only character").click();
   await page.getByRole("dialog").getByLabel("Name").fill("Cyclist");
   await button("Cyclist").click();
   await button("Add member").click();

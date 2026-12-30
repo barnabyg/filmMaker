@@ -29,7 +29,7 @@ test("production images support opening frames and guidance while people and pla
   );
   expect(result.ok()).toBe(false);
   expect(studio.generator.submissions).toHaveLength(0);
-  await expect(button("New Setting")).toBeVisible();
+  await expect(button("New setting")).toBeVisible();
   await button("Cast").click();
   await expect(button("New Character")).toBeVisible();
 });

@@ -25,7 +25,7 @@ test("Failed replacements leave the original playable and private to each projec
       await page.getByLabel("Project name").fill(name);
       await button("Create project").click();
       await button("Cast").click();
-      await button("New member").click();
+      await button("Create film-only character").click();
       await page
         .getByRole("dialog")
         .getByLabel("Name", { exact: true })
@@ -109,7 +109,7 @@ test("Cast keeps an uploaded voice through saving, renaming and reopening", asyn
     await page.getByLabel("Project name").fill("Radio");
     await button("Create project").click();
     await button("Cast").click();
-    await button("New member").click();
+    await button("Create film-only character").click();
     const name = page.getByRole("dialog").getByLabel("Name", { exact: true });
     await name.fill("Alice");
     await page.getByLabel("Voice number").fill("2");

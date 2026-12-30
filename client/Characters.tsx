@@ -1,9 +1,15 @@
 import type { Character } from "../shared/studio-library.ts";
-import { Gallery, EntryForm, type EditorActions } from "./StudioGallery.tsx";
+import {
+  Gallery,
+  EntryForm,
+  type FilmActions,
+  type EditorActions,
+} from "./StudioGallery.tsx";
 
-export function Characters() {
+export function Characters({ film }: { film?: FilmActions }) {
   return (
     <Gallery<Character>
+      film={film}
       kind="Character"
       summary={(item) => item.appearance}
       editor={(character, actions) => (
