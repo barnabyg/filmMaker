@@ -372,13 +372,11 @@ test("adopting an older archive keeps assigned defaults absent from its history"
     await post(`projects/${id}/storyboard`, stationFilm(member, place));
     await page.goto(`${studio.url}/settings`);
     await button("Import library").click();
-    await page
-      .getByLabel("Studio ZIP")
-      .setInputFiles({
-        name: "before.zip",
-        mimeType: "application/zip",
-        buffer: backup,
-      });
+    await page.getByLabel("Studio ZIP").setInputFiles({
+      name: "before.zip",
+      mimeType: "application/zip",
+      buffer: backup,
+    });
     for (const name of ["Shaw", "Station"])
       await page
         .getByLabel(`Decision for ${name}`)
@@ -406,6 +404,58 @@ test("adopting an older archive keeps assigned defaults absent from its history"
     expect(saved.filmSettings[0].preferredViewId).toBe(
       place.setting.defaultViewId,
     );
+  } finally {
+    await studio.stop();
+  }
+});
+test("a lock and library updates in a single save preserve the original shot", async ({
+  page,
+}, info) => {
+  const studio = await startStudio(info.outputPath("library"));
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const post = async (path: string, data: unknown) => {
+    const res = await page.request.post(`${studio.url}/api/${path}`, { data });
+    await expect(res).toBeOK();
+    return res.json();
+  };
+  try {
+    const shaw = await post("characters", {
+      name: "Shaw",
+      costume: "Green coat",
+    });
+    const station = await post("settings", {
+      name: "Station",
+      layout: "North",
+    });
+    const { id } = await post("projects", { name: "Arrival" });
+    const member = await post(`projects/${id}/cast`, shaw);
+    const place = await post(`projects/${id}/settings`, station);
+    await post(`projects/${id}/storyboard`, stationFilm(member, place));
+    await post("characters", { ...shaw, costume: "Red coat" });
+    await post("settings", { ...station, layout: "South" });
+    await page.goto(`${studio.url}/?project=${id}`);
+    await button("Storyboard").click();
+    await button("Lock shot").click();
+    await button("Cast").click();
+    await button("Review update for Shaw").click();
+    await button("Portraits only").click();
+    await button("Close Cast").click();
+    await button("Create").click();
+    await button("Review update for Station").click();
+    await button("Update Setting").click();
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 2",
+    );
+    await page.reload();
+    const board = await (
+      await page.request.get(`${studio.url}/api/projects/${id}/storyboard`)
+    ).json();
+    expect(board.cast[0].costume).toBe("Red coat");
+    expect(board.filmSettings[0].setting.layout).toBe("South");
+    expect(board.shots[0].frozenCast?.[0].costume).toBe("Green coat");
+    expect(board.shots[0].lockedSetting.setting.layout).toBe("North");
   } finally {
     await studio.stop();
   }

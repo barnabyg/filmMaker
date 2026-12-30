@@ -447,8 +447,28 @@ export function parseBoard(
   const brief = parseBrief(data.brief);
   const members = new Map(cast?.map((m) => [m.id, m]));
   const previous = readStoryboard(projectId);
-  for (const shot of shots)
-    shot.frozenCast = freezeCast(previous, shot, cast ?? []);
+  const savedLocks = new Map(
+    previous.shots.filter((s) => s.locked).map((s) => [s.id, s]),
+  );
+  for (const [index, shot] of shots.entries()) {
+    if (!shot.locked) continue;
+    if (savedLocks.has(shot.id)) {
+      shot.frozenCast = freezeCast(previous, shot, cast ?? []);
+      continue;
+    }
+    // A lock may precede adoption in the same draft. Rehydrate its pins from this project.
+    const snapshot = parseCast(record(data.shots[index]).frozenCast, projectId);
+    for (const old of snapshot ?? []) {
+      if (
+        !old.character ||
+        old.character.id !== members.get(old.id)?.character?.id
+      )
+        throw new StoryboardError(
+          "Choose a locked Character from this film's Cast.",
+        );
+    }
+    shot.frozenCast = snapshot;
+  }
   const states = shots.some((s) => s.cast?.length && s.state)
     ? checkContinuity(shots)
     : undefined;
@@ -508,11 +528,19 @@ export function parseBoard(
   }
   for (const [index, shot] of shots.entries()) {
     const selected = board.filmSettings?.find((s) => s.id === shot.settingId);
-    if (shot.locked && selected)
-      shot.lockedSetting =
-        previous.shots.find(
-          (s) => s.id === shot.id && s.locked && s.settingId === shot.settingId,
-        )?.lockedSetting ?? selected;
+    if (shot.locked && selected) {
+      const saved = savedLocks.get(shot.id);
+      const raw = record(data.shots[index]).lockedSetting;
+      const snapshot =
+        !saved && raw !== undefined
+          ? parseFilmSettings(projectId, [raw])?.[0]
+          : saved?.lockedSetting;
+      if (snapshot && snapshot.id !== selected.id)
+        throw new StoryboardError(
+          "Choose a locked view from the same Setting.",
+        );
+      shot.lockedSetting = snapshot ?? selected;
+    }
     if (
       shot.viewId !== undefined &&
       (!selected ||
@@ -624,7 +652,12 @@ export function saveStoryboard(
     });
     if (issue) throw new StoryboardError(`Shot ${index + 1}: ${issue}`);
   }
-  const portraits = new Set(board.cast?.flatMap((m) => m.portraitIds));
+  const portraits = new Set(
+    [
+      ...(board.cast ?? []),
+      ...board.shots.flatMap((s) => s.frozenCast ?? []),
+    ].flatMap((m) => m.portraitIds),
+  );
   if (portraits.size) {
     const images = new Map(projectImages(projectId).map((i) => [i.id, i]));
     for (const id of portraits) {
