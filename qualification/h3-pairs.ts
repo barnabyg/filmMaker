@@ -4,7 +4,8 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import type { WorkflowGraph } from "../server/generator.ts";
 import type { Take } from "../shared/types.ts";
-import { openStandaloneTestRender, startStudio } from "../tests/studio.ts";
+import { selectCyclist } from "./cyclist-cast.ts";
+import { startStudio } from "../tests/studio.ts";
 
 import {
   criteria,
@@ -117,19 +118,11 @@ export async function capturePairs(
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("H3 size study");
     await page.getByRole("button", { name: "Create project" }).click();
-    await openStandaloneTestRender(page);
-    await page.getByLabel("Workflow", { exact: true }).selectOption(profile);
-    for (const [role, file] of [
-      ["character", "rider.jpg"],
-      ["setting", "signal-box.jpg"],
-    ]) {
-      await page
-        .getByLabel(`Import ${role} image`)
-        .setInputFiles(path.resolve("examples/cyclist", file));
-      await expect(
-        page.getByRole("img", { name: `Selected ${role} image` }),
-      ).toBeVisible();
-    }
+    await selectCyclist(
+      page,
+      path.resolve("examples/cyclist/rider.jpg"),
+      path.resolve("examples/cyclist/signal-box.jpg"),
+    );
     await page.getByLabel("Generated length").selectOption("10");
     for (const shot of planned) {
       await page
