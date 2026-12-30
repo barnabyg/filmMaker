@@ -693,6 +693,7 @@ export async function proposeTimed(
       )
     : { images, ...(await outline()) };
   const { facts, beats } = prepared;
+  if ("filmSettings" in prepared) board.filmSettings = prepared.filmSettings;
   board.cast = [...(prepared.cast ?? board.cast ?? [])];
   const trackReveal = beats.some((b) => b.conditions.some((f) => f.identity));
   images = prepared.images;
@@ -849,6 +850,7 @@ export async function proposeTimed(
           shots: restoreEdits(original, shots),
           brief: planned,
           cast: board.cast,
+          filmSettings: board.filmSettings,
         };
       }
       const repairs = [...issues].sort(([a], [b]) => a - b);
@@ -1409,7 +1411,7 @@ function portraitLink(
     };
   }
   const image = images.find((im) => im.id === imageId);
-  if (!image || image.origin === "setting")
+  if (!image || image.generated || image.origin === "setting")
     throw Error("Choose a portrait for a Cast member.");
   const base = (board.library?.[imageId]?.name || image.name).slice(0, 70);
   let name = base;
@@ -1514,10 +1516,11 @@ function materialize(
             ? previous?.settingId
             : (value.settingId ?? undefined),
         viewId:
-          value.settingId !== undefined &&
+          beats?.[i]?.viewId ??
+          (value.settingId !== undefined &&
           value.settingId !== previous?.settingId
             ? undefined
-            : previous?.viewId,
+            : previous?.viewId),
         framing: h3?.framing ?? value.framing,
         prompt: h3?.prompt ?? value.prompt,
         inputs: h3

@@ -17,6 +17,7 @@ export function changedPortraits(pin: CharacterPin, latest: Character) {
 }
 
 export interface CharacterPin extends StudioRevision, CharacterDetails {
+  candidate?: boolean;
   pinId: string;
   portraits: PinnedImage[];
   portraitRevisionId: string | null;

@@ -98,6 +98,7 @@ export interface CastInput {
   position?: string;
   portraitId?: string;
   picture?: number;
+  generatedPortrait?: boolean;
   principal?: boolean;
 }
 
@@ -152,6 +153,12 @@ export function resolveCast(
             ? `Wan cannot use ${member.name} as a separate portrait. It cannot combine portraits. For a shared Wan opening image, supply a still showing everyone and tick Text only for all. For H3, choose up to two portraits and tick Text only for the others.`
             : `Wan cannot use ${member.name} as a separate portrait. Choose H3 or mark ${member.name} as text only. For a shared view, supply a Wan opening image.`,
       };
+    if (
+      member.character?.portraits.some(
+        (p) => p.id === portraitId && p.generated,
+      )
+    )
+      person.generatedPortrait = true;
     person.portraitId = portraitId;
   }
   const portraits = cast.flatMap((p) => (p.portraitId ? [p.portraitId] : []));
@@ -201,7 +208,18 @@ export function resolveCast(
 }
 
 export function castPrompt(prompt: string, cast?: CastInput[]) {
-  if (!cast) return prompt;
+  // The compiled H3 labels already describe a generated portrait. Append
+  // only additional blocking, appearance or costume instructions for it.
+  cast = cast?.filter(
+    (p) =>
+      !p.generatedPortrait ||
+      p.appearance ||
+      p.costume ||
+      p.action ||
+      p.position ||
+      p.principal,
+  );
+  if (!cast?.length) return prompt;
   const directions = cast
     .map((p) =>
       [

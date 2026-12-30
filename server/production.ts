@@ -163,7 +163,7 @@ export function takePrompt(
   prompt: string,
   { cast, voices, setting }: Pick<Take, "cast" | "voices" | "setting">,
 ) {
-  if (setting) {
+  if (setting?.description) {
     const sound = prompt.indexOf("\n\noverall_soundscape:");
     const end = sound < 0 ? prompt.length : sound;
     prompt =

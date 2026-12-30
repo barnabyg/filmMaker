@@ -1,3 +1,4 @@
+import { SaveCandidate } from "./SaveCandidate.tsx";
 import { StudioUpdate } from "./StudioUpdate.tsx";
 import { api } from "./api.ts";
 import { GalleryImage } from "./ImageEditor.tsx";
@@ -586,6 +587,23 @@ export function CastEditor({
                       ? ` · Default · ${label(m.defaultPortraitId, m)}`
                       : " · Text only")}
                 </span>
+                {m.character?.candidate && (
+                  <SaveCandidate
+                    projectId={projectId}
+                    name={m.name}
+                    data={{ pinId: m.character.pinId }}
+                    onSaved={(
+                      character: NonNullable<CastMember["character"]>,
+                    ) =>
+                      edit({
+                        ...board,
+                        cast: cast.map((person) =>
+                          person === m ? { ...person, character } : person,
+                        ),
+                      })
+                    }
+                  />
+                )}
                 {latest && (
                   <StudioUpdate
                     board={board}

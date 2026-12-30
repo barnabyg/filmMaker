@@ -1,3 +1,4 @@
+import { promoteCandidate } from "./promote.ts";
 import { resolveCast } from "../shared/cast.ts";
 import { importLibrary } from "./studio-import.ts";
 import { exportLibrary } from "./studio-export.ts";
@@ -293,6 +294,9 @@ async function projectRoute(
   url: URL,
   images: RegExpExecArray | null,
 ) {
+  const promotion = /^\/api\/projects\/([\w-]+)\/promote$/.exec(url.pathname);
+  if (promotion && req.method === "POST")
+    return json(res, await promoteCandidate(promotion[1], await body(req)));
   const cast = /^\/api\/projects\/([\w-]+)\/cast$/.exec(url.pathname);
   if (cast && req.method === "POST") {
     if (!projects().some((p) => p.id === cast[1]))

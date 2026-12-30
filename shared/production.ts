@@ -237,14 +237,17 @@ export function effectiveInputs(board: Storyboard, shot: Shot) {
         id: place.id,
         revisionId: place.setting.revisionId,
         viewId: view?.id,
-        description: [
-          place.setting.name,
-          place.setting.layout,
-          place.setting.features,
-          view?.description,
-        ]
-          .filter(Boolean)
-          .join(", "),
+        description:
+          view?.generated && !place.setting.layout && !place.setting.features
+            ? ""
+            : [
+                place.setting.name,
+                place.setting.layout,
+                place.setting.features,
+                view?.description,
+              ]
+                .filter(Boolean)
+                .join(", "),
       }
     : undefined;
   return {

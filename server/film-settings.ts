@@ -47,6 +47,14 @@ export async function pinSetting(
     defaultViewId: views.find((v) => v.studioId === images.defaultId)?.id,
   };
 
+  return storeSettingPin(projectId, id, setting);
+}
+
+export function storeSettingPin(
+  projectId: string,
+  id: string,
+  setting: SettingPin,
+): FilmSetting {
   db.prepare(
     "INSERT OR IGNORE INTO film_setting_pins(project_id,id,revision_id,content) VALUES(?,?,?,?)",
   ).run(projectId, id, setting.revisionId, JSON.stringify(setting));

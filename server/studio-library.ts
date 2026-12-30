@@ -82,8 +82,9 @@ export function saveEntry<T extends { name: string }>(
   data: Record<string, unknown>,
   details: T,
   commitMedia?: () => void,
+  candidateId?: string,
 ): T & StudioRevision & { images: StudioImages } {
-  const id = data.id === undefined ? randomUUID() : data.id,
+  const id = data.id === undefined ? (candidateId ?? randomUUID()) : data.id,
     revisionId = randomUUID();
   const parentId = typeof data.revisionId === "string" ? data.revisionId : null;
   if (

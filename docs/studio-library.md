@@ -24,6 +24,14 @@ In **Create**, enter a scenario, then use **Choose Setting** or **New Setting**.
 
 `POST /api/projects/{id}/settings` accepts a current studio `id` and `revisionId`. Append its result to the storyboard’s `filmSettings` and save. Shots use the returned film-local `id` as `settingId`. Omit `preferredViewId` to inherit the pinned default, use a project image ID from `setting.views` for a specific view, or use `null` for text only.
 
+## Generated people and places
+
+With H3 planning, Wan image generation and the planner configured, describe a cyclist entering a station and sitting on its platform. In **Create**, enable **Create missing references with Wan** and choose **Plan timed beats**. If generation fails, retry with the same brief to reuse completed images. Choose **Use this plan**. Check the cyclist in **Cast** and the station in **Settings**. Repeated appearances share one film selection.
+
+These candidates stay in the film until you choose **Save to library** for each one. Save the storyboard to keep its link to the shared revision. Reopen the film and check that each shot still has its previous pictures. Create a second film and select both entries from the library.
+
+`POST /api/projects/{id}/promote` accepts the project's Character `pinId` or its film Setting as `selection`. Replace the Cast member's `character` or the film Setting with the returned pin or selection and save the storyboard. The original film selection IDs and project image IDs stay unchanged.
+
 ## Character voices
 
 Install FFmpeg and ffprobe on the system path to validate recordings. Open **Characters**, choose a speaker and upload a PCM WAV or MP3 of up to 30 seconds and 16 MiB. Play the draft and choose **Save Character**. A portrait is optional. Speaker cues belong to individual films.

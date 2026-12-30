@@ -732,7 +732,8 @@ export function PlanReview({
                       </div>
                     ))}
                 </dl>
-                {(referencesChanged ||
+                {(s.references.length > 0 ||
+                  referencesChanged ||
                   assignmentRoles(s.profile, s).length > 0) && (
                   <div className="review-references">
                     {old &&

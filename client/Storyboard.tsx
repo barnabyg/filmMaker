@@ -238,6 +238,7 @@ export function Storyboard({
   const [saveError, setSaveError] = useState("");
   const [planError, setPlanError] = useState("");
   const [proposal, setProposal] = useState<{
+    filmSettings?: Board["filmSettings"];
     cast?: Board["cast"];
     shots: Shot[];
     brief?: Brief;
@@ -249,6 +250,7 @@ export function Storyboard({
   const proposedBoard = proposal && {
     ...board,
     defaults: proposal.defaults ?? board.defaults,
+    filmSettings: proposal.filmSettings ?? board.filmSettings,
     cast: proposal.cast ?? board.cast,
     brief: proposal.brief ?? board.brief,
     shots: proposal.shots,
@@ -1118,7 +1120,10 @@ export function Storyboard({
               shots={proposal.shots}
               members={proposal.cast ?? board.cast ?? []}
               revise={(changes) => setProposal({ ...proposal, ...changes })}
-              board={board}
+              board={{
+                ...board,
+                filmSettings: proposal.filmSettings ?? board.filmSettings,
+              }}
               assets={assets}
               cut={cut}
               output={output}

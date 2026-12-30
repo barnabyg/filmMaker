@@ -24,6 +24,7 @@ import { framingLine } from "./video-prompts.ts";
 export interface Beat {
   cast?: Shot["cast"];
   settingId?: string;
+  viewId?: string;
   moment?: Moment;
   window?: { start: number; end: number };
   visibility?: Visibility;

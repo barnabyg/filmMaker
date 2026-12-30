@@ -1,3 +1,4 @@
+import { SaveCandidate } from "./SaveCandidate.tsx";
 import { StudioUpdate } from "./StudioUpdate.tsx";
 import { useRef, useState, useEffect } from "react";
 import type { Setting } from "../shared/studio-library.ts";
@@ -167,6 +168,21 @@ export function FilmSettings({
         return (
           <article key={id}>
             <strong>{setting.name}</strong>
+            {setting.candidate && (
+              <SaveCandidate
+                projectId={projectId}
+                name={setting.name}
+                data={{ selection: item }}
+                onSaved={(next: FilmSetting) =>
+                  edit({
+                    ...board,
+                    filmSettings: selected.map((place) =>
+                      item === place ? next : place,
+                    ),
+                  })
+                }
+              />
+            )}
             {current && (
               <StudioUpdate
                 board={board}

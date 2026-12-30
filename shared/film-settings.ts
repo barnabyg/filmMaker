@@ -2,6 +2,7 @@ import type { PinnedImage } from "./film-media.ts";
 import type { StudioRevision, SettingDetails } from "./studio-library.ts";
 
 export interface SettingPin extends StudioRevision, SettingDetails {
+  candidate?: boolean;
   views: PinnedImage[];
   viewRevisionId: string | null;
   defaultViewId?: string;

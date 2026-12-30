@@ -143,10 +143,15 @@ export function ShotReferences({
         if (role === "Setting" && shot.settingId && id)
           return (
             <span key={id} className="shot-reference">
-              <img src={`${endpoint}/${id}`} alt={label} />
-              <small>
-                {pictureLabel(slot)} · {name(id)}
-              </small>
+              <img
+                src={`${endpoint}/${id}`}
+                alt={proposed ? name(id) : label}
+              />
+              <span>
+                {proposed && `${slot + 1} · `}
+                {label}
+              </span>
+              <small>{pictureLabel(slot)}</small>
             </span>
           );
         if (!roles.includes(role))
