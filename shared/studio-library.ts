@@ -1,10 +1,16 @@
+import type { StudioMedia } from "./studio-media.ts";
 export interface StudioRevision {
   id: string;
   revisionId: string;
   parentId: string | null;
 }
 
+export interface StudioVoice extends StudioRevision {
+  recording?: StudioMedia & { duration: number };
+}
+
 export interface CharacterDetails {
+  voice?: StudioVoice;
   name: string;
   appearance: string;
   costume: string;

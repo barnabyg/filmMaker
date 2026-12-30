@@ -1,3 +1,8 @@
+import {
+  CharacterVoice,
+  voiceChange,
+  type VoiceDraft,
+} from "./CharacterVoice.tsx";
 import { useState, useEffect } from "react";
 import type { Character } from "../shared/studio-library.ts";
 import { api } from "./api.ts";
@@ -71,6 +76,7 @@ export function CharacterEditor({
   onCancel: () => void;
 }) {
   const [error, setError] = useState("");
+  const [voice, setVoice] = useState<VoiceDraft>();
   const [busy, setBusy] = useState(false);
   return (
     <form
@@ -83,6 +89,7 @@ export function CharacterEditor({
               id: character?.id,
               revisionId: character?.revisionId,
               ...Object.fromEntries(new FormData(e.currentTarget)),
+              voiceChange: await voiceChange(voice),
             }),
           );
         } catch (error) {
@@ -126,6 +133,15 @@ export function CharacterEditor({
           defaultValue={character?.notes}
         />
       </label>
+      <CharacterVoice
+        character={character}
+        draft={voice}
+        onChange={(next) => {
+          setVoice(next);
+          setError("");
+        }}
+        disabled={busy}
+      />
       <div className="studio-actions">
         <button type="submit" disabled={busy}>
           Save Character
