@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { frameNumbers, numberedTake } from "./footage.ts";
 import { expect, test } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
@@ -109,7 +110,45 @@ test("a five-second shot slides with its sound inside a ten-second take without 
     await expect(
       page.getByRole("link", { name: "Download cut 1" }),
     ).toHaveAttribute("href", String(original));
+    const project = new URL(page.url()).searchParams.get("project");
+    if (!project) throw new Error("Missing project URL");
+    const endpoint = `${studio.url}/api/projects/${project}/films`;
+    const remove = (url: string, cutId: number) =>
+      page.request.post(url, { data: { action: "remove-cut", cutId } });
+    const other = await (
+      await page.request.post(`${studio.url}/api/projects`, {
+        data: { name: "Other" },
+      })
+    ).json();
+    expect(
+      (
+        await remove(`${studio.url}/api/projects/${other.id}/films`, 1)
+      ).status(),
+    ).toBe(400);
+    expect((await remove(endpoint, 2)).status()).toBe(400);
+    const exportFile = info.outputPath(
+      "library",
+      project,
+      "exports",
+      "cut-1.mp4",
+    );
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await button("Remove cut 1").click();
+    await expect(earlier).toBeVisible();
+    expect(existsSync(exportFile)).toBe(true);
+    page.once("dialog", (dialog) => dialog.accept());
+    await button("Remove cut 1").click();
+    await expect(page.getByText("Removed cut 1 and its MP4.")).toBeVisible();
+    expect(existsSync(exportFile)).toBe(false);
+    expect((await page.request.get(studio.url + original)).status()).toBe(404);
+    await page.reload();
+    await button("Review & export").click();
     await page.getByText("Earlier cuts", { exact: true }).click();
+    await expect(page.getByText("No earlier cuts.")).toBeVisible();
+    await expect(film).toHaveAttribute("src", "/api/films/2/media");
+    expect(
+      (await page.request.get(`${studio.url}/api/films/2/media`)).ok(),
+    ).toBe(true);
     expect(generator.submissions).toHaveLength(2);
     const preview = page.getByLabel("Take comparison player");
     const displayedFrame = () =>
@@ -143,7 +182,6 @@ test("a five-second shot slides with its sound inside a ten-second take without 
     await button("Review & export").click();
     await offset.fill("81");
     await expect(button("Apply source offset")).toBeDisabled();
-    const endpoint = `${studio.url}/api/projects/${new URL(page.url()).searchParams.get("project")}/films`;
     const { current } = await (await page.request.get(endpoint)).json();
     const bad = await page.request.post(endpoint, {
       data: {

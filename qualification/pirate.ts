@@ -26,6 +26,7 @@ import {
   withBrowser,
   exportCut,
   submitFilm,
+  submitFirstCut,
 } from "./first-cut.ts";
 
 import {
@@ -354,11 +355,7 @@ async function retryPrompts(url: string, previous: Cut, timeoutMs?: number) {
     await expect(page.getByLabel("Scenario")).toHaveValue(
       previous.board.brief.scenario,
     );
-    await page.getByRole("radio", { name: "Make a first cut" }).check();
-    await page
-      .getByLabel("First cut mode")
-      .selectOption({ label: "Draft for approval" });
-    return submitFilm(page, "Render draft for approval", timeoutMs);
+    return submitFirstCut(page, { reviewDraft: true, timeoutMs });
   });
 }
 

@@ -111,6 +111,19 @@ test("preview corrections compares a saved prompt with the selected takes and re
     await expect(
       page.getByRole("link", { name: "Play previous cut" }),
     ).toHaveAttribute("href", film);
+    await page.getByText("Earlier cuts", { exact: true }).click();
+    await page.getByLabel("Compare with").selectOption(String(initial.id));
+    await expect(
+      page.getByText(`Cut ${corrected.id} still depends on this cut.`, {
+        exact: false,
+      }),
+    ).toBeVisible();
+    await expect(button(`Remove cut ${initial.id}`)).toHaveCount(0);
+    const remove = await page.request.post(endpoint, {
+      data: { action: "remove-cut", cutId: initial.id },
+    });
+    expect(remove.status()).toBe(400);
+    await page.getByText("Earlier cuts", { exact: true }).click();
     expect(await hash(film)).toBe(originalFilm);
     expect(corrected.takeIds[2]).not.toBe(initial.takeIds[2]);
     await page

@@ -372,6 +372,11 @@ test("failed final submission keeps both cuts and retries just that approved sho
     await button("Review cut").click({ timeout: 60000 });
     const playing = page.getByLabel("Draft player");
     const retained = await playing.getAttribute("src");
+    const blocked = await page.request.post(`${endpoint}/films`, {
+      data: { action: "remove-cut", cutId: 1 },
+    });
+    expect(blocked.status()).toBe(400);
+    expect(await blocked.text()).toContain("retained");
     const approval = page.waitForRequest(
       (r) => r.method() === "POST" && r.url() === `${endpoint}/films`,
     );

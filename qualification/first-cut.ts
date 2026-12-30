@@ -35,6 +35,51 @@ export async function submitFilm(page: Page, name: string, timeout = 600000) {
   return latest;
 }
 
+// Hardware studies and recovery fixtures exercise the legacy first-cut API.
+// Create only offers storyboard proposals, so submit the saved brief directly.
+export async function submitFirstCut(
+  page: Page,
+  flags: {
+    direct?: boolean;
+    reviewDraft?: boolean;
+    review?: boolean;
+    automatic?: boolean;
+    ceiling?: number;
+    preset?: "wide" | "wide-large";
+    timeoutMs?: number;
+  } = {},
+) {
+  const { preset = "wide-large", timeoutMs = 600000, ...mode } = flags;
+  const url = new URL(page.url());
+  const project = `${url.origin}/api/projects/${url.searchParams.get("project")}`;
+  const format = page.getByText("Film format", { exact: true });
+  const quality = page.getByLabel("Generation quality");
+  if (!(await quality.isVisible())) await format.click();
+  const current = await quality.inputValue();
+  if (current === "wide" || current === "portrait")
+    await quality.selectOption(current === "wide" ? preset : "portrait-large");
+  const fps = Number(await page.getByLabel("Film frame rate").inputValue());
+  const status = page.getByLabel("Storyboard status");
+  await expect(status).toHaveText(/Saved revision|Unsaved changes/);
+  if ((await status.innerText()) === "Unsaved changes") {
+    await page
+      .getByRole("button", { name: "Save storyboard", exact: true })
+      .click();
+    await expect(status).toHaveText(/Saved revision/);
+  }
+  const board = await (await page.request.get(`${project}/storyboard`)).json();
+  const response = await page.request.post(`${project}/films`, {
+    data: { ...board, action: "first-cut", ...mode, settings: { fps } },
+    timeout: timeoutMs,
+  });
+  if (!response.ok()) throw Error(await response.text());
+  const { latest }: FilmState = await response.json();
+  if (!latest) throw Error("No film job received");
+  await page.reload();
+  await page.getByRole("button", { name: "Render", exact: true }).click();
+  return latest;
+}
+
 export async function firstCut(
   url: string,
   name: string,
@@ -54,21 +99,17 @@ export async function firstCut(
     await page.getByLabel("Scenario").fill(scenario);
     if (options.runtime !== undefined)
       await page.getByLabel("Target runtime").fill(String(options.runtime));
-    await page.getByRole("radio", { name: "Make a first cut" }).check();
-    await page.getByLabel("First cut mode").selectOption({ label: mode });
+    const job = await submitFirstCut(page, {
+      direct: mode === "Final now",
+      reviewDraft: mode === "Draft for approval",
+      preset: options.format?.preset,
+      timeoutMs: options.timeoutMs,
+    });
     if (options.format) {
-      const { preset, width, height } = options.format;
-      await page.getByText("Film format", { exact: true }).click();
-      await page.getByLabel("Generation quality").selectOption(preset);
-      await expect(page.getByLabel("First cut settings")).toContainText(
-        `Final ${width} × ${height}`,
-      );
+      const { width, height } = options.format;
+      expect(job.target ?? job.settings).toMatchObject({ width, height });
     }
-    return submitFilm(
-      page,
-      mode === "Final now" ? "Render final now" : "Render draft for approval",
-      options.timeoutMs,
-    );
+    return job;
   });
 }
 

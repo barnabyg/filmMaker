@@ -32,6 +32,7 @@ import {
   films,
   projectSummary,
   cutHistory,
+  removeCut,
   acceptReview,
   makeFirstCut,
   startRepair,
@@ -483,6 +484,8 @@ async function projectRoute(
     }
     if (req.method === "POST") {
       const data = await body(req, 4 * 1024 * 1024);
+      if (data.action === "remove-cut")
+        return json(res, await removeCut(project.id, data.cutId));
       if (data.action === "audio-review") {
         const { current } = films(project.id);
         if (!current || current.id !== data.cutId)

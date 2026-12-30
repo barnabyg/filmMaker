@@ -156,6 +156,26 @@
 .brief-runtime {
   grid-column: 1 / -1;
 }
+.planning-choice {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 14px;
+  align-items: center;
+}
+.planning-choice legend {
+  padding: 0;
+  margin-bottom: 10px;
+}
+.planning-choice small {
+  color: #bfd0da;
+  line-height: 1.4;
+}
+@media (max-width: 480px) {
+  .planning-choice {
+    grid-template-columns: 1fr;
+  }
+}
 .planning-options {
   width: 100%;
 }
@@ -169,29 +189,6 @@
 }
 .brief-runtime input[type="number"] {
   width: 7rem;
-}
-.brief .board-actions input[type="radio"] {
-  width: 1rem;
-  height: 1rem;
-  margin: 0;
-  accent-color: #98e3cb;
-}
-.brief .board-actions legend {
-  margin-bottom: 8px;
-}
-.first-cut {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
-  width: 100%;
-  padding-block: 12px;
-  border-block: 1px solid #40525e;
-}
-.first-cut:empty {
-  display: none;
-}
-.first-cut output {
-  color: #bfd0da;
 }
 .reference-creator img {
   display: block;

@@ -13,12 +13,44 @@ export function CutHistory({
   const [cuts, setCuts] = useState<CutSummary[]>();
   const [error, setError] = useState("");
   const [selection, select] = useState<number>();
+  const [removing, setRemoving] = useState(false);
+  const [notice, setNotice] = useState("");
   const earlier = cuts?.find((c) => c.id === selection);
+  async function remove(cut: CutSummary) {
+    if (
+      !window.confirm(
+        `Remove cut ${cut.id} (storyboard revision ${cut.revision}) and permanently delete its project MP4? Your storyboard, takes, images and downloaded copies will stay.`,
+      )
+    )
+      return;
+    setRemoving(true);
+    setNotice("");
+    try {
+      const { mediaDeleted } = await api<{ mediaDeleted: boolean }>(endpoint, {
+        action: "remove-cut",
+        cutId: cut.id,
+      });
+      select(undefined);
+      setCuts((items) => items?.filter((item) => item.id !== cut.id));
+      setNotice(
+        mediaDeleted
+          ? `Removed cut ${cut.id} and its MP4.`
+          : `Removed cut ${cut.id}. Close any players using its MP4 and restart the studio to retry file deletion.`,
+      );
+    } catch (e) {
+      setNotice(String(e));
+    } finally {
+      setRemoving(false);
+    }
+  }
   return (
     <details
       onToggle={async (event) => {
+        if (removing) return;
         if (!event.currentTarget.open) {
           select(undefined);
+          setCuts(undefined);
+          setNotice("");
           return;
         }
         setError("");
@@ -31,6 +63,7 @@ export function CutHistory({
       }}
     >
       <summary>Earlier cuts</summary>
+      {notice && <p role="status">{notice}</p>}
       {error ? (
         <p role="alert">{error}</p>
       ) : !cuts ? (
@@ -41,6 +74,7 @@ export function CutHistory({
         <label>
           Compare with
           <select
+            disabled={removing}
             value={selection ?? ""}
             onChange={(e) => select(Number(e.target.value))}
           >
@@ -76,6 +110,21 @@ export function CutHistory({
           >
             Download cut {earlier.id}
           </a>
+          {earlier.removalBlocker ? (
+            <p>
+              Cannot remove cut {earlier.id}. {earlier.removalBlocker}
+            </p>
+          ) : (
+            <p>
+              <button
+                type="button"
+                disabled={removing}
+                onClick={() => remove(earlier)}
+              >
+                {removing ? "Removing…" : `Remove cut ${earlier.id}`}
+              </button>
+            </p>
+          )}
         </>
       )}
     </details>

@@ -136,11 +136,37 @@ test("resolve guided runtime from an edit, a clear scenario duration or the defa
   await expect(
     page.getByText(/Guided target.*20 s.*overrides.*40 s/i),
   ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await runtime.fill("30");
+  const choices = page.getByRole("group", { name: /Choose either method/ });
+  const shots = choices.getByRole("button", { name: "Plan shots" });
+  const timed = choices.getByRole("button", { name: "Plan timed beats" });
+  await expect(choices).toBeVisible();
+  expect(
+    await choices.evaluate(
+      (group) =>
+        group.scrollWidth <= group.clientWidth &&
+        group.getBoundingClientRect().right <= innerWidth,
+    ),
+  ).toBe(true);
+  await expect(shots).toBeEnabled();
+  await expect(timed).toBeEnabled();
+  await expect(shots).toHaveAccessibleDescription(
+    /directly.*3,600 seconds.*No new images/,
+  );
+  await expect(timed).toHaveAccessibleDescription(
+    /20–60 seconds.*Enable automatic image generation/,
+  );
+  await page.getByLabel("Allow automatic image generation").check();
+  await expect(timed).toHaveAccessibleDescription(
+    /Can generate missing stills/,
+  );
   await runtime.fill("90");
-  await expect(
-    page.getByText(/guided planning needs 20–60 seconds/i),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Plan shots" })).toBeEnabled();
+  await expect(timed).toBeDisabled();
+  await expect(timed).toHaveAccessibleDescription(
+    /20–60 seconds.*Use Plan shots instead/,
+  );
+  await expect(shots).toBeEnabled();
   expect(submissions).toEqual([]);
 });
 
@@ -505,6 +531,8 @@ test("retry only a truncated group in a one-minute film and stop on impossible l
     .click();
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByText("Planning options", { exact: true }).click();
+  await page.getByLabel("Target runtime").fill("90");
+  await expect(plan).toHaveAccessibleDescription(/Use Propose changes instead/);
   await page.getByLabel("Target runtime").fill("20");
   const before = requests.length;
   await plan.click();

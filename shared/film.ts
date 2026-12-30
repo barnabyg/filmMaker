@@ -216,7 +216,7 @@ export function remainingRetakes(
 export type CutSummary = Pick<
   Cut,
   "id" | "pass" | "settings" | "media" | "delivery" | "status"
-> & { revision: number };
+> & { revision: number; removalBlocker?: string };
 
 export interface FilmState {
   automatic?: Availability;

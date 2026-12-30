@@ -1,3 +1,4 @@
+import { submitFirstCut } from "../qualification/first-cut.ts";
 import { expect, type Page } from "@playwright/test";
 import { h3Clip } from "./footage.ts";
 import {
@@ -53,8 +54,6 @@ async function beginAutomatic(page: Page, studio: Studio) {
   studio.environment.NODE_OPTIONS = "--import ./tests/automatic-fixture.ts";
   await studio.restart();
   await begin(page, studio);
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  await page.getByLabel("First cut mode").selectOption("automatic");
 }
 
 test("trimming a reviewed draft retains its reference warning through explicit approval", async ({
@@ -70,10 +69,7 @@ test("trimming a reviewed draft retains its reference warning through explicit a
   studio.inspect = (q) => (q.includes("pocket watch") ? visible : lid);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  await page.getByLabel("First cut mode").selectOption("review");
-  await page.getByLabel("Review references, picture and sound").check();
-  await button("Render draft for approval").click();
+  await submitFirstCut(page, { reviewDraft: true, review: true });
   await button("Review cut").click({ timeout: 60000 });
   const draft = page.getByLabel("Draft player");
   await expect(draft).toBeVisible({ timeout: 60000 });
@@ -106,9 +102,7 @@ test("a malformed later answer cannot erase an observed early reveal", async ({
   studio.generator.faults.unavailableQueue = true;
   studio.inspect = (q) =>
     q.includes("pocket watch") ? visible : { answer: "yes", observation: "" };
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  await page.getByLabel("Review references, picture and sound").check();
-  await page.getByRole("button", { name: "Render draft" }).click();
+  await submitFirstCut(page, { review: true });
   await page
     .getByRole("button", { name: "Review cut" })
     .click({ timeout: 60000 });
@@ -146,9 +140,7 @@ test("a restart during prompt writing reuses the completed reference review", as
     inspections++;
     return q.includes("pocket watch") ? visible : lid;
   };
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  await page.getByLabel("Review references, picture and sound").check();
-  await page.getByRole("button", { name: "Render draft" }).click();
+  await submitFirstCut(page, { review: true });
   let completed = 0;
   try {
     await expect.poll(() => writing, { timeout: 60000 }).toBe(true);
@@ -185,12 +177,7 @@ for (const uncertain of [false, true]) {
           ? { answer: "unknown", observation: "The contents are unclear." }
           : visible
         : lid;
-    await page.getByRole("radio", { name: "Make a first cut" }).check();
-    await page.getByLabel("First cut mode").selectOption("review");
-    await page.getByLabel("Review references, picture and sound").check();
-    await page
-      .getByRole("button", { name: "Render draft for approval" })
-      .click();
+    await submitFirstCut(page, { reviewDraft: true, review: true });
     const job = page.getByLabel("Film job", { exact: true });
     await expect(job).toContainText("Ready for review", { timeout: 60000 });
     await expect(job).toContainText(
@@ -309,11 +296,9 @@ test("Automatic limits a repeated early reveal to one retry across a studio rest
     if (attempt === 2) {
       await studio.restart();
       await button("Create").click();
-      await page.getByRole("radio", { name: "Make a first cut" }).check();
-      await page.getByLabel("First cut mode").selectOption("automatic");
       studio.reply = (req) => (req.stage === "outline" ? {} : watch(req));
     }
-    await button("Start automatic review and repair").click();
+    await submitFirstCut(page, { automatic: true });
     await expect(job).toContainText(/Shot 1.*pocket watch.*retry limit/i, {
       timeout: 30000,
     });
@@ -372,7 +357,7 @@ test("a paused Automatic review rechecks the same still after restart and preser
     answer: "unknown",
     observation: "The background is unclear.",
   });
-  await button("Start automatic review and repair").click();
+  await submitFirstCut(page, { automatic: true });
   await expect(job).toContainText(/Paused.*visibility uncertain/s, {
     timeout: 30000,
   });
@@ -467,9 +452,7 @@ test("Automatic recovery collects the submitted replacement once and screens it 
   studio.inspect = (q) =>
     q.includes("pocket watch") ? (++seen <= 2 ? visible : hidden) : lid;
   try {
-    await page
-      .getByRole("button", { name: "Start automatic review and repair" })
-      .click();
+    await submitFirstCut(page, { automatic: true });
     await expect
       .poll(() => generator.submissions.length, { timeout: 30000 })
       .toBe(3);
@@ -524,8 +507,7 @@ test("an incompatible eyeline stops the cut even with literal action coverage an
     }
     return reply;
   };
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  await page.getByRole("button", { name: "Render draft" }).click();
+  await submitFirstCut(page);
   await expect(page.getByLabel("Film job", { exact: true })).toContainText(
     /Shot 1 must show.*faces the box/,
     { timeout: 30000 },

@@ -1,3 +1,4 @@
+import { submitFirstCut } from "../qualification/first-cut.ts";
 import { expect } from "@playwright/test";
 import { beats, plan, test, mockDraft } from "./planning-fixture.ts";
 import { frameNumbers, h3Clip, wanClip } from "./footage.ts";
@@ -46,16 +47,12 @@ test("H3 retains the planned two-shot and angle change through restart and an ap
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Create").click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page
     .getByLabel("Scenario")
     .fill(
       "Medium two-shot in profile. The watchmaker takes a parcel from a courier. Cut to a high-angle close-up as the watchmaker sets it down.",
     );
-  await page
-    .getByLabel("First cut mode")
-    .selectOption({ label: "Draft for approval" });
-  await button("Render draft for approval").click();
+  await submitFirstCut(page, { reviewDraft: true });
   await expect(page.getByLabel("Film job", { exact: true })).toContainText(
     "Ready for review",
     { timeout: 60000 },
@@ -134,13 +131,12 @@ test("Wan takes the view from the opening still and continuation, then composes 
   for (const n of [2, 3, 4, 5]) generator.outputOverrides.set(n, video);
   await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page
     .getByLabel("Scenario")
     .fill(
       "From low on a pier a lighthouse beam turns and sweeps past. Cut overhead as waves strike the rocks. Foam subsides.",
     );
-  await page.getByRole("button", { name: "Render draft" }).click();
+  await submitFirstCut(page);
   await expect
     .poll(() => generator.submissions.length, { timeout: 60000 })
     .toBe(5);

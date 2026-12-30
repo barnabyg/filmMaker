@@ -48,6 +48,7 @@ import {
 import { continuationImpacts } from "./continuations.ts";
 import { nativeMediaProblem } from "./media.ts";
 import { assemble } from "./assemble.ts";
+import { deleteExport } from "./delete-export.ts";
 import { interruptReviews, pictureAdvice, soundAdvice } from "./delivery.ts";
 import { activityFor } from "./render-progress.ts";
 import {
@@ -176,8 +177,46 @@ export function projectSummary(project: Project): ProjectSummary {
     : { ...project, resume: "setup", status: "Set up your film" };
 }
 
+// Recompute protections on submission too. Another tab may have started a job.
+function cutProtections(projectId: string) {
+  const [current, retained] = latestPlayable(projectId);
+  const protectedIds = new Map<number, string>();
+  const job = generationJob(latest(projectId));
+  for (const row of db
+    .prepare(`
+    SELECT id, json_extract(record,'$.approvedDraftId') AS draft,
+      json_extract(record,'$.correctedFrom') AS original,
+      json_extract(record,'$.repair.source') AS source
+    FROM cuts WHERE project_id=? AND (status IN ('ready','preparing','rendering','assembling') OR id=?)
+  `)
+    .all(projectId, job?.id ?? null)) {
+    for (const id of [row.draft, row.original, row.source])
+      if (typeof id === "number")
+        protectedIds.set(id, `Cut ${row.id} still depends on this cut.`);
+  }
+  if (retained)
+    protectedIds.set(
+      retained.id,
+      retained.pass === "draft"
+        ? "This is the retained draft."
+        : "This is the retained final film.",
+    );
+  if (current) protectedIds.set(current.id, "This is the selected cut.");
+  return protectedIds;
+}
+
+export async function removeCut(projectId: string, id: unknown) {
+  const cut = typeof id === "number" && Number.isSafeInteger(id) && findCut(id);
+  if (!cut || cut.projectId !== projectId || cut.status !== "ready")
+    throw new FilmError("Choose an earlier finished cut from this project.");
+  const blocker = cutProtections(projectId).get(cut.id);
+  if (blocker) throw new FilmError(blocker);
+  return { removed: cut.id, mediaDeleted: await deleteExport(cut) };
+}
+
 // Only requested when comparing cuts. Keep storyboards and take lists out of the response.
 export function cutHistory(projectId: string): CutSummary[] {
+  const protections = cutProtections(projectId);
   return db
     .prepare(
       "SELECT id, record FROM cuts WHERE project_id=? AND status='ready' ORDER BY id DESC",
@@ -190,6 +229,7 @@ export function cutHistory(projectId: string): CutSummary[] {
         id,
         pass,
         revision: board.revision,
+        removalBlocker: protections.get(id),
         settings,
         media,
         delivery,
@@ -502,7 +542,7 @@ function failPreparation(cut: Cut, error: unknown) {
       "The storyboard changed. Reload to view the latest saved revision.";
   else if (!cut.board.shots.length)
     cut.error +=
-      " Return to Create and choose Make a first cut to retry with saved references.";
+      " Return to Create and choose Plan timed beats to review a new proposal using saved references.";
   save(cut);
 }
 

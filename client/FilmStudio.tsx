@@ -1,11 +1,9 @@
 import { FilmFormat } from "./FilmFormat.tsx";
-import { automaticOption } from "../shared/automatic.ts";
 import { VisualReview } from "./VisualReview.tsx";
 import { DeliveryResult } from "./DeliveryResult.tsx";
 import { CutHistory } from "./CutHistory.tsx";
 import { CutRepairs } from "./CutRepairs.tsx";
 import { CorrectionPreview } from "./CorrectionPreview.tsx";
-import { resolveRuntime } from "../shared/timing.ts";
 import { openingProfile } from "../shared/opening.ts";
 import { effectiveInputs, filmSize, isH3Film } from "../shared/production.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
@@ -42,36 +40,9 @@ function aspect(size: ExportSettings) {
   const { x, y } = aspectRatio(size);
   return `${x}:${y}`;
 }
-const passes = {
-  draft: {
-    label: "Draft",
-    action: "Render draft",
-    summary: "Render a playable draft and stop.",
-  },
-  review: {
-    label: "Draft for approval",
-    action: "Render draft for approval",
-    summary:
-      "Stop for review. Only Render final approves the selected draft and applied edits.",
-  },
-  direct: {
-    label: "Final now",
-    action: "Render final now",
-    summary:
-      "Spend the full render cost immediately without a draft or approval step.",
-  },
-  automatic: {
-    label: "Automatic review and repair",
-    action: "Start automatic review and repair",
-    summary:
-      "Check picture and sound, repair within budget and render final if the draft passes. Check the final again.",
-  },
-};
 export function FilmStudio({
   board,
-  firstCut,
   automaticImages,
-  planningImageIds,
   createFormat,
   onFirstCut,
   onImages,
@@ -99,10 +70,8 @@ export function FilmStudio({
 }: {
   board: Storyboard;
   createFormat: HTMLDivElement | null;
-  firstCut: HTMLDivElement | null;
   automaticImages: boolean | undefined;
-  planningImageIds: string[];
-  onFirstCut: (saved: Storyboard, submitted?: Storyboard) => void;
+  onFirstCut: (saved: Storyboard) => void;
   onImages: () => void;
   setPreset: (preset: FilmPreset, resolution?: H3Resolution) => void;
   navigation: Navigation;
@@ -218,32 +187,13 @@ export function FilmStudio({
           affected: film.boardEdit.affected,
         }
       : null);
-  const [chosenFormat, setChosenFormat] = useState(false);
-  const [mode, setMode] = useState<keyof typeof passes>("draft");
-  const automatic = mode === "automatic";
-  const direct = mode === "direct";
-  const [advisory, setAdvisory] = useState(false);
-  const [limit, setLimit] = useState("6");
-  const reviewDraft = mode === "review";
-  const guided = stage === "Brief" && !board.shots.length && firstCut;
-  const formatBoard: Storyboard =
-    guided &&
-    !chosenFormat &&
-    !board.revision &&
-    board.filmPreset === "wide" &&
-    !board.h3Resolution
-      ? { ...board, filmPreset: "wide-large" }
-      : board;
   const previous = latest?.target ?? latest?.settings ?? initialExport(board);
   const output = {
-    ...(formatBoard.filmPreset
-      ? filmSize(formatBoard, formatBoard.filmPreset, direct)
-      : previous),
+    ...(board.filmPreset ? filmSize(board, board.filmPreset) : previous),
     fps: rate ?? previous.fps,
   };
   const { width, height, fps } = output;
-  const draft = draftFormat(formatBoard, output);
-  const option = automaticOption(film.automatic, formatBoard, draft, output);
+  const draft = draftFormat(board, output);
   useEffect(
     () => onOutput({ width, height, fps }),
     [onOutput, width, height, fps],
@@ -282,8 +232,6 @@ export function FilmStudio({
         return;
       }
       const result = await api<FilmState>(endpoint, data);
-      if (data.action === "first-cut" && result.latest)
-        onFirstCut(result.latest.board, board);
       setCorrection(result.correction);
       if (result.correction) return;
       if (result.affected?.length)
@@ -336,14 +284,7 @@ export function FilmStudio({
         Film format
       </summary>
       <fieldset disabled={busy || disabled} aria-label="Film format settings">
-        <FilmFormat
-          board={formatBoard}
-          direct={direct}
-          setPreset={(preset, resolution) => {
-            setChosenFormat(true);
-            setPreset(preset, resolution);
-          }}
-        />
+        <FilmFormat board={board} setPreset={setPreset} />
         <CheckField field="export-fps" label="Film frame rate">
           <input
             type="number"
@@ -405,125 +346,6 @@ export function FilmStudio({
       {stage === "Brief" &&
         createFormat &&
         createPortal(settings, createFormat)}
-      {guided &&
-        createPortal(
-          <>
-            {draft && (
-              <output aria-label="First cut settings">
-                {!direct && (
-                  <>
-                    Draft {draft.width} × {draft.height} · {aspect(draft)} ·{" "}
-                  </>
-                )}
-                Final {outputLabel} · {aspect(output)} · Target{" "}
-                {resolveRuntime(board.brief).seconds} s. Shot count and duration
-                pending planning. No take reuse.
-              </output>
-            )}
-            {!board.defaults?.profile && (
-              <p>
-                The planner may mix workflows.{" "}
-                {direct
-                  ? "The displayed size works across all workflows and stays fixed after planning."
-                  : "All shots use the smallest shared preset. Confirm the resulting sizes in Render."}
-              </p>
-            )}
-            <label>
-              First cut mode
-              <select
-                value={mode}
-                disabled={busy || disabled}
-                onChange={(e) => setMode(e.target.value as keyof typeof passes)}
-              >
-                {Object.entries(passes).map(([value, pass]) => (
-                  <option
-                    key={value}
-                    value={value}
-                    disabled={value === "automatic" && !option.id}
-                  >
-                    {pass.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {option.reason && <p>{option.reason}</p>}
-            {!automatic && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={advisory}
-                  disabled={busy || disabled}
-                  onChange={(e) => setAdvisory(e.target.checked)}
-                />
-                Review references, picture and sound
-              </label>
-            )}
-            {!automatic && advisory && (
-              <p>
-                Local checks can add time. Findings are advisory. They never
-                start a retake or approve a final.
-              </p>
-            )}
-            {automatic && (
-              <label>
-                Extra video render limit
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={limit}
-                  disabled={busy || disabled}
-                  onChange={(e) => setLimit(e.target.value)}
-                />
-              </label>
-            )}
-            <p>
-              Save the brief and plan shots.{" "}
-              {automaticImages === undefined
-                ? "Waiting for reference images."
-                : automaticImages
-                  ? "Wan can generate missing portraits, settings or opening frames before video."
-                  : "Use selected images only. No new stills."}{" "}
-              {passes[mode].summary}
-            </p>
-            <button
-              type="button"
-              className="primary"
-              disabled={
-                !loaded ||
-                busy ||
-                disabled ||
-                !!unresolved ||
-                !!latest?.firstCut?.reference ||
-                !draft ||
-                (automatic &&
-                  (!option.id ||
-                    !limit ||
-                    !Number.isSafeInteger(Number(limit)) ||
-                    Number(limit) < 0)) ||
-                !board.brief.scenario.trim() ||
-                !!resolveRuntime(board.brief).blocker
-              }
-              onClick={() =>
-                submit({
-                  ...formatBoard,
-                  action: "first-cut",
-                  allowImageGeneration: automaticImages,
-                  planningImageIds,
-                  direct,
-                  review: !automatic && advisory,
-                  automatic,
-                  ceiling: Number(limit),
-                  reviewDraft,
-                  settings: output,
-                })
-              }
-            >
-              {passes[mode].action}
-            </button>
-          </>,
-          guided,
-        )}
       <Rendering
         viewPrompt={(index) => viewPrompt.current?.(index)}
         key={latest?.id}
@@ -579,7 +401,10 @@ export function FilmStudio({
                 decision in Review &amp; export.
               </p>
             )}
-            <p>Final now · {passes.direct.summary}</p>
+            <p>
+              Final now · Spend the full render cost immediately without a draft
+              or approval step.
+            </p>
             {!board.filmPreset && (
               <p>Choose and save a film aspect ratio to render a draft.</p>
             )}
@@ -621,7 +446,7 @@ export function FilmStudio({
               disabled={!!reason || disabled || !draft}
               onClick={() => generate("draft")}
             >
-              {passes.draft.action}
+              Render draft
             </button>
             <button
               type="button"
@@ -629,7 +454,7 @@ export function FilmStudio({
               disabled={!!reason || disabled || !draft}
               onClick={() => generate("review-draft")}
             >
-              {passes.review.action}
+              Render draft for approval
             </button>
             <button
               type="button"
@@ -638,7 +463,7 @@ export function FilmStudio({
               className={reason || jobAction ? undefined : primary}
               onClick={() => generate()}
             >
-              {passes.direct.action}
+              Render final now
             </button>
           </div>
           {correction &&
