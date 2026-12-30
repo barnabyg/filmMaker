@@ -2,7 +2,52 @@ import { h3Profile, pictureLabel } from "./h3.ts";
 import type { Binding } from "./production.ts";
 import { canonical, visibleIdentities } from "./identity.ts";
 import type { Fact } from "./continuity.ts";
-import type { CastMember, Shot, ShotCastMember } from "./storyboard.ts";
+import type {
+  CastMember,
+  Shot,
+  ShotCastMember,
+  Storyboard,
+} from "./storyboard.ts";
+
+// Source locked inputs from the prior storyboard. Submitted snapshots are never trusted.
+export function freezeCast(
+  previous: Storyboard,
+  shot: Shot,
+  cast: CastMember[],
+) {
+  if (!shot.locked) return;
+  const before = previous.shots.find((s) => s.id === shot.id && s.locked);
+  if (!before) return;
+  const snapshot = [...(before.frozenCast ?? [])];
+  for (const old of previous.cast ?? []) {
+    const next = cast.find((m) => m.id === old.id);
+    if (
+      !old.character ||
+      !next?.character ||
+      old.character.id !== next.character.id ||
+      old.character.pinId === next.character.pinId ||
+      snapshot.some((m) => m.id === old.id)
+    )
+      continue;
+    if (
+      before.cast?.some((l) => l.memberId === old.id) ||
+      previous.brief.performances?.some(
+        (p) => p.shotId === shot.id && p.memberId === old.id,
+      )
+    )
+      snapshot.push(old);
+  }
+  return snapshot.length ? snapshot : undefined;
+}
+
+export function shotMembers(
+  members: CastMember[],
+  shot: { locked?: boolean; frozenCast?: CastMember[] },
+) {
+  return shot.locked && shot.frozenCast
+    ? members.map((m) => shot.frozenCast?.find((f) => f.id === m.id) ?? m)
+    : members;
+}
 
 export function castIdentityIssue(
   shot: Shot,
@@ -10,6 +55,7 @@ export function castIdentityIssue(
   conditions: Fact[],
 ) {
   if (!shot.cast?.length) return;
+  members = shotMembers(members, shot);
   for (const identity of visibleIdentities(conditions)) {
     const member = members.find(
       (m) => castNameKey(m.name) === castNameKey(identity.subject),
@@ -58,11 +104,13 @@ export function resolveCast(
   members: CastMember[],
   shot: Pick<Shot, "cast" | "portraitFirst" | "settingIndex"> & {
     locked?: boolean;
+    frozenCast?: CastMember[];
   },
   profile: string,
   references: Binding[],
 ) {
   if (!shot.cast?.length) return { references };
+  members = shotMembers(members, shot);
   const cast: CastInput[] = [];
   const characters = references.filter((r) => r.role === "Character");
   const setting = references.find((r) => r.role === "Setting");

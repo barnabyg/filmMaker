@@ -1,4 +1,5 @@
 import { StudioImport } from "./StudioImport.tsx";
+import type { StudioUse } from "../shared/studio-library.ts";
 import { StudioExport } from "./StudioExport.tsx";
 import {
   CharacterVoice,
@@ -96,6 +97,38 @@ export function Gallery<T extends Entry>({
   );
 }
 
+function EntryUsage({ item, kind }: { item: Entry; kind: Kind }) {
+  const [uses, setUses] = useState<StudioUse[]>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<StudioUse[]>(`/api/studio-usage/${item.id}`)
+      .then(setUses)
+      .catch((e) => setError(e.message));
+  }, [item.id]);
+  return (
+    <section aria-label="Saved films">
+      <h2>Saved films</h2>
+      {error && <p role="alert">{error}</p>}
+      {uses?.length === 0 && <p>No current selections.</p>}
+      {uses?.map((u) => {
+        const voice = "voice" in item ? item.voice?.revisionId : undefined;
+        const changed = u.revisionId !== item.revisionId || u.voice !== voice;
+        return (
+          <p key={u.projectId + u.selectionId}>
+            <a href={`/?project=${u.projectId}`}>{u.name}</a> · Details{" "}
+            {u.revisionId.slice(0, 8)} ·{" "}
+            {kind === "Character" ? "Portraits" : "Views"}{" "}
+            {u.images?.slice(0, 8) ?? "none"}
+            {kind === "Character" &&
+              ` · Voice ${u.voice?.slice(0, 8) ?? "none"}`}{" "}
+            · {changed ? "Update available" : "Current"}
+          </p>
+        );
+      })}
+    </section>
+  );
+}
+
 export function EntryForm<T extends Entry>({
   kind,
   item,
@@ -165,6 +198,7 @@ export function EntryForm<T extends Entry>({
           disabled={busy}
         />
       )}
+      {item && onRetire && <EntryUsage item={item} kind={kind} />}
       <div className="studio-actions">
         <button type="submit" disabled={busy || loadingImage}>
           Save {kind}
@@ -183,7 +217,7 @@ export function EntryForm<T extends Entry>({
             onClick={async () => {
               if (
                 !window.confirm(
-                  `Retire “${item.name}” from new selections? Its history will be kept.`,
+                  `Retire “${item.name}” from new selections? Existing films keep their selections and history.`,
                 )
               )
                 return;

@@ -3,7 +3,13 @@ import { parseFilmSettings } from "./film-settings.ts";
 import { voiceInputs } from "../shared/voice-reference.ts";
 import { projectVoice } from "./voices.ts";
 import { existsSync } from "node:fs";
-import { castIssue, castIdentityIssue, castDetails } from "../shared/cast.ts";
+import {
+  freezeCast,
+  shotMembers,
+  castIssue,
+  castIdentityIssue,
+  castDetails,
+} from "../shared/cast.ts";
 import { imagePath, projectImages } from "./assets.ts";
 import { migrateBrief, scenarioLimit } from "../shared/dialogue.ts";
 import {
@@ -340,6 +346,8 @@ export function parseCast(raw: unknown, projectId?: string) {
     if (!Array.isArray(m.portraitIds))
       throw new StoryboardError("Choose portraits from the library.");
     return {
+      portraitOverride: m.portraitOverride === true || undefined,
+      voiceOverride: m.voiceOverride === true || undefined,
       character:
         m.character === undefined
           ? undefined
@@ -437,6 +445,9 @@ export function parseBoard(
   const cast = parseCast(data.cast, projectId);
   const brief = parseBrief(data.brief);
   const members = new Map(cast?.map((m) => [m.id, m]));
+  const previous = readStoryboard(projectId);
+  for (const shot of shots)
+    shot.frozenCast = freezeCast(previous, shot, cast ?? []);
   const states = shots.some((s) => s.cast?.length && s.state)
     ? checkContinuity(shots)
     : undefined;
@@ -449,7 +460,13 @@ export function parseBoard(
       );
       if (conflict) throw new StoryboardError(`Shot ${index + 1}: ${conflict}`);
     }
-    validateCastLinks(shot.cast ?? [], members, `Shot ${index + 1}: `);
+    validateCastLinks(
+      shot.cast ?? [],
+      shot.frozenCast
+        ? new Map(shotMembers(cast ?? [], shot).map((m) => [m.id, m]))
+        : members,
+      `Shot ${index + 1}: `,
+    );
   }
   for (const line of brief.performances ?? [])
     if (line.memberId !== undefined && !members.has(line.memberId))
@@ -507,7 +524,9 @@ function lockedCast(board: Storyboard, shot: Shot) {
     shot.portraitFirst,
     shot.settingIndex,
     shot.cast?.map((link) => {
-      const member = board.cast?.find((m) => m.id === link.memberId);
+      const member = shotMembers(board.cast ?? [], shot).find(
+        (m) => m.id === link.memberId,
+      );
       const { lockedName, ...assignment } = link;
       return [
         assignment,

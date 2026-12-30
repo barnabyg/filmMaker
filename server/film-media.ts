@@ -8,6 +8,8 @@ export async function pinImages(
   projectId: string,
   images: StudioImages,
   origin?: "setting",
+  previous: PinnedImage[] = [],
+  retain?: unknown,
 ): Promise<PinnedImage[]> {
   const pins: PinnedImage[] = [];
   for (const item of images.items) {
@@ -15,6 +17,13 @@ export async function pinImages(
     const version = item.versions.at(-1);
     if (!version) throw new InputError("Missing studio image version.");
     const { media, revisionId, description } = version;
+    const existing = previous.find(
+      (p) => p.studioId === item.id && p.revisionId === revisionId,
+    );
+    if (existing) {
+      pins.push(existing);
+      continue;
+    }
     const asset = await importImage(
       projectId,
       media.filename,
@@ -25,5 +34,13 @@ export async function pinImages(
     );
     pins.push({ ...asset, studioId: item.id, revisionId, description });
   }
+  if (Array.isArray(retain))
+    for (const p of previous) {
+      if (
+        retain.includes(p.id) &&
+        !pins.some((next) => next.studioId === p.studioId)
+      )
+        pins.push(p);
+    }
   return pins;
 }
