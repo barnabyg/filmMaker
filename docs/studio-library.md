@@ -82,7 +82,13 @@ The following conventions govern subsequent media and transfer features.
 
 ## Import a library
 
-With FFmpeg and ffprobe on the path, open either gallery and choose **Import library**. Choose a Studio ZIP to preview entry names, short IDs, proposed changes, original file count and unpacked size. **Cancel import** discards the preview. **Confirm import** checks the ZIP and destination again before saving the originals and history together. If the library changes, select the file again. Identical entries are skipped. A conflicting revision blocks the entire import pending review.
+With FFmpeg and ffprobe on the path, open either gallery and choose **Import library**. Choose a Studio ZIP to preview entry names, short IDs, proposed changes, original file count and unpacked size. **Cancel import** discards the preview. **Confirm import** checks the ZIP and destination again before saving the originals and history together. If the library changes, select the file again. Identical entries are skipped. Compare the names, changed fields and revision IDs before confirming. Older ancestors default to **Keep local**. For newer descendants, divergent histories, additional branches and retired entries, choose explicitly.
+
+- **Keep local** leaves this entry and its history untouched.
+- **Adopt incoming** makes the archived revision current, including reactivating a retired entry. Both branches remain in future backups. Adoption is unavailable for incompatible identities or altered immutable revisions.
+- **Import separate copy** adds the incoming history under new identities. Repeating the same import recognises the copy, even after a restart.
+
+Same-name entries with distinct IDs remain separate. Imports leave film selections pinned.
 
 To check a backup, stop the source Studio. From the repository root, run this command in a fresh PowerShell 7 window to launch a separate empty library.
 
@@ -92,4 +98,4 @@ $env:FILMMAKER_LIBRARY = Join-Path $env:TEMP ([guid]::NewGuid().ToString()); npm
 
 Open [Characters](http://127.0.0.1:4173/characters), preview the ZIP, cancel and verify the gallery stays empty. Import again and confirm. Restart in the same window with `npm.cmd start`. Play a saved voice, inspect the default Setting view and preview an older portrait. Cancel those edits. Preview the same archive again and expect every entry to show **Skip**. Close the PowerShell window to return to your usual library.
 
-Send the ZIP as `application/octet-stream` to `POST /api/studio-import` for an [ImportPreview](../shared/studio-archive.ts). To commit, repeat the same request with the preview token in `X-Studio-Preview`. The server processes one archive at a time. Both uploaded and unpacked size are limited to 256 MiB, with up to 4096 originals, a 16 MiB manifest containing at most 500,000 JSON values, 32 MiB and 64 megapixels per image, and the usual voice limits. For larger collections export smaller selections. Archive filenames are never used as extraction paths.
+Send the ZIP as `application/octet-stream` to `POST /api/studio-import` for an [ImportPreview](../shared/studio-archive.ts). To commit, repeat the same request with the preview token in `X-Studio-Preview`. For decisions, send `X-Studio-Decisions` in preview order, one character per entry. Use `-` for Add and Skip, `K` for keep, `A` for adopt and `C` for copy. The server processes one archive at a time. Both uploaded and unpacked size are limited to 256 MiB, with up to 4096 originals, a 16 MiB manifest containing at most 500,000 JSON values, 32 MiB and 64 megapixels per image, and the usual voice limits. For larger collections export smaller selections. Archive filenames are never used as extraction paths.

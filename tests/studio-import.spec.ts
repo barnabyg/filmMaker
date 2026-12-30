@@ -138,6 +138,45 @@ test("preview, cancel and restore both libraries from an independent backup", as
         original,
       ),
     ).toBeTruthy();
+    await page.goto(`${studio.url}/characters`);
+    await preview();
+    const choice = page.getByLabel("Decision for Shaw");
+    await expect(
+      choice.locator("option", { hasText: "Import separate copy" }),
+    ).toHaveCount(1);
+    await choice.selectOption({ label: "Import separate copy" });
+    await button("Confirm import").click();
+    await expect(archive).toHaveCount(0);
+    await studio.stop();
+    studio = await startStudio(library);
+    const [retained, copy] = await list("characters");
+    expect(retained.id).toBe(first.id);
+    expect(retained.images.items[0].versions).toHaveLength(3);
+    expect(copy.id).not.toBe(first.id);
+    expect(copy.voice.id).not.toBe(first.voice.id);
+    expect(copy.voice.recording).toEqual(first.voice.recording);
+    const portrait = copy.images.items[0];
+    expect(portrait.id).not.toBe(first.images.items[0].id);
+    expect(copy.images.defaultId).toBe(portrait.id);
+    expect(portrait.versions[1].parentId).toBe(portrait.versions[0].revisionId);
+    expect(portrait.versions[0].media).toEqual(
+      first.images.items[0].versions[0].media,
+    );
+    await page.goto(`${studio.url}/characters`);
+    await preview();
+    await expect(page.getByText(/Skip.*Shaw/)).toBeVisible();
+    await button("Confirm import").click();
+    await expect(archive).toHaveCount(0);
+    expect(await list("characters")).toEqual([retained, copy]);
+    await page.getByRole("button", { name: /Shaw/ }).last().click();
+    await button("Restore portrait 1 version 1").click();
+    await button("Save Character").click();
+    await expect
+      .poll(
+        async () =>
+          (await list("characters"))[1].images.items[0].versions.length,
+      )
+      .toBe(3);
   } finally {
     await studio.stop();
   }
@@ -359,6 +398,103 @@ test("stale, conflicting and interrupted commits preserve the previous library o
     expect(
       await (await page.request.get(`${studio.url}/api/settings`)).json(),
     ).toEqual([existing]);
+  } finally {
+    await studio.stop();
+  }
+});
+
+test("review competing histories, cancel, recheck and adopt without losing local branches", async ({
+  page,
+}, info) => {
+  const studio = await startStudio(info.outputPath("library"));
+  try {
+    const api = `${studio.url}/api/`;
+    const root = place();
+    const local = {
+      ...root.revisions[0],
+      parentId: root.currentRevisionId,
+      revisionId: randomUUID(),
+      name: "Old town",
+    };
+    const incoming = { ...local, revisionId: randomUUID(), name: "Station" };
+    const branch = (revision: typeof local) => ({
+      ...root,
+      currentRevisionId: revision.revisionId,
+      revisions: [...root.revisions, revision],
+    });
+    const list = async () => (await page.request.get(`${api}settings`)).json();
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const choose = page.getByRole("combobox", { name: /Decision for/ });
+    const open = async (...entries: unknown[]) => {
+      await button("Import library").click();
+      await page.getByLabel("Studio ZIP").setInputFiles({
+        name: "test.zip",
+        mimeType: "application/zip",
+        buffer: await zip({ version: 1, entries }),
+      });
+    };
+    const confirm = async () => {
+      await button("Confirm import").click();
+      await expect(button("Import library")).toBeVisible();
+    };
+    await page.goto(`${studio.url}/settings`);
+    await open(root);
+    await confirm();
+    await open(branch(local));
+    await expect(page.getByText(/Newer descendant/)).toBeVisible();
+    await choose.selectOption({ label: "Adopt incoming" });
+    await confirm();
+    expect(await list()).toEqual([local]);
+    await open(root);
+    await expect(page.getByText(/Older ancestor/)).toBeVisible();
+    await confirm();
+    expect(await list()).toEqual([local]);
+    await open(branch(incoming));
+    await expect(page.getByText(/Divergent histories/)).toBeVisible();
+    await choose.selectOption({ label: "Adopt incoming" });
+    await button("Cancel import").click();
+    expect(await list()).toEqual([local]);
+    await open(branch(incoming));
+    await choose.selectOption({ label: "Adopt incoming" });
+    await page.request.post(`${api}settings`, { data: { name: "Station" } });
+    await button("Confirm import").click();
+    await expect(page.getByRole("alert")).toContainText("changed");
+    await button("Cancel import").click();
+    await open(branch(incoming));
+    await expect(page.getByText(/Same name/)).toBeVisible();
+    await choose.selectOption({ label: "Keep local" });
+    await confirm();
+    expect(await list()).toContainEqual(local);
+    await open(branch(incoming));
+    await choose.selectOption({ label: "Adopt incoming" });
+    await confirm();
+    expect(await list()).toContainEqual(incoming);
+    const backup = await (
+      await page.request.post(`${api}studio-export`, { data: { scope: "all" } })
+    ).body();
+    const fresh = await startStudio(info.outputPath("fresh"));
+    try {
+      const url = `${fresh.url}/api/studio-import`;
+      const res = await page.request.post(url, { data: backup, headers });
+      expect(res.ok()).toBeTruthy();
+      expect(
+        (
+          await page.request.post(url, {
+            data: backup,
+            headers: {
+              ...headers,
+              "X-Studio-Preview": (await res.json()).token,
+            },
+          })
+        ).ok(),
+      ).toBeTruthy();
+      expect(
+        await (await page.request.get(`${fresh.url}/api/settings`)).json(),
+      ).toEqual(await list());
+    } finally {
+      await fresh.stop();
+    }
   } finally {
     await studio.stop();
   }

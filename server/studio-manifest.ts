@@ -125,7 +125,9 @@ function parse(raw: Uint8Array): StudioManifest {
 type Snapshot = Character | Setting;
 type Original = StudioMedia & { duration?: number };
 
-function validateHistory(entries: StudioManifest["entries"]) {
+export function validateHistory(
+  entries: { id: string; currentRevisionId: string; revisions: Snapshot[] }[],
+) {
   const ids = new Map<string, string>();
   for (const entry of entries) {
     const seen = new Map<string, Snapshot>();
