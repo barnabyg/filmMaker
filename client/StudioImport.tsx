@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   decisions,
+  allowedDecisions,
   type Decision,
   type ImportPreview,
 } from "../shared/studio-archive.ts";
@@ -90,7 +91,7 @@ export function StudioImport({ onImported }: { onImported: () => void }) {
                 {c.sameName && (
                   <strong> · Same name, distinct identities</strong>
                 )}
-                {c.local && c.action !== "Skip" && (
+                {c.local && allowedDecisions(c.action).length > 0 && (
                   <>
                     <p>
                       Local “{c.local.name}” ({c.local.revision.slice(0, 8)}) →
@@ -118,13 +119,11 @@ export function StudioImport({ onImported }: { onImported: () => void }) {
                         <option value="" disabled>
                           Choose…
                         </option>
-                        {(["K", "A", "C"] as const).map((code) =>
-                          code === "A" && c.action === "Conflict" ? null : (
-                            <option key={code} value={code}>
-                              {decisions[code]}
-                            </option>
-                          ),
-                        )}
+                        {allowedDecisions(c.action).map((code) => (
+                          <option key={code} value={code}>
+                            {decisions[code]}
+                          </option>
+                        ))}
                       </select>
                     </label>
                     {choice(c) && (
@@ -145,7 +144,7 @@ export function StudioImport({ onImported }: { onImported: () => void }) {
           <button
             type="button"
             disabled={preview.changes.some(
-              (c) => c.local && c.action !== "Skip" && !choice(c),
+              (c) => allowedDecisions(c.action).length > 0 && !choice(c),
             )}
             onClick={() => submit(review.file, preview.token)}
           >

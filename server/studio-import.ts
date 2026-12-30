@@ -3,7 +3,11 @@ import type { IncomingMessage } from "node:http";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { ZipReader, Uint8ArrayReader, Uint8ArrayWriter } from "@zip.js/zip.js";
-import type { ArchiveEntry, ImportPreview } from "../shared/studio-archive.ts";
+import {
+  allowedDecisions,
+  type ArchiveEntry,
+  type ImportPreview,
+} from "../shared/studio-archive.ts";
 import { db } from "./store.ts";
 import { InputError } from "./http.ts";
 import { storeMedia } from "./studio-media.ts";
@@ -271,23 +275,20 @@ function commit(
   const add = db.prepare(
     "INSERT INTO studio_revisions(entry_id,revision_id,parent_id,details) VALUES(?,?,?,?)",
   );
-  const selected = entries.map((entry, i) =>
-    choices?.[i] === "C" ? copyOf(entry) : entry,
-  );
+  const selected = entries.map((entry, i) => {
+    const code = choices?.[i] ?? "-";
+    const allowed = allowedDecisions(plans[i].change.action);
+    if (
+      allowed.length ? !allowed.some((choice) => choice === code) : code !== "-"
+    )
+      throw new InputError("Resolve conflicts before importing.");
+    return code === "C" ? copyOf(entry) : entry;
+  });
   if (choices?.includes("C")) checkOwnership(validateHistory(selected));
   const used = new Set<string>();
   plans.forEach(({ change, pending }, i) => {
     const code = choices?.[i] ?? "-";
     const entry = selected[i];
-    const automatic = change.action === "Add" || change.action === "Skip";
-    if (
-      automatic
-        ? code !== "-"
-        : code !== "K" &&
-          code !== "C" &&
-          (code !== "A" || change.action === "Conflict")
-    )
-      throw new InputError("Resolve conflicts before importing.");
     if (change.action === "Skip" || code === "K") return;
     if (code === "C") pending = entry.revisions;
     for (const { id, revisionId, parentId, ...details } of pending) {

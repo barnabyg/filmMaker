@@ -420,6 +420,14 @@ test("stale, conflicting and interrupted commits preserve the previous library o
     });
     expect(refused.status()).toBe(400);
     expect((await refused.json()).error).toMatch(/conflict/i);
+    for (const codes of ["-A", "CK", "-X"]) {
+      const forged = await page.request.post(url, {
+        data: conflict,
+        headers: { ...(await preview(conflict)), "X-Studio-Decisions": codes },
+      });
+      expect(forged.status()).toBe(400);
+      expect((await forged.json()).error).toMatch(/conflict/i);
+    }
     const colliding = place();
     colliding.revisions[0].revisionId = existing.revisionId;
     colliding.currentRevisionId = existing.revisionId;

@@ -46,3 +46,16 @@ export interface ImportPreview {
     };
   }[];
 }
+export function allowedDecisions(
+  action: ImportPreview["changes"][number]["action"],
+): readonly Decision[] {
+  switch (action) {
+    case "Add":
+    case "Skip":
+      return [];
+    case "Conflict":
+      return ["K", "C"];
+    default:
+      return ["K", "A", "C"];
+  }
+}
