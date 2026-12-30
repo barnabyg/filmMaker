@@ -173,13 +173,28 @@ export function Storyboard({
         ?.focus();
   }
   const [assetId, setAsset] = useState("");
-  const imports = useLibraryImport(assets, (id) => {
+  function selectImported({ id, name }: ImageAsset, setting: boolean) {
     setAsset(id);
-    if (stage === "Brief" && board.planningImageIds) {
-      const planningImageIds = [...board.planningImageIds, id];
-      flushSync(() => edit({ ...board, planningImageIds }));
-    }
-  });
+    if (stage !== "Brief") return;
+    const next = { ...board };
+    if (board.planningImageIds && !board.planningImageIds.includes(id))
+      next.planningImageIds = [...board.planningImageIds, id];
+    if (setting && !assets.images.some((image) => image.id === id))
+      next.library = {
+        ...board.library,
+        [id]: { name, category: "Location", details: "", scenes: {} },
+      };
+    if (
+      next.library !== board.library ||
+      next.planningImageIds !== board.planningImageIds
+    )
+      flushSync(() => edit(next));
+  }
+  const imports = useLibraryImport(
+    assets,
+    selectImported,
+    stage === "Brief" && pickerRole === "Setting",
+  );
   const [failedReference, setFailedReference] = useState("");
   const [previewReference, setPreviewReference] = useState("");
   function showReference(id: string) {
