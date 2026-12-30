@@ -10,6 +10,7 @@ export function FilmSelections({
   edit,
   projectId,
   imageCount,
+  chooseImages,
   galleryRevision,
   setStudio,
   openCast,
@@ -19,6 +20,7 @@ export function FilmSelections({
   edit: (board: Storyboard) => void;
   projectId: string;
   imageCount: number;
+  chooseImages?: (trigger: HTMLButtonElement) => void;
   galleryRevision: number;
   setStudio: (view: LibraryView) => void;
   openCast: (button: HTMLButtonElement, initial: CastMember | "new") => void;
@@ -30,6 +32,17 @@ export function FilmSelections({
     <section className="film-selections" aria-label="In this film">
       <div className="board-actions">
         <h2>In this film</h2>
+        {chooseImages && (
+          <button
+            type="button"
+            className="quick-images"
+            disabled={!assets.ready}
+            aria-haspopup="dialog"
+            onClick={(e) => chooseImages(e.currentTarget)}
+          >
+            Choose images
+          </button>
+        )}
         <small>
           {cast.length} cast {cast.length === 1 ? "member" : "members"} ·{" "}
           {settings.length} setting{settings.length === 1 ? "" : "s"} ·{" "}

@@ -162,6 +162,17 @@
 .brief-main .film-selections .board-actions h2 {
   margin-right: auto;
 }
+.quick-images {
+  display: none;
+}
+@media (max-width: 959px) {
+  .film-selections .quick-images {
+    display: block;
+  }
+  .planning-images > .board-actions > button {
+    display: none;
+  }
+}
 @media (min-width: 960px) and (min-height: 640px) {
   .planning-stage .production-pane.brief {
     display: grid;
@@ -187,6 +198,7 @@
   }
 
   .brief:has(
+    .planning-strip,
     .planning-options[open],
     .reference-creator [aria-expanded="true"],
     .reference-creator img
@@ -196,6 +208,7 @@
     align-content: stretch;
   }
   .brief:has(
+      .planning-strip,
       .planning-options[open],
       .reference-creator [aria-expanded="true"],
       .reference-creator img

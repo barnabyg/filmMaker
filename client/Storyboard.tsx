@@ -953,6 +953,7 @@ export function Storyboard({
       edit={edit}
       projectId={projectId}
       imageCount={planningImages(board, filmImages.images).length}
+      chooseImages={!editing ? openLibrary : undefined}
       galleryRevision={galleryRevision}
       setStudio={setStudio}
       openCast={openCast}
