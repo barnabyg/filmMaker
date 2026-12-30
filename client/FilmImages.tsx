@@ -20,6 +20,7 @@ export function FilmImages({
   board,
   edit,
   assets,
+  generated,
   selected,
   select,
   imports,
@@ -34,6 +35,7 @@ export function FilmImages({
   board: Storyboard;
   edit: (b: Storyboard) => void;
   assets: ReturnType<typeof useProjectImages>;
+  generated: ReturnType<typeof useProjectImages>["images"];
   selected: string;
   select: (s: string) => void;
   imports: ReturnType<typeof useLibraryImport>;
@@ -88,6 +90,13 @@ export function FilmImages({
   const label = referenceLabels(board, assets.images);
   const uses = usage.get(selected) ?? [];
   const assigned = imageAssignments(board).get(selected);
+  const previews = generated.filter(
+    (image) =>
+      !board.cast?.some((member) => member.portraitIds.includes(image.id)) &&
+      !board.filmSettings?.some(({ setting }) =>
+        setting.views.some((view) => view.id === image.id),
+      ),
+  );
   function removeImage() {
     if (
       !asset ||
@@ -131,6 +140,25 @@ export function FilmImages({
         in Cast and views in Settings. A prop can use the H3 Setting input.
       </p>
       <LibraryImport {...imports} />
+      {!pickerRole && previews.length > 0 && (
+        <section aria-label="Generated previews">
+          <h3>Generated previews</h3>
+          <p>
+            These images remain available for planning after an interrupted
+            render.
+          </p>
+          <div className="library-grid">
+            {previews.map((image) => (
+              <figure key={image.id}>
+                <img src={`${assets.endpoint}/${image.id}`} alt={image.name} />
+                <figcaption>
+                  {image.generated?.role} · {image.name}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="library-grid">
         {assets.images.map((i) => (
           <button
