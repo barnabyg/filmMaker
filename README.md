@@ -513,6 +513,10 @@ npm.cmd ci && npx.cmd playwright install chromium && npm.cmd run verify
 
 Verification checks formatting, Biome static and lint rules, strict TypeScript, browser workflows with an isolated SQLite library and a repeatable HTTP generator, dependency vulnerabilities and package integrity, secrets, and the production UI build. The browser tests generate real MP4 fixtures through FFmpeg. Set `PLAYWRIGHT_CHANNEL=chrome` in the environment to use an installed Google Chrome. To run a hardware qualification against the actual generator, run `npm.cmd run qualify:text`. It renders the Signal box prompt, plays the take in a browser, checks its dimensions and duration, and stores the recovered MP4 and SQLite catalogue under `qualification-results`.
 
+GitHub Actions verifies pull requests and pushes to `main`. Six runners split the Playwright tests. Each runs the canonical checks and logs individual test durations under **npm run verify**. A failed test stops its runner and cancels the other shards. The **verify** check requires all six to pass. Local verification runs the entire suite and reports all failures.
+
+To rebalance the suite, sum the logged durations by file and adjust the five groups in `playwright.config.ts`. The sixth runner handles every remaining file, including new ones. Keep each file in at most one group.
+
 ## Generate a film
 
 With Node.js 24.24 or later, FFmpeg and FFprobe on PATH and the dedicated ComfyUI server running on port 8189, launch the studio from the repository root in PowerShell 7.

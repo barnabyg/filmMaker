@@ -1,9 +1,19 @@
 name: Verify
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
-  verify:
+  shard:
+    strategy:
+      fail-fast: true
+      matrix:
+        index: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -13,6 +23,41 @@ jobs:
           node-version: 24.24.0
           cache: npm
       - run: npm ci
+      # Reuse downloads across runners. APT still selects current versions.
+      - run: echo "APT_IMAGE=$ImageOS" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v5
+        id: packages
+        with:
+          path: ~/apt-archives
+          key: verify-apt-${{ runner.arch }}-${{ env.APT_IMAGE }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.packages.outputs.cache-hit == 'true'
+        run: sudo cp ~/apt-archives/*.deb /var/cache/apt/archives/
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps --only-shell chromium
+      - if: matrix.index == 1 && steps.packages.outputs.cache-hit != 'true'
+        run: |
+          shopt -s nullglob
+          packages=(/var/cache/apt/archives/*.deb)
+          if (( ${#packages[@]} )); then
+            mkdir -p ~/apt-archives
+            cp "${packages[@]}" ~/apt-archives/
+            echo "SAVE_APT=true" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/cache/save@v5
+        if: env.SAVE_APT == 'true'
+        with:
+          path: ~/apt-archives
+          key: ${{ steps.packages.outputs.cache-primary-key }}
       - run: npm run verify
+        env:
+          VERIFY_SHARD: ${{ matrix.index }}
+          VERIFY_TOTAL: ${{ strategy.job-total }}
+
+  # Keep the existing required check name for branch protection.
+  verify:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.shard.result }}" = success
