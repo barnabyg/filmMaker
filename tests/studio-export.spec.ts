@@ -131,13 +131,18 @@ test("mixed export keeps original bytes through portrait and recording replaceme
     });
     const hall = images(view, "Hall");
     hall.items[0].upload.filename = "C:\\private\\photo.jpg";
+    const invalid = await page.request.post(`${studio.url}/api/settings`, {
+      data: { name: "Station", images: hall },
+    });
+    expect(invalid.status()).toBe(400);
+    hall.items[0].upload.filename = "photo.jpg";
     const place = await save("settings", {
       name: "Station",
       layout: "Arcade",
       features: "Bell",
       images: hall,
     });
-    place.images.items[0].versions[0].media.filename = "photo.jpg";
+    expect(place.images.items[0].versions[0].media.filename).toBe("photo.jpg");
     const privateVoice = recording("wav", 1, 990);
     const other = await save("characters", {
       name: "Guest",
