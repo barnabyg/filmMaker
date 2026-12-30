@@ -1,3 +1,4 @@
+import { submitFirstCut } from "../qualification/first-cut.ts";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import type { Assessment } from "../server/repair-review.ts";
 import { footage, frameNumbers, h3Clip } from "./footage.ts";
@@ -7,16 +8,7 @@ test("Automatic explains missing evidence and rejects client qualification befor
   page,
   studio,
 }) => {
-  await page.getByRole("button", { name: "Create", exact: true }).click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  await expect(
-    page
-      .getByLabel("First cut mode")
-      .getByRole("option", { name: "Automatic" }),
-  ).toBeDisabled();
-  await expect(
-    page.getByText(/Automatic unavailable.*cost.*human.*picture.*sound/i),
-  ).toBeVisible();
+  await page.waitForURL(/project=/);
   const project = new URL(
     `/api/projects/${new URL(page.url()).searchParams.get("project")}`,
     page.url(),
@@ -42,9 +34,6 @@ test("Automatic requires the recorded profile, size, rate and calibrated evaluat
   studio,
 }) => {
   await page.waitForURL(/project=/);
-  const choice = page
-    .getByLabel("First cut mode")
-    .getByRole("option", { name: "Automatic" });
   for (const invalid of [
     "critical",
     "human",
@@ -59,19 +48,32 @@ test("Automatic requires the recorded profile, size, rate and calibrated evaluat
       INVALID: invalid,
     });
     await studio.restart();
-    await page.getByRole("button", { name: "Create", exact: true }).click();
-    await page.getByRole("radio", { name: "Make a first cut" }).check();
+    const project = projectUrl(page);
+    const { automatic } = await (
+      await page.request.get(`${project}/films`)
+    ).json();
     if (invalid) {
-      await expect(choice).toBeDisabled();
-      await expect(page.getByText(/Automatic unavailable/i)).toBeVisible();
+      expect(automatic.qualified).toEqual([]);
+      expect(automatic.reason).toMatch(/Automatic unavailable/);
+    } else {
+      expect(automatic.qualified).toHaveLength(1);
+      const board = await (
+        await page.request.get(`${project}/storyboard`)
+      ).json();
+      const response = await page.request.post(`${project}/films`, {
+        data: {
+          ...board,
+          brief: { ...board.brief, scenario: "A cyclist arrives." },
+          action: "first-cut",
+          automatic: true,
+          filmPreset: "wide-large",
+          settings: { fps: 30 },
+        },
+      });
+      expect(response.ok()).toBeFalsy();
+      expect(await response.text()).toMatch(/Automatic unavailable.*24 fps/);
     }
   }
-  await expect(choice).toBeEnabled();
-  await page.getByLabel("First cut mode").selectOption("automatic");
-  await page.getByText("Film format", { exact: true }).click();
-  await page.getByLabel("Film frame rate").fill("30");
-  await expect(choice).toBeDisabled();
-  await expect(page.getByText(/Automatic unavailable.*24 fps/)).toBeVisible();
   expect(studio.generator.submissions).toHaveLength(0);
 });
 
@@ -100,16 +102,10 @@ async function startAutomatic(
   for (let n = 3; n <= 7 + repairs; n++)
     studio.generator.outputOverrides.set(n, n <= 4 + repairs ? small : large);
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits on the bench.");
-  await page.getByLabel("First cut mode").selectOption("automatic");
-  await expect(page.getByLabel("Extra video render limit")).toBeVisible();
-  await page.getByLabel("Extra video render limit").fill(String(limit));
-  await page
-    .getByRole("button", { name: "Start automatic review and repair" })
-    .click();
+  await submitFirstCut(page, { automatic: true, ceiling: limit });
 }
 
 test("Automatic checks both passes and publishes one verified final with the selected draft seeds", async ({

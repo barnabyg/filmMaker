@@ -15,11 +15,9 @@ const formats = [
 
 export function FilmFormat({
   board,
-  direct,
   setPreset,
 }: {
   board: Storyboard;
-  direct?: boolean;
   setPreset: (preset: FilmPreset, resolution?: H3Resolution) => void;
 }) {
   const preset = board.filmPreset;
@@ -72,7 +70,7 @@ export function FilmFormat({
             }}
           >
             {([format, `${format}-large`] as const).map((id) => {
-              const { width, height } = presetSize(board, id, direct);
+              const { width, height } = presetSize(board, id);
               return (
                 <option key={id} value={id}>
                   {id === format ? "Draft" : "High"} · {width} × {height}

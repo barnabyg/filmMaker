@@ -1,3 +1,4 @@
+import { submitFirstCut } from "../qualification/first-cut.ts";
 import { recording } from "./recording.ts";
 import { readFile } from "node:fs/promises";
 import { exportCut } from "../qualification/first-cut.ts";
@@ -391,10 +392,8 @@ test("a saved H3 take without voice metadata still plays and can be reused", asy
 }) => {
   await prepare(page, studio, false);
   await supply(studio, "final", 1);
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  await page.getByLabel("First cut mode").selectOption("direct");
   const button = buttons(page);
-  await button("Render final now").click();
+  await submitFirstCut(page, { direct: true });
   await button("Review cut").click({ timeout: 60000 });
   await studio.restart();
   await button("Review & export").click();
@@ -423,12 +422,7 @@ test("direct Cast final retains a replacement on retry after removing the voice"
   test.setTimeout(300000);
   await prepare(page, studio);
   await supply(studio, "final", 1);
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  await page.getByLabel("First cut mode").selectOption("direct");
-  await expect(page.getByLabel("First cut settings")).toContainText(
-    "Final 1024 × 576",
-  );
-  await buttons(page)("Render final now").click();
+  await submitFirstCut(page, { direct: true });
   await buttons(page)("Review cut").click({ timeout: 60000 });
   await checkFilm(page, "final");
   expect(studio.generator.submissions).toHaveLength(4);

@@ -1,3 +1,4 @@
+import { submitFirstCut } from "../qualification/first-cut.ts";
 import { DatabaseSync } from "node:sqlite";
 import { expect } from "@playwright/test";
 import { audioPeaks } from "./cyclist.ts";
@@ -15,7 +16,7 @@ import {
   pirateClips,
 } from "./planning-fixture.ts";
 
-test("Make a first cut renders the pirate draft after the filmmaker closes the browser", async ({
+test("The first-cut API renders the pirate draft after the filmmaker closes the browser", async ({
   page,
   studio,
 }) => {
@@ -29,23 +30,10 @@ test("Make a first cut renders the pirate draft after the filmmaker closes the b
   const url = page.url();
   await page.getByLabel("Scenario").fill(scenario);
   await expect(page.getByText(/Guided target.*20 s.*scenario/)).toBeVisible();
-  await expect(
-    page.getByRole("radio", { name: "Show me the storyboard first" }),
-  ).toBeChecked();
-  await expect(page.getByLabel("First cut mode")).toBeHidden();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  await expect(page.getByRole("button", { name: "Plan shots" })).toBeHidden();
-  expect(generator.submissions).toHaveLength(0);
-  const summary = page.getByLabel("First cut settings");
-  await expect(summary).toContainText(
-    /Draft 512 × 288.*Final 1024 × 576.*24 fps/,
-  );
   const context = page.context();
-  await expect(page.getByLabel("First cut mode")).toHaveValue("draft");
+  expect(generator.submissions).toHaveLength(0);
   try {
-    await page
-      .getByRole("button", { name: "Render draft", exact: true })
-      .click();
+    await submitFirstCut(page);
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
       /Planning|Preparing references/,
     );
@@ -104,7 +92,7 @@ test("Make a first cut renders the pirate draft after the filmmaker closes the b
   expect(generator.submissions).toHaveLength(6);
 });
 
-test("Make a first cut waits for review and promotes the saved draft after restart", async ({
+test("The first-cut API waits for review and promotes the saved draft after restart", async ({
   page,
   studio,
 }, info) => {
@@ -117,14 +105,10 @@ test("Make a first cut waits for review and promotes the saved draft after resta
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Create").click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits on the bench.");
-  await page
-    .getByLabel("First cut mode")
-    .selectOption({ label: "Draft for approval" });
-  await button("Render draft for approval").click();
+  await submitFirstCut(page, { reviewDraft: true });
   await expect(page.getByLabel("Film job", { exact: true })).toContainText(
     "Ready for review",
     { timeout: 60000 },
@@ -231,16 +215,12 @@ test("mixed cyclist first cut retries the failed final source and opens on its d
   );
   await page.getByLabel("Project workflow").selectOption("");
   await button("Create").click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page
     .getByLabel("Scenario")
     .fill("A cyclist brakes, dismounts and sits on a bench.");
   await page.getByText("Film format", { exact: true }).click();
   await page.getByLabel("Film frame rate").fill("24");
-  const mode = page.getByLabel("First cut mode");
-  await expect(mode).toBeVisible();
-  await mode.selectOption({ label: "Draft for approval" });
-  await button("Render draft for approval").click();
+  await submitFirstCut(page, { reviewDraft: true });
   await expect(page.getByLabel("Film job", { exact: true })).toContainText(
     "Ready for review",
     { timeout: 60000 },
@@ -308,7 +288,7 @@ test("mixed cyclist first cut retries the failed final source and opens on its d
   expect(frames.slice(117, 121)).toEqual([78, 78, 79, 79]);
 });
 
-test("Make a first cut keeps the brief, output and completed references when the next image fails", async ({
+test("The first-cut API keeps the brief, output and completed references when the next image fails", async ({
   page,
   studio,
 }) => {
@@ -318,18 +298,14 @@ test("Make a first cut keeps the brief, output and completed references when the
   generator.faults.rejectSetting = true;
   const scenario = "A cyclist enters the station and sits on the bench.";
   await button("Create").click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("Scenario").fill(scenario);
   await page.getByText("Film format", { exact: true }).click();
   await page.getByLabel("Aspect ratio").selectOption("portrait");
   await page.getByLabel("Film frame rate").fill("16");
-  await expect(page.getByLabel("First cut settings")).toContainText(
-    /Draft 288 × 512.*Final 576 × 1024.*16 fps/,
-  );
-  await button("Render draft").click();
+  await submitFirstCut(page);
   const job = page.getByLabel("Film job", { exact: true });
   await expect(job).toContainText(
-    /Preparing references.*Setting generation failed.*Create.*Make a first cut/s,
+    /Preparing references.*Setting generation failed.*Create.*Plan timed beats/s,
     { timeout: 30000 },
   );
   await button("Storyboard").click();
@@ -339,16 +315,12 @@ test("Make a first cut keeps the brief, output and completed references when the
   await button("Render").click();
   await expect(job).toContainText(/Setting generation failed/);
   await button("Create").click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await expect(page.getByLabel("Scenario")).toHaveValue(scenario);
-  await expect(page.getByLabel("First cut settings")).toContainText(
-    /Draft 288 × 512.*Final 576 × 1024.*16 fps/,
-  );
   generator.faults.rejectSetting = false;
   await mockDraft(generator, "288x512");
   studio.reply = (request) =>
     request.stage === "outline" ? {} : plan(request);
-  await button("Render draft").click();
+  await submitFirstCut(page);
   await expect(button("Review cut")).toBeVisible({ timeout: 60000 });
   expect(generator.submissions).toHaveLength(4);
   expect(generator.submissions[1]["5"].inputs.text).toContain(station.details);
@@ -358,7 +330,7 @@ test("Make a first cut keeps the brief, output and completed references when the
   ).toBeVisible();
 });
 
-test("Make a first cut stops for a concurrent locked storyboard without submitting video", async ({
+test("The first-cut API stops for a concurrent locked storyboard without submitting video", async ({
   page,
   studio,
 }) => {
@@ -367,10 +339,9 @@ test("Make a first cut stops for a concurrent locked storyboard without submitti
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Create").click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("Scenario").fill("A cyclist arrives.");
   try {
-    await button("Render draft").click();
+    const started = await submitFirstCut(page);
     const other = await page.context().newPage();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
       "Preparing references",
@@ -389,7 +360,7 @@ test("Make a first cut stops for a concurrent locked storyboard without submitti
     await edit("Lock shot").click();
     await edit("Save storyboard").click();
     await expect(other.getByLabel("Storyboard status")).toContainText(
-      "Saved revision 2",
+      `Saved revision ${started.board.revision + 1}`,
     );
     await other.close();
   } finally {
@@ -414,7 +385,7 @@ test("Make a first cut stops for a concurrent locked storyboard without submitti
   expect(generator.submissions.every((graph) => !!graph["113"])).toBe(true);
 });
 
-test("Make a first cut recovers the accepted reference after a studio restart without replanning", async ({
+test("The first-cut API recovers the accepted reference after a studio restart without replanning", async ({
   page,
   studio,
 }) => {
@@ -425,10 +396,9 @@ test("Make a first cut recovers the accepted reference after a studio restart wi
   const scenario = "A cyclist enters a station.";
   await mockDraft(generator);
   await button("Create").click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("Scenario").fill(scenario);
   try {
-    await button("Render draft").click();
+    await submitFirstCut(page);
     await expect
       .poll(() => generator.submissions.length, { timeout: 30000 })
       .toBe(1);
@@ -460,10 +430,9 @@ test("an interrupted legacy reference batch requires review before retry", async
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Create").click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("Scenario").fill("A cyclist enters a station.");
   try {
-    await button("Render draft").click();
+    await submitFirstCut(page);
     await expect
       .poll(() => generator.submissions.length, { timeout: 30000 })
       .toBe(1);
@@ -497,16 +466,15 @@ test("a lost reference submission can only recheck the original job after restar
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Create").click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("Scenario").fill("A cyclist enters a station.");
-  await button("Render draft").click();
+  await submitFirstCut(page);
   await expect(page.getByLabel("Film job", { exact: true })).toContainText(
     "No matching job",
     { timeout: 30000 },
   );
   await studio.restart();
   await button("Create").click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
+  await button("Render").click();
   await expect(button("Render draft")).toBeDisabled();
   const url = new URL(page.url());
   const endpoint = `${url.origin}/api/projects/${url.searchParams.get("project")}`;
@@ -539,9 +507,8 @@ test("pause finishes only the active reference and resumes after restart", async
     page.getByRole("button", { name, exact: true });
   const job = page.getByLabel("Film job", { exact: true });
   await button("Create").click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("Scenario").fill("A cyclist enters a station.");
-  await button("Render draft").click();
+  await submitFirstCut(page);
   try {
     await expect
       .poll(() => generator.submissions.length, { timeout: 30000 })
@@ -577,9 +544,8 @@ test("cancel during a reference survives restart and keeps only the active image
     page.getByRole("button", { name, exact: true });
   const job = page.getByLabel("Film job", { exact: true });
   await button("Create").click();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
   await page.getByLabel("Scenario").fill("A cyclist enters a station.");
-  await button("Render draft").click();
+  await submitFirstCut(page);
   try {
     await expect
       .poll(() => generator.submissions.length, { timeout: 30000 })

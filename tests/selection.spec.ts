@@ -330,19 +330,18 @@ test("a delayed or unavailable library cannot overwrite a legacy project's photo
   await scenario.fill("A rider arrives.");
   await expect(button("Save storyboard")).toBeDisabled();
   await expect(button("Plan shots")).toBeDisabled();
-  await page.getByRole("radio", { name: "Make a first cut" }).check();
-  await expect(button("Render draft")).toBeDisabled();
+  await expect(button("Plan timed beats")).toBeDisabled();
   fail();
   await expect(page.getByRole("alert")).toContainText("Photos offline");
   await expect(button("Save storyboard")).toBeDisabled();
-  await expect(button("Render draft")).toBeDisabled();
+  await expect(button("Plan timed beats")).toBeDisabled();
   await button("Retry loading images").click();
   await expect(page.getByLabel("Plan with legacy.png")).toBeChecked();
   await expect(
     page.getByLabel("Allow automatic image generation"),
   ).not.toBeChecked();
   await expect(scenario).toHaveValue("A rider arrives.");
-  await expect(button("Render draft")).toBeEnabled();
+  await expect(button("Plan timed beats")).toBeEnabled();
   await button("Save storyboard").click();
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",

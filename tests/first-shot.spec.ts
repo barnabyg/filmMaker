@@ -73,18 +73,15 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
   await page.keyboard.press("Tab");
   await expect(page.getByText("Film format", { exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
-  const proposal = page.getByRole("radio", {
-    name: "Show me the storyboard first",
-  });
-  await expect(proposal).toBeFocused();
-  await page.keyboard.press("ArrowRight");
   await expect(
-    page.getByRole("radio", { name: "Make a first cut" }),
-  ).toBeChecked();
-  await expect(page.getByLabel("First cut mode")).toHaveValue("draft");
-  await page.keyboard.press("ArrowLeft");
-  await expect(proposal).toBeChecked();
-  await page.keyboard.press("Tab");
+    page.getByRole("radio", {
+      name: /Make a first cut|Show me the storyboard first/,
+    }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("First cut mode")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /Render draft|Render final now/ }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Plan shots", exact: true }),
   ).toBeFocused();
@@ -124,7 +121,7 @@ test("a two-part brief has one total and browser history preserves the editor", 
   await scenario.fill("One second of rain followed by one second of lightning");
   await expect(page.getByLabel("Target runtime")).toHaveValue("2");
   await expect(
-    page.getByRole("radio", { name: /Make a first cut/ }),
+    page.getByRole("button", { name: "Plan timed beats" }),
   ).toBeDisabled();
   await expect(page.getByRole("button", { name: "Plan shots" })).toBeEnabled();
   await page.getByRole("button", { name: "Render", exact: true }).click();

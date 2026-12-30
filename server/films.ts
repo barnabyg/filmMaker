@@ -502,7 +502,7 @@ function failPreparation(cut: Cut, error: unknown) {
       "The storyboard changed. Reload to view the latest saved revision.";
   else if (!cut.board.shots.length)
     cut.error +=
-      " Return to Create and choose Make a first cut to retry with saved references.";
+      " Return to Create and choose Plan timed beats to review a new proposal using saved references.";
   save(cut);
 }
 
