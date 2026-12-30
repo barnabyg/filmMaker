@@ -71,8 +71,12 @@ function App() {
           </h1>
         )}
         {inProject && header}
-        <a href="/characters">Characters</a>
-        <a href="/settings">Settings</a>
+        {!inProject && (
+          <>
+            <a href="/characters">Characters</a>
+            <a href="/settings">Settings</a>
+          </>
+        )}
         <a className="settings-link" href="/configuration">
           Configuration
         </a>
