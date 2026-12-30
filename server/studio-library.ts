@@ -1,6 +1,6 @@
 import type { Storyboard } from "../shared/storyboard.ts";
 import type { StudioUse } from "../shared/studio-library.ts";
-import { saveImages } from "./studio-images.ts";
+import { prepareImages } from "./studio-images.ts";
 import type { StudioImages } from "../shared/studio-images.ts";
 import { prepareVoice } from "./studio-voices.ts";
 import { randomUUID } from "node:crypto";
@@ -77,13 +77,14 @@ export async function saveCharacter(
   });
 }
 
-export function saveEntry<T extends { name: string }>(
+export async function saveEntry<T extends { name: string }>(
   kind: string,
   data: Record<string, unknown>,
   details: T,
   commitMedia?: () => void,
   candidateId?: string,
-): T & StudioRevision & { images: StudioImages } {
+): Promise<T & StudioRevision & { images: StudioImages }> {
+  const saveImages = await prepareImages(data.images);
   const id = data.id === undefined ? (candidateId ?? randomUUID()) : data.id,
     revisionId = randomUUID();
   const parentId = typeof data.revisionId === "string" ? data.revisionId : null;
@@ -105,7 +106,7 @@ export function saveEntry<T extends { name: string }>(
     );
   db.exec("BEGIN");
   try {
-    const images = saveImages(parentId, data.images);
+    const images = saveImages(parentId);
     commitMedia?.();
     db.prepare(
       "INSERT INTO studio_revisions(entry_id,revision_id,parent_id,details) VALUES(?,?,?,?)",
@@ -174,7 +175,9 @@ export function settings() {
   return studioEntries<SettingDetails>("setting");
 }
 
-export function saveSetting(data: Record<string, unknown>): Setting {
+export async function saveSetting(
+  data: Record<string, unknown>,
+): Promise<Setting> {
   const name = typeof data.name === "string" ? data.name.trim() : "";
   if (!name || name.length > 200)
     throw new InputError("Enter a Setting name (1–200 characters)");

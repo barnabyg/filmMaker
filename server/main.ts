@@ -210,7 +210,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   if (url.pathname === "/api/settings") {
     if (req.method === "GET") return json(res, settings());
     if (req.method === "POST")
-      return json(res, saveSetting(await body(req, 64 * 1024 * 1024)));
+      return json(res, await saveSetting(await body(req, 64 * 1024 * 1024)));
   }
   if (url.pathname === "/api/characters") {
     if (req.method === "GET") return json(res, characters());

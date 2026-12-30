@@ -115,3 +115,46 @@ test("a generated portrait can be replaced and restored without losing the other
     await generator.stop();
   }
 });
+test("invalid media never enters a Character's portable history", async ({
+  request,
+}, info) => {
+  const studio = await startStudio(info.outputPath("library"));
+  try {
+    const url = studio.url + "/api/characters";
+    const voice = recording("wav");
+    for (const change of [
+      ...["89504e470d0a1a0a", "ffd8ff"].map((hex) => ({
+        images: {
+          defaultId: "portrait",
+          items: [
+            {
+              id: "portrait",
+              description: "Profile",
+              removed: false,
+              upload: {
+                filename: "profile.png",
+                src:
+                  "data:image/png;base64," +
+                  Buffer.from(hex, "hex").toString("base64"),
+              },
+            },
+          ],
+        },
+      })),
+      {
+        voiceChange: {
+          filename: "../voice.wav",
+          base64: voice.buffer.toString("base64"),
+        },
+      },
+    ]) {
+      const response = await request.post(url, {
+        data: { name: "Shaw", ...change },
+      });
+      expect(response.status()).toBe(400);
+    }
+    expect(await (await request.get(url)).json()).toEqual([]);
+  } finally {
+    await studio.stop();
+  }
+});

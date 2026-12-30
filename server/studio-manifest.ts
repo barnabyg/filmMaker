@@ -1,11 +1,6 @@
-import { isDeepStrictEqual, promisify } from "node:util";
-import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { writeFile, rm } from "node:fs/promises";
-import { recordingFormat, decodeRecording } from "./voices.ts";
-import { maxVoiceMiB } from "../shared/voice-reference.ts";
+import { isDeepStrictEqual } from "node:util";
+import { recordingFormat } from "./voices.ts";
+import { decodeOriginal, portableFilename } from "./studio-decode.ts";
 import type { Character, Setting } from "../shared/studio-library.ts";
 import { emptyImages } from "../shared/studio-images.ts";
 
@@ -31,9 +26,7 @@ const label = z
   .max(4000)
   .refine((s) => !!s.trim());
 const mediaFields = {
-  filename: label
-    .max(255)
-    .refine((s) => !/[\\/:]/.test(s) && s !== ".." && s !== "."),
+  filename: label.max(255).refine(portableFilename),
   size: z.int().positive(),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 };
@@ -224,57 +217,6 @@ export function validateHistory(
   return ids;
 }
 
-async function decode(media: Original, data: Uint8Array) {
-  const audio = media.duration !== undefined;
-  const format = audio
-    ? recordingFormat(media.filename)
-    : media.mediaType === "image/png"
-      ? "png"
-      : "jpeg";
-  const file = join(tmpdir(), `filmmaker-${randomUUID()}.${format}`);
-  await writeFile(file, data, { flag: "wx" });
-  try {
-    if (audio) {
-      if (
-        data.length > maxVoiceMiB * 1024 * 1024 ||
-        (await decodeRecording(file, format)) !== media.duration
-      )
-        throw new InputError("Invalid recording size or duration.");
-    } else {
-      const { stderr } = await promisify(execFile)(
-        "ffmpeg",
-        [
-          "-nostdin",
-          "-v",
-          "error",
-          "-xerror",
-          "-err_detect",
-          "explode",
-          "-protocol_whitelist",
-          "file",
-          "-max_pixels",
-          "64000000",
-          "-f",
-          format === "png" ? "png_pipe" : "jpeg_pipe",
-          "-i",
-          file,
-          "-frames:v",
-          "1",
-          "-abort_on",
-          "empty_output",
-          "-f",
-          "null",
-          "-",
-        ],
-        { timeout: 60000, windowsHide: true },
-      );
-      if (stderr) throw new InputError("Invalid image.");
-    }
-  } finally {
-    await rm(file, { force: true });
-  }
-}
-
 export async function validateManifest(
   raw: Uint8Array,
   files: Map<string, Uint8Array>,
@@ -321,7 +263,7 @@ export async function validateManifest(
         `${name} — checksum or size mismatch for ${m.filename}`,
       );
     try {
-      await decode(m, data);
+      await decodeOriginal(m, data);
     } catch (e) {
       throw new InputError(
         name +

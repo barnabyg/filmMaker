@@ -50,7 +50,7 @@ async function publish(
           images: JSON.parse(String(existing.details)).images,
           revisionId: String(existing.revision_id),
         }
-      : saveEntry(
+      : await saveEntry(
           kind,
           { images: { items, defaultId: defaultId ?? null } },
           details,

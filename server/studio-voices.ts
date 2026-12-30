@@ -1,3 +1,4 @@
+import { portableFilename } from "./studio-decode.ts";
 import { randomUUID } from "node:crypto";
 import { writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -53,6 +54,7 @@ export async function prepareVoice(id: unknown, change: unknown) {
     typeof change !== "object" ||
     !("filename" in change) ||
     typeof change.filename !== "string" ||
+    !portableFilename(change.filename) ||
     !("base64" in change) ||
     typeof change.base64 !== "string"
   )

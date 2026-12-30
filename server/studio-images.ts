@@ -1,3 +1,4 @@
+import { decodeOriginal, portableFilename } from "./studio-decode.ts";
 import { randomUUID } from "node:crypto";
 import {
   emptyImages,
@@ -8,11 +9,12 @@ import { storeMedia } from "./studio-media.ts";
 import { InputError } from "./http.ts";
 import { db } from "./store.ts";
 
-function upload(data: NonNullable<StudioImage["upload"]>) {
+async function upload(data: NonNullable<StudioImage["upload"]>) {
   const { filename, src } = data;
   if (
     typeof filename !== "string" ||
     !filename.trim() ||
+    !portableFilename(filename) ||
     filename.length > 255 ||
     typeof src !== "string" ||
     !/^data:[^,]*;base64,/.test(src)
@@ -29,12 +31,33 @@ function upload(data: NonNullable<StudioImage["upload"]>) {
       ? "image/jpeg"
       : null;
   if (!mime) throw new InputError("Choose a PNG or JPEG image.");
-  return storeMedia(filename, mime, bytes);
+  try {
+    await decodeOriginal({ filename, mediaType: mime }, bytes);
+  } catch {
+    throw new InputError(
+      "Could not decode " + filename + ". Choose a valid PNG or JPEG image.",
+    );
+  }
+  return () => storeMedia(filename, mime, bytes);
 }
 
-export function saveImages(
+export async function prepareImages(input: unknown) {
+  const uploads = new Map<StudioImage, Awaited<ReturnType<typeof upload>>>();
+  if (
+    input &&
+    typeof input === "object" &&
+    "items" in input &&
+    Array.isArray(input.items)
+  ) {
+    for (const item of input.items)
+      if (item?.upload) uploads.set(item, await upload(item.upload));
+  }
+  return (parentId: string | null) => saveImages(parentId, input, uploads);
+}
+function saveImages(
   parentId: string | null,
   input: unknown,
+  uploads: Map<StudioImage, Awaited<ReturnType<typeof upload>>>,
 ): StudioImages {
   const row =
     parentId &&
@@ -79,7 +102,7 @@ export function saveImages(
     const source = draft.restore
       ? versions.find((v) => v.revisionId === draft.restore)
       : last;
-    const media = draft.upload ? upload(draft.upload) : source?.media;
+    const media = draft.upload ? uploads.get(draft)?.() : source?.media;
     if (!media) throw new InputError("Missing original image.");
     if (
       draft.upload ||
