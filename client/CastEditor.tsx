@@ -39,6 +39,47 @@ function VoicePreview({
   );
 }
 
+export function CastUpdateNotice({ cast }: { cast: CastMember[] }) {
+  const [characters, setCharacters] = useState<Character[]>([]);
+  useEffect(() => {
+    let request = 0;
+    function refresh() {
+      const id = ++request;
+      api<Character[]>("/api/characters")
+        .then((latest) => {
+          if (id === request) setCharacters(latest);
+        })
+        .catch(() => {
+          // Cast reports library errors when opened. Keep the film usable offline.
+          if (id === request) setCharacters([]);
+        });
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      request++;
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+  const names = cast.flatMap(({ name, character: pin }) => {
+    if (!pin || pin.candidate) return [];
+    const latest = characters.find((c) => c.id === pin.id);
+    return latest &&
+      (pin.revisionId !== latest.revisionId ||
+        pin.voice?.revisionId !== latest.voice?.revisionId)
+      ? [name]
+      : [];
+  });
+  return names.length ? (
+    <small
+      id="cast-update"
+      title={`Review changes for ${names.join(", ")}. This film still uses its saved versions.`}
+    >
+      Update available
+    </small>
+  ) : null;
+}
+
 export function CastEditor({
   initial,
   projectId,

@@ -556,3 +556,100 @@ test("queued shots and retries submit pinned originals after library replacement
     await generator.stop();
   }
 });
+
+for (const choice of ["Voice only", "Portraits only"]) {
+  test(`first Character reference triggers corrections after adoption: ${choice}`, async ({
+    page,
+  }, info) => {
+    const generator = await startGenerator(
+      info.outputPath("backend"),
+      false,
+      true,
+    );
+    generator.release();
+    generator.outputOverrides.set(1, footage("blue", 5, true));
+    const studio = await startStudio(info.outputPath("library"), generator.url);
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const post = async (path: string, data: unknown) => {
+      const response = await page.request.post(`${studio.url}/api/${path}`, {
+        data,
+      });
+      await expect(response).toBeOK();
+      return response.json();
+    };
+    try {
+      const shaw = await post("characters", { name: "Shaw" });
+      const images = (filename: string) => ({
+        defaultId: filename,
+        items: [
+          {
+            id: filename,
+            description: filename,
+            removed: false,
+            upload: {
+              filename,
+              src:
+                "data:image/png;base64," +
+                readFileSync(`examples/cast/${filename}`).toString("base64"),
+            },
+          },
+        ],
+      });
+      const station = await post("settings", {
+        name: "Station",
+        images: images("wide.png"),
+      });
+      const { id } = await post("projects", { name: "Arrival" });
+      const path = `projects/${id}`;
+      const member = await post(`${path}/cast`, shaw);
+      const place = await post(`${path}/settings`, station);
+      await post(`${path}/storyboard`, stationFilm(member, place));
+      await page.goto(`${studio.url}/?project=${id}`);
+      await generateFilm(page);
+      await expect
+        .poll(
+          async () =>
+            (
+              await (
+                await page.request.get(`${studio.url}/api/${path}/films`)
+              ).json()
+            ).latest?.status,
+          { timeout: 60000 },
+        )
+        .toBe("ready");
+      const update =
+        choice === "Voice only"
+          ? {
+              voiceChange: {
+                filename: "voice.wav",
+                base64: recording("wav", 1, 440).buffer.toString("base64"),
+              },
+            }
+          : { images: images("alice.png") };
+      await post("characters", { ...shaw, ...update });
+      await page.reload();
+      await expect(button("Cast")).toContainText("Update available");
+      await button("Storyboard").click();
+      await button("Cast").click();
+      await button("Review update for Shaw").click();
+      await button(choice).click();
+      await button("Close Cast").click();
+      await expect(button("Cast")).not.toContainText("Update available");
+      await button("Save storyboard").click();
+      await expect(page.getByLabel("Storyboard status")).toHaveText(
+        "Saved revision 2",
+      );
+      await button("Render").click();
+      await button("Preview corrections").click();
+      await expect(
+        page
+          .getByRole("region", { name: "Correction preview" })
+          .getByRole("listitem"),
+      ).toHaveText([/Shot 1.*Render/]);
+    } finally {
+      await studio.stop();
+      await generator.stop();
+    }
+  });
+}

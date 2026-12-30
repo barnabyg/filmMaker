@@ -38,7 +38,7 @@ import { useLibraryImport } from "./LibraryImport.tsx";
 import { ShotReferences, assignmentTitle } from "./ShotReferences.tsx";
 import { FilmLibrary, type LibraryView } from "./FilmLibrary.tsx";
 import { FilmSelections } from "./FilmSelections.tsx";
-import { CastEditor } from "./CastEditor.tsx";
+import { CastEditor, CastUpdateNotice } from "./CastEditor.tsx";
 import { ShotCast, ShotSetting } from "./ShotCast.tsx";
 import { FilmImages } from "./FilmImages.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
@@ -1023,8 +1023,13 @@ export function Storyboard({
               aria-haspopup="dialog"
               disabled={disabled || !!proposal}
               onClick={(e) => openCast(e.currentTarget)}
+              aria-label="Cast"
+              aria-describedby="cast-update"
             >
               Cast
+              {board.cast?.some(
+                (m) => m.character && !m.character.candidate,
+              ) && <CastUpdateNotice key={galleryRevision} cast={board.cast} />}
             </button>
             {editing && (
               <button
