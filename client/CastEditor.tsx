@@ -40,6 +40,7 @@ function VoicePreview({
 }
 
 export function CastEditor({
+  initial,
   projectId,
   board,
   assets,
@@ -48,6 +49,7 @@ export function CastEditor({
   edit,
   close,
 }: {
+  initial?: CastMember | "new";
   projectId: string;
   board: Storyboard;
   assets: ReturnType<typeof useProjectImages>;
@@ -69,8 +71,10 @@ export function CastEditor({
       id
     );
   }
-  const [member, setMember] = useState<CastMember>();
-  const [creating, setCreating] = useState(false);
+  const [member, setMember] = useState<CastMember | undefined>(
+    initial === "new" ? undefined : initial,
+  );
+  const [creating, setCreating] = useState(initial === "new");
   const [characters, setCharacters] = useState<Character[]>([]);
   const [selecting, setSelecting] = useState(false);
   const [selectionError, setSelectionError] = useState("");
@@ -98,7 +102,10 @@ export function CastEditor({
   }
   function add(next: CastMember) {
     if (castIssue([...cast, next])) setMember(next);
-    else edit({ ...board, cast: [...cast, next] });
+    else {
+      edit({ ...board, cast: [...cast, next] });
+      if (initial) close();
+    }
   }
   const [explicitNone, setExplicitNone] = useState<string>();
   const [missing, setMissing] = useState(new Set<string>());
@@ -232,7 +239,8 @@ export function CastEditor({
         ? cast.map((m) => (m.id === next.id ? next : m))
         : [...cast, next],
     });
-    setMember(undefined);
+    if (initial) close();
+    else setMember(undefined);
   }
   return (
     <dialog
@@ -242,14 +250,15 @@ export function CastEditor({
       onCancel={(event) => {
         event.preventDefault();
         if (selecting) return;
-        if (creating) setCreating(false);
+        if (initial) close();
+        else if (creating) setCreating(false);
         else if (member) setMember(undefined);
         else close();
       }}
     >
       {creating && (
         <CharacterEditor
-          onCancel={() => setCreating(false)}
+          onCancel={() => (initial ? close() : setCreating(false))}
           onSave={(saved) => {
             setCreating(false);
             setCharacters((items) => [...items, saved]);
@@ -263,7 +272,9 @@ export function CastEditor({
           <button
             type="button"
             disabled={selecting}
-            onClick={() => (member ? setMember(undefined) : close())}
+            onClick={() =>
+              member && !initial ? setMember(undefined) : close()
+            }
           >
             {member ? "Cancel" : "Close Cast"}
           </button>
@@ -528,7 +539,7 @@ export function CastEditor({
               })
             }
           >
-            New member
+            Create film-only character
           </button>
           <button
             type="button"
@@ -623,38 +634,64 @@ export function CastEditor({
                 {shots.length > 0 && (
                   <small>{shots.join(", ")} · Remove assignments first.</small>
                 )}
-                <button
-                  type="button"
-                  disabled={
-                    selecting ||
-                    shots.length > 0 ||
-                    board.brief.performances?.some((p) => p.memberId === m.id)
-                  }
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        "Remove " +
-                          m.name +
-                          (m.character
-                            ? " from Cast? The Character stays in the studio."
-                            : " from Cast? The images stay in References."),
-                      )
-                    ) {
-                      edit({
-                        ...board,
-                        cast: cast.filter((item) => item.id !== m.id),
-                      });
-                      newMember.current?.focus();
-                    }
+                <RemoveCastMember
+                  board={board}
+                  member={m}
+                  disabled={selecting}
+                  edit={(next) => {
+                    edit(next);
+                    newMember.current?.focus();
                   }}
-                >
-                  Remove {m.name}
-                </button>
+                />
               </div>
             );
           })}
         </>
       )}
     </dialog>
+  );
+}
+
+export function RemoveCastMember({
+  board,
+  member,
+  edit,
+  disabled,
+  compact,
+}: {
+  board: Storyboard;
+  member: CastMember;
+  edit: (next: Storyboard) => void;
+  disabled?: boolean;
+  compact?: boolean;
+}) {
+  const assigned =
+    board.shots.some((shot) =>
+      shot.cast?.some((link) => link.memberId === member.id),
+    ) || board.brief.performances?.some((p) => p.memberId === member.id);
+  const label = compact
+    ? `Remove ${member.name} from cast`
+    : `Remove ${member.name}`;
+  return (
+    <button
+      type="button"
+      disabled={disabled || assigned}
+      aria-label={label}
+      title={assigned ? "Unlink shots and dialogue first" : label}
+      onClick={() => {
+        if (
+          window.confirm(
+            `Remove ${member.name} from Cast? ${member.character && !member.character.candidate ? "The Character stays in the studio." : "This removes the role from this film."}`,
+          )
+        ) {
+          edit({
+            ...board,
+            cast: board.cast?.filter((item) => item.id !== member.id),
+          });
+        }
+      }}
+    >
+      {compact ? "×" : label}
+    </button>
   );
 }

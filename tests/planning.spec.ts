@@ -284,13 +284,15 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
         await expect(text).toBeHidden();
         await expect(apply).toBeInViewport({ ratio: 1 });
         await changes.press("End");
+        // Chromium rounds clientHeight and scrollHeight independently. Check
+        // the last content and actions are fully visible as well as the offset.
         await expect
           .poll(() =>
             changes.evaluate(
               (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
             ),
           )
-          .toBeLessThan(1);
+          .toBeLessThanOrEqual(1);
         await expect(review.getByText(/Unassigned dialogue/)).toBeInViewport({
           ratio: 1,
         });

@@ -22,6 +22,7 @@ export function useStages(resume: ProjectSummary["resume"] = "setup") {
   const [testing, setTesting] = useState(false);
   const [cut, setCut] = useState<Cut>();
   const [jobStatus, setJobStatus] = useState("");
+  const [studioSlot, setStudioSlot] = useState<HTMLDivElement | null>(null);
   const [librarySlot, setLibrarySlot] = useState<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const visit = useRef(0);
@@ -68,6 +69,8 @@ export function useStages(resume: ProjectSummary["resume"] = "setup") {
     setCut,
     jobStatus,
     setJobStatus,
+    studioSlot,
+    setStudioSlot,
     librarySlot,
     header: (
       <>
@@ -114,5 +117,6 @@ export type Navigation = Pick<
   | "cut"
   | "setCut"
   | "setJobStatus"
+  | "studioSlot"
   | "librarySlot"
 >;

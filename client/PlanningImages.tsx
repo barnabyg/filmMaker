@@ -46,8 +46,7 @@ export function PlanningImages({
     >
       <div className="board-actions">
         <strong>
-          Selected for planning · {selected.size} of {assets.images.length} film
-          images
+          Film images · {selected.size} of {assets.images.length}
         </strong>
         <button
           type="button"
@@ -57,6 +56,9 @@ export function PlanningImages({
           Choose images
         </button>
       </div>
+      {!assets.images.length && (
+        <small>Optional props, style guidance and opening frames.</small>
+      )}
       {assets.images.length > 0 && (
         <>
           <div className="planning-strip">

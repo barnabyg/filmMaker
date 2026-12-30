@@ -55,11 +55,12 @@ test("retry links repeated people and places to film candidates", async ({
   await page.getByLabel("Project name").fill("Departure");
   await page.getByLabel("Full H3 takes").uncheck();
   await button("Create project").click();
-  await button("Choose Setting").click();
+  await button("Choose settings").click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /Station/ })
     .click();
+  await button("Add 1 setting").click();
   await expect(page.getByLabel("Preferred view for Station")).toBeVisible();
   await button("Cast").click();
   await button("Add Cyclist to Cast").click();

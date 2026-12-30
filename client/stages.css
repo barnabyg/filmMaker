@@ -152,7 +152,7 @@
 .planning-stage .shot-fields {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
-.brief > .shot-fields > :first-child,
+.brief-main > .shot-fields > :first-child,
 .brief-runtime {
   grid-column: 1 / -1;
 }
@@ -246,10 +246,6 @@ header nav small:not(:empty) {
   .take-workbench .workspace {
     grid-template-columns: minmax(0, 1.85fr) minmax(22rem, 1fr);
   }
-
-  .planning-stage > fieldset {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @media (min-width: 560px) {
   .planning-stage .brief .shot-fields {
@@ -268,11 +264,9 @@ header nav small:not(:empty) {
   .proposal-stage .plan-review {
     height: 100%;
   }
-  .planning-stage .brief > .shot-fields {
-    flex: 1 1 0;
-  }
-  .planning-stage .brief > .shot-fields {
-    grid-template-rows: 1fr auto;
+  .brief-main > .shot-fields > :first-child,
+  .brief-runtime {
+    grid-column: auto;
   }
   .planning-stage label:has(textarea) {
     grid-template-rows: auto minmax(4rem, 1fr);

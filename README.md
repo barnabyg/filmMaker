@@ -20,11 +20,11 @@ If two images share a name, use the short hash beside each name to match a portr
 
 Try [The key](examples/cast/README.md) with two portraits and a shared opening image. In a new guided plan, changing a Cast portrait updates the matching H3 Character input automatically.
 
-Open **Cast** beside **Film images** in any project. Choose **New member**, enter a name and choose **Add member**. Record lasting features in **Fixed appearance** and clothing in **Default costume**. A voice number is an optional dialogue cue and cannot guarantee the same voice across takes. Each person needs a distinct name even after case and spacing differences are removed.
+In **Create → In this film**, use **Choose characters** and **Choose settings** to add multiple library entries. Open **Characters** or **Settings** from any film to manage the studio library and return to the brief. For film-only roles, open **Cast** beside **Film images**. Choose **Create film-only character**, enter a name and choose **Add member**. Record lasting features in **Fixed appearance** and clothing in **Default costume**. A voice number is an optional dialogue cue and cannot guarantee the same voice across takes. Each person needs a distinct name even after case and spacing differences are removed.
 
 In **Cast**, choose **Upload voice reference** before planning or edit an existing member. Choose a PCM WAV or MP3 up to 30 seconds and 16 MiB. Play it beside the person's name to check the recording. **Replace voice reference** and **Remove voice reference** leave the voice number, portraits and dialogue intact. Apply the changes and save the storyboard. The project keeps a copy of each successful upload, including earlier versions, until you delete the project.
 
-In **Cast**, select an existing Character or choose **New Character** to create and select one. For a film-only role, use **New member** and link a portrait there. Choose **None** for text-only guidance. Select portraits in **Visible cast** to change a shot’s Character input.
+In **Cast**, select an existing Character or choose **New Character** to create and select one. For a film-only role, use **Create film-only character** and link a portrait there. Choose **None** for text-only guidance. Select portraits in **Visible cast** to change a shot’s Character input.
 
 Close Cast and choose **Save storyboard**. Reopening the project restores the roster without a planner. Unlinking a portrait keeps the library image and previous takes. If an image is missing, restore the file or unlink it before saving. Remove shot assignments before removing a person.
 
@@ -271,7 +271,7 @@ On desktop, **Create** shows reference prompts and generated images beside the f
 
 filmMaker builds the six [MiniMax Ref2VA sections](https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/h3-prompt-writing/references/ref-en.txt) from each proposed shot. Check the subject definitions, summary, retention instructions, shot description, soundscape and music in **Render prompt** after applying the proposal. The [Wan prompt guide](https://www.alibabacloud.com/help/en/model-studio/text-to-video-prompt) informs separate instructions for text and opening-frame shots. Saved prompts stay editable. Replan unlocked shots to use the new format.
 
-In **Create**, use **Choose Setting** or **New Setting**. Add labelled views and choose a preferred view for the film. Save the storyboard to keep your selection.
+In **Create**, use **Choose settings** or **New setting**. Add labelled views and choose a preferred view for the film. Save the storyboard to keep your selection.
 
 One portrait or one view is enough for H3. Upload or generate portraits in **Characters** and views in **Settings**. Open **Film images** for opening frames, props, costumes and style guidance.
 
@@ -525,7 +525,7 @@ Open [filmMaker](http://127.0.0.1:4173), create a project with **Full H3 takes a
 
 Use the same launch command above with the [H3 workflow installed](docs/dedicated-comfyui.md). Create a new project, choose **Build storyboard manually** and add a shot. Set **Target duration** to 4 seconds and enter “The rider opens the workshop door.” Under **Advanced shot inputs**, choose **MiniMax H3 · Ref2VA** for **Planned workflow** and **Choose or omit references** for **Reference overrides**. Save the storyboard without selecting images.
 
-Open **Render**, set **Film frame rate** to 25 under **Film format** and choose **Check storyboard**. **Render final now** stays disabled. Return to Storyboard. Open **Cast → New member**, name the rider and import `examples/cyclist/rider.jpg`. Link the portrait, add the member, close Cast and tick the rider in **Visible cast**. Choose **Save & continue to render**. The summary should still show 25 fps.
+Open **Render**, set **Film frame rate** to 25 under **Film format** and choose **Check storyboard**. **Render final now** stays disabled. Return to Storyboard. Open **Cast → Create film-only character**, name the rider and import `examples/cyclist/rider.jpg`. Link the portrait, add the member, close Cast and tick the rider in **Visible cast**. Choose **Save & continue to render**. The summary should still show 25 fps.
 
 Set the frame rate to 121. Choose **Check storyboard** and follow the frame-rate error. Focus should return to the frame rate on Render. Enter 25 and wait for **Workflow ready**. Double-click **Render final now** and verify a single film job starts.
 

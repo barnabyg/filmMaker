@@ -389,7 +389,7 @@ test("review a handover, resolve a duplicate name and keep a locked reverse angl
     page.getByRole("button", { name, exact: true });
   const field = (name: string) => page.getByLabel(name, { exact: true });
   await button("Cast").click();
-  await button("New member").click();
+  await button("Create film-only character").click();
   await page.getByRole("dialog").getByLabel("Name").fill("Courier");
   await button("Add member").click();
   await button("Close Cast").click();

@@ -76,15 +76,6 @@ export function FilmBrief({
   stale: boolean;
   error: string;
 }) {
-  const [wide, setWide] = useState(
-    () => matchMedia("(min-width: 960px)").matches,
-  );
-  useEffect(() => {
-    const query = matchMedia("(min-width: 960px)");
-    const resize = () => setWide(query.matches);
-    query.addEventListener("change", resize);
-    return () => query.removeEventListener("change", resize);
-  }, []);
   const planButton = useRef<HTMLButtonElement | null>(null);
   const [guided, setGuided] = useState(false);
   const target = resolveRuntime(brief);
@@ -100,161 +91,163 @@ export function FilmBrief({
   );
   const wasReviewing = useRef(reviewing);
   useEffect(() => {
-    if (error || (wasReviewing.current && !reviewing))
+    if (error || (wasReviewing.current && !reviewing)) {
       planButton.current?.focus();
+      if (error) planButton.current?.scrollIntoView({ block: "center" });
+    }
     wasReviewing.current = reviewing;
   }, [error, reviewing]);
   const form = (
     <section className="production-pane brief">
-      <div className="board-actions">
-        <h2>Film brief</h2>
-        {manual && (
-          <button type="button" onClick={manual}>
-            Build storyboard manually
-          </button>
-        )}
-      </div>
-      <div className="shot-fields">
-        <label>
-          Scenario
-          <textarea
-            ref={scenarioRef}
-            value={brief.scenario}
-            maxLength={scenarioLimit}
-            placeholder="Describe each scene and put spoken lines in quotation marks."
-            rows={2}
-            onChange={(e) => change({ ...brief, scenario: e.target.value })}
-          />
-        </label>
-        <div className="brief-runtime">
-          <CheckField field="runtime" label="Target runtime (seconds)">
-            <input
-              type="number"
-              step="any"
-              min="0.001"
-              max="3600"
-              value={target.seconds || ""}
-              onInput={(e) =>
-                change({
-                  ...brief,
-                  runtime: Number(e.currentTarget.value),
-                  runtimeEdited: true,
-                })
-              }
-            />
-          </CheckField>
-          <p>
-            Guided target · {target.seconds} s · {target.explanation}
-          </p>
-        </div>
-      </div>
-      <div ref={createFormat} />
-      {!wide && images}
-      {stale && (
-        <p role="alert">
-          Proposal out of date. Plan again to replace it or return to Storyboard
-          to discard it.
-        </p>
-      )}
-      <fieldset className="planning-choice">
-        <legend>
-          Choose either method to propose an editable storyboard from your
-          scenario. Review it before saving. No video will render.
-        </legend>
-        <button
-          type="button"
-          className={reviewing ? undefined : "primary"}
-          aria-describedby="shots-description"
-          disabled={planDisabled}
-          onClick={(e) => {
-            planButton.current = e.currentTarget;
-            setGuided(false);
-            plan(false);
-          }}
-        >
-          {planning && !guided ? "Planning shots…" : planLabel}
-        </button>
-        <small id="shots-description">
-          Propose shots directly for any positive runtime up to 3,600 seconds.
-          No new images.
-          {planFromText && " Uses Wan text only · 16 fps default."}
-        </small>
-        <button
-          type="button"
-          aria-describedby="beats-description"
-          disabled={planDisabled || !!target.blocker}
-          onClick={(e) => {
-            planButton.current = e.currentTarget;
-            setGuided(true);
-            plan(true);
-          }}
-        >
-          {planning && guided ? "Planning timed beats…" : "Plan timed beats"}
-        </button>
-        <small id="beats-description">
-          {target.blocker ? (
-            <>
-              {target.blocker}{" "}
-              {target.seconds > 0 && target.seconds <= 3600 && (
-                <>
-                  Use <strong>{planLabel}</strong> instead.
-                </>
-              )}
-            </>
-          ) : (
-            <>
-              Fit actions to a target of 20–60 seconds.{" "}
-              {generateImages
-                ? "Can generate missing stills with Wan."
-                : "Enable automatic image generation to create missing stills."}
-            </>
+      <div className="brief-main">
+        <div className="board-actions">
+          <h2>Film brief</h2>
+          {manual && (
+            <button type="button" onClick={manual}>
+              Build storyboard manually
+            </button>
           )}
-        </small>
-      </fieldset>
-      {failure}
-      <details className="planning-options">
-        <summary>Planning options</summary>
+        </div>
         <div className="shot-fields">
           <label>
-            Visual style
+            Scenario
             <textarea
-              value={brief.style}
+              ref={scenarioRef}
+              value={brief.scenario}
+              maxLength={scenarioLimit}
+              placeholder="Describe each scene and put spoken lines in quotation marks."
               rows={2}
-              maxLength={12000}
-              onChange={(e) => change({ ...brief, style: e.target.value })}
+              onChange={(e) => change({ ...brief, scenario: e.target.value })}
             />
           </label>
-          <label>
-            Planning workflow
-            <select
-              value={profile}
-              onChange={(e) => changeProfile(e.target.value)}
-            >
-              <option value="">
-                Automatic planning · Wan text for manual shots
-              </option>
-              {planningProfiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="brief-runtime">
+            <CheckField field="runtime" label="Target runtime (seconds)">
+              <input
+                type="number"
+                step="any"
+                min="0.001"
+                max="3600"
+                value={target.seconds || ""}
+                onInput={(e) =>
+                  change({
+                    ...brief,
+                    runtime: Number(e.currentTarget.value),
+                    runtimeEdited: true,
+                  })
+                }
+              />
+            </CheckField>
+            <p>
+              Guided target · {target.seconds} s · {target.explanation}
+            </p>
+          </div>
         </div>
-      </details>
-    </section>
-  );
-  return (
-    <>
-      {" "}
-      {form}
-      <div className="planning-side">
-        {wide && images}
+        <div ref={createFormat} />
         {settings}
+        <div className="plan-controls">
+          {stale && (
+            <p role="alert">
+              Proposal out of date. Plan again to replace it or return to
+              Storyboard to discard it.
+            </p>
+          )}
+          {failure}
+          <fieldset className="planning-choice">
+            <legend>
+              Choose either method to propose an editable storyboard from your
+              scenario. Review it before saving. No video will render.
+            </legend>
+            <button
+              type="button"
+              className={reviewing ? undefined : "primary"}
+              aria-describedby="shots-description"
+              disabled={planDisabled}
+              onClick={(e) => {
+                planButton.current = e.currentTarget;
+                setGuided(false);
+                plan(false);
+              }}
+            >
+              {planning && !guided ? "Planning shots…" : planLabel}
+            </button>
+            <small id="shots-description">
+              Propose shots directly for any positive runtime up to 3,600
+              seconds. No new images.
+              {planFromText && " Uses Wan text only · 16 fps default."}
+            </small>
+            <button
+              type="button"
+              aria-describedby="beats-description"
+              disabled={planDisabled || !!target.blocker}
+              onClick={(e) => {
+                planButton.current = e.currentTarget;
+                setGuided(true);
+                plan(true);
+              }}
+            >
+              {planning && guided
+                ? "Planning timed beats…"
+                : "Plan timed beats"}
+            </button>
+            <small id="beats-description">
+              {target.blocker ? (
+                <>
+                  {target.blocker}{" "}
+                  {target.seconds > 0 && target.seconds <= 3600 && (
+                    <>
+                      Use <strong>{planLabel}</strong> instead.
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  Fit actions to a target of 20–60 seconds.{" "}
+                  {generateImages
+                    ? "Can generate missing stills with Wan."
+                    : "Enable automatic image generation to create missing stills."}
+                </>
+              )}
+            </small>
+          </fieldset>
+        </div>
+      </div>
+      <div className="planning-side">
+        <details className="planning-options">
+          <summary>Planning options</summary>
+          <div className="shot-fields">
+            <label>
+              Visual style
+              <textarea
+                value={brief.style}
+                rows={2}
+                maxLength={12000}
+                onChange={(e) => change({ ...brief, style: e.target.value })}
+              />
+            </label>
+            <label>
+              Planning workflow
+              <select
+                value={profile}
+                onChange={(e) => changeProfile(e.target.value)}
+              >
+                <option value="">
+                  Automatic planning · Wan text for manual shots
+                </option>
+                {planningProfiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </details>
+        {images}
         {children}
       </div>
-    </>
+    </section>
   );
+  return form;
 }
 export function dialogueNotes(shots: Shot[], brief: Brief, board: Storyboard) {
   const notes: string[] = [];

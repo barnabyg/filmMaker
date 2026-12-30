@@ -1,9 +1,15 @@
 import type { Setting } from "../shared/studio-library.ts";
-import { Gallery, EntryForm, type EditorActions } from "./StudioGallery.tsx";
+import {
+  Gallery,
+  EntryForm,
+  type FilmActions,
+  type EditorActions,
+} from "./StudioGallery.tsx";
 
-export function Settings() {
+export function Settings({ film }: { film?: FilmActions }) {
   return (
     <Gallery<Setting>
+      film={film}
       kind="Setting"
       summary={(item) => item.layout}
       editor={(setting, actions) => (

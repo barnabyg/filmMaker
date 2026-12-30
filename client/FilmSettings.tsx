@@ -7,15 +7,16 @@ import type { Storyboard } from "../shared/storyboard.ts";
 import type { useProjectImages } from "./ImagePicker.tsx";
 import { imageAssignments } from "../shared/production.ts";
 import { api } from "./api.ts";
-import { GalleryImage } from "./ImageEditor.tsx";
 import { SettingEditor } from "./Settings.tsx";
 
 export function FilmSettings({
+  choose,
   board,
   edit,
   projectId,
   assets,
 }: {
+  choose: () => void;
   board: Storyboard;
   edit: (next: Storyboard) => void;
   projectId: string;
@@ -23,6 +24,7 @@ export function FilmSettings({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const selected = board.filmSettings ?? [];
   const [latest, setLatest] = useState<Setting[]>([]);
@@ -55,7 +57,6 @@ export function FilmSettings({
     });
   }
   async function add({ id, revisionId }: Setting) {
-    setCreating(false);
     setError("");
     setBusy(true);
     try {
@@ -72,32 +73,12 @@ export function FilmSettings({
       setBusy(false);
     }
   }
-  const [creating, setCreating] = useState(false);
-  const [choices, setChoices] = useState<Setting[]>([]);
-  async function choose() {
-    setCreating(false);
-    setError("");
-    dialog.current?.showModal();
-    setBusy(true);
-    try {
-      const library = await api<Setting[]>("/api/settings");
-      setChoices(
-        library.filter(
-          (item) => !selected.some((s) => s.setting.id === item.id),
-        ),
-      );
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <section className="film-settings" aria-label="Film Settings">
       <div className="board-actions">
         <h3>Settings</h3>
         <button type="button" disabled={!assets.ready} onClick={choose}>
-          Choose Setting
+          Choose settings
         </button>
         <button
           type="button"
@@ -108,18 +89,15 @@ export function FilmSettings({
             dialog.current?.showModal();
           }}
         >
-          New Setting
+          New setting
         </button>
       </div>
       <dialog
         ref={dialog}
+        onClose={() => setCreating(false)}
         aria-label="Setting"
         onCancel={(e) => {
           if (busy) e.preventDefault();
-        }}
-        onClose={() => {
-          setCreating(false);
-          setChoices([]);
         }}
       >
         {creating && !busy && (
@@ -129,28 +107,9 @@ export function FilmSettings({
           />
         )}
         {busy && <p role="status">Loading Setting…</p>}
-        {!creating && !busy && (
-          <>
-            <h2>Choose Setting</h2>
-            {!choices.length && !error && <p>No other Settings available.</p>}
-            <ul className="studio-gallery">
-              {choices.map((item) => (
-                <li key={item.id}>
-                  <button type="button" onClick={() => add(item)}>
-                    <GalleryImage name={item.name} images={item.images} />
-                    <strong>{item.name}</strong>
-                    <small>{item.layout}</small>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <button type="button" onClick={() => dialog.current?.close()}>
-              Cancel
-            </button>
-          </>
-        )}
         {error && <p role="alert">{error}</p>}
       </dialog>
+      {!selected.length && <p>Choose places from your Settings library.</p>}
       {refreshError && <p role="alert">{refreshError}</p>}
       {selected.map((item) => {
         const current = latest.find((s) => s.id === item.setting.id);
@@ -167,7 +126,19 @@ export function FilmSettings({
             : setting.views.find((v) => v.id === preferredViewId);
         return (
           <article key={id}>
-            <strong>{setting.name}</strong>
+            {view && (
+              <img
+                width="144"
+                src={`${assets.endpoint}/${view.id}`}
+                alt={view.description || view.name}
+              />
+            )}
+            <div>
+              <strong>{setting.name}</strong>{" "}
+              {setting.layout && <p>{setting.layout}</p>}
+              {setting.features && <p>{setting.features}</p>}
+              {setting.notes && <p>{setting.notes}</p>}
+            </div>
             {setting.candidate && (
               <SaveCandidate
                 projectId={projectId}
@@ -191,16 +162,6 @@ export function FilmSettings({
                 edit={edit}
                 selection={item}
                 latest={current}
-              />
-            )}
-            {setting.layout && <p>{setting.layout}</p>}
-            {setting.features && <p>{setting.features}</p>}
-            {setting.notes && <p>{setting.notes}</p>}
-            {view && (
-              <img
-                width="144"
-                src={`${assets.endpoint}/${view.id}`}
-                alt={view.description || view.name}
               />
             )}
             {!!setting.views.length && (
@@ -243,10 +204,12 @@ export function FilmSettings({
             )}
             <button
               type="button"
+              aria-label={`Remove ${setting.name} from film`}
+              title={`Remove ${setting.name} from film`}
               disabled={assigned}
               onClick={() => remove(item)}
             >
-              Remove {setting.name} from film
+              ×
             </button>
             {assigned && (
               <small>Unlink this Setting and its views first.</small>

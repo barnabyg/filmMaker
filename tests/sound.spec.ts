@@ -194,7 +194,7 @@ test("matching a duplicate speaker reconciles the timed cue before acceptance", 
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Cast").click();
-  await button("New member").click();
+  await button("Create film-only character").click();
   await page.getByRole("dialog").getByLabel("Name").fill("Courier");
   await page.getByLabel("Voice number").fill("1");
   await button("Add member").click();
@@ -334,7 +334,7 @@ test("Plan shots keeps H3 picture numbers separate from classroom speakers", asy
     ["Woman", "alice.png"],
     ["Professor", "bob.png"],
   ]) {
-    await button("New member").click();
+    await button("Create film-only character").click();
     await page.getByRole("dialog").getByLabel("Name").fill(name);
     await button(image).click();
     await page.getByLabel("Default portrait").selectOption({ label: image });
@@ -1160,7 +1160,7 @@ test("timed cast keeps the returning voice separate from the cutaway", async ({
   await expect(button("rider.jpg")).toBeVisible();
   await button("Close images").click();
   await button("Cast").click();
-  await button("New member").click();
+  await button("Create film-only character").click();
   await page.getByRole("dialog").getByLabel("Name").fill("Courier");
   await page.getByLabel("Voice number").fill("7");
   await button("rider.jpg").click();

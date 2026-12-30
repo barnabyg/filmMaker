@@ -36,7 +36,8 @@ import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { useLibraryImport } from "./LibraryImport.tsx";
 import { ShotReferences, assignmentTitle } from "./ShotReferences.tsx";
-import { FilmSettings } from "./FilmSettings.tsx";
+import { FilmLibrary, type LibraryView } from "./FilmLibrary.tsx";
+import { FilmSelections } from "./FilmSelections.tsx";
 import { CastEditor } from "./CastEditor.tsx";
 import { ShotCast, ShotSetting } from "./ShotCast.tsx";
 import { FilmImages } from "./FilmImages.tsx";
@@ -45,6 +46,7 @@ import { h3Profile, swapPictureLabels } from "../shared/h3.ts";
 import { InputInspector, type EditorScope } from "./InputInspector.tsx";
 import {
   type Binding,
+  planningImages,
   automaticImages,
   selectedImageIds,
   libraryImages,
@@ -189,7 +191,12 @@ export function Storyboard({
     report,
   } = useStoryboardChecks(endpoint, board);
   const [pickerRole, setPickerRole] = useState<Binding["role"]>();
-  const [castOpen, setCastOpen] = useState(false);
+  const [studio, setStudio] = useState<LibraryView>();
+  const [galleryRevision, refreshGallery] = useState(0);
+  const [castOpen, setCastOpen] = useState<
+    boolean | "new" | NonNullable<Board["cast"]>[number]
+  >(false);
+  const filmDialog = useRef<HTMLDialogElement>(null);
   const castTrigger = useRef<HTMLButtonElement>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const libraryTrigger = useRef<HTMLButtonElement>(null);
@@ -932,10 +939,70 @@ export function Storyboard({
       )}
     </div>
   );
+  function openCast(
+    trigger: HTMLButtonElement,
+    initial: typeof castOpen = true,
+  ) {
+    castTrigger.current = trigger;
+    setCastOpen(initial);
+  }
+  const panels = (
+    <FilmSelections
+      board={board}
+      assets={assets}
+      edit={edit}
+      projectId={projectId}
+      imageCount={planningImages(board, filmImages.images).length}
+      galleryRevision={galleryRevision}
+      setStudio={setStudio}
+      openCast={openCast}
+    />
+  );
   const content = (
     <section className="production storyboard">
+      {navigation.studioSlot &&
+        createPortal(
+          (["Characters", "Settings"] as const).map((kind) => (
+            <button
+              type="button"
+              key={kind}
+              onClick={() => setStudio({ kind, picking: false })}
+            >
+              {kind}
+            </button>
+          )),
+          navigation.studioSlot,
+        )}
+      {studio && (
+        <FilmLibrary
+          view={studio}
+          projectName={projectName}
+          projectId={projectId}
+          board={board}
+          assets={assets}
+          edit={edit}
+          disabled={disabled || !!proposal}
+          close={() => {
+            setStudio(undefined);
+            refreshGallery((n) => n + 1);
+          }}
+        />
+      )}
+      {editing && (
+        <dialog
+          ref={filmDialog}
+          className="film-library"
+          aria-label="Cast & settings"
+        >
+          <button type="button" onClick={() => filmDialog.current?.close()}>
+            Return to storyboard
+          </button>
+          {panels}
+        </dialog>
+      )}
       {castOpen && (
         <CastEditor
+          initial={castOpen === true ? undefined : castOpen}
           projectId={projectId}
           board={board}
           assets={assets}
@@ -952,13 +1019,21 @@ export function Storyboard({
           <>
             <button
               type="button"
-              ref={castTrigger}
               aria-haspopup="dialog"
               disabled={disabled || !!proposal}
-              onClick={() => setCastOpen(true)}
+              onClick={(e) => openCast(e.currentTarget)}
             >
               Cast
             </button>
+            {editing && (
+              <button
+                type="button"
+                disabled={disabled || !!proposal}
+                onClick={() => filmDialog.current?.showModal()}
+              >
+                Cast &amp; settings
+              </button>
+            )}
             <button
               type="button"
               aria-haspopup="dialog"
@@ -1055,14 +1130,7 @@ export function Storyboard({
         <div hidden={stage !== "Brief"} className="planning-stage">
           <fieldset disabled={briefDisabled}>
             <FilmBrief
-              settings={
-                <FilmSettings
-                  board={board}
-                  edit={edit}
-                  projectId={projectId}
-                  assets={assets}
-                />
-              }
+              settings={!editing && panels}
               planFromText={planFromText}
               generateImages={automaticImages(board, assets.images)}
               imagesReady={assets.ready}
