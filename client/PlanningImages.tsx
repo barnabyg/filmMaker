@@ -1,4 +1,5 @@
 import type { Storyboard } from "../shared/storyboard.ts";
+import { h3Profile } from "../shared/h3.ts";
 import {
   automaticImages,
   effectiveInputs,
@@ -15,7 +16,7 @@ export function PlanningImages({
   board: Storyboard;
   assets: ReturnType<typeof useProjectImages>;
   edit: (board: Storyboard) => void;
-  openLibrary: (button: HTMLButtonElement) => void;
+  openLibrary: (button: HTMLButtonElement, role?: "Setting") => void;
 }) {
   if (!assets.ready)
     return (
@@ -51,6 +52,16 @@ export function PlanningImages({
         >
           Choose images
         </button>
+        {(!board.defaults?.profile ||
+          board.defaults.profile === h3Profile.id) && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={(e) => openLibrary(e.currentTarget, "Setting")}
+          >
+            Add setting
+          </button>
+        )}
       </div>
       {assets.images.length > 0 && (
         <>

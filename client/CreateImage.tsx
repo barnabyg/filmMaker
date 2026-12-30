@@ -10,16 +10,20 @@ import { api } from "./api.ts";
 import { ReferenceQuality } from "./ReferenceCreator.tsx";
 
 export function CreateImage({
+  startSetting = false,
   endpoint,
   created,
   brief: { scenario, style },
 }: {
+  startSetting?: boolean;
   endpoint: string;
   brief: Storyboard["brief"];
   created: (image: ImageAsset) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [role, setRole] = useState<ReferenceRole>("Character");
+  const [open, setOpen] = useState(startSetting);
+  const [role, setRole] = useState<ReferenceRole>(
+    startSetting ? "Setting" : "Character",
+  );
   const [prompts, setPrompts] = useState<
     Partial<Record<ReferenceRole, string>>
   >({});

@@ -151,14 +151,23 @@ export function ReferenceLibrary({
         opening frame, character or setting.
       </p>
       <LibraryImport {...imports} />
+      {!shot && pickerRole === "Setting" && (
+        <p>Import a location above or generate a setting below.</p>
+      )}
       {canCreate && (
         <CreateImage
+          startSetting={!shot && pickerRole === "Setting"}
           endpoint={endpoint}
           brief={board.brief}
           created={(image) => {
             flushSync(() => {
               assets.onImport(image);
               select(image.id);
+              if (!shot && pickerRole === "Setting" && board.planningImageIds)
+                edit({
+                  ...board,
+                  planningImageIds: [...board.planningImageIds, image.id],
+                });
             });
             nameField.current?.select();
           }}

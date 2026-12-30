@@ -1,6 +1,50 @@
 import { expect } from "@playwright/test";
 import { test } from "./planning-fixture.ts";
 
+for (const method of ["import", "generate"]) {
+  test(`${method} a setting from planning after adding two portraits`, async ({
+    page,
+    studio,
+  }) => {
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await button("Create").click();
+    await page.getByText("Planning options", { exact: true }).click();
+    await button("Choose images").click();
+    const library = page.getByRole("dialog", { name: "Reference library" });
+    const upload = library.getByLabel("Import reference");
+    await upload.setInputFiles([
+      "examples/cyclist/rider.jpg",
+      "examples/cyclist/approach.jpg",
+    ]);
+    await expect(button("approach.jpg")).toBeVisible();
+    await button("Close library").click();
+    const portrait = page.getByLabel("Plan with rider.jpg");
+    await portrait.uncheck();
+    await portrait.check();
+    await expect(button("Add setting")).toBeVisible();
+    await button("Add setting").click();
+    if (method === "import") {
+      await upload.setInputFiles("examples/cyclist/signal-box.jpg");
+      await expect(button("signal-box.jpg")).toBeVisible();
+    } else {
+      await library.getByLabel("Setting image prompt").fill("Empty station");
+      await button("Generate 1 image").click();
+      await expect(button("Setting reference.png")).toBeVisible();
+    }
+    await expect(library.getByLabel("Reference category")).toHaveValue(
+      "Location",
+    );
+    await button("Close library").click();
+    await expect(
+      page.getByText("Selected for planning · 3 of 3 in library"),
+    ).toBeVisible();
+    expect(studio.generator.submissions).toHaveLength(
+      method === "import" ? 0 : 1,
+    );
+  });
+}
+
 test("add one setting beside two portraits and name it for later", async ({
   page,
   studio,

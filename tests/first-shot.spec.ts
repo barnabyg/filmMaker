@@ -107,6 +107,8 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
     page.getByRole("button", { name: "Choose images" }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(stage("Add setting")).toBeFocused();
+  await page.keyboard.press("Tab");
   const permission = page.getByLabel("Allow automatic image generation");
   await expect(permission).toBeFocused();
   await page.keyboard.press("Space");
