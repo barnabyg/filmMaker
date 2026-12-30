@@ -83,6 +83,20 @@ Trial `1798471275283-courier` delivered 1,440 H.264 frames with AAC audio, exact
 
 There are inconsistencies in the generated prompts themselves. The transfer defines subject 1 as the watchmaker and subject 2 as the box, then describes subject 1 as having a lid and subject 2 as having hands. The departure assigns the box to the watchmaker in the continuity text, yet describes a setting reference holding it. Both inconsistencies already appear in the storyboard and reach H3. The graphs preserve the intended actions in words alongside those conflicting instructions. The footage alone cannot isolate the cause. Audio changes abruptly from speech to quiet at 12 s, footsteps become prominent after 24 s and mechanical clicks accompany the last two cuts.
 
+#### How the courier references reached H3
+
+The [controlled studio replay](../tests/h3-courier.spec.ts) uses short reconstructions of both contradictions from [#118](https://github.com/barnabyg/filmMaker/issues/118). The original planner response is not needed for this check. In the replay the planner returns the assigned pictures in order, but its handover description puts the lid on the watchmaker and hands on the box. Its departure description gives the box to a Setting while the continuity text leaves it with the watchmaker. Both descriptions survive a storyboard reload and reach the submitted graph unchanged. The uploaded images match the numbered definitions in both shots.
+
+The planner now receives each assigned H3 image ID alongside its shot-local label, name and role. The handover can use the watchmaker as `<Subject 1>` and the box as `<Subject 2>` even when the box comes first in the catalog. Reversing the picture order for departure makes the box `<Subject 1>`. With only the box assigned, “The watchmaker holds <Subject 1>” keeps the actor in plain text. The courier has no portrait in either shot.
+
+The replay verifies the mapping and the submitted words. A model can still attach a valid label to the wrong action. Check the owner in the detailed description against the intended end state before rendering. The studio does not guess which prose to rewrite.
+
+To inspect the replay from the repository root on Windows with dependencies, Chrome and FFmpeg installed, run the following command. Three isolated studio sessions plan, save, reload and submit two shots each. Expect three passing tests. The clips are colour fixtures and require no GPU.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "chrome"; $env:FILMMAKER_MANAGE_QWEN = "0"; $env:COMFYUI_URL = "http://127.0.0.1:1"; npm.cmd test -- h3-courier.spec.ts --headed --workers=1 --output=dist/t
+```
+
 ### Qualification outcome
 
 Both unattended jobs delivered a playable film from a single brief with creative discrepancies. The combined measured cost including the failed attempt was 5h 37m 01s, 14 completed reference images and 10 video jobs. There were no assisted or interrupted attempts and no creative evaluations during generation. Post-run inspection time was not measured. No savings or avoided retakes can be inferred. This exercise establishes the studio workflow on this workstation. It does not establish repeatable storytelling, draft prediction or eligibility for Automatic.

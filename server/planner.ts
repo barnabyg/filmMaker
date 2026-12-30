@@ -86,6 +86,7 @@ import {
   h3Guide,
   contextGuide,
   h3PromptSchema,
+  subjectLabel,
   wanGuide,
   withFraming,
 } from "./video-prompts.ts";
@@ -1206,10 +1207,23 @@ async function requestPlan(
         : "",
     ].join("\n");
   const catalogCards = referenceCatalog(board, eligible);
+  const cardsById = new Map(catalogCards.map((card) => [card.id, card]));
   const context = {
     ...(expansion && {
       stage: "expand",
       ...expansion,
+      beats: expansion.beats.map((beat) =>
+        beat.profile === h3Profile.id && beat.references
+          ? {
+              ...beat,
+              references: beat.references.map((ref, index) => ({
+                ...ref,
+                label: subjectLabel(index),
+                name: cardsById.get(ref.imageId)?.name,
+              })),
+            }
+          : beat,
+      ),
       previous:
         expansion.previous &&
         planningContext({ ...board, shots: [expansion.previous] }, eligible)
@@ -1228,9 +1242,7 @@ async function requestPlan(
     profiles,
     ...planningContext(board, eligible),
     references: localBeat?.references
-      ? catalogCards.filter((c) =>
-          localBeat.references?.some((r) => r.imageId === c.id),
-        )
+      ? localBeat.references.flatMap((ref) => cardsById.get(ref.imageId) ?? [])
       : catalogCards,
   };
   let repair: { problem: string; previous: unknown } | undefined;
@@ -1374,7 +1386,7 @@ async function requestPlan(
               `${role} · ${catalog.get(imageId)?.name} (${imageId})`,
           );
           throw new StoryboardError(
-            `Shot ${beat.shot}: use the planned references in order: ${expected.join(", ") || "no pictures"}.${beat.profile === h3Profile.id ? ` Write the literal labels ${beat.references.map((_, j) => `<Subject ${j + 1}>`).join(" and ")} in prompt.description where each first appears, including the background.` : ""}`,
+            `Shot ${beat.shot}: use the planned references in order: ${expected.join(", ") || "no pictures"}.${beat.profile === h3Profile.id ? ` Write the literal labels ${beat.references.map((_, j) => subjectLabel(j)).join(" and ")} in prompt.description where each first appears, including the background.` : ""}`,
           );
         }
       }
