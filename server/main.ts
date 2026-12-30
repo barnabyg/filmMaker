@@ -1,6 +1,12 @@
 import { voiceHistory } from "./studio-voices.ts";
 import { studioMedia } from "./studio-media.ts";
-import { characters, retireEntry, saveCharacter } from "./studio-library.ts";
+import {
+  characters,
+  retireEntry,
+  saveCharacter,
+  settings,
+  saveSetting,
+} from "./studio-library.ts";
 import { nativePresets, nativeSize } from "../shared/native.ts";
 import { awaitingDecision } from "../shared/film.ts";
 import { connectOnSave } from "./connect-comfyui.ts";
@@ -176,12 +182,20 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   }
   const voices = /^\/api\/characters\/([\w-]+)\/voices$/.exec(url.pathname);
   if (req.method === "GET" && voices) return json(res, voiceHistory(voices[1]));
-  const retireCharacter = /^\/api\/characters\/([\w-]+)\/retire$/.exec(
-    url.pathname,
-  );
-  if (retireCharacter && req.method === "POST") {
-    retireEntry("character", retireCharacter[1], (await body(req)).revisionId);
+  const retireLibraryEntry =
+    /^\/api\/(character|setting)s\/([\w-]+)\/retire$/.exec(url.pathname);
+  if (retireLibraryEntry && req.method === "POST") {
+    retireEntry(
+      retireLibraryEntry[1],
+      retireLibraryEntry[2],
+      (await body(req)).revisionId,
+    );
     return json(res, { retired: true });
+  }
+  if (url.pathname === "/api/settings") {
+    if (req.method === "GET") return json(res, settings());
+    if (req.method === "POST")
+      return json(res, saveSetting(await body(req, 64 * 1024 * 1024)));
   }
   if (url.pathname === "/api/characters") {
     if (req.method === "GET") return json(res, characters());
@@ -647,6 +661,7 @@ async function projectRoute(
     return;
   }
   const staticFiles: Record<string, [string, string]> = {
+    "/settings": ["client/index.html", "text/html"],
     "/characters": ["client/index.html", "text/html"],
     "/configuration": ["client/index.html", "text/html"],
     "/": ["client/index.html", "text/html"],

@@ -1,4 +1,4 @@
-# Studio Characters
+# Studio Characters and Settings
 
 From the repository root with Node.js 24.13 or newer and PowerShell 7, launch a local studio without a generator.
 
@@ -9,6 +9,14 @@ npm.cmd ci && npm.cmd start
 Open [the studio](http://127.0.0.1:4173/), choose **Characters** and save **Professor Shaw** with just a name. Select the initial in the gallery. Add fixed appearance, default costume and notes, then rename the Character. Create a second Character with the same name. Both should appear after restarting. Choose **Retire Character** on one and confirm. Only the other should remain available. Creating or deleting a project leaves the studio collection intact.
 
 To start with an empty collection, set `FILMMAKER_LIBRARY` to a fresh directory before launching. Keep the previous directory to return to it. There is no conversion of development films.
+
+## Settings
+
+Choose **Settings** from the studio header, then **New Setting**. Name the station and record the layout, distinguishing features and notes that stay true across shots. Leave time of day, lighting and weather for the film.
+
+Describe the ticket office and upload its picture. Add a platform view using another upload or **Generate view** with the configured generator. Choose the platform as default and save. Restart the studio and check that one station appears with the platform thumbnail. Open it and confirm both descriptions. To remove the default, select another view or explicitly clear the default first. Save after replacing, removing or restoring a version. **Retire Setting** removes the place from new selections while retaining its history and media.
+
+`GET /api/settings` lists active Settings. `POST /api/settings` accepts `name` (1–200 characters), optional `layout`, `features`, `notes` (up to 4000 characters each) and `images` using the same format as portraits. Supply the current `id` and `revisionId` when editing. Send the current `revisionId` to `POST /api/settings/{id}/retire` to retire a Setting.
 
 ## Character voices
 

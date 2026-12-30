@@ -1,3 +1,4 @@
+import { Settings } from "./Settings.tsx";
 import { Characters } from "./Characters.tsx";
 import { ConfigurationPage } from "./ConfigurationPage.tsx";
 import { createRoot } from "react-dom/client";
@@ -71,6 +72,7 @@ function App() {
         )}
         {inProject && header}
         <a href="/characters">Characters</a>
+        <a href="/settings">Settings</a>
         <a className="settings-link" href="/configuration">
           Configuration
         </a>
@@ -80,6 +82,8 @@ function App() {
           <ConfigurationPage />
         ) : location.pathname === "/characters" ? (
           <Characters />
+        ) : location.pathname === "/settings" ? (
+          <Settings />
         ) : project ? (
           <Storyboard
             navigation={navigation}

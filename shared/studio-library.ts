@@ -20,3 +20,13 @@ export interface CharacterDetails {
 
 export type Character = StudioRevision &
   CharacterDetails & { images: StudioImages };
+
+export interface SettingDetails {
+  name: string;
+  layout: string;
+  features: string;
+  notes: string;
+}
+
+export type Setting = StudioRevision &
+  SettingDetails & { images: StudioImages };

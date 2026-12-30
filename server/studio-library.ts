@@ -3,6 +3,8 @@ import type { StudioImages } from "../shared/studio-images.ts";
 import { prepareVoice } from "./studio-voices.ts";
 import { randomUUID } from "node:crypto";
 import type {
+  Setting,
+  SettingDetails,
   Character,
   StudioRevision,
   CharacterDetails,
@@ -133,4 +135,20 @@ export function retireEntry(kind: string, id: string, revisionId: unknown) {
     throw new InputError(
       "This entry has changed. Reload the library before retiring it.",
     );
+}
+
+export function settings() {
+  return studioEntries<SettingDetails>("setting");
+}
+
+export function saveSetting(data: Record<string, unknown>): Setting {
+  const name = typeof data.name === "string" ? data.name.trim() : "";
+  if (!name || name.length > 200)
+    throw new InputError("Enter a Setting name (1–200 characters)");
+  return saveEntry("setting", data, {
+    name,
+    layout: detail(data, "layout"),
+    features: detail(data, "features"),
+    notes: detail(data, "notes"),
+  });
 }
