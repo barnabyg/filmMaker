@@ -991,6 +991,10 @@ export function Storyboard({
               : edit
           }
           assets={filmImages}
+          generated={assets.images.filter(
+            (image) =>
+              image.generated && image.generated.role !== "Opening image",
+          )}
           selected={assetId}
           select={setAsset}
           selectShot={

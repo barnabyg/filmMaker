@@ -310,7 +310,9 @@ test("The first-cut API keeps the brief, output and completed references when th
   );
   await button("Storyboard").click();
   await button("Manage images").click();
-  await expect(button("Cyclist")).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "Cyclist", exact: true }),
+  ).toBeVisible();
   await studio.restart();
   await button("Render").click();
   await expect(job).toContainText(/Setting generation failed/);
@@ -567,6 +569,8 @@ test("cancel during a reference survives restart and keeps only the active image
   await expect(button("Resume film")).toHaveCount(0);
   await button("Storyboard").click();
   await button("Manage images").click();
-  await expect(button("Cyclist")).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "Cyclist", exact: true }),
+  ).toBeVisible();
   expect(generator.submissions).toHaveLength(1);
 });
