@@ -35,16 +35,29 @@ test("replace a portrait across a finished film and render every shot again", as
     data: {
       ...blankStoryboard(),
       filmPreset: "wide",
-      defaults: { profile: "h3-ref2va@1", references: [character, place] },
-      scenes: { Station: { references: [place, character] } },
+      cast: [
+        {
+          name: "Rider",
+          id: "rider",
+          appearance: "",
+          costume: "",
+          portraitIds: [character.imageId],
+          defaultPortraitId: character.imageId,
+        },
+      ],
+      defaults: { profile: "h3-ref2va@1", references: [place] },
+      scenes: { Station: { references: [place] } },
       shots: [
         {
           ...blankShot(),
+          cast: [{ memberId: "rider" }],
+          portraitFirst: true,
           duration: 10,
           prompt: "<Picture 1> enters <Picture 2>.",
         },
         {
           ...blankShot(),
+          cast: [{ memberId: "rider" }],
           scene: "Station",
           duration: 5,
           prompt: "At <Picture 1>, <Picture 2> waits.",
@@ -80,12 +93,12 @@ test("replace a portrait across a finished film and render every shot again", as
   await expect(
     page.getByText(/Reference changes affect shot 1 \(locked\).*Unlock/),
   ).toBeVisible();
-  await expect(page.getByLabel("Character input")).toBeDisabled();
+  await expect(page.getByLabel("Setting input")).toBeDisabled();
   await page.getByLabel("Edit settings for").selectOption("scene");
   await expect(
     page.getByText("Reference changes affect shot 2."),
   ).toBeVisible();
-  await expect(page.getByLabel("Character input")).toBeEnabled();
+  await expect(page.getByLabel("Setting input")).toBeEnabled();
   await page.getByRole("button", { name: /^1\./ }).click();
   await click("Unlock shot");
   await click("Open library");

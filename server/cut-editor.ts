@@ -161,7 +161,11 @@ export async function editFilm(
           const issue = voiceIssue(bindings, shot, voices);
           if (issue) throw new FilmError(issue);
           if (voices || take.voices) {
-            const prompt = takePrompt(shot.prompt, { cast: take.cast, voices });
+            const prompt = takePrompt(shot.prompt, {
+              cast: take.cast,
+              setting: take.setting,
+              voices,
+            });
             const previous = takePrompt(shot.prompt, take);
             if (prompt !== previous && previous !== take.prompt)
               throw new FilmError(

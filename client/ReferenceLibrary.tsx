@@ -70,10 +70,7 @@ export function ReferenceLibrary({
       ? assignmentTitle(pickerRole, target)
       : "Reference library";
   const conflict = (role: Binding["role"]) =>
-    inputs?.references.some(
-      (r) =>
-        roles.includes(r.role) && r.role !== role && r.imageId === selected,
-    );
+    inputs?.references.some((r) => r.role !== role && r.imageId === selected);
   function assign(role: Binding["role"]) {
     if (!shot || shot.locked || !inputs) return;
     const references = inputs.references.filter(
@@ -256,7 +253,10 @@ export function ReferenceLibrary({
                       disabled={
                         shot.locked ||
                         conflict(role) ||
-                        (role === "Character" && !!shot.cast?.length)
+                        (role === "Setting" &&
+                          !!board.cast?.some((m) =>
+                            m.portraitIds.includes(selected),
+                          ))
                       }
                       onClick={() => assign(role)}
                     >

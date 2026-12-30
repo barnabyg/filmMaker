@@ -84,9 +84,7 @@ export async function planCyclist(
       ).toHaveValue("cut-end");
     }
     if (index === 3) {
-      await expect(
-        page.getByLabel("Character input").locator("option:checked"),
-      ).toHaveText("rider.jpg");
+      await expect(page.getByAltText("Character · rider.jpg")).toBeVisible();
       await expect(
         page.getByLabel("Setting input").locator("option:checked"),
       ).toHaveText(plannedSetting);

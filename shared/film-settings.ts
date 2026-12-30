@@ -13,3 +13,18 @@ export interface FilmSetting {
   // Omitted inherits the pinned default. Null explicitly requests text only.
   preferredViewId?: string | null;
 }
+
+export function preferredView({ preferredViewId, setting }: FilmSetting) {
+  return preferredViewId === undefined
+    ? setting.defaultViewId
+    : preferredViewId;
+}
+export function shotSetting(
+  settings: FilmSetting[] | undefined,
+  shot: { locked: boolean; lockedSetting?: FilmSetting; settingId?: string },
+) {
+  return (
+    (shot.locked && shot.lockedSetting) ||
+    settings?.find((s) => s.id === shot.settingId)
+  );
+}

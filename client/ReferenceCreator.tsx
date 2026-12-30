@@ -99,12 +99,35 @@ export function ReferenceCreator({
         const match = pair.find((r) => r.role === role);
         return match ? [{ role, imageId: match.image.id }] : [];
       });
+      const portrait = pair.find((item) => item.role === "Character")?.image;
+      const cast = [...(board.cast ?? [])];
+      if (portrait && !cast.some((m) => m.portraitIds.includes(portrait.id))) {
+        let name = portrait.name;
+        for (
+          let i = 2;
+          cast.some((m) => m.name.toLowerCase() === name.toLowerCase());
+          i++
+        )
+          name = `${portrait.name} ${i}`;
+        cast.push({
+          id: crypto.randomUUID(),
+          name,
+          appearance: "",
+          costume: "",
+          portraitIds: [portrait.id],
+          defaultPortraitId: portrait.id,
+        });
+      }
       edit({
         ...board,
+        cast,
         library,
         ...(!board.shots.length &&
           references.length === 2 && {
-            defaults: { ...board.defaults, references },
+            defaults: {
+              ...board.defaults,
+              references: references.filter((r) => r.role !== "Character"),
+            },
           }),
       });
       setSelected(undefined);

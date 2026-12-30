@@ -546,3 +546,84 @@ test("direct Cast final retains a replacement on retry after removing the voice"
   await expect(editor).toContainText("Bob · S2 · <Audio 1> · sample.wav");
   await checkFilm(page, "final");
 });
+
+test("planning uses selected Cast and Setting, excluding abandoned and unrelated studio resources", async ({
+  page,
+  studio,
+}) => {
+  const origin = new URL(page.url()).origin;
+  const project = `${origin}/api/projects/${new URL(page.url()).searchParams.get("project")}`;
+  const post = async (url: string, data: unknown) => {
+    const result = await page.request.post(url, { data });
+    await expect(result).toBeOK();
+    return result.json();
+  };
+  const image = async (file: string) => ({
+    defaultId: "item",
+    items: [
+      {
+        id: "item",
+        removed: false,
+        description: file,
+        upload: {
+          filename: `${file}.jpg`,
+          src:
+            "data:image/jpeg;base64," +
+            (await readFile(`examples/cyclist/${file}.jpg`)).toString("base64"),
+        },
+      },
+    ],
+  });
+  const unwanted = await post(`${origin}/api/characters`, {
+    name: "Unselected",
+    images: await image("approach"),
+  });
+  await post(`${project}/cast`, unwanted);
+  await post(`${origin}/api/settings`, { name: "Unrelated" });
+  const character = await post(`${origin}/api/characters`, {
+    name: "Cyclist",
+    appearance: "Brown eyes",
+    images: await image("rider"),
+  });
+  const member = await post(`${project}/cast`, character);
+  const place = await post(`${origin}/api/settings`, {
+    name: "Station",
+    features: "Brass clock",
+    images: await image("signal-box"),
+  });
+  const selected = await post(`${project}/settings`, place);
+  const board = await (await page.request.get(`${project}/storyboard`)).json();
+  await post(`${project}/storyboard`, {
+    ...board,
+    cast: [member],
+    filmSettings: [selected],
+    allowImageGeneration: true,
+  });
+  const contexts: string[] = [];
+  studio.reply = (req) => {
+    contexts.push(JSON.stringify(req));
+    const outline = beats.map((beat, i) => ({
+      ...beat,
+      cast: [{ memberId: member.id }],
+      settingId: i ? undefined : selected.id,
+    }));
+    return plan(req, outline);
+  };
+  await page.reload();
+  const button = buttons(page);
+  await button("Create").click();
+  await page
+    .getByLabel("Scenario")
+    .fill("A cyclist enters the station and sits down.");
+  await button("Plan timed beats").click();
+  await expect(button("Use this plan")).toBeVisible();
+  expect(contexts.join(" ")).toContain("Brass clock");
+  expect(contexts.join(" ")).toContain("Brown eyes");
+  expect(contexts.join(" ")).not.toMatch(/Unselected|Unrelated|approach/);
+  expect(studio.generator.submissions).toHaveLength(0);
+  await button("Use this plan").click();
+  await expect(page.getByLabel("Shot Setting", { exact: true })).toHaveValue(
+    selected.id,
+  );
+  await expect(page.getByLabel("Show Cyclist")).toBeChecked();
+});

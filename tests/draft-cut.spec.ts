@@ -59,6 +59,16 @@ async function savedFilm(
   const saved = await page.request.post(storyboard, {
     data: {
       ...board,
+      cast: [
+        {
+          name: "Rider",
+          id: "rider",
+          appearance: "",
+          costume: "",
+          portraitIds: [image.id],
+          defaultPortraitId: image.id,
+        },
+      ],
       filmPreset: legacyMixed ? undefined : "wide-large",
       shots: ["enters", "leaves"].map((action, i) =>
         legacyMixed && !i
@@ -68,9 +78,10 @@ async function savedFilm(
               duration: 4,
               profile: "h3-ref2va@1",
               prompt: `<Picture 1> ${action}.`,
+              cast: [{ memberId: "rider" }],
+              portraitFirst: true,
               inputs: {
                 references: [
-                  { role: "Character", imageId: image.id },
                   ...(location
                     ? [{ role: "Setting", imageId: location.id }]
                     : []),
@@ -443,7 +454,7 @@ test("failed final submission keeps both cuts and retries just that approved sho
     expect(generator.submissions[8]["136"].inputs).toMatchObject({
       width: 1024,
       height: 576,
-      prompt: "<Picture 1> walks in.",
+      prompt: "<Picture 1> walks in.\nRider, <Subject 1> in <Picture 1>.",
     });
     await button("Review & export").click();
     await expect(button("Show approved draft")).toBeVisible();
@@ -489,7 +500,7 @@ test("draft corrections ignore a reference rename and send changed picture bytes
       await button("Preview corrections").click();
     };
     const board = original.board;
-    const rider = board.shots[0].inputs?.references?.[0].imageId;
+    const rider = board.cast?.[0].defaultPortraitId;
     if (!rider) throw Error("Missing rider");
     board.library = {
       [rider]: {
@@ -519,9 +530,10 @@ test("draft corrections ignore a reference rename and send changed picture bytes
         data: bytes,
       })
     ).json();
-    renamed.board.shots[1].inputs = {
-      references: [{ role: "Character", imageId: replacement.id }],
-    };
+    renamed.board.cast?.[0].portraitIds.push(replacement.id);
+    renamed.board.shots[1].cast = [
+      { memberId: "rider", portraitId: replacement.id },
+    ];
     await saveAndPreview(renamed.board);
     await expect(plan.getByRole("listitem")).toHaveText([
       /Shot 1.*Reuse/,

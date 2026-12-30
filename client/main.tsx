@@ -97,7 +97,7 @@ function App() {
             takes={takeState.takes}
             assets={assets}
           >
-            {(assets, projectWorkflow) => (
+            {(assets, cast, projectWorkflow) => (
               <section
                 hidden={navigation.stage !== "Standalone test render"}
                 className="take-workbench"
@@ -107,6 +107,7 @@ function App() {
                   Try a prompt and save the result as a separate project take.
                 </p>
                 <ShotStudio
+                  cast={cast}
                   projectWorkflow={projectWorkflow}
                   project={project}
                   assets={assets}

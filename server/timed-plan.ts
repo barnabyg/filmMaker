@@ -23,6 +23,7 @@ import { framingLine } from "./video-prompts.ts";
 
 export interface Beat {
   cast?: Shot["cast"];
+  settingId?: string;
   moment?: Moment;
   window?: { start: number; end: number };
   visibility?: Visibility;
@@ -129,6 +130,7 @@ export function allocateBeats(
               Math.min(p.max, Math.round(duration * p.fps) / p.fps),
             );
     return {
+      settingId: locked ? original.settingId : (item.settingId ?? undefined),
       cast: locked ? original.cast : item.cast,
       ...(prepareReferences &&
         !locked &&

@@ -1,3 +1,5 @@
+import { castNameKey } from "../shared/cast.ts";
+import { preferredView } from "../shared/film-settings.ts";
 import { scenarioLines, scenarioLimit } from "../shared/dialogue.ts";
 import {
   checkConcealment,
@@ -103,7 +105,7 @@ function objectSchema(properties: Record<string, unknown>) {
 function nullable(schema: unknown) {
   return { anyOf: [schema, { type: "null" }] };
 }
-const castGuide = `Use supplied cast IDs. Return top-level additions:[{id,name,appearance,costume}] for new or ambiguous people only. Choose unique short IDs. Give each shot a cast array of visible people only: {memberId,position,action,costume,principal,portraitId,textOnly}. Keep the correct giver, recipient, costume and prop owner. Never infer visibility from speech. Respect concealment and explicit views. Use at most one principal. No new portraits on angle changes. For portraitId use a linked portrait ID only for an explicit override, otherwise null. For H3 use textOnly:false and a separate matching Character reference for each visible person with a portrait, up to two. Use textOnly:true for additional people and for Wan. For deliveries give memberId or null for an unlinked speaker.`;
+const castGuide = `Use supplied cast IDs. For a selected film Setting use its settingId, otherwise null. Use its effective view in H3 when present. Keep weather, lighting and time of day in the shot. Never put costume, action or pose in fixed appearance. Return top-level additions:[{id,name,appearance,costume}] for new or ambiguous people only. Choose unique short IDs. Give each shot a cast array of visible people only: {memberId,position,action,costume,principal,portraitId,textOnly}. Keep the correct giver, recipient, costume and prop owner. Never infer visibility from speech. Respect concealment and explicit views. Use at most one principal. No new portraits on angle changes. For portraitId use a linked portrait ID only for an explicit override, otherwise null. For H3 use textOnly:false and a separate matching Character reference for each visible person with a portrait, up to two. Use textOnly:true for additional people and for Wan. For deliveries give memberId or null for an unlinked speaker.`;
 const additions = {
   type: "array",
   items: objectSchema({
@@ -159,7 +161,12 @@ function plannedLinks(
   const planned = links.map((link) => {
     const prior = original?.cast?.find((l) => l.memberId === link?.memberId);
     const portraitId = prior?.portraitId ?? link?.portraitId ?? undefined;
-    return { ...link, portraitId };
+    return {
+      ...link,
+      portraitId,
+      textOnly: prior?.textOnly ?? link.textOnly,
+      costume: prior?.costume ?? link.costume,
+    };
   });
   validateCastLinks(planned, new Map(board.cast?.map((m) => [m.id, m])));
   return planned;
@@ -181,7 +188,7 @@ function plannerSchema(
     }),
   };
   const shot = objectSchema({
-    ...(!expansion && { cast: castLinks }),
+    ...(!expansion && { cast: castLinks, settingId: nullable(stringField) }),
     ...Object.fromEntries(descriptiveFields.map((key) => [key, stringField])),
     prompt: profileIds.includes(h3Profile.id)
       ? profileIds.length === 1
@@ -493,6 +500,7 @@ For a reveal at a cut, show the discovery clearly in its first visible state. De
         items: objectSchema({
           action: stringField,
           cast: castLinks,
+          settingId: nullable(stringField),
           ...(protect && {
             visibility: objectSchema({
               mustShow: stringField,
@@ -685,7 +693,7 @@ export async function proposeTimed(
       )
     : { images, ...(await outline()) };
   const { facts, beats } = prepared;
-  board.cast = prepared.cast ?? board.cast;
+  board.cast = [...(prepared.cast ?? board.cast ?? [])];
   const trackReveal = beats.some((b) => b.conditions.some((f) => f.identity));
   images = prepared.images;
   onStage?.("Writing prompts");
@@ -729,6 +737,7 @@ export async function proposeTimed(
           const conceal = group[i].visibility?.conceal;
           if (shot.state && conceal) shot.state.conceal = conceal;
         }
+      board.cast = result.cast;
       shots.splice(index, count, ...result.shots);
     }
     for (let i = 0; i < beats.length; ) {
@@ -1075,7 +1084,38 @@ function planningContext(board: Storyboard, images: ImageAsset[]) {
     );
   }
   return {
-    cast: board.cast,
+    cast: board.cast?.map(
+      ({
+        id,
+        name,
+        appearance,
+        costume,
+        portraitIds,
+        defaultPortraitId,
+        voice,
+        character,
+      }) => ({
+        id,
+        name,
+        appearance,
+        costume,
+        portraitIds: portraitIds.filter((id) => ids.has(id)),
+        defaultPortraitId:
+          defaultPortraitId && ids.has(defaultPortraitId)
+            ? defaultPortraitId
+            : undefined,
+        voice,
+        notes: character?.notes,
+      }),
+    ),
+    filmSettings: board.filmSettings?.map((item) => ({
+      settingId: item.id,
+      name: item.setting.name,
+      layout: item.setting.layout,
+      features: item.setting.features,
+      notes: item.setting.notes,
+      viewId: preferredView(item),
+    })),
     defaults: inputs(board.defaults),
     scenes:
       board.scenes &&
@@ -1243,7 +1283,8 @@ async function requestPlan(
           "Planner returned an unreadable shot proposal",
         );
       }
-      const planned = expansion ? board : withAdditions(board, reply.additions);
+      const source = expansion ? board : withAdditions(board, reply.additions);
+      const planned = { ...source, cast: source.cast?.slice() };
       if (lines.length && Array.isArray(proposed)) {
         // Older custom servers can still provide fully formatted inline
         // dialogue. Keep validating it through compileH3.
@@ -1281,6 +1322,7 @@ async function requestPlan(
           return {
             ...withSpeech(shot, beat),
             cast: beat.cast,
+            settingId: beat.settingId,
             scene: beat.scene ?? shot.scene,
             id: board.shots[i]?.id,
             staging: beat.moment
@@ -1316,7 +1358,7 @@ async function requestPlan(
           );
         }
         if (!beat?.references) continue;
-        const assigned = effectiveInputs(board, shot).references;
+        const assigned = effectiveInputs(planned, shot).references;
         if (
           assigned.length !== beat.references.length ||
           beat.references.some(
@@ -1341,6 +1383,52 @@ async function requestPlan(
       repair = { problem, previous: proposed };
     }
   }
+}
+
+// A planner can propose a project portrait before returning an explicit cast array.
+// Resolve by the exact selected asset, never by a matching name or digest.
+function portraitLink(
+  board: Storyboard,
+  images: ImageAsset[],
+  imageId: string,
+): ShotCastMember {
+  board.cast ??= [];
+  const cast = board.cast;
+  const linked = cast.filter((m) => m.portraitIds.includes(imageId));
+  if (linked.length > 1)
+    throw Error("Identify the visible Cast member for this portrait.");
+  const member = linked[0];
+  if (member) {
+    if (!member.defaultPortraitId)
+      throw Error(
+        "Respect the film's text-only choice or choose a shot portrait explicitly.",
+      );
+    return {
+      memberId: member.id,
+      portraitId: member.defaultPortraitId === imageId ? undefined : imageId,
+    };
+  }
+  const image = images.find((im) => im.id === imageId);
+  if (!image || image.origin === "setting")
+    throw Error("Choose a portrait for a Cast member.");
+  const base = (board.library?.[imageId]?.name || image.name).slice(0, 70);
+  let name = base;
+  for (
+    let i = 2;
+    cast.some((m) => castNameKey(m.name) === castNameKey(name));
+    i++
+  )
+    name = `${base} ${i}`;
+  const id = randomUUID();
+  cast.push({
+    id,
+    name,
+    portraitIds: [imageId],
+    defaultPortraitId: imageId,
+    costume: "",
+    appearance: "",
+  });
+  return { memberId: id };
 }
 
 function materialize(
@@ -1403,11 +1491,33 @@ function materialize(
               value.action,
             )
           : undefined;
+      const expected = beats?.[i]?.references;
+      if (
+        h3 &&
+        expected?.some(
+          (r, j) =>
+            r.role === "Character" &&
+            catalog.get(r.imageId)?.id !== h3.references[j]?.imageId,
+        )
+      ) {
+        throw Error(
+          `Shot ${beats?.[i].shot}: use the planned references in order: ${expected.map((r) => `${r.role} · ${catalog.get(r.imageId)?.name}`).join(", ")}.`,
+        );
+      }
       const proposal = {
         ...previous,
         ...value,
         ...(board.fullTakes && !h3 && { duration: 5 }),
         cast: plannedLinks(board, original, value.cast),
+        settingId:
+          value.settingId === undefined
+            ? previous?.settingId
+            : (value.settingId ?? undefined),
+        viewId:
+          value.settingId !== undefined &&
+          value.settingId !== previous?.settingId
+            ? undefined
+            : previous?.viewId,
         framing: h3?.framing ?? value.framing,
         prompt: h3?.prompt ?? value.prompt,
         inputs: h3
@@ -1437,6 +1547,50 @@ function materialize(
           );
       }
       const shot = parseShot(proposal);
+      if (
+        shot.settingId &&
+        !board.filmSettings?.some((p) => p.id === shot.settingId)
+      )
+        throw Error("Choose a Setting from this film.");
+      if (h3 && shot.inputs) {
+        if (
+          value.cast === undefined &&
+          !original?.cast?.some((link) => link.textOnly || link.portraitId)
+        ) {
+          const portraits = h3.references.filter((r) => r.role === "Character");
+          if (portraits.length)
+            shot.cast = portraits.map(({ imageId }) => {
+              const person = portraitLink(board, images, imageId);
+              return {
+                ...original?.cast?.find(
+                  (link) => link.memberId === person.memberId,
+                ),
+                ...person,
+              };
+            });
+        }
+        const place = h3.references.find((r) => r.role === "Setting");
+        const owner =
+          place &&
+          board.filmSettings?.find((item) =>
+            item.setting.views.some((v) => v.id === place.imageId),
+          );
+        if (owner) {
+          if (shot.settingId && shot.settingId !== owner.id)
+            throw Error("Use the selected Setting's own view.");
+          shot.settingId = owner.id;
+          if (
+            (shot.viewId === undefined ? preferredView(owner) : shot.viewId) !==
+            place.imageId
+          )
+            throw Error(
+              "Use the selected Setting view or omit the view for text only.",
+            );
+          shot.inputs.references = h3.references.filter(
+            (r) => r.role !== "Setting",
+          );
+        }
+      }
       // Save the planner's order independently of the current portrait files.
       if (h3 && shot.inputs && shot.cast?.length) {
         const resolved = effectiveInputs(board, shot);
@@ -1454,7 +1608,7 @@ function materialize(
         const setting = h3.references.findIndex((r) => r.role === "Setting");
         shot.settingIndex = setting < 0 ? undefined : setting;
         shot.portraitFirst = h3.references[0]?.role === "Character";
-        shot.inputs.references = h3.references.filter(
+        shot.inputs.references = shot.inputs.references?.filter(
           (r) => r.role !== "Character",
         );
       }

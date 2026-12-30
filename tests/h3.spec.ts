@@ -42,27 +42,65 @@ test("reordering same-named character and setting images preserves prompt meanin
       );
     const cyclist = bytes("red"),
       interior = bytes("blue");
-    for (const [role, buffer] of [
-      ["Character", cyclist],
-      ["Setting", interior],
+    const endpoint =
+      studio.url +
+      "/api/projects/" +
+      new URL(page.url()).searchParams.get("project");
+    const cast = [];
+    for (const [name, buffer] of [
+      ["Cyclist", cyclist],
+      ["Bob", bytes("green")],
     ] as const) {
-      await page
-        .getByLabel(`Import ${role.toLowerCase()} image`)
-        .setInputFiles({
-          name: "reference.png",
-          mimeType: "image/png",
-          buffer,
-        });
-      await expect(
-        page.getByRole("img", { name: `Selected ${role.toLowerCase()} image` }),
-      ).toBeVisible();
+      const image = await (
+        await page.request.post(`${endpoint}/images?name=reference.png`, {
+          data: buffer,
+        })
+      ).json();
+      cast.push({
+        id: name,
+        name,
+        appearance: "",
+        costume: "",
+        portraitIds: [image.id],
+        defaultPortraitId: image.id,
+      });
     }
+    const board = await (
+      await page.request.get(`${endpoint}/storyboard`)
+    ).json();
+    await expect(
+      await page.request.post(`${endpoint}/storyboard`, {
+        data: { ...board, cast },
+      }),
+    ).toBeOK();
+    const invalid = await page.request.post(`${endpoint}/takes`, {
+      data: {
+        prompt: "Portrait.",
+        seed: 1,
+        profile: "h3-ref2va@1",
+        settings: { width: 640, height: 352, frames: 243, fps: 24 },
+        references: [{ role: "Character", imageId: cast[0].defaultPortraitId }],
+      },
+    });
+    expect(invalid.status()).toBe(400);
+    expect(await invalid.text()).toMatch(/Cast/);
+    await page.reload();
+    await openStandaloneTestRender(page);
+    await page.getByLabel("Import setting image").setInputFiles({
+      name: "reference.png",
+      mimeType: "image/png",
+      buffer: interior,
+    });
+    await expect(
+      page.getByRole("img", { name: "Selected setting image" }),
+    ).toBeVisible();
     const prompt = page.getByRole("textbox", {
       name: "Shot prompt",
       exact: true,
     });
-    const character = page.getByLabel("Character image", { exact: true });
-    const selected = await character.inputValue();
+    const character = page.getByLabel("Cast member", { exact: true });
+    const selected = "Cyclist";
+    await character.selectOption(selected);
     await character.selectOption("");
     await prompt.fill("She walks into <Picture 1>.");
     await render.click();
@@ -113,15 +151,10 @@ test("reordering same-named character and setting images preserves prompt meanin
     const size = page
       .getByRole("form", { name: "Test take settings" })
       .getByRole("combobox", { name: /Test render size/ });
-    const other = page.getByLabel("Second character image", { exact: true });
+    const other = page.getByLabel("Second cast member", { exact: true });
     await other.selectOption(selected);
     await expect(render).toBeDisabled();
-    await page
-      .getByLabel("Import second character image")
-      .setInputFiles("examples/cast/bob.png");
-    await expect(
-      page.getByRole("img", { name: "Selected second character image" }),
-    ).toBeVisible();
+    await other.selectOption("Bob");
     await prompt.fill(
       "In <Picture 1>, Bob from <Picture 2> waves to the cyclist from <Picture 3>.",
     );

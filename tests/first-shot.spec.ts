@@ -141,7 +141,7 @@ test("missing H3 input leads to the image picker or a text-only shot", async ({
   await page.getByLabel("Render prompt", { exact: true }).fill("Rain");
   await page.getByRole("button", { name: "Fix references" }).click();
   await expect(
-    page.getByRole("button", { name: "Choose character for shot 1" }),
+    page.getByRole("button", { name: "Choose setting for shot 1" }),
   ).toBeFocused();
   await page
     .getByRole("button", { name: /Use Wan text without images/ })
@@ -230,7 +230,7 @@ test("on a phone, the storyboard follows the preview and card editing has a keyb
     page.getByRole("button", { name: "Move down", exact: true }),
     page.getByRole("button", { name: "Lock shot", exact: true }),
     page.getByRole("button", { name: "Open library" }),
-    page.getByRole("button", { name: "Choose character for shot 1" }),
+
     page.getByRole("button", { name: "Choose setting for shot 1" }),
     page.getByRole("button", { name: /Use Wan text without images/ }),
   ];

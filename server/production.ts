@@ -161,8 +161,18 @@ function readSettings(value: unknown): ProductionSettings | undefined {
 }
 export function takePrompt(
   prompt: string,
-  { cast, voices }: Pick<Take, "cast" | "voices">,
+  { cast, voices, setting }: Pick<Take, "cast" | "voices" | "setting">,
 ) {
+  if (setting) {
+    const sound = prompt.indexOf("\n\noverall_soundscape:");
+    const end = sound < 0 ? prompt.length : sound;
+    prompt =
+      prompt.slice(0, end) +
+      "\nSetting · " +
+      setting.description +
+      "." +
+      prompt.slice(end);
+  }
   return voicePrompt(castPrompt(prompt, cast), voices, cast);
 }
 export function shotTake(
@@ -214,6 +224,7 @@ export function shotTake(
     prompt: takePrompt(shot.prompt, inputs),
     voices: inputs.voices,
     cast: inputs.cast,
+    setting: inputs.setting,
     seed,
     loras,
     settings: {
@@ -268,6 +279,19 @@ export async function checkTakeInputs(
   take: Take,
   verified = new Set<string>(),
 ) {
+  if (
+    take.references?.some(
+      ({ role, image }, slot) =>
+        role === "Character" &&
+        !take.cast?.some(
+          (person) => person.picture === slot && person.portraitId === image.id,
+        ),
+    )
+  )
+    throw new InputError(
+      "Choose every Character portrait through Visible cast.",
+      { field: "references" },
+    );
   const issue = promptContextIssue(take);
   if (issue) throw new InputError(issue, { field: "prompt" });
   for (const { name, asset } of take.voices ?? []) {

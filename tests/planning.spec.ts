@@ -306,7 +306,12 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     }
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.keyboard.press("Tab");
+    const addition = changes.getByText(/Proposed cast addition/);
+    await expect(addition).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(changes.getByRole("button").first()).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(addition).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(discard).toBeFocused();
     await page.keyboard.press("Shift+Tab");
@@ -692,10 +697,12 @@ test("local planning retries a truncated four-shot H3 proposal with concise desc
     await page.getByRole("button", { name: "Plan shots" }).click();
     const proposal = await (await response).json();
     expect(proposal.error).toBeUndefined();
+    expect(proposal.cast).toHaveLength(1);
     expect(proposal.shots[1]).toMatchObject({
       profile: "h3-ref2va@1",
       continuity: "Continue the ride",
-      inputs: { references: [{ role: "Character" }, { role: "Setting" }] },
+      cast: [{ memberId: proposal.cast?.[0]?.id }],
+      inputs: { references: [{ role: "Setting" }] },
     });
     expect(proposal.shots[1]).not.toHaveProperty("continuation");
     await expect(

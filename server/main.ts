@@ -1,3 +1,4 @@
+import { resolveCast } from "../shared/cast.ts";
 import { exportLibrary } from "./studio-export.ts";
 import { selectCharacter } from "./character-pin.ts";
 import { pinSetting } from "./film-settings.ts";
@@ -475,6 +476,37 @@ async function projectRoute(
         throw new InputError(
           "H3 accepts up to two Character pictures and one Setting. Remove the opening frame or LoRA.",
         );
+      const people =
+        assigned?.flatMap(({ role }, i) =>
+          role === "Character"
+            ? [
+                {
+                  memberId: Array.isArray(references)
+                    ? references[i]?.memberId
+                    : undefined,
+                },
+              ]
+            : [],
+        ) ?? [];
+      const resolved =
+        assigned &&
+        resolveCast(
+          readStoryboard(project.id).cast ?? [],
+          { cast: people },
+          workflow.id,
+          assigned.map(({ role, image }) => ({ role, imageId: image.id })),
+        );
+      if (resolved?.castError) throw new InputError(resolved.castError);
+      if (
+        resolved?.cast?.some(
+          (person, i) =>
+            assigned?.filter((r) => r.role === "Character")[i]?.image.id !==
+            person.portraitId,
+        )
+      )
+        throw new InputError(
+          "Choose the matching Cast portrait for each person.",
+        );
       const openingImage =
         workflow.id === openingProfile.id
           ? projectImages(project.id).find((a) => a.id === openingImageId)
@@ -512,6 +544,7 @@ async function projectRoute(
         openingImage,
         loras,
         references: assigned,
+        cast: resolved?.cast,
       });
       await checkTake(take, await inventory());
       storeTake(take);

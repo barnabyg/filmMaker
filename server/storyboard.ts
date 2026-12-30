@@ -248,6 +248,7 @@ export function parseShot(value: unknown): Shot {
     ...input,
     ...fields,
     cast: parseCastLinks(s.cast, s.locked),
+    viewId: s.viewId == null ? s.viewId : textField(s.viewId, "View ID", 80),
     settingId:
       s.settingId === undefined
         ? undefined
@@ -478,7 +479,37 @@ export function parseBoard(
     cast,
     shots,
   };
+  for (const inputs of [
+    board.defaults,
+    ...Object.values(board.scenes ?? {}),
+    ...shots.map((s) => s.inputs),
+  ]) {
+    if (inputs?.references?.some((r) => r.role === "Character"))
+      throw new StoryboardError(
+        "Choose portraits through Visible cast. Remove standalone Character inputs.",
+      );
+  }
+  const previous = shots.some((s) => s.locked && s.settingId)
+    ? readStoryboard(projectId).shots
+    : [];
   for (const [index, shot] of shots.entries()) {
+    const selected = board.filmSettings?.find((s) => s.id === shot.settingId);
+    if (shot.locked && selected)
+      shot.lockedSetting =
+        previous.find(
+          (s) => s.id === shot.id && s.locked && s.settingId === shot.settingId,
+        )?.lockedSetting ?? selected;
+    if (
+      shot.viewId !== undefined &&
+      (!selected ||
+        (shot.viewId !== null &&
+          !(shot.lockedSetting ?? selected).setting.views.some(
+            (v) => v.id === shot.viewId,
+          )))
+    )
+      throw new StoryboardError(
+        `Shot ${index + 1}: choose a view from the selected Setting.`,
+      );
     if (
       shot.settingId !== undefined &&
       !board.filmSettings?.some((s) => s.id === shot.settingId)
@@ -542,6 +573,15 @@ export function saveStoryboard(
   for (const [index, previous] of current.shots.entries()) {
     if (!previous.locked) continue;
     const next = board.shots.find((s) => s.id === previous.id);
+    if (
+      (previous.settingId && !next) ||
+      (next?.locked &&
+        (previous.settingId !== next.settingId ||
+          previous.viewId !== next.viewId))
+    )
+      throw new StoryboardError(
+        `Unlock shot ${index + 1} before changing its Setting.`,
+      );
     if (next?.locked)
       for (const link of next.cast ?? []) {
         const prior = previous.cast?.find((l) => l.memberId === link.memberId);

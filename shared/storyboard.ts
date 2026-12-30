@@ -53,6 +53,8 @@ export type Shot = Record<keyof typeof shotFields, string> & {
   cast?: ShotCastMember[];
   portraitFirst?: boolean;
   settingId?: string;
+  viewId?: string | null;
+  lockedSetting?: FilmSetting;
   settingIndex?: number;
   staging?: Staging;
   state?: {

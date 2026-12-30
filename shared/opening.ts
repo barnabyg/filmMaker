@@ -11,7 +11,7 @@ export interface ImageAsset {
   sha256: string;
   mime: "image/png" | "image/jpeg";
   generatedForTake?: boolean;
-  origin?: "setting";
+  origin?: "setting" | "portrait";
   generated?: {
     role: "Character" | "Setting" | "Opening image";
     details: string;

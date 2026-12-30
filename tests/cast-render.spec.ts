@@ -939,3 +939,118 @@ for (const [variant, expected] of [
     }
   });
 }
+
+test("Character assignments must go through visible Cast at every scope", async ({
+  page,
+}, info) => {
+  const { endpoint, images, button, stop } = await setup(page, info);
+  try {
+    const url = `${endpoint}/storyboard`;
+    const board = await (await page.request.get(url)).json();
+    const inputs = {
+      references: [{ role: "Character", imageId: images[0].id }],
+    };
+    for (const fields of [
+      { defaults: inputs },
+      { scenes: { Station: inputs } },
+      { shots: [{ ...blankShot(), prompt: "Look.", inputs }] },
+    ]) {
+      const result = await page.request.post(url, {
+        data: { ...board, ...fields },
+      });
+      expect(result.status()).toBe(400);
+      expect(await result.text()).toMatch(/Visible cast/i);
+    }
+    await button("Add shot").click();
+    await page.getByText("Advanced shot inputs", { exact: true }).click();
+    await page.getByLabel("Reference overrides").selectOption("custom");
+    await expect(page.getByLabel("Character input")).toHaveCount(0);
+  } finally {
+    await stop();
+  }
+});
+
+test("a cutaway uses the selected shot view over film text only and keeps locked place guidance", async ({
+  page,
+}, info) => {
+  const { endpoint, images, open, button, generator, stop } = await setup(
+    page,
+    info,
+  );
+  try {
+    const entry = await (
+      await page.request.post(new URL("/api/settings", endpoint).href, {
+        data: {
+          name: "Station",
+          layout: "Two tracks",
+          features: "Brass clock",
+          images: {
+            defaultId: "a",
+            items: ["a", "b"].map((id, i) => ({
+              id,
+              description: i ? "Office" : "Station yard",
+              removed: false,
+              upload: {
+                filename: "still.jpg",
+                src:
+                  "data:image/jpeg;base64," +
+                  images[i + 1].data.toString("base64"),
+              },
+            })),
+          },
+        },
+      })
+    ).json();
+    const pin = await (
+      await page.request.post(`${endpoint}/settings`, { data: entry })
+    ).json();
+    await open([
+      {
+        ...blankShot(),
+        duration: 5,
+        profile: "h3-ref2va@1",
+        prompt: "Rain at dawn.",
+      },
+    ]);
+    const board = await (
+      await page.request.get(`${endpoint}/storyboard`)
+    ).json();
+    await expect(
+      await page.request.post(`${endpoint}/storyboard`, {
+        data: { ...board, filmSettings: [{ ...pin, preferredViewId: null }] },
+      }),
+    ).toBeOK();
+    await page.reload();
+    await button("Storyboard").click();
+    const setting = page.getByLabel("Shot Setting", { exact: true });
+    await expect(setting).toBeVisible();
+    await setting.selectOption({ label: "Station" });
+    await expect(page.getByText(/Film preference · Text only/)).toHaveCount(1);
+    await page.getByLabel("Shot view").selectOption({ label: "Office" });
+    await button("Lock shot").click();
+    await button("Save storyboard").click();
+    await expect(page.getByLabel("Storyboard status")).toHaveText(
+      "Saved revision 3",
+    );
+    await page.reload();
+    generator.outputOverrides.set(1, footage("blue", 5, true));
+    await generateFilm(page);
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 60000 })
+      .toBe(1);
+    const [graph] = generator.submissions;
+    const h3 = graph["136"].inputs;
+    expect(h3.prompt).toMatch(
+      /Rain at dawn.*Station.*Two tracks.*Brass clock/s,
+    );
+    const [node] = h3["ref_images.ref_image_0"] as string[];
+    expect(
+      generator.inputs
+        .get(String(graph[node].inputs.image))
+        ?.equals(images[2].data),
+    ).toBe(true);
+    expect(h3["ref_images.ref_image_1"]).toBeUndefined();
+  } finally {
+    await stop();
+  }
+});

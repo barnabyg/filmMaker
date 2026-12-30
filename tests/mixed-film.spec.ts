@@ -134,9 +134,7 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
     expect(generator.submissions).toHaveLength(0);
     await extra.selectOption("");
     await page.getByRole("button", { name: /^3\./ }).click();
-    await expect(button("Choose character for shot 3")).toContainText(
-      "rider.jpg",
-    );
+    await expect(page.getByAltText("Character · rider.jpg")).toBeVisible();
     await expect(choose).toContainText("signal-box.jpg");
     const url = page.url(),
       projectId = new URL(url).searchParams.get("project");

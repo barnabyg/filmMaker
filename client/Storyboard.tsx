@@ -38,7 +38,7 @@ import { useLibraryImport } from "./LibraryImport.tsx";
 import { ShotReferences, assignmentTitle } from "./ShotReferences.tsx";
 import { FilmSettings } from "./FilmSettings.tsx";
 import { CastEditor } from "./CastEditor.tsx";
-import { ShotCast } from "./ShotCast.tsx";
+import { ShotCast, ShotSetting } from "./ShotCast.tsx";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
 import { ReferenceCreator } from "./ReferenceCreator.tsx";
 import { h3Profile, swapPictureLabels } from "../shared/h3.ts";
@@ -93,6 +93,7 @@ export function Storyboard({
   navigation: Navigation;
   children: (
     assets: ReturnType<typeof useProjectImages>,
+    cast: Board["cast"],
     projectWorkflow?: string,
   ) => ReactNode;
   onOperation: (label: string) => void;
@@ -123,6 +124,9 @@ export function Storyboard({
     return {
       ...shot,
       locked,
+      lockedSetting: locked
+        ? board.filmSettings?.find((p) => p.id === shot.settingId)
+        : undefined,
       cast: locked
         ? shot.cast
         : shot.cast?.map(({ lockedName, ...link }) => link),
@@ -1497,6 +1501,11 @@ export function Storyboard({
                       {shot.locked ? "Unlock shot" : "Lock shot"}
                     </button>
                   </div>
+                  <ShotSetting
+                    shot={shot}
+                    settings={board.filmSettings}
+                    update={updateShot}
+                  />
                   {!!board.cast?.length && (
                     <ShotCast
                       members={board.cast}
@@ -1667,7 +1676,7 @@ export function Storyboard({
             </section>
           </fieldset>
         </div>
-        {children(assets, board.defaults?.profile)}
+        {children(assets, board.cast, board.defaults?.profile)}
       </div>
       <section className="board-save" aria-label="Storyboard controls">
         {stage !== "Generate" && (

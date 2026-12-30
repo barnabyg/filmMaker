@@ -48,9 +48,10 @@ export function inheritedGuidance({
   loras,
   references,
   cast,
+  setting,
   voices,
 }: Take) {
-  return { profile, shotId, loras, references, cast, voices };
+  return { profile, shotId, loras, references, cast, setting, voices };
 }
 export function newTake(
   project: Project,
@@ -69,6 +70,7 @@ export function newTake(
       | "shotId"
       | "continuation"
       | "cast"
+      | "setting"
       | "voices"
       | "references"
     >

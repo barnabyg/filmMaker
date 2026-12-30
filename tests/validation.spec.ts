@@ -368,9 +368,9 @@ test("Generate keeps the frame rate while correcting a missing H3 reference and 
   await page
     .getByRole("link", { name: /Shot 1.*character image/i })
     .press("Enter");
-  const character = page.getByLabel("Character input");
-  await expect(character).toBeFocused();
-  await expect(character).toHaveAccessibleDescription(/character image/i);
+  const setting = page.getByLabel("Setting input");
+  await expect(setting).toBeFocused();
+  await expect(setting).toHaveAccessibleDescription(/character image/i);
   await button("Open library").click();
   for (const image of ["rider.jpg", "signal-box.jpg"]) {
     await page
@@ -379,7 +379,13 @@ test("Generate keeps the frame rate while correcting a missing H3 reference and 
     await expect(page.getByLabel("Reference name")).toHaveValue(image);
   }
   await button("Close library").click();
-  await character.selectOption({ label: "rider.jpg" });
+  await button("Cast").click();
+  await button("New member").click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Rider");
+  await button("rider.jpg").click();
+  await button("Add member").click();
+  await button("Close Cast").click();
+  await page.getByLabel("Show Rider").check();
   await page
     .getByLabel("Setting input")
     .selectOption({ label: "signal-box.jpg" });

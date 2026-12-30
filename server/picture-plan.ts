@@ -1,3 +1,4 @@
+import { preferredView } from "../shared/film-settings.ts";
 import { castNameKey, resolveCast } from "../shared/cast.ts";
 import { identityPictures } from "./identity-pictures.ts";
 import { visibleIdentities } from "../shared/identity.ts";
@@ -133,7 +134,26 @@ export function readPictures(
 export function referenceCatalog(board: Storyboard, images: ImageAsset[]) {
   return images.map((image, i) => {
     const { id, name } = image;
-    const card = board.library?.[id] ?? generatedCard(image);
+    const place = board.filmSettings?.find((item) =>
+      item.setting.views.some((v) => v.id === id),
+    );
+    const person = board.cast?.find((member) =>
+      member.character?.portraits.some((p) => p.id === id),
+    );
+    const card = place
+      ? {
+          category: "Location",
+          name: place.setting.name,
+          details: place.setting.views.find((v) => v.id === id)?.description,
+        }
+      : person
+        ? {
+            category: "Character",
+            name: person.name,
+            details: person.character?.portraits.find((p) => p.id === id)
+              ?.description,
+          }
+        : (board.library?.[id] ?? generatedCard(image));
     const role =
       card?.category === "Location"
         ? "Setting"
@@ -426,6 +446,25 @@ export async function preparePictures(
               member.portraitIds.push(imageId);
             link.portraitId = imageId;
           };
+        }
+        if (picture.role === "Setting" && beat.settingId) {
+          const place = board.filmSettings?.find(
+            (p) => p.id === beat.settingId,
+          );
+          if (!place)
+            throw new StoryboardError("Choose a Setting from the film.");
+          const id =
+            original?.settingId === place.id && original.viewId !== undefined
+              ? original.viewId
+              : preferredView(place);
+          if (!id) return [];
+          const card = catalog.find((c) => c.assetId === id);
+          if (!card)
+            throw new StoryboardError(
+              "Select the linked Setting view for planning.",
+            );
+          check(id, false);
+          return [{ role: picture.role, imageId: card.id }];
         }
         const key = pictureKey(picture);
         const matches = catalog.filter((card) => {

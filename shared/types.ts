@@ -38,6 +38,12 @@ export interface Continuation {
 export interface Take {
   voices?: VoiceBinding[];
   cast?: CastInput[];
+  setting?: {
+    id: string;
+    revisionId: string;
+    viewId?: string;
+    description: string;
+  };
   id: string;
   draftTakeId?: string;
   projectId: string;

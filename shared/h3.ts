@@ -65,7 +65,7 @@ export function pictureValidation(
 ) {
   if (!pictures.length || pictures.some((p) => !p.imageId))
     return {
-      field: "reference-Character",
+      field: "reference-Setting",
       message: "Choose a character image or a setting image.",
     };
   if (!validH3Roles(pictures.map((p) => p.role)))
@@ -77,7 +77,7 @@ export function pictureValidation(
     return {
       field: pictures.some((p) => p.role === "Setting")
         ? "reference-Setting"
-        : "reference-Character",
+        : "reference-Setting",
       message: "Choose a different image for each character and setting.",
     };
   for (const match of prompt.matchAll(/<picture\b[^>]*>/gi)) {

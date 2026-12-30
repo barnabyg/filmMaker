@@ -1,3 +1,4 @@
+import { preferredView, shotSetting } from "./film-settings.ts";
 import { resolveVoices } from "./voice-reference.ts";
 import { resolveCast } from "./cast.ts";
 import { h3Profile } from "./h3.ts";
@@ -72,16 +73,18 @@ export function imageAssignments(board: Storyboard) {
 
 // Keep the source assets available to historical takes and film revisions.
 export function libraryImages(
-  board: Pick<Storyboard, "removedImageIds" | "filmSettings">,
+  board: Pick<Storyboard, "removedImageIds" | "filmSettings" | "cast">,
   images: ImageAsset[],
 ) {
   const removed = new Set(board.removedImageIds);
+  const portraits = new Set(board.cast?.flatMap((m) => m.portraitIds));
   const selectedViews = new Set(
     board.filmSettings?.flatMap((item) => item.setting.views.map((v) => v.id)),
   );
   return images.filter(
     (image) =>
       !removed.has(image.id) &&
+      (image.origin !== "portrait" || portraits.has(image.id)) &&
       (image.origin !== "setting" || selectedViews.has(image.id)),
   );
 }
@@ -96,8 +99,25 @@ export function selectedImageIds(board: Storyboard, images: ImageAsset[]) {
 
 export function planningImages(board: Storyboard, images: ImageAsset[]) {
   images = libraryImages(board, images);
+  const chosen = new Set([
+    ...(board.filmSettings ?? []).map(preferredView),
+    ...(board.cast ?? []).map((m) => m.defaultPortraitId),
+    ...board.shots.flatMap((s) => [
+      s.viewId,
+      ...(s.cast ?? []).flatMap((l) => (l.textOnly ? [] : [l.portraitId])),
+    ]),
+  ]);
+  images = images.filter((i) => !i.origin || chosen.has(i.id));
   if (!board.planningImageIds) return images;
-  const selected = new Set(board.planningImageIds);
+  const selected = new Set([
+    ...board.planningImageIds,
+    ...(board.cast ?? []).flatMap(
+      (m) => m.character?.portraits.map((p) => p.id) ?? [],
+    ),
+    ...(board.filmSettings ?? []).flatMap((p) =>
+      p.setting.views.map((v) => v.id),
+    ),
+  ]);
   return images.filter((image) => selected.has(image.id));
 }
 
@@ -195,8 +215,41 @@ export function effectiveInputs(board: Storyboard, shot: Shot) {
           triggers: "",
         }))
       : [];
+  const place = shotSetting(board.filmSettings, shot);
+  const viewId =
+    shot.viewId === undefined && place ? preferredView(place) : shot.viewId;
+  const view = place?.setting.views.find((v) => v.id === viewId);
+  let references: Binding[] =
+    shot.inputs?.references ??
+    (shot.openingImageId
+      ? [{ role: "Opening image", imageId: shot.openingImageId }]
+      : undefined) ??
+    scene.references ??
+    defaults.references ??
+    [];
+  if (place && profile === h3Profile.id) {
+    references = references.filter((r) => r.role !== "Setting");
+    if (view)
+      references = [...references, { role: "Setting", imageId: view.id }];
+  }
+  const setting = place
+    ? {
+        id: place.id,
+        revisionId: place.setting.revisionId,
+        viewId: view?.id,
+        description: [
+          place.setting.name,
+          place.setting.layout,
+          place.setting.features,
+          view?.description,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      }
+    : undefined;
   return {
     profile,
+    setting,
     voices: profile === h3Profile.id ? resolveVoices(board, shot) : undefined,
     nativePreset:
       board.filmPreset ??
@@ -204,18 +257,15 @@ export function effectiveInputs(board: Storyboard, shot: Shot) {
       scene.nativePreset ??
       defaults.nativePreset ??
       "default",
-    ...resolveCast(
-      board.cast ?? [],
-      shot,
-      profile,
-      shot.inputs?.references ??
-        (shot.openingImageId
-          ? [{ role: "Opening image" as const, imageId: shot.openingImageId }]
-          : undefined) ??
-        scene.references ??
-        defaults.references ??
-        [],
-    ),
+    ...resolveCast(board.cast ?? [], shot, profile, references),
+    ...(viewId && !view
+      ? { castError: "Choose a linked view from this Setting." }
+      : view && profile !== h3Profile.id
+        ? {
+            castError:
+              "Wan cannot use a separate Setting view. Choose Text only for this view or switch to H3.",
+          }
+        : {}),
     loras:
       shot.inputs?.loras ??
       (shot.loraStrength !== undefined ? pair : undefined) ??

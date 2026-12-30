@@ -122,7 +122,14 @@ test("draft and retry just a setting without changing the shot portrait", async 
     .getByLabel("Import reference")
     .setInputFiles("examples/cyclist/rider.jpg");
   await button("rider.jpg").click();
-  await button("Use as character").click();
+  await button("Create cast member").click();
+  await page
+    .getByRole("dialog", { name: "Cast", exact: true })
+    .getByLabel("Name")
+    .fill("Rider");
+  await button("Add member").click();
+  await button("Close Cast").click();
+  await page.getByLabel("Show Rider").check();
   await expect(
     page.getByText("Character · rider.jpg", { exact: true }),
   ).toBeVisible();

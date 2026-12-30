@@ -1,3 +1,4 @@
+import type { CastMember } from "../shared/storyboard.ts";
 import { voiceLabel } from "../shared/voice-reference.ts";
 import { NativeControls } from "./NativeControls.tsx";
 import { nativeSize, type NativePreset } from "../shared/native.ts";
@@ -19,12 +20,14 @@ import type { useProjectImages } from "./ImagePicker.tsx";
 import { api } from "./api.ts";
 export function ShotStudio({
   project,
+  cast = [],
   projectWorkflow,
   takes,
   setTakes,
   assets,
 }: {
   project: Project;
+  cast?: CastMember[];
   projectWorkflow?: string;
   assets: ReturnType<typeof useProjectImages>;
 } & ReturnType<typeof useProjectTakes>) {
@@ -37,8 +40,8 @@ export function ShotStudio({
     [preset, setPreset] = useState<NativePreset>("default"),
     [h3Length, setH3Length] = useState(10),
     [slots, setPictures] = useState<PictureSlot[]>([
-      { role: "Character", label: "Character", imageId: "" },
-      { role: "Character", label: "Second character", imageId: "" },
+      { role: "Character", label: "Cast member", imageId: "" },
+      { role: "Character", label: "Second cast member", imageId: "" },
       { role: "Setting", label: "Setting", imageId: "" },
     ]),
     [openingSelection, setOpeningId] = useState(""),
@@ -51,14 +54,22 @@ export function ShotStudio({
   const available = new Set(assets.images.map((image) => image.id));
   const openingId = available.has(openingSelection) ? openingSelection : "";
   const pictures = slots.map((slot) =>
-    available.has(slot.imageId) ? slot : { ...slot, imageId: "" },
+    slot.role === "Character"
+      ? {
+          ...slot,
+          imageId:
+            cast.find((m) => m.id === slot.memberId)?.defaultPortraitId ?? "",
+        }
+      : available.has(slot.imageId)
+        ? slot
+        : { ...slot, imageId: "" },
   );
   const take = takes.find((t) => t.id === selected) ?? takes[0],
     opening = workflowId === openingProfile.id,
     h3 = workflowId === h3Profile.id,
     assigned = pictures
       .filter((p) => p.imageId)
-      .map(({ role, imageId }) => ({ role, imageId })),
+      .map(({ role, imageId, memberId }) => ({ role, imageId, memberId })),
     issue = h3 ? pictureIssue(assigned, prompt) : "",
     settings = {
       ...(h3
@@ -281,13 +292,18 @@ export function ShotStudio({
             />
             {h3 && (
               <H3Controls
+                cast={cast}
                 assets={assets}
                 pictures={pictures}
                 onError={setError}
                 onSelect={(label, id) =>
                   setPictures((current) =>
                     current.map((p) =>
-                      p.label === label ? { ...p, imageId: id } : p,
+                      p.label === label
+                        ? p.role === "Character"
+                          ? { ...p, memberId: id }
+                          : { ...p, imageId: id }
+                        : p,
                     ),
                   )
                 }

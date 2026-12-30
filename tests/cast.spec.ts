@@ -386,7 +386,7 @@ test("a playable storyboard without Cast keeps earlier takes and protects assign
     const shot = initial.shots[0];
     const legacy = await save({
       ...initial,
-      scenes: { Harbour: { references: [{ role: "Character", imageId }] } },
+      scenes: { Harbour: { references: [{ role: "Setting", imageId }] } },
       brief: {
         ...initial.brief,
         performances: [

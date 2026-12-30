@@ -52,6 +52,7 @@ export interface CastInput {
   position?: string;
   portraitId?: string;
   picture?: number;
+  principal?: boolean;
 }
 
 export function resolveCast(
@@ -62,7 +63,10 @@ export function resolveCast(
   profile: string,
   references: Binding[],
 ) {
-  if (!shot.cast?.length) return { references };
+  if (!shot.cast?.length)
+    return references.some((r) => r.role === "Character")
+      ? { references, castError: "Choose portraits through Visible cast." }
+      : { references };
   const cast: CastInput[] = [];
   const characters = references.filter((r) => r.role === "Character");
   const setting = references.find((r) => r.role === "Setting");
@@ -78,6 +82,7 @@ export function resolveCast(
     const { appearance, costume, portraitId } = castDetails(member, link);
     const person: CastInput = {
       memberId: member.id,
+      ...(link.principal && { principal: true }),
       name: shot.locked ? (link.lockedName ?? member.name) : member.name,
       appearance,
       costume,
@@ -86,6 +91,11 @@ export function resolveCast(
     };
     cast.push(person);
     if (!portraitId) continue;
+    if (!member.portraitIds.includes(portraitId))
+      return {
+        references,
+        castError: `Choose a linked portrait of ${member.name}.`,
+      };
     if (profile !== h3Profile.id)
       return {
         references,
@@ -116,9 +126,7 @@ export function resolveCast(
   )
     return {
       references,
-      castError: portraits.length
-        ? "Remove the conflicting Character input in Advanced shot inputs or choose the matching Cast portrait."
-        : "Remove the Character input in Advanced shot inputs or select a matching portrait in Visible cast.",
+      castError: "Choose matching portraits through Visible cast.",
     };
   const derivedPortrait = !characters.length && portraits.length > 0;
   if (derivedPortrait) {
@@ -153,6 +161,7 @@ export function castPrompt(prompt: string, cast?: CastInput[]) {
         p.picture === undefined
           ? ""
           : `<Subject ${p.picture + 1}> in ${pictureLabel(p.picture)}`,
+        p.principal ? "principal person" : "",
         p.appearance,
         p.costume,
         p.position,

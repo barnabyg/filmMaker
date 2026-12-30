@@ -80,7 +80,7 @@ export async function h3Shot(
     profile: "h3-ref2va@1",
     duration,
     prompt: `<Picture 1> ${action}`,
-    inputs: { references: [{ role: "Character" as const, imageId: image.id }] },
+    inputs: { references: [{ role: "Setting" as const, imageId: image.id }] },
   };
 }
 
