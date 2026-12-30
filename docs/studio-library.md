@@ -79,3 +79,17 @@ The following conventions govern subsequent media and transfer features.
 - The studio owns immutable original bytes outside project directories. Store SHA-256 checksums, byte lengths, media types and original filenames with the associations. Identical bytes can share storage. Retain every original needed by any historical revision or film.
 - Version 1 is a ZIP containing `manifest.json` and portable relative paths `media/<sha256>`. Include the selected entries, current pointers, all revisions and parent links, defaults, descriptions, notes, associations and every referenced original exactly once. Exclude film data, unpromoted candidates and unrelated entries.
 - Stage and validate the complete archive and dependencies before preview. Compare UUIDs and ancestry, skip identical revisions, keep local descendants by default and offer incoming descendants for adoption. Flag divergent histories and same-name distinct identities. A separate copy remaps all identities and links. Recheck the destination before committing accepted changes atomically, leaving films pinned and cancellation or failure recoverable.
+
+## Import a library
+
+With FFmpeg and ffprobe on the path, open either gallery and choose **Import library**. Choose a Studio ZIP to preview entry names, short IDs, proposed changes, original file count and unpacked size. **Cancel import** discards the preview. **Confirm import** checks the ZIP and destination again before saving the originals and history together. If the library changes, select the file again. Identical entries are skipped. A conflicting revision blocks the entire import pending review.
+
+To check a backup, stop the source Studio. From the repository root, run this command in a fresh PowerShell 7 window to launch a separate empty library.
+
+```powershell
+$env:FILMMAKER_LIBRARY = Join-Path $env:TEMP ([guid]::NewGuid().ToString()); npm.cmd ci && npm.cmd start
+```
+
+Open [Characters](http://127.0.0.1:4173/characters), preview the ZIP, cancel and verify the gallery stays empty. Import again and confirm. Restart in the same window with `npm.cmd start`. Play a saved voice, inspect the default Setting view and preview an older portrait. Cancel those edits. Preview the same archive again and expect every entry to show **Skip**. Close the PowerShell window to return to your usual library.
+
+Send the ZIP as `application/octet-stream` to `POST /api/studio-import` for an [ImportPreview](../shared/studio-archive.ts). To commit, repeat the same request with the preview token in `X-Studio-Preview`. The server processes one archive at a time. Both uploaded and unpacked size are limited to 256 MiB, with up to 4096 originals, a 16 MiB manifest containing at most 500,000 JSON values, 32 MiB and 64 megapixels per image, and the usual voice limits. For larger collections export smaller selections. Archive filenames are never used as extraction paths.
