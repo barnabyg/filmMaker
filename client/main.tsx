@@ -1,3 +1,4 @@
+import { Characters } from "./Characters.tsx";
 import { ConfigurationPage } from "./ConfigurationPage.tsx";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
@@ -51,7 +52,7 @@ function App() {
   const project = projects.find(
     (p) => p.id === new URLSearchParams(location.search).get("project"),
   );
-  const inProject = project && location.pathname !== "/configuration";
+  const inProject = project && location.pathname === "/";
   const takeState = useProjectTakes(project?.id, setError);
   const { header, back, jobStatus, ...navigation } = useStages(project?.resume);
   const [operation, setOperation] = useState("");
@@ -69,6 +70,7 @@ function App() {
           </h1>
         )}
         {inProject && header}
+        <a href="/characters">Characters</a>
         <a className="settings-link" href="/configuration">
           Configuration
         </a>
@@ -76,6 +78,8 @@ function App() {
       <main className={inProject ? "project-studio" : undefined}>
         {location.pathname === "/configuration" ? (
           <ConfigurationPage />
+        ) : location.pathname === "/characters" ? (
+          <Characters />
         ) : project ? (
           <Storyboard
             navigation={navigation}

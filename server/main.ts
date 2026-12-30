@@ -1,3 +1,4 @@
+import { characters, retireEntry, saveCharacter } from "./studio-library.ts";
 import { nativePresets, nativeSize } from "../shared/native.ts";
 import { awaitingDecision } from "../shared/film.ts";
 import { connectOnSave } from "./connect-comfyui.ts";
@@ -154,6 +155,17 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       403,
     );
     return;
+  }
+  const retireCharacter = /^\/api\/characters\/([\w-]+)\/retire$/.exec(
+    url.pathname,
+  );
+  if (retireCharacter && req.method === "POST") {
+    retireEntry("character", retireCharacter[1], (await body(req)).revisionId);
+    return json(res, { retired: true });
+  }
+  if (url.pathname === "/api/characters") {
+    if (req.method === "GET") return json(res, characters());
+    if (req.method === "POST") return json(res, saveCharacter(await body(req)));
   }
   if (
     url.pathname === "/api/configuration" ||
@@ -614,6 +626,7 @@ async function projectRoute(
     return;
   }
   const staticFiles: Record<string, [string, string]> = {
+    "/characters": ["client/index.html", "text/html"],
     "/configuration": ["client/index.html", "text/html"],
     "/": ["client/index.html", "text/html"],
     "/app.js": ["dist/app.js", "text/javascript"],

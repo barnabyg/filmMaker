@@ -1,0 +1,44 @@
+.studio-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+}
+.studio-gallery button {
+  display: grid;
+  width: 100%;
+  gap: 0.5rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: inherit;
+  background: #202729;
+  border: 1px solid #3b4447;
+  padding: 1rem;
+}
+.studio-gallery button:hover {
+  border-color: #bce8d1;
+}
+.studio-gallery span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  background: #293a3d;
+  color: #bce8d1;
+  font-size: 3rem;
+}
+.studio-gallery small {
+  font-weight: 400;
+  color: #afbdc0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.studio-actions {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.studio-actions button[type="button"] {
+  color: inherit;
+  background: #293134;
+}

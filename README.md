@@ -10,6 +10,8 @@ For the complete 20-second mixed-model example, follow [The signal box](examples
 
 On the configured Windows PC, double-click **run.bat** in the project folder. It starts the dedicated ComfyUI, starts filmMaker and opens the studio in your browser. Leave the launcher window open during renders. When finished, press **Enter** in that window to stop both apps. If the dedicated ComfyUI was already running, the launcher leaves it running. [Windows setup](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio)
 
+Open [Characters](docs/studio-library.md) from the studio header to build a reusable collection without opening a project.
+
 ## Build a Cast
 
 To undo a mistaken import, choose **Choose images** on the brief or **Open library** on the storyboard, select the image and choose **Remove image from library**. Unlink or replace any assignments first. For audio, open **Cast**, choose **Remove voice reference** beside the member and select **Apply changes**. Choose **Save storyboard** to keep either change. Removal leaves the original files and stored media for earlier takes intact.
