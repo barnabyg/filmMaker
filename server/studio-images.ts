@@ -35,7 +35,7 @@ async function upload(data: NonNullable<StudioImage["upload"]>) {
     await decodeOriginal({ filename, mediaType: mime }, bytes);
   } catch {
     throw new InputError(
-      "Could not decode " + filename + ". Choose a valid PNG or JPEG image.",
+      `Could not decode ${filename}. Choose a valid PNG or JPEG image.`,
     );
   }
   return () => storeMedia(filename, mime, bytes);

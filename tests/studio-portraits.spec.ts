@@ -120,7 +120,7 @@ test("invalid media never enters a Character's portable history", async ({
 }, info) => {
   const studio = await startStudio(info.outputPath("library"));
   try {
-    const url = studio.url + "/api/characters";
+    const url = `${studio.url}/api/characters`;
     const voice = recording("wav");
     for (const change of [
       ...["89504e470d0a1a0a", "ffd8ff"].map((hex) => ({
