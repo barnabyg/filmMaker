@@ -10,7 +10,14 @@ import {
 } from "../shared/opening.ts";
 import { projectImages } from "./assets.ts";
 import { checkGraph, inventory } from "./capabilities.ts";
-import { backend, freeGenerator, referenceGraph } from "./generator.ts";
+import {
+  downloadImage,
+  locateReference,
+  submitReference,
+  backend,
+  freeGenerator,
+  referenceGraph,
+} from "./generator.ts";
 import {
   collectReference,
   guidedReference,
@@ -47,11 +54,11 @@ export function createReferences(
   const preset = referencePresets.find((entry) => entry.quality === quality);
   if (!preset)
     throw new InputError("Choose low, medium or high reference image quality.");
-  const single = "role" in prompts;
+
   const jobs = h3Profile.roles
-    .filter((role) => (single ? role === prompts.role : role in prompts))
+    .filter((role) => role in prompts)
     .map((role) => {
-      const prompt = single ? prompts.prompt : prompts[role];
+      const prompt = prompts[role];
       if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 12000)
         throw new InputError(
           `Enter a ${role} prompt of up to 12,000 characters.`,
@@ -65,16 +72,15 @@ export function createReferences(
     });
   if (!jobs.length) throw new InputError("Choose a character or setting.");
   if (
-    !single &&
     jobs.length +
       libraryImages(
         { removedImageIds: parseImageIds(prompts.removedImageIds) },
         projectImages(projectId),
       ).length !==
-      2
+    2
   )
     throw new InputError(
-      "The reference library has changed. Reload the project and check the missing images.",
+      "The film images have changed. Reload the project and check the missing images.",
     );
   return renderBatch(projectId, jobs, preset);
 }
@@ -189,4 +195,52 @@ export async function generatePictures(
     save ?? saveGuidedReference(projectId),
   );
   if (result.error) throw new InputError(result.error);
+}
+
+export async function generateStudioImage({
+  kind,
+  description,
+}: Record<string, unknown>) {
+  if (
+    (kind !== "portrait" && kind !== "view") ||
+    typeof description !== "string" ||
+    !description.trim() ||
+    description.length > 4000
+  )
+    throw new InputError("Describe a portrait or view first.");
+  const framing =
+    kind === "portrait"
+      ? "Single portrait on a plain background"
+      : "Wide view of an empty location, no people";
+  const id = randomUUID();
+  const graph = referenceGraph(
+    `${framing}. ${description}`,
+    randomInt(2 ** 32),
+    id,
+    referencePresets[0],
+  );
+  return withReferenceRender(async () => {
+    const task = beginTask(`Generating ${kind}`);
+    try {
+      checkGraph(graph, await inventory(), []);
+      await qwen?.beforeSubmit(id);
+      await freeGenerator("creating references");
+      try {
+        const output = await locateReference(await submitReference(graph), id);
+        const bytes = await downloadImage(output, () => {});
+        return {
+          filename: `${kind}.png`,
+          src: `data:image/png;base64,${bytes.toString("base64")}`,
+        };
+      } finally {
+        await freeGenerator("releasing Wan");
+      }
+    } catch (error) {
+      throw new InputError(
+        `Could not generate ${kind}. ${(error as Error).message}`,
+      );
+    } finally {
+      task.stop();
+    }
+  });
 }

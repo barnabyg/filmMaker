@@ -1,7 +1,7 @@
 import type { Storyboard } from "../shared/storyboard.ts";
-import { h3Profile } from "../shared/h3.ts";
+
 import {
-  automaticImages,
+  selectedImageIds,
   effectiveInputs,
   planningImages,
 } from "../shared/production.ts";
@@ -10,13 +10,17 @@ import type { useProjectImages } from "./ImagePicker.tsx";
 export function PlanningImages({
   board,
   assets,
+  available,
+  generate,
   edit,
   openLibrary,
 }: {
   board: Storyboard;
   assets: ReturnType<typeof useProjectImages>;
+  available: ReturnType<typeof useProjectImages>["images"];
+  generate: boolean;
   edit: (board: Storyboard) => void;
-  openLibrary: (button: HTMLButtonElement, role?: "Setting") => void;
+  openLibrary: (button: HTMLButtonElement) => void;
 }) {
   if (!assets.ready)
     return (
@@ -30,7 +34,7 @@ export function PlanningImages({
     planningImages(board, assets.images).map((image) => image.id),
   );
   const names = new Map(
-    assets.images.map((image) => [
+    available.map((image) => [
       image.id,
       board.library?.[image.id]?.name || image.name,
     ]),
@@ -42,8 +46,8 @@ export function PlanningImages({
     >
       <div className="board-actions">
         <strong>
-          Selected for planning · {selected.size} of {assets.images.length} in
-          library
+          Selected for planning · {selected.size} of {assets.images.length} film
+          images
         </strong>
         <button
           type="button"
@@ -52,16 +56,6 @@ export function PlanningImages({
         >
           Choose images
         </button>
-        {(!board.defaults?.profile ||
-          board.defaults.profile === h3Profile.id) && (
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={(e) => openLibrary(e.currentTarget, "Setting")}
-          >
-            Add setting
-          </button>
-        )}
       </div>
       {assets.images.length > 0 && (
         <>
@@ -75,9 +69,10 @@ export function PlanningImages({
                     aria-label={`Plan with ${names.get(image.id)}`}
                     checked={selected.has(image.id)}
                     onChange={(e) => {
-                      if (e.currentTarget.checked) selected.add(image.id);
-                      else selected.delete(image.id);
-                      edit({ ...board, planningImageIds: [...selected] });
+                      const ids = new Set(selectedImageIds(board, available));
+                      if (e.currentTarget.checked) ids.add(image.id);
+                      else ids.delete(image.id);
+                      edit({ ...board, planningImageIds: [...ids] });
                     }}
                   />
                   {names.get(image.id)}
@@ -94,7 +89,7 @@ export function PlanningImages({
       <label className="image-permission">
         <input
           type="checkbox"
-          checked={automaticImages(board, assets.images)}
+          checked={generate}
           onChange={(e) =>
             edit({ ...board, allowImageGeneration: e.currentTarget.checked })
           }

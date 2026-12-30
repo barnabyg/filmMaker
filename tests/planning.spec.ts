@@ -12,7 +12,7 @@ async function bounds(locator: Locator) {
 }
 
 async function importReferences(page: Page) {
-  await page.getByRole("button", { name: "Open library" }).click();
+  await page.getByRole("button", { name: "Manage images" }).click();
   for (const name of ["rider.png", "station.png"]) {
     await page.getByLabel("Import reference").setInputFiles({
       name,
@@ -24,7 +24,7 @@ async function importReferences(page: Page) {
     });
     await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   }
-  await page.getByRole("button", { name: "Close library" }).click();
+  await page.getByRole("button", { name: "Close images" }).click();
 }
 const line =
   "I have crossed the river and the lights are finally coming on inside the station";
@@ -306,7 +306,12 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     }
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.keyboard.press("Tab");
+    const addition = changes.getByText(/Proposed cast addition/);
+    await expect(addition).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(changes.getByRole("button").first()).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(addition).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(discard).toBeFocused();
     await page.keyboard.press("Shift+Tab");
@@ -692,10 +697,12 @@ test("local planning retries a truncated four-shot H3 proposal with concise desc
     await page.getByRole("button", { name: "Plan shots" }).click();
     const proposal = await (await response).json();
     expect(proposal.error).toBeUndefined();
+    expect(proposal.cast).toHaveLength(1);
     expect(proposal.shots[1]).toMatchObject({
       profile: "h3-ref2va@1",
       continuity: "Continue the ride",
-      inputs: { references: [{ role: "Character" }, { role: "Setting" }] },
+      cast: [{ memberId: proposal.cast?.[0]?.id }],
+      inputs: { references: [{ role: "Setting" }] },
     });
     expect(proposal.shots[1]).not.toHaveProperty("continuation");
     await expect(

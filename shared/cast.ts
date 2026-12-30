@@ -2,7 +2,52 @@ import { h3Profile, pictureLabel } from "./h3.ts";
 import type { Binding } from "./production.ts";
 import { canonical, visibleIdentities } from "./identity.ts";
 import type { Fact } from "./continuity.ts";
-import type { CastMember, Shot, ShotCastMember } from "./storyboard.ts";
+import type {
+  CastMember,
+  Shot,
+  ShotCastMember,
+  Storyboard,
+} from "./storyboard.ts";
+
+// Source locked inputs from the prior storyboard. Submitted snapshots are never trusted.
+export function freezeCast(
+  previous: Storyboard,
+  shot: Shot,
+  cast: CastMember[],
+) {
+  if (!shot.locked) return;
+  const before = previous.shots.find((s) => s.id === shot.id && s.locked);
+  if (!before) return;
+  const snapshot = [...(before.frozenCast ?? [])];
+  for (const old of previous.cast ?? []) {
+    const next = cast.find((m) => m.id === old.id);
+    if (
+      !old.character ||
+      !next?.character ||
+      old.character.id !== next.character.id ||
+      old.character.pinId === next.character.pinId ||
+      snapshot.some((m) => m.id === old.id)
+    )
+      continue;
+    if (
+      before.cast?.some((l) => l.memberId === old.id) ||
+      previous.brief.performances?.some(
+        (p) => p.shotId === shot.id && p.memberId === old.id,
+      )
+    )
+      snapshot.push(old);
+  }
+  return snapshot.length ? snapshot : undefined;
+}
+
+export function shotMembers(
+  members: CastMember[],
+  shot: { locked?: boolean; frozenCast?: CastMember[] },
+) {
+  return shot.locked && shot.frozenCast
+    ? members.map((m) => shot.frozenCast?.find((f) => f.id === m.id) ?? m)
+    : members;
+}
 
 export function castIdentityIssue(
   shot: Shot,
@@ -10,6 +55,7 @@ export function castIdentityIssue(
   conditions: Fact[],
 ) {
   if (!shot.cast?.length) return;
+  members = shotMembers(members, shot);
   for (const identity of visibleIdentities(conditions)) {
     const member = members.find(
       (m) => castNameKey(m.name) === castNameKey(identity.subject),
@@ -52,17 +98,24 @@ export interface CastInput {
   position?: string;
   portraitId?: string;
   picture?: number;
+  generatedPortrait?: boolean;
+  principal?: boolean;
 }
 
 export function resolveCast(
   members: CastMember[],
   shot: Pick<Shot, "cast" | "portraitFirst" | "settingIndex"> & {
     locked?: boolean;
+    frozenCast?: CastMember[];
   },
   profile: string,
   references: Binding[],
 ) {
-  if (!shot.cast?.length) return { references };
+  if (!shot.cast?.length)
+    return references.some((r) => r.role === "Character")
+      ? { references, castError: "Choose portraits through Visible cast." }
+      : { references };
+  members = shotMembers(members, shot);
   const cast: CastInput[] = [];
   const characters = references.filter((r) => r.role === "Character");
   const setting = references.find((r) => r.role === "Setting");
@@ -78,6 +131,7 @@ export function resolveCast(
     const { appearance, costume, portraitId } = castDetails(member, link);
     const person: CastInput = {
       memberId: member.id,
+      ...(link.principal && { principal: true }),
       name: shot.locked ? (link.lockedName ?? member.name) : member.name,
       appearance,
       costume,
@@ -86,6 +140,11 @@ export function resolveCast(
     };
     cast.push(person);
     if (!portraitId) continue;
+    if (!member.portraitIds.includes(portraitId))
+      return {
+        references,
+        castError: `Choose a linked portrait of ${member.name}.`,
+      };
     if (profile !== h3Profile.id)
       return {
         references,
@@ -94,6 +153,12 @@ export function resolveCast(
             ? `Wan cannot use ${member.name} as a separate portrait. It cannot combine portraits. For a shared Wan opening image, supply a still showing everyone and tick Text only for all. For H3, choose up to two portraits and tick Text only for the others.`
             : `Wan cannot use ${member.name} as a separate portrait. Choose H3 or mark ${member.name} as text only. For a shared view, supply a Wan opening image.`,
       };
+    if (
+      member.character?.portraits.some(
+        (p) => p.id === portraitId && p.generated,
+      )
+    )
+      person.generatedPortrait = true;
     person.portraitId = portraitId;
   }
   const portraits = cast.flatMap((p) => (p.portraitId ? [p.portraitId] : []));
@@ -116,9 +181,7 @@ export function resolveCast(
   )
     return {
       references,
-      castError: portraits.length
-        ? "Remove the conflicting Character input in Advanced shot inputs or choose the matching Cast portrait."
-        : "Remove the Character input in Advanced shot inputs or select a matching portrait in Visible cast.",
+      castError: "Choose matching portraits through Visible cast.",
     };
   const derivedPortrait = !characters.length && portraits.length > 0;
   if (derivedPortrait) {
@@ -145,7 +208,18 @@ export function resolveCast(
 }
 
 export function castPrompt(prompt: string, cast?: CastInput[]) {
-  if (!cast) return prompt;
+  // The compiled H3 labels already describe a generated portrait. Append
+  // only additional blocking, appearance or costume instructions for it.
+  cast = cast?.filter(
+    (p) =>
+      !p.generatedPortrait ||
+      p.appearance ||
+      p.costume ||
+      p.action ||
+      p.position ||
+      p.principal,
+  );
+  if (!cast?.length) return prompt;
   const directions = cast
     .map((p) =>
       [
@@ -153,6 +227,7 @@ export function castPrompt(prompt: string, cast?: CastInput[]) {
         p.picture === undefined
           ? ""
           : `<Subject ${p.picture + 1}> in ${pictureLabel(p.picture)}`,
+        p.principal ? "principal person" : "",
         p.appearance,
         p.costume,
         p.position,
@@ -197,4 +272,10 @@ export function castIssue(cast: CastMember[]) {
     )
       return "Choose a linked portrait as the default.";
   }
+}
+export function uniqueCastName(cast: CastMember[], base: string) {
+  const names = new Set(cast.map((m) => castNameKey(m.name)));
+  let name = base;
+  for (let i = 2; names.has(castNameKey(name)); i++) name = `${base} ${i}`;
+  return name;
 }

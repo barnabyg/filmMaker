@@ -1,3 +1,8 @@
+import { randomUUID } from "node:crypto";
+import { storePin } from "./character-pin.ts";
+import { storeSettingPin } from "./film-settings.ts";
+import type { FilmSetting } from "../shared/film-settings.ts";
+import { preferredView } from "../shared/film-settings.ts";
 import { castNameKey, resolveCast } from "../shared/cast.ts";
 import { identityPictures } from "./identity-pictures.ts";
 import { visibleIdentities } from "../shared/identity.ts";
@@ -133,9 +138,28 @@ export function readPictures(
 export function referenceCatalog(board: Storyboard, images: ImageAsset[]) {
   return images.map((image, i) => {
     const { id, name } = image;
-    const card = board.library?.[id] ?? generatedCard(image);
+    const place = board.filmSettings?.find((item) =>
+      item.setting.views.some((v) => v.id === id),
+    );
+    const person = board.cast?.find((member) =>
+      member.character?.portraits.some((p) => p.id === id),
+    );
+    const card = place
+      ? {
+          category: "Location",
+          name: place.setting.name,
+          details: place.setting.views.find((v) => v.id === id)?.description,
+        }
+      : person
+        ? {
+            category: "Character",
+            name: person.name,
+            details: person.character?.portraits.find((p) => p.id === id)
+              ?.description,
+          }
+        : (board.library?.[id] ?? generatedCard(image));
     const role =
-      card?.category === "Location"
+      card?.category === "Location" || card?.category === "Prop"
         ? "Setting"
         : inputRoles.find((r) => r === card?.category);
     return {
@@ -160,6 +184,8 @@ type Replacements = Record<
   { original: string; id?: string; problem: string }
 >;
 type Outline = {
+  places?: FilmSetting[];
+  candidates?: { memberId: string; id: string }[];
   cast?: Storyboard["cast"];
   facts: string;
   beats: Beat[];
@@ -232,8 +258,7 @@ function trackReplacements(
   };
 }
 
-// Only a fresh outline for an empty library can establish a portrait this
-// way. A saved batch, existing image assignment or manual card takes priority.
+// Preserve the first look until a visible change. Selected portraits still take priority.
 function reusePortraits(beats: Beat[]) {
   const portraits = new Map<string, string>();
   const key = (name: string) => name.trim().toLowerCase();
@@ -253,6 +278,75 @@ function reusePortraits(beats: Beat[]) {
     for (const fact of looks)
       if (key(fact.start) !== key(fact.end))
         portraits.delete(key(fact.subject));
+  }
+}
+
+// Allocate identities in the recoverable outline, before submitting any still.
+// Existing selections take precedence. An ambiguous name needs an explicit ID.
+function identifySubjects(board: Storyboard, outline: Outline) {
+  outline.cast = [...(outline.cast ?? board.cast ?? [])];
+  const members = outline.cast;
+  const settings: FilmSetting[] = [];
+  outline.places = settings;
+  outline.candidates = [];
+  for (const beat of outline.beats) {
+    const explicit = beat.cast?.length;
+    for (const picture of beat.pictures ?? []) {
+      const name = picture.subject;
+      const matches = (subject: string) =>
+        castNameKey(name) === castNameKey(subject);
+      if (picture.role === "Character" && !explicit) {
+        let member = members.find((m) => matches(m.name));
+        if (!member) {
+          member = {
+            id: randomUUID(),
+            name,
+            appearance: "",
+            costume: "",
+            portraitIds: [],
+          };
+          members.push(member);
+        }
+        beat.cast ??= [];
+        beat.cast.push({ memberId: member.id });
+      }
+      if (picture.role === "Character") {
+        const member = members.find((m) => matches(m.name));
+        if (
+          member &&
+          !board.cast?.some((m) => m.id === member.id) &&
+          !outline.candidates.some((c) => c.memberId === member.id)
+        )
+          outline.candidates.push({ memberId: member.id, id: randomUUID() });
+      }
+      if (picture.role !== "Setting" || picture.stillLife || beat.settingId)
+        continue;
+      const known = [...(board.filmSettings ?? []), ...settings].filter((p) =>
+        matches(p.setting.name),
+      );
+      if (known.length > 1)
+        throw new StoryboardError("Choose a Setting by ID when names match.");
+      let place = known[0];
+      if (!place) {
+        place = {
+          id: randomUUID(),
+          setting: {
+            candidate: true,
+            id: randomUUID(),
+            revisionId: randomUUID(),
+            parentId: null,
+            name,
+            layout: "",
+            features: "",
+            notes: "",
+            views: [],
+            viewRevisionId: null,
+          },
+        };
+        settings.push(place);
+      }
+      beat.settingId = place.id;
+    }
   }
 }
 
@@ -300,8 +394,8 @@ export async function preparePictures(
     );
   }
   const existing = eligible(library);
-  if (outline !== saved && !board.shots.length && !existing.length)
-    reusePortraits(outline.beats);
+  if (outline !== saved && !board.shots.length) reusePortraits(outline.beats);
+  if (!outline.places) identifySubjects(board, outline);
   function rememberOutline() {
     db.prepare(
       "INSERT OR REPLACE INTO reference_batches(project_id,revision_key,outline) VALUES(?,?,?)",
@@ -328,10 +422,10 @@ export async function preparePictures(
   const { replacements } = outline;
   const missing = new Map<string, Picture>();
   const checks: StillCheck[] = [];
-  const linkPortraits: (() => void)[] = [];
+  const bindImages: (() => void)[] = [];
   function assign(images: ImageAsset[]) {
     checks.length = 0;
-    linkPortraits.length = 0;
+    bindImages.length = 0;
     const catalog = referenceCatalog(board, images);
     const byId = new Map([...library, ...images].map((im) => [im.id, im]));
     for (const [i, beat] of beats.entries()) {
@@ -427,6 +521,31 @@ export async function preparePictures(
             link.portraitId = imageId;
           };
         }
+        const candidate = outline.places?.find((p) => p.id === beat.settingId);
+        if (
+          picture.role === "Setting" &&
+          !picture.stillLife &&
+          beat.settingId &&
+          !candidate
+        ) {
+          const place = board.filmSettings?.find(
+            (p) => p.id === beat.settingId,
+          );
+          if (!place)
+            throw new StoryboardError("Choose a Setting from the film.");
+          const id =
+            original?.settingId === place.id && original.viewId !== undefined
+              ? original.viewId
+              : preferredView(place);
+          if (!id) return [];
+          const card = catalog.find((c) => c.assetId === id);
+          if (!card)
+            throw new StoryboardError(
+              "Select the linked Setting view for planning.",
+            );
+          check(id, false);
+          return [{ role: picture.role, imageId: card.id }];
+        }
         const key = pictureKey(picture);
         const matches = catalog.filter((card) => {
           const change =
@@ -454,8 +573,22 @@ export async function preparePictures(
           return [];
         }
         check(selected.assetId, picture.role === "Character");
-        if (linkPortrait)
-          linkPortraits.push(() => linkPortrait(selected.assetId));
+        if (picture.role === "Setting" && !picture.stillLife && candidate) {
+          const image = byId.get(selected.assetId);
+          if (image?.generated)
+            bindImages.push(() => {
+              const place = candidate.setting;
+              if (!place.views.some((v) => v.id === image.id))
+                place.views.push(candidateImage(image));
+              place.defaultViewId ??= image.id;
+              if (image.id !== place.defaultViewId) beat.viewId = image.id;
+            });
+          else
+            bindImages.push(() => {
+              beat.settingId = undefined;
+            });
+        }
+        if (linkPortrait) bindImages.push(() => linkPortrait(selected.assetId));
         return [{ role: picture.role, imageId: selected.id }];
       });
       // A visible person's chosen portrait is required even if the outline
@@ -522,8 +655,53 @@ export async function preparePictures(
       );
   }
   // Only bind approved images, after any replacement or recovery.
-  for (const link of linkPortraits) link();
+  for (const link of bindImages) link();
   // Prompt writing can still fail after all images have been collected.
   // Keep this batch available to an unchanged retry until another plan replaces it.
-  return { images, ...outline };
+  function candidateImage(asset: ImageAsset) {
+    return {
+      ...asset,
+      studioId: randomUUID(),
+      revisionId: randomUUID(),
+      description: asset.generated?.details || asset.name,
+    };
+  }
+  for (const member of outline.cast ?? []) {
+    if (
+      !member.portraitIds.length ||
+      board.cast?.some((m) => m.id === member.id)
+    )
+      continue;
+    member.defaultPortraitId = member.portraitIds[0];
+    const portraits = images
+      .filter((im) => member.portraitIds.includes(im.id))
+      .map(candidateImage);
+    const candidate = outline.candidates?.find((c) => c.memberId === member.id);
+    if (candidate && portraits.some((p) => p.generated))
+      member.character = storePin(projectId, {
+        candidate: true,
+        id: candidate.id,
+        revisionId: randomUUID(),
+        parentId: null,
+        name: member.name,
+        appearance: member.appearance,
+        costume: member.costume,
+        notes: "",
+        portraits,
+        portraitRevisionId: null,
+        defaultPortraitId: member.defaultPortraitId,
+      });
+    for (const beat of beats) {
+      const link = beat.cast?.find((l) => l.memberId === member.id);
+      if (link && link.portraitId === member.defaultPortraitId)
+        link.portraitId = undefined;
+    }
+  }
+  const filmSettings = [
+    ...(board.filmSettings ?? []),
+    ...(outline.places ?? [])
+      .filter((p) => p.setting.views.length)
+      .map((p) => storeSettingPin(projectId, p.id, p.setting)),
+  ];
+  return { images, ...outline, filmSettings };
 }

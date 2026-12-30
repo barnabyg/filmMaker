@@ -35,8 +35,10 @@
     "qualify:references": "npm run build && playwright test --config qualification.config.ts references.spec.ts"
   },
   "dependencies": {
+    "@zip.js/zip.js": "2.31.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

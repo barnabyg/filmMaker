@@ -1,0 +1,51 @@
+.studio-gallery img,
+.studio-images img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: #182123;
+}
+.studio-images {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+  margin-block: 1rem;
+  border: 1px solid #3b4447;
+}
+.studio-images img {
+  max-width: 18rem;
+}
+
+.studio-image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+.studio-images section {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  padding: 1rem;
+  background: #202729;
+}
+.studio-images input {
+  max-width: 100%;
+}
+.studio-images label:has(input[type="radio"]) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.studio-images input[type="radio"] {
+  width: auto;
+}
+.studio-image-history {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.studio-image-history img {
+  width: 4rem;
+}

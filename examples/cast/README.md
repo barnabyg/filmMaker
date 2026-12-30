@@ -10,7 +10,7 @@ With PowerShell 7, Node.js 24.24 or later, npm, FFmpeg and ffprobe on your path,
 npm.cmd ci && npm.cmd start
 ```
 
-1. Create a project and import all four PNGs from **examples/cast** in **References**. Give **wide.png** the category **Opening image** and persistent details “Alice left and Bob right”.
+1. Create a project and import all four PNGs from **examples/cast** in **Film images**. Give **wide.png** the category **Opening image** and persistent details “Alice left and Bob right”.
 2. In **Cast**, add Alice with voice 1, link both Alice portraits and choose **alice.png** as default. Add Bob with voice 2 and **bob.png** as default.
 3. In **Storyboard**, leave the project workflow open to different models. Add four five-second shots. Choose each workflow in **Advanced shot inputs**, enter the prompt and tick who appears.
 

@@ -1,3 +1,5 @@
+import type { FilmSetting } from "./film-settings.ts";
+import type { CharacterPin } from "./character-pin.ts";
 import type { VoiceReference } from "./voice-reference.ts";
 import type { FilmPreset, H3Resolution } from "./native.ts";
 import type { Fact } from "./continuity.ts";
@@ -48,8 +50,12 @@ export interface ShotCastMember {
   textOnly?: boolean;
 }
 export type Shot = Record<keyof typeof shotFields, string> & {
+  frozenCast?: CastMember[];
   cast?: ShotCastMember[];
   portraitFirst?: boolean;
+  settingId?: string;
+  viewId?: string | null;
+  lockedSetting?: FilmSetting;
   settingIndex?: number;
   staging?: Staging;
   state?: {
@@ -90,6 +96,9 @@ export interface Brief {
   style: string;
 }
 export interface CastMember {
+  portraitOverride?: boolean;
+  voiceOverride?: boolean;
+  character?: CharacterPin;
   id: string;
   name: string;
   appearance: string;
@@ -100,6 +109,7 @@ export interface CastMember {
   defaultPortraitId?: string;
 }
 export interface Storyboard {
+  filmSettings?: FilmSetting[];
   /** Absent on projects with fixed editorial intervals. */
   fullTakes?: boolean;
   cast?: CastMember[];

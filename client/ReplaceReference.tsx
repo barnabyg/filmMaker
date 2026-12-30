@@ -22,6 +22,16 @@ function replaceImage(
       if (binding.imageId === from) binding.imageId = to;
     }
   }
+  for (const member of next.cast ?? []) {
+    if (!member.portraitIds.includes(from)) continue;
+    member.portraitIds = [
+      ...new Set(member.portraitIds.map((id) => (id === from ? to : id))),
+    ];
+    if (member.defaultPortraitId === from) member.defaultPortraitId = to;
+  }
+  for (const shot of next.shots)
+    for (const link of shot.cast ?? [])
+      if (link.portraitId === from) link.portraitId = to;
   for (const index of affected) {
     const shot = next.shots[index];
     if (shot.openingImageId === from) shot.openingImageId = to;
@@ -41,6 +51,13 @@ interface ReplacementProps {
 export function ReplaceReference(props: ReplacementProps) {
   const [open, setOpen] = useState(false);
   const { board, original, affected } = props;
+  if (
+    board.cast?.some((m) => m.character && m.portraitIds.includes(original)) ||
+    board.filmSettings?.some((item) =>
+      item.setting.views.some((v) => v.id === original),
+    )
+  )
+    return null;
   if (
     !affected.length &&
     !referenceGroups(board).some((refs) =>

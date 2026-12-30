@@ -63,12 +63,12 @@ test("visible Cast follows the shot through blocking, close-ups and a cutaway", 
     await page.goto(studio.url);
     await field("Project name").fill("Relay");
     await button("Create project").click();
-    await button("References").click();
+    await button("Film images").click();
     await field("Import reference").drop({
       files: ["examples/cyclist/rider.jpg", "examples/cyclist/approach.jpg"],
     });
     await expect(button("approach.jpg")).toBeVisible();
-    await button("Close library").click();
+    await button("Close images").click();
     await button("Cast").click();
     for (const name of ["Alice", "Bob"]) {
       await button("New member").click();
@@ -224,20 +224,19 @@ test("Cast reuses portraits, renames a person and keeps each project's roster se
       await expect(button("Cast")).toBeEnabled();
     };
     await create("Workshop");
-    await button("References").click();
+    await button("Film images").click();
     await page.getByLabel("Import reference").drop({
       files: ["examples/cyclist/rider.jpg", "examples/cyclist/approach.jpg"],
     });
     await expect(button("approach.jpg")).toBeVisible();
+    await button("Close images").click();
+    await button("Cast").click();
+    await button("New member").click();
     await button("rider.jpg").click();
-    await page.getByLabel("Reference name").fill("Alice");
-    await page.getByLabel("Persistent details").fill("Brown eyes");
-    await expect(button("Create cast member")).toBeVisible();
-    await button("Create cast member").click();
     const dialog = page.getByRole("dialog", { name: "Cast", exact: true });
     const field = (name: string) => dialog.getByLabel(name);
-    await expect(field("Name")).toHaveValue("Alice");
-    await expect(field("Fixed appearance")).toHaveValue("Brown eyes");
+    await field("Name").fill("Alice");
+    await field("Fixed appearance").fill("Brown eyes");
     await field("Default costume").fill("Blue jacket");
     await field("Voice number").fill("3");
     await button("approach.jpg").press("Enter");
@@ -286,7 +285,7 @@ test("Cast reuses portraits, renames a person and keeps each project's roster se
     await expect(
       field("Default portrait").locator("option:checked"),
     ).toHaveText("approach.jpg");
-    await expect(button("Alice")).toHaveAttribute("aria-pressed", "true");
+    await expect(button("rider.jpg")).toHaveAttribute("aria-pressed", "true");
     await field("Name").fill("Ally");
     await button("Apply changes").click();
     await page.keyboard.press("Escape");
@@ -328,7 +327,7 @@ test("Cast reuses portraits, renames a person and keeps each project's roster se
     await expect(button("Edit Ally")).toBeVisible();
     await expect(button("Edit Bob")).toHaveCount(0);
     await button("Close Cast").click();
-    await button("References").click();
+    await button("Film images").click();
     await expect(button("approach.jpg")).toBeVisible();
   } finally {
     await studio.stop();
@@ -386,7 +385,7 @@ test("a playable storyboard without Cast keeps earlier takes and protects assign
     const shot = initial.shots[0];
     const legacy = await save({
       ...initial,
-      scenes: { Harbour: { references: [{ role: "Character", imageId }] } },
+      scenes: { Harbour: { references: [{ role: "Setting", imageId }] } },
       brief: {
         ...initial.brief,
         performances: [
@@ -494,7 +493,7 @@ test("keyboard users can distinguish same-name portraits and change the default"
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Twins");
     await button("Create project").click();
-    await button("References").press("Enter");
+    await button("Film images").press("Enter");
     await page.getByLabel("Import reference").drop({
       files: await Promise.all(
         ["rider", "approach"].map(async (file) => ({
@@ -507,7 +506,7 @@ test("keyboard users can distinguish same-name portraits and change the default"
     const names = ["portrait.jpg · c6db3d41", "portrait.jpg · 9deab908"];
     for (const name of names) await expect(button(name)).toBeVisible();
     await key("Escape");
-    await expect(button("References")).toBeFocused();
+    await expect(button("Film images")).toBeFocused();
     await key("Shift+Tab");
     await expect(button("Cast")).toBeFocused();
     await key("Enter");

@@ -1,0 +1,244 @@
+import { StudioImport } from "./StudioImport.tsx";
+import type { StudioUse } from "../shared/studio-library.ts";
+import { StudioExport } from "./StudioExport.tsx";
+import {
+  CharacterVoice,
+  voiceChange,
+  type VoiceDraft,
+} from "./CharacterVoice.tsx";
+import { ImageEditor, GalleryImage } from "./ImageEditor.tsx";
+import { useState, useEffect } from "react";
+import type { ReactNode } from "react";
+import type { Character, Setting } from "../shared/studio-library.ts";
+import { api } from "./api.ts";
+import "./characters.css";
+
+type Entry = Character | Setting;
+type Kind = "Character" | "Setting";
+export interface EditorActions<T> {
+  onRetire?: (id: string) => void;
+  onSave: (saved: T) => void;
+  onCancel: () => void;
+}
+
+export function Gallery<T extends Entry>({
+  kind,
+  summary,
+  editor,
+}: {
+  kind: Kind;
+  summary: (item: T) => string;
+  editor: (item: T | undefined, actions: EditorActions<T>) => ReactNode;
+}) {
+  const endpoint = `/api/${kind.toLowerCase()}s`;
+  const [items, setItems] = useState<T[]>();
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState<T | "new">();
+  useEffect(() => {
+    api<T[]>(endpoint)
+      .then(setItems)
+      .catch((e) => setError(e.message));
+  }, [endpoint]);
+  if (editing)
+    return editor(editing === "new" ? undefined : editing, {
+      onRetire: (id) => {
+        setItems((current) => current?.filter((item) => item.id !== id));
+        setEditing(undefined);
+      },
+      onCancel: () => setEditing(undefined),
+      onSave: (saved) => {
+        setItems((current) =>
+          [
+            ...(current ?? []).filter((item) => item.id !== saved.id),
+            saved,
+          ].sort((a, b) => a.name.localeCompare(b.name)),
+        );
+        setEditing(undefined);
+      },
+    });
+  return (
+    <>
+      <h1>{kind}s</h1>
+      <div className="library-actions">
+        <button
+          type="button"
+          disabled={!items}
+          onClick={() => setEditing("new")}
+        >
+          New {kind}
+        </button>
+        <StudioExport />
+        <StudioImport
+          onImported={() => {
+            api<T[]>(endpoint)
+              .then(setItems)
+              .catch((e) => setError(e.message));
+          }}
+        />
+      </div>
+      {items?.length === 0 && (
+        <p>
+          Create a {kind} to reuse in your films. A name is enough to start.
+        </p>
+      )}
+      <ul className="studio-gallery">
+        {items?.map((item) => (
+          <li key={item.id}>
+            <button type="button" onClick={() => setEditing(item)}>
+              <GalleryImage images={item.images} name={item.name} />
+              <strong>{item.name}</strong>
+              <small>{summary(item)}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
+function EntryUsage({ item, kind }: { item: Entry; kind: Kind }) {
+  const [uses, setUses] = useState<StudioUse[]>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<StudioUse[]>(`/api/studio-usage/${item.id}`)
+      .then(setUses)
+      .catch((e) => setError(e.message));
+  }, [item.id]);
+  return (
+    <section aria-label="Saved films">
+      <h2>Saved films</h2>
+      {error && <p role="alert">{error}</p>}
+      {uses?.length === 0 && <p>No current selections.</p>}
+      {uses?.map((u) => {
+        const voice = "voice" in item ? item.voice?.revisionId : undefined;
+        const changed = u.revisionId !== item.revisionId || u.voice !== voice;
+        return (
+          <p key={u.projectId + u.selectionId}>
+            <a href={`/?project=${u.projectId}`}>{u.name}</a> · Details{" "}
+            {u.revisionId.slice(0, 8)} ·{" "}
+            {kind === "Character" ? "Portraits" : "Views"}{" "}
+            {u.images?.slice(0, 8) ?? "none"}
+            {kind === "Character" &&
+              ` · Voice ${u.voice?.slice(0, 8) ?? "none"}`}{" "}
+            · {changed ? "Update available" : "Current"}
+          </p>
+        );
+      })}
+    </section>
+  );
+}
+
+export function EntryForm<T extends Entry>({
+  kind,
+  item,
+  children,
+  onSave,
+  onCancel,
+  onRetire,
+}: EditorActions<T> & { children: ReactNode } & (
+    | { kind: "Character"; item?: Character }
+    | { kind: "Setting"; item?: Setting }
+  )) {
+  const endpoint = `/api/${kind.toLowerCase()}s`;
+  const [error, setError] = useState("");
+  const [voice, setVoice] = useState<VoiceDraft>();
+  const [images, setImages] = useState(item?.images);
+  const [loadingImage, setLoadingImage] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (busy || loadingImage) return;
+        setBusy(true);
+        try {
+          onSave(
+            await api<T>(endpoint, {
+              images,
+              id: item?.id,
+              revisionId: item?.revisionId,
+              ...Object.fromEntries(new FormData(e.currentTarget)),
+              voiceChange: await voiceChange(voice),
+            }),
+          );
+        } catch (error) {
+          setError(String(error));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <h1>
+        {item ? "Edit" : "New"} {kind}
+      </h1>
+      <label>
+        {kind} name
+        <input required maxLength={200} name="name" defaultValue={item?.name} />
+      </label>
+      {children}
+      <label>
+        Notes
+        <textarea name="notes" maxLength={4000} defaultValue={item?.notes} />
+      </label>
+      <ImageEditor
+        kind={kind === "Setting" ? "view" : "portrait"}
+        images={images}
+        onChange={setImages}
+        onBusyChange={setLoadingImage}
+      />
+      {kind === "Character" && (
+        <CharacterVoice
+          character={item}
+          draft={voice}
+          onChange={(next) => {
+            setVoice(next);
+            setError("");
+          }}
+          disabled={busy}
+        />
+      )}
+      {item && onRetire && <EntryUsage item={item} kind={kind} />}
+      <div className="studio-actions">
+        <button type="submit" disabled={busy || loadingImage}>
+          Save {kind}
+        </button>
+        <button
+          type="button"
+          disabled={busy || loadingImage}
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+        {item && onRetire && (
+          <button
+            type="button"
+            disabled={busy || loadingImage}
+            onClick={async () => {
+              if (
+                !window.confirm(
+                  `Retire “${item.name}” from new selections? Existing films keep their selections and history.`,
+                )
+              )
+                return;
+              setBusy(true);
+              try {
+                await api(`${endpoint}/${item.id}/retire`, {
+                  revisionId: item.revisionId,
+                });
+                onRetire(item.id);
+              } catch (error) {
+                setError(String(error));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Retire {kind}
+          </button>
+        )}
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}

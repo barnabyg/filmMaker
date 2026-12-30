@@ -223,7 +223,11 @@ export function InputInspector({
               references:
                 e.target.value === "inherit"
                   ? undefined
-                  : [...inheritedSettings.references],
+                  : [
+                      ...inheritedSettings.references.filter(
+                        (r) => r.role !== "Character",
+                      ),
+                    ],
             })
           }
         >
@@ -233,44 +237,39 @@ export function InputInspector({
       </CheckField>
       {settings.references !== undefined && (
         <>
-          {([...inputRoles, "Character 2"] as const).map((label) => {
-            if (
-              label === "Character 2" &&
-              !references.some((r) => r.role === "Character")
-            )
-              return null;
-            const role = label === "Character 2" ? "Character" : label;
-            const slot = references.filter((r) => r.role === role)[
-              label === "Character 2" ? 1 : 0
-            ];
-            return (
-              <CheckField
-                key={label}
-                field={`reference-${label.replace(" ", "-")}`}
-                label={`${label} input`}
-              >
-                <select
-                  disabled={protectedReferences}
-                  value={slot?.imageId ?? ""}
-                  onChange={(e) => {
-                    const next = references.filter((r) => r !== slot);
-                    const item: Binding = { role, imageId: e.target.value };
-                    const i = references.indexOf(slot);
-                    if (item.imageId)
-                      next.splice(i < 0 ? next.length : i, 0, item);
-                    change({ references: next });
-                  }}
+          {inputRoles
+            .filter((role) => role !== "Character")
+            .map((role) => {
+              const label = role;
+              const slot = references.find((r) => r.role === role);
+              return (
+                <CheckField
+                  key={label}
+                  field={`reference-${label.replace(" ", "-")}`}
+                  label={`${label} input`}
                 >
-                  <option value="">None</option>
-                  {images.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {names(i.id)}
-                    </option>
-                  ))}
-                </select>
-              </CheckField>
-            );
-          })}
+                  <select
+                    disabled={protectedReferences}
+                    value={slot?.imageId ?? ""}
+                    onChange={(e) => {
+                      const next = references.filter((r) => r !== slot);
+                      const item: Binding = { role, imageId: e.target.value };
+                      const i = slot ? references.indexOf(slot) : -1;
+                      if (item.imageId)
+                        next.splice(i < 0 ? next.length : i, 0, item);
+                      change({ references: next });
+                    }}
+                  >
+                    <option value="">None</option>
+                    {images.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {names(i.id)}
+                      </option>
+                    ))}
+                  </select>
+                </CheckField>
+              );
+            })}
           {references.length >= 2 && (
             <button
               type="button"

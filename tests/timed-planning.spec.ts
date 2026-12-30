@@ -362,7 +362,7 @@ test("fit a 40 s film across H3 groups and repair an action present only in the 
     page.getByRole("button", { name, exact: true });
   await button("Storyboard").click();
   await page.getByLabel("Project workflow").selectOption("h3-ref2va@1");
-  await button("Open library").click();
+  await button("Manage images").click();
   await page.getByLabel("Import reference").setInputFiles({
     name: "rider.png",
     mimeType: "image/png",
@@ -372,7 +372,7 @@ test("fit a 40 s film across H3 groups and repair an action present only in the 
     ),
   });
   await expect(button("rider.png")).toBeVisible();
-  await button("Close library").click();
+  await button("Close images").click();
   await button("Render").click();
   const rate = page.getByLabel("Film frame rate");
   if (!(await rate.isVisible()))

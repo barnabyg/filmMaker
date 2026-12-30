@@ -20,7 +20,7 @@ test("remove an accidental image from the library and planning across reloads", 
       .setInputFiles(["examples/cast/alice.png", "examples/cast/bob.png"]);
     await button("bob.png").click();
     await page.getByLabel("Reference name").fill("Wrong image");
-    await button("Close library").click();
+    await button("Close images").click();
     await button("Save storyboard").click();
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 1",
@@ -28,13 +28,13 @@ test("remove an accidental image from the library and planning across reloads", 
     await button("Choose images").click();
     await button("Wrong image").click();
     page.once("dialog", (d) => d.dismiss());
-    await button("Remove image from library").click();
+    await button("Remove film image").click();
     await expect(button("Wrong image")).toBeVisible();
     page.once("dialog", (d) => d.accept());
-    await button("Remove image from library").click();
+    await button("Remove film image").click();
     await expect(button("Wrong image")).toHaveCount(0);
     await expect(button("alice.png")).toHaveAttribute("aria-pressed", "true");
-    await button("Close library").click();
+    await button("Close images").click();
     await button("Save storyboard").click();
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 2",
@@ -68,6 +68,12 @@ test("retry only the missing setting after the second still fails", async ({
       page.getByRole("button", { name, exact: true });
     await button("Create project").click();
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+    await button("Cast").click();
+    await button("New Character").click();
+    await page.getByLabel("Character name").fill("Character   reference.png");
+    await button("Save Character").click();
+    await expect(button("Edit Character   reference.png")).toBeVisible();
+    await button("Close Cast").click();
     await button("Plan from a brief").click();
     await page.getByLabel("Scenario").fill("A rider arrives at the station.");
     await button("Create missing references").click();
@@ -106,6 +112,8 @@ test("retry only the missing setting after the second still fails", async ({
     await expect(page.getByText("References ready for MiniMax H3")).toBeVisible(
       { timeout: 30000 },
     );
+    await button("Cast").click();
+    await expect(button("Edit Character reference.png 2")).toBeVisible();
     expect(generator.submissions).toHaveLength(2);
     for (const graph of generator.submissions)
       expect(graph["107"].inputs).toMatchObject({ width: 640, height: 368 });
@@ -166,12 +174,13 @@ for (const imported of [false, true]) {
       );
       const project = `${studio.url}/api/projects/${new URL(page.url()).searchParams.get("project")}`;
       if (imported) {
-        await button("Open library").click();
+        await button("Manage images").click();
         await page
           .getByLabel("Import reference")
           .setInputFiles("examples/cyclist/signal-box.jpg");
         await expect(button("signal-box.jpg")).toBeVisible();
-        await button("Close library").click();
+        await page.getByLabel("Reference category").selectOption("Prop");
+        await button("Close images").click();
       }
       await button("Plan from a brief").click();
       await page
@@ -196,7 +205,9 @@ for (const imported of [false, true]) {
         await quality.selectOption("high");
       }
       if (imported) {
-        await page.getByLabel(/Use signal-box.jpg as/).selectOption("Setting");
+        await expect(
+          page.getByText("Using signal-box.jpg as Setting."),
+        ).toBeVisible();
         await expect(page.getByLabel("Setting image prompt")).toHaveCount(0);
       }
       const prompt = page.getByLabel("Character image prompt");
@@ -322,16 +333,16 @@ for (const imported of [false, true]) {
       expect(board.library[images[imported ? 1 : 0].id].details).toBe(
         "A rider in a yellow raincoat",
       );
+      expect(board.cast).toMatchObject([
+        { defaultPortraitId: images[imported ? 1 : 0].id },
+      ]);
       expect(board.defaults.references).toEqual([
-        { role: "Character", imageId: images[imported ? 1 : 0].id },
         { role: "Setting", imageId: images[imported ? 0 : 1].id },
       ]);
       await page.reload();
-      await button("References").click();
-      await expect(button("Character reference.png")).toBeVisible();
-      await expect(
-        button(imported ? "signal-box.jpg" : "Setting reference.png"),
-      ).toBeVisible();
+      await button("Film images").click();
+      await expect(button("Character reference.png")).toHaveCount(0);
+      await expect(button("Setting reference.png")).toHaveCount(0);
     } finally {
       planner.close();
       generator.release();

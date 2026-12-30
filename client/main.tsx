@@ -1,3 +1,5 @@
+import { Settings } from "./Settings.tsx";
+import { Characters } from "./Characters.tsx";
 import { ConfigurationPage } from "./ConfigurationPage.tsx";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
@@ -51,7 +53,7 @@ function App() {
   const project = projects.find(
     (p) => p.id === new URLSearchParams(location.search).get("project"),
   );
-  const inProject = project && location.pathname !== "/configuration";
+  const inProject = project && location.pathname === "/";
   const takeState = useProjectTakes(project?.id, setError);
   const { header, back, jobStatus, ...navigation } = useStages(project?.resume);
   const [operation, setOperation] = useState("");
@@ -69,6 +71,12 @@ function App() {
           </h1>
         )}
         {inProject && header}
+        {!inProject && (
+          <>
+            <a href="/characters">Characters</a>
+            <a href="/settings">Settings</a>
+          </>
+        )}
         <a className="settings-link" href="/configuration">
           Configuration
         </a>
@@ -76,6 +84,10 @@ function App() {
       <main className={inProject ? "project-studio" : undefined}>
         {location.pathname === "/configuration" ? (
           <ConfigurationPage />
+        ) : location.pathname === "/characters" ? (
+          <Characters />
+        ) : location.pathname === "/settings" ? (
+          <Settings />
         ) : project ? (
           <Storyboard
             navigation={navigation}
@@ -85,7 +97,7 @@ function App() {
             takes={takeState.takes}
             assets={assets}
           >
-            {(assets, projectWorkflow) => (
+            {(assets, cast, projectWorkflow) => (
               <section
                 hidden={navigation.stage !== "Standalone test render"}
                 className="take-workbench"
@@ -95,6 +107,7 @@ function App() {
                   Try a prompt and save the result as a separate project take.
                 </p>
                 <ShotStudio
+                  cast={cast}
                   projectWorkflow={projectWorkflow}
                   project={project}
                   assets={assets}

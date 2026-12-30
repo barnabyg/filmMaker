@@ -213,12 +213,12 @@ test("a low-resolution pin blocks promotion and a replacement full-size pin keep
   await button("Create").click();
   const permission = page.getByLabel("Allow automatic image generation");
   await expect(permission).toBeChecked();
-  await button("References").click();
+  await button("Film images").click();
   await page
     .getByLabel("Import reference")
     .setInputFiles("examples/cyclist/approach.jpg");
   await expect(page.getByLabel("Reference name")).toHaveValue("approach.jpg");
-  await button("Close library").click();
+  await button("Close images").click();
   await expect(permission).not.toBeChecked();
   expect(submissions).toHaveLength(8);
 });

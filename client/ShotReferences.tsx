@@ -1,3 +1,4 @@
+import { shotSetting, shotViewId } from "../shared/film-settings.ts";
 import { voiceLabel, voiceIssue } from "../shared/voice-reference.ts";
 import { h3Profile, pictureLabel } from "../shared/h3.ts";
 import { openingProfile } from "../shared/opening.ts";
@@ -9,10 +10,17 @@ type Role = Binding["role"];
 export function assignmentTitle(role: Role, index: number) {
   return `Choose ${role.toLowerCase()} for shot ${index + 1}`;
 }
-export function assignmentRoles(profile: string, shot: Shot): readonly Role[] {
+export function assignmentRoles(
+  profile: string,
+  shot: Shot,
+  board: Storyboard,
+): readonly Role[] {
   if (shot.continuation) return [];
   if (profile === openingProfile.id) return ["Opening image"];
-  return profile === h3Profile.id ? h3Profile.roles : [];
+  return profile === h3Profile.id &&
+    !shotViewId(shotSetting(board.filmSettings, shot), shot)
+    ? ["Setting"]
+    : [];
 }
 
 export function ShotReferences({
@@ -53,7 +61,7 @@ export function ShotReferences({
         ? `Opening image · ${name(opening.imageId) ?? "Missing image"}`
         : "Opening image from prompt or library"
       : "Text only";
-  const roles = assignmentRoles(profile, shot);
+  const roles = assignmentRoles(profile, shot, board);
   const order = [
     ...references.map((r) => r.role),
     ...roles.filter((role) => !references.some((r) => r.role === role)),
@@ -72,7 +80,7 @@ export function ShotReferences({
             : profile === h3Profile.id
               ? proposed
                 ? "H3 uses images as visual guides. Check that each visible person has the right portrait and that the setting matches the shot."
-                : "H3 needs an image. Use up to two portraits and one setting."
+                : "H3 needs an image. Choose up to two portraits in Visible cast and one setting."
               : "Wan text starts from the prompt alone. Change workflow in Advanced shot inputs to use an image."}
       </small>
       {castError && <small role="alert">{castError}</small>}
@@ -126,20 +134,34 @@ export function ShotReferences({
         const label = id
           ? `${role} · ${name(id) || "Reference unavailable"}`
           : `Choose ${role.toLowerCase()}`;
-        if (
-          role === "Character" &&
-          (shot.cast?.length || slot !== order.indexOf(role))
-        )
+        if (role === "Character")
           return id ? (
             <span key={id} className="shot-reference">
-              <img src={`${endpoint}/${id}`} alt={label} />
-              <small>
-                {shot.cast?.length
-                  ? "Change portrait in Visible cast"
-                  : `${pictureLabel(slot)} · ${name(id)} · Change Character 2 in Advanced shot inputs`}
-              </small>
+              <img
+                src={`${endpoint}/${id}`}
+                alt={proposed ? name(id) : label}
+              />
+              <span>
+                {proposed && `${slot + 1} · `}
+                {label}
+              </span>
+              <small>Change portrait in Visible cast</small>
             </span>
           ) : null;
+        if (role === "Setting" && !roles.includes(role) && shot.settingId && id)
+          return (
+            <span key={id} className="shot-reference">
+              <img
+                src={`${endpoint}/${id}`}
+                alt={proposed ? name(id) : label}
+              />
+              <span>
+                {proposed && `${slot + 1} · `}
+                {label}
+              </span>
+              <small>{pictureLabel(slot)}</small>
+            </span>
+          );
         if (!roles.includes(role))
           return (
             <span key={role}>

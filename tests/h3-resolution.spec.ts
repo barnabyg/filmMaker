@@ -92,12 +92,22 @@ test("H3 film saves the target and submits aligned custom dimensions", async ({
     const saved = await page.request.post(url, {
       data: {
         ...board,
+        cast: [
+          {
+            name: "Rider",
+            id: "rider",
+            appearance: "",
+            costume: "",
+            portraitIds: [image.id],
+            defaultPortraitId: image.id,
+          },
+        ],
         shots: [
           {
             ...blankShot(),
             duration: 4,
             prompt: "<Picture 1> waves.",
-            inputs: { references: [{ role: "Character", imageId: image.id }] },
+            cast: [{ memberId: "rider" }],
           },
         ],
       },

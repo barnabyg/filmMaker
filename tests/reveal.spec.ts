@@ -393,15 +393,15 @@ test("a conflicting imported setting blocks the proposal without replacing the f
 }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Open library").click();
+  await button("Manage images").click();
   await page
     .getByLabel("Import reference")
     .setInputFiles("examples/cyclist/signal-box.jpg");
   await expect(page.getByLabel("Reference name")).toHaveValue("signal-box.jpg");
   await page.getByLabel("Reference name").fill(box.subject);
-  await page.getByLabel("Reference category").selectOption("Location");
+  await page.getByLabel("Reference category").selectOption("Prop");
   await page.getByLabel("Persistent details").fill(box.details);
-  await button("Close library").click();
+  await button("Close images").click();
   await begin(page, studio);
   studio.inspect = (q) => (q.includes("pocket watch") ? visible : lid);
   await propose(page);

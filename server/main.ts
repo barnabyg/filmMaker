@@ -1,3 +1,19 @@
+import { promoteCandidate } from "./promote.ts";
+import { resolveCast } from "../shared/cast.ts";
+import { importLibrary } from "./studio-import.ts";
+import { exportLibrary } from "./studio-export.ts";
+import { selectCharacter } from "./character-pin.ts";
+import { pinSetting } from "./film-settings.ts";
+import { voiceHistory } from "./studio-voices.ts";
+import { studioMedia } from "./studio-media.ts";
+import {
+  characters,
+  retireEntry,
+  studioUsage,
+  saveCharacter,
+  settings,
+  saveSetting,
+} from "./studio-library.ts";
 import { nativePresets, nativeSize } from "../shared/native.ts";
 import { awaitingDecision } from "../shared/film.ts";
 import { connectOnSave } from "./connect-comfyui.ts";
@@ -56,7 +72,11 @@ import {
   draftReferencePrompts,
   checkProposal,
 } from "./planner.ts";
-import { createReferences, resumeGuidedReference } from "./references.ts";
+import {
+  generateStudioImage,
+  createReferences,
+  resumeGuidedReference,
+} from "./references.ts";
 import { koboldConfiguration } from "./kobold.ts";
 import { subscribeActivity } from "./activity.ts";
 import { plannerConfiguration } from "./planner-provider.ts";
@@ -92,10 +112,10 @@ async function body(
 async function serveMedia(
   req: IncomingMessage,
   res: ServerResponse,
-  file: string,
+  file: string | Uint8Array,
   mime = "video/mp4",
 ) {
-  const { size } = await stat(file);
+  const size = typeof file === "string" ? (await stat(file)).size : file.length;
   let start = 0,
     end = size - 1;
   const range = req.headers.range;
@@ -115,10 +135,15 @@ async function serveMedia(
   }
   res.writeHead(range ? 206 : 200, {
     "content-type": mime,
+    "x-content-type-options": "nosniff",
     "accept-ranges": "bytes",
     "content-length": end - start + 1,
     ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
   });
+  if (typeof file !== "string") {
+    res.end(file.subarray(start, end + 1));
+    return;
+  }
   await pipeline(createReadStream(file, { start, end }), res);
 }
 const writes = new Map<string, number>();
@@ -137,7 +162,9 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   }
   const images = imagesRoute.exec(url.pathname);
   const allowedType =
-    images || voicesRoute.test(url.pathname)
+    images ||
+    voicesRoute.test(url.pathname) ||
+    url.pathname === "/api/studio-import"
       ? "application/octet-stream"
       : "application/json";
   if (
@@ -154,6 +181,41 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       403,
     );
     return;
+  }
+  if (req.method === "POST" && url.pathname === "/api/studio-import")
+    return json(res, await importLibrary(req));
+  if (req.method === "POST" && url.pathname === "/api/studio-export")
+    return exportLibrary(res, await body(req, 1024 * 1024));
+  if (req.method === "POST" && url.pathname === "/api/studio-images/generate")
+    return json(res, await generateStudioImage(await body(req)));
+  const media = /^\/api\/studio-media\/([a-f0-9]{64})$/.exec(url.pathname);
+  if (req.method === "GET" && media) {
+    const { mediaType, bytes } = studioMedia(media[1]);
+    return serveMedia(req, res, bytes, mediaType);
+  }
+  const voices = /^\/api\/characters\/([\w-]+)\/voices$/.exec(url.pathname);
+  if (req.method === "GET" && voices) return json(res, voiceHistory(voices[1]));
+  const usage = /^\/api\/studio-usage\/([\w-]+)$/.exec(url.pathname);
+  if (usage && req.method === "GET") return json(res, studioUsage(usage[1]));
+  const retireLibraryEntry =
+    /^\/api\/(character|setting)s\/([\w-]+)\/retire$/.exec(url.pathname);
+  if (retireLibraryEntry && req.method === "POST") {
+    retireEntry(
+      retireLibraryEntry[1],
+      retireLibraryEntry[2],
+      (await body(req)).revisionId,
+    );
+    return json(res, { retired: true });
+  }
+  if (url.pathname === "/api/settings") {
+    if (req.method === "GET") return json(res, settings());
+    if (req.method === "POST")
+      return json(res, await saveSetting(await body(req, 64 * 1024 * 1024)));
+  }
+  if (url.pathname === "/api/characters") {
+    if (req.method === "GET") return json(res, characters());
+    if (req.method === "POST")
+      return json(res, await saveCharacter(await body(req, 64 * 1024 * 1024)));
   }
   if (
     url.pathname === "/api/configuration" ||
@@ -232,6 +294,21 @@ async function projectRoute(
   url: URL,
   images: RegExpExecArray | null,
 ) {
+  const promotion = /^\/api\/projects\/([\w-]+)\/promote$/.exec(url.pathname);
+  if (promotion && req.method === "POST")
+    return json(res, await promoteCandidate(promotion[1], await body(req)));
+  const cast = /^\/api\/projects\/([\w-]+)\/cast$/.exec(url.pathname);
+  if (cast && req.method === "POST") {
+    if (!projects().some((p) => p.id === cast[1]))
+      return json(res, { error: "Project not found" }, 404);
+    return json(res, await selectCharacter(cast[1], await body(req)), 201);
+  }
+  const selection = /^\/api\/projects\/([\w-]+)\/settings$/.exec(url.pathname);
+  if (selection && req.method === "POST") {
+    if (!projects().some((p) => p.id === selection[1]))
+      return json(res, { error: "Project not found" }, 404);
+    return json(res, await pinSetting(selection[1], await body(req)), 201);
+  }
   const voices = voicesRoute.exec(url.pathname);
   if (voices) {
     const [, projectId, id] = voices;
@@ -411,6 +488,37 @@ async function projectRoute(
         throw new InputError(
           "H3 accepts up to two Character pictures and one Setting. Remove the opening frame or LoRA.",
         );
+      const people =
+        assigned?.flatMap(({ role }, i) =>
+          role === "Character"
+            ? [
+                {
+                  memberId: Array.isArray(references)
+                    ? references[i]?.memberId
+                    : undefined,
+                },
+              ]
+            : [],
+        ) ?? [];
+      const resolved =
+        assigned &&
+        resolveCast(
+          readStoryboard(project.id).cast ?? [],
+          { cast: people },
+          workflow.id,
+          assigned.map(({ role, image }) => ({ role, imageId: image.id })),
+        );
+      if (resolved?.castError) throw new InputError(resolved.castError);
+      if (
+        resolved?.cast?.some(
+          (person, i) =>
+            assigned?.filter((r) => r.role === "Character")[i]?.image.id !==
+            person.portraitId,
+        )
+      )
+        throw new InputError(
+          "Choose the matching Cast portrait for each person.",
+        );
       const openingImage =
         workflow.id === openingProfile.id
           ? projectImages(project.id).find((a) => a.id === openingImageId)
@@ -448,6 +556,7 @@ async function projectRoute(
         openingImage,
         loras,
         references: assigned,
+        cast: resolved?.cast,
       });
       await checkTake(take, await inventory());
       storeTake(take);
@@ -614,6 +723,8 @@ async function projectRoute(
     return;
   }
   const staticFiles: Record<string, [string, string]> = {
+    "/settings": ["client/index.html", "text/html"],
+    "/characters": ["client/index.html", "text/html"],
     "/configuration": ["client/index.html", "text/html"],
     "/": ["client/index.html", "text/html"],
     "/app.js": ["dist/app.js", "text/javascript"],

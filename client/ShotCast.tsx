@@ -1,3 +1,9 @@
+import {
+  preferredView,
+  shotSetting,
+  type FilmSetting,
+} from "../shared/film-settings.ts";
+import { shotMembers } from "../shared/cast.ts";
 import { useId } from "react";
 import type {
   CastMember,
@@ -27,6 +33,7 @@ export function ShotCast({
   update: (changes: Partial<Shot>) => void;
   referenceName: (id: string) => string | undefined;
 }) {
+  members = shotMembers(members, shot);
   const cue = useId();
   const cast = shot.cast ?? [];
   const visible = members.filter((m) =>
@@ -191,6 +198,80 @@ export function ShotCast({
               </small>
             </div>
           ),
+      )}
+    </fieldset>
+  );
+}
+
+export function ShotSetting({
+  settings,
+  shot,
+  update,
+}: {
+  settings?: FilmSetting[];
+  shot: Shot;
+  update: (changes: Partial<Shot>) => void;
+}) {
+  if (!settings?.length) return null;
+  const selected = shotSetting(settings, shot);
+  const views = selected?.setting.views ?? [];
+  return (
+    <fieldset className="shot-fields" disabled={shot.locked}>
+      <label>
+        Shot Setting
+        <select
+          aria-label="Shot Setting"
+          value={shot.settingId ?? ""}
+          onChange={(e) =>
+            update({
+              settingId: e.target.value || undefined,
+              viewId: undefined,
+            })
+          }
+        >
+          <option value="">None</option>
+          {settings.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.setting.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {selected && (
+        <>
+          <small>
+            {[selected.setting.layout, selected.setting.features]
+              .filter(Boolean)
+              .join(" · ")}
+          </small>
+          <label>
+            Shot view
+            <select
+              aria-label="Shot view"
+              value={shot.viewId === null ? "text" : (shot.viewId ?? "")}
+              onChange={(e) =>
+                update({
+                  viewId:
+                    e.target.value === "text"
+                      ? null
+                      : e.target.value || undefined,
+                })
+              }
+            >
+              <option value="">
+                Film preference ·{" "}
+                {views.find((v) => v.id === preferredView(selected))
+                  ?.description ?? "Text only"}
+              </option>
+              <option value="text">Text only</option>
+              {views.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.description}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
       )}
     </fieldset>
   );

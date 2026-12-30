@@ -55,6 +55,20 @@ export async function generate(
         throw Error("Imported image changed.");
       images.set(role, image.id);
     }
+    const portrait = images.get("Character");
+    const captain = {
+      id: "captain",
+      name: "Captain",
+      appearance: "",
+      costume: "",
+      portraitIds: [portrait],
+      defaultPortraitId: portrait,
+    };
+    const storyboard = `${url}/storyboard`;
+    await post(storyboard, {
+      ...(await (await fetchLocal(storyboard)).json()),
+      cast: [captain],
+    });
     for (const shot of planned) {
       const queue = await (await fetchLocal(`${backend}/queue`)).json();
       if (queue.queue_running.length || queue.queue_pending.length)
@@ -76,7 +90,13 @@ export async function generate(
           profile: h3Profile.id,
           seed: shot.seed,
           settings,
-          references: [{ role: shot.role, imageId: images.get(shot.role) }],
+          references: [
+            {
+              role: shot.role,
+              imageId: images.get(shot.role),
+              memberId: shot.role === "Character" ? captain.id : undefined,
+            },
+          ],
         });
         record.id = take.id;
         await writeFile(`${file}-submission.json`, JSON.stringify(record), {

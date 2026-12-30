@@ -11,9 +11,14 @@
 - **Cut** — an ordered selection of takes, source offsets and trims with a common export size and frame rate. A finished cut has a playable MP4.
 - **Observed action interval** — the source frames that show a planned action in a particular take. [Interval repair](docs/action-intervals.md) keeps this evidence separate from the planned timing.
 - **Source offset** — the number of export frames to skip in a take before applying the shot’s trims. Moving this offset moves the visible interval without changing the cut’s duration.
+- **Character** — a person in the [studio library](docs/studio-library.md) with a permanent identity and versioned details. A name is enough to create one.
 - **Cast** — the roster of people in a project, saved with the storyboard.
-- **Cast member** — one person with a stable ID, a name, fixed appearance, default costume, optional voice number, optional Voice reference and zero or more linked portraits. A Character reference is an image in a workflow input role. Assigning that role does not create a person.
-- **Voice reference** — an optional project recording linked to a Cast member. Use a PCM WAV or MP3 up to 30 seconds and 16 MiB. It guides the timbre of linked H3 dialogue, including off-screen speech without a portrait. Replacing it leaves existing takes intact. See the [Cast guide](docs/voice-references.md) for setup and troubleshooting.
+- **Cast member** — a role in one film with a local ID for visible appearances and dialogue. It can pin a Character’s details, portraits and voice and override them for this production. A film-only role can also start in Cast.
+- **Character input** — the H3 picture role derived from a visible Cast member’s resolved portrait. A shot can override the film choice or request text only.
+- **Setting** — a reusable place with layout, distinguishing features and named views. A film selects a revision and can prefer one view. A shot can change the view or use text only. The H3 Setting input can also carry a prop.
+- **Candidate** — a person or place prepared during guided planning. It belongs to the film until the filmmaker selects **Save to library**.
+- **Pinned revision** — a film’s saved choice of details or media. Library changes become available for review without changing earlier shots, takes or cuts automatically.
+- **Voice reference** — a recording attached to a Character or chosen for a Cast member in one film. Use a PCM WAV or MP3 up to 30 seconds and 16 MiB. It guides the timbre of linked H3 dialogue, including off-screen speech without a portrait. Replacing it leaves existing takes intact. See the [Cast guide](docs/voice-references.md) for setup and troubleshooting.
 - **Speaker cue** — a dialogue label such as S2. A speaker may have a cue without a recording.
 - **Audio slot** — one of three H3 voice inputs per shot. Speakers with recordings receive slots in first dialogue order, independently of picture numbers. Repeated lines share a slot. Unassigned speakers consume none.
 - **Reference** — a project asset supplied to a shot in a specific role, such as an opening frame, a character, or a setting.

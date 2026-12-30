@@ -1,0 +1,66 @@
+import { expect, test } from "@playwright/test";
+import { startStudio } from "./studio.ts";
+
+test("a Character needs only a name and survives a studio restart without a film", async ({
+  page,
+}, info) => {
+  const library = info.outputPath("library");
+  let studio = await startStudio(library);
+  try {
+    await page.goto(studio.url);
+    await page.getByRole("link", { name: "Characters" }).click();
+    await page.getByRole("button", { name: "New Character" }).click();
+    await page.getByLabel("Character name").fill("Professor Shaw");
+    await page.getByRole("button", { name: "Save Character" }).click();
+    const shaw = page.getByRole("button", { name: "Professor Shaw" });
+    await expect(shaw).toBeVisible();
+    await studio.stop();
+    studio = await startStudio(library);
+    await page.goto(`${studio.url}/characters`);
+    await expect(shaw).toBeVisible();
+    await shaw.click();
+    const retire = page.getByRole("button", { name: "Retire Character" });
+    await expect(retire).toBeVisible();
+    page.once("dialog", (dialog) => dialog.accept());
+    await retire.click();
+    await expect(page.getByText(/A name is enough/)).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(/A name is enough/)).toBeVisible();
+    await expect(shaw).toHaveCount(0);
+  } finally {
+    await studio.stop();
+  }
+});
+
+test("renaming preserves each Character's details even when names coincide", async ({
+  page,
+}, info) => {
+  const studio = await startStudio(info.outputPath("library"));
+  try {
+    await page.goto(`${studio.url}/characters`);
+    const save = page.getByRole("button", { name: "Save Character" });
+    const name = page.getByLabel("Character name");
+    for (const person of ["Edith", "Shaw"]) {
+      await page.getByRole("button", { name: "New Character" }).click();
+      await name.fill(person);
+      await save.click();
+    }
+    await page.getByRole("button", { name: "Edith" }).click();
+    await expect(name).toBeVisible();
+    await name.fill("Shaw");
+    await page.getByLabel("Fixed appearance").fill("Grey curls");
+    await page.getByLabel("Default costume").fill("Raincoat");
+    await page.getByLabel("Notes").fill("Station master");
+    await save.click();
+    const duplicates = page.getByRole("button", { name: "Shaw" });
+    await expect(duplicates).toHaveCount(2);
+    await page.reload();
+    await duplicates.filter({ hasText: "Grey curls" }).click();
+    await expect(name).toHaveValue("Shaw");
+    await expect(page.getByLabel("Fixed appearance")).toHaveValue("Grey curls");
+    await expect(page.getByLabel("Default costume")).toHaveValue("Raincoat");
+    await expect(page.getByLabel("Notes")).toHaveValue("Station master");
+  } finally {
+    await studio.stop();
+  }
+});

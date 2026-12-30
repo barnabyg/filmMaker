@@ -28,10 +28,10 @@ test("a legacy first cut retains the text workflow default without an image perm
 async function photographs(page: Page) {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Open library").click();
+  await button("Manage images").click();
   for (const [file, card, category] of [
-    ["rider", rider, "Character"],
-    ["approach", station, "Location"],
+    ["rider", rider, "Costume"],
+    ["approach", station, "Prop"],
   ] as const) {
     await page
       .getByLabel("Import reference")
@@ -41,7 +41,13 @@ async function photographs(page: Page) {
     await page.getByLabel("Reference category").selectOption(category);
     await page.getByLabel("Persistent details").fill(card.details);
   }
-  await button("Close library").click();
+  await button("Close images").click();
+  await button("Cast").click();
+  await button("New member").click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Cyclist");
+  await button("Cyclist").click();
+  await button("Add member").click();
+  await button("Close Cast").click();
   await button("Create").click();
   await page
     .getByLabel("Scenario")
@@ -93,8 +99,8 @@ test("first cut respects a deselected setting after restart and generates only t
   expect(setting).not.toEqual(await readFile("examples/cyclist/approach.jpg"));
   await button("Storyboard").click();
   const src = await page
-    .getByRole("button", { name: "Choose setting for shot 1" })
-    .locator("img")
+    .getByRole("img", { name: /Setting · Station/ })
+    .first()
     .getAttribute("src");
   if (!src) throw Error("Missing assigned setting");
   expect(setting).toEqual(

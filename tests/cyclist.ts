@@ -13,17 +13,17 @@ export async function planCyclist(
   await page.getByLabel("Project name").fill("The signal box");
   await page.getByLabel("Full H3 takes").uncheck();
   await page.getByRole("button", { name: "Create project" }).click();
-  await page.getByRole("button", { name: "References", exact: true }).click();
+  await page.getByRole("button", { name: "Film images", exact: true }).click();
   for (const [name, category, details] of [
     [
       "approach.jpg",
-      "Location",
+      "Opening image",
       "Cyclist on the wet approach to the green door at dusk.",
     ],
-    ["rider.jpg", "Character", "Mustard raincoat and white helmet."],
+    ["rider.jpg", "Costume", "Mustard raincoat and white helmet."],
     [
       "signal-box.jpg",
-      "Location",
+      "Prop",
       "Workshop interior, green door and warm desk lamp.",
     ],
   ]) {
@@ -34,7 +34,7 @@ export async function planCyclist(
     await page.getByLabel("Reference category").selectOption(category);
     await page.getByLabel("Persistent details").fill(details);
   }
-  await page.getByRole("button", { name: "Close library" }).click();
+  await page.getByRole("button", { name: "Close images" }).click();
   await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Planning workflow").selectOption("");
   await page.getByLabel("Scenario").fill(scenario);
@@ -84,9 +84,7 @@ export async function planCyclist(
       ).toHaveValue("cut-end");
     }
     if (index === 3) {
-      await expect(
-        page.getByLabel("Character input").locator("option:checked"),
-      ).toHaveText("rider.jpg");
+      await expect(page.getByAltText("Character · rider.jpg")).toBeVisible();
       await expect(
         page.getByLabel("Setting input").locator("option:checked"),
       ).toHaveText(plannedSetting);
