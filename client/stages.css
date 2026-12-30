@@ -371,3 +371,30 @@ header nav small:not(:empty) {
   vertical-align: middle;
   margin-right: 6px;
 }
+
+.film-settings {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.film-settings article {
+  border-top: 1px solid #394448;
+  padding: 12px 0;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.film-settings dialog {
+  width: min(44rem, 90vw);
+  max-height: 85vh;
+  color: inherit;
+  background: #1d2427;
+  border: 1px solid #52616b;
+  border-radius: 8px;
+}
+.film-settings dialog::backdrop {
+  background: #05090bc0;
+}
+.film-settings form {
+  display: grid;
+  gap: 12px;
+}

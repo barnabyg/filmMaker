@@ -1,4 +1,5 @@
 import { characterPin } from "./character-pin.ts";
+import { parseFilmSettings } from "./film-settings.ts";
 import { voiceInputs } from "../shared/voice-reference.ts";
 import { projectVoice } from "./voices.ts";
 import { existsSync } from "node:fs";
@@ -247,6 +248,10 @@ export function parseShot(value: unknown): Shot {
     ...input,
     ...fields,
     cast: parseCastLinks(s.cast, s.locked),
+    settingId:
+      s.settingId === undefined
+        ? undefined
+        : textField(s.settingId, "Setting ID", 80),
     settingIndex:
       s.settingIndex === 0 || s.settingIndex === 1 || s.settingIndex === 2
         ? s.settingIndex
@@ -465,6 +470,7 @@ export function parseBoard(
         }) ?? {}
       );
     }),
+    filmSettings: parseFilmSettings(projectId, data.filmSettings),
     planningImageIds: parseImageIds(data.planningImageIds),
     removedImageIds: parseImageIds(data.removedImageIds),
     allowImageGeneration: data.allowImageGeneration,
@@ -472,6 +478,15 @@ export function parseBoard(
     cast,
     shots,
   };
+  for (const [index, shot] of shots.entries()) {
+    if (
+      shot.settingId !== undefined &&
+      !board.filmSettings?.some((s) => s.id === shot.settingId)
+    )
+      throw new StoryboardError(
+        `Shot ${index + 1}: choose a Setting from this film or unlink it first.`,
+      );
+  }
   if (board.removedImageIds?.length) {
     const assigned = imageAssignments(board);
     const planning = new Set(board.planningImageIds);
@@ -514,6 +529,16 @@ export function saveStoryboard(
     throw new StoryboardConflict(
       "The storyboard changed. Reload to view the latest saved revision.",
     );
+  const assignments = imageAssignments({ ...board, filmSettings: undefined });
+  for (const { id, setting } of current.filmSettings ?? []) {
+    if (
+      !board.filmSettings?.some((s) => s.id === id) &&
+      setting.views.some((view) => assignments.has(view.id))
+    )
+      throw new StoryboardError(
+        `Unlink views of ${setting.name} before removing this Setting.`,
+      );
+  }
   for (const [index, previous] of current.shots.entries()) {
     if (!previous.locked) continue;
     const next = board.shots.find((s) => s.id === previous.id);

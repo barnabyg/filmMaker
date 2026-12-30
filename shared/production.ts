@@ -63,17 +63,27 @@ export function imageAssignments(board: Storyboard) {
     for (const id of member.portraitIds)
       assignments.set(id, `Cast (${member.name})`);
   }
+  for (const { setting } of board.filmSettings ?? []) {
+    for (const view of setting.views)
+      assignments.set(view.id, `Setting (${setting.name})`);
+  }
   return assignments;
 }
 
 // Keep the source assets available to historical takes and film revisions.
 export function libraryImages(
-  board: Pick<Storyboard, "removedImageIds">,
+  board: Pick<Storyboard, "removedImageIds" | "filmSettings">,
   images: ImageAsset[],
 ) {
-  if (!board.removedImageIds?.length) return images;
   const removed = new Set(board.removedImageIds);
-  return images.filter((image) => !removed.has(image.id));
+  const selectedViews = new Set(
+    board.filmSettings?.flatMap((item) => item.setting.views.map((v) => v.id)),
+  );
+  return images.filter(
+    (image) =>
+      !removed.has(image.id) &&
+      (image.origin !== "setting" || selectedViews.has(image.id)),
+  );
 }
 
 // Projects saved before planning selection made the entire library available.

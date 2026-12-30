@@ -36,6 +36,7 @@ import { OpeningTransition } from "./OpeningTransition.tsx";
 import { openingProfile, type ImageAsset } from "../shared/opening.ts";
 import { useLibraryImport } from "./LibraryImport.tsx";
 import { ShotReferences, assignmentTitle } from "./ShotReferences.tsx";
+import { FilmSettings } from "./FilmSettings.tsx";
 import { CastEditor } from "./CastEditor.tsx";
 import { ShotCast } from "./ShotCast.tsx";
 import { ReferenceLibrary } from "./ReferenceLibrary.tsx";
@@ -1023,6 +1024,14 @@ export function Storyboard({
         <div hidden={stage !== "Brief"} className="planning-stage">
           <fieldset disabled={briefDisabled}>
             <FilmBrief
+              settings={
+                <FilmSettings
+                  board={board}
+                  edit={edit}
+                  projectId={projectId}
+                  assets={assets}
+                />
+              }
               planFromText={planFromText}
               generateImages={automaticImages(board, assets.images)}
               imagesReady={assets.ready}
