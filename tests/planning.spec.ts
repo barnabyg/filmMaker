@@ -460,10 +460,7 @@ test("switch planners across restarts without sharing credentials or falling bac
   page,
 }, info) => {
   const requests: { url?: string; auth?: string; model?: string }[] = [];
-  let release = () => {};
-  const planned = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const replies: ((content: string, finish?: "length" | "stop") => void)[] = [];
   let promptTokens = 6000;
   let replyLimit = 0;
   let truncated = false;
@@ -493,27 +490,10 @@ test("switch planners across restarts without sharing credentials or falling bac
       res.write(
         `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason }] })}\n\n`,
       );
+      if (finish_reason) res.end("data: [DONE]\n\n");
     }
-    if (truncated) {
-      send("{", "length");
-      return res.end("data: [DONE]\n\n");
-    }
-    const content = JSON.stringify({
-      shots: [
-        {
-          ...shots[0],
-          profile: "wan-text@1",
-          continuity: null,
-          dialogue: "",
-          inputs: { references: [] },
-          continuation: null,
-        },
-      ],
-    });
-    send("<think></think>\n```json\n");
-    await planned;
-    send(`${content}\n\`\`\``, "stop");
-    res.end("data: [DONE]\n\n");
+    if (truncated) return send("{", "length");
+    replies.push(send);
   });
   local.listen(0, "127.0.0.1");
   await once(local, "listening");
@@ -565,12 +545,14 @@ test("switch planners across restarts without sharing credentials or falling bac
     await expect(header).toContainText("Qwen4-35B");
     const progress = page.locator("#shots-description");
     await expect(progress).toContainText("Drafting shots");
-    await expect(progress).toContainText("24 characters received");
+    await expect.poll(() => replies.length).toBe(1);
+    replies[0]("<think></think>\n```json\n");
+    await expect(progress).toContainText(/\b24 characters received/);
+    // The quiet interval also puts the next delta beyond the 500 ms throttle.
     await expect(progress).toContainText("No update for", { timeout: 20000 });
-    release();
-    await expect(
-      page.getByRole("region", { name: "Proposed changes" }),
-    ).toContainText("Pedal past the gate");
+    replies[0]('{"shots":[');
+    await expect(progress).toContainText(/\b34 characters received/);
+    await expect(progress).not.toContainText("No update for");
     expect(
       requests
         .filter((r) => r.url !== "/v1/models")
@@ -586,6 +568,28 @@ test("switch planners across restarts without sharing credentials or falling bac
     expect(requests.find((r) => r.url === "/v1/chat/completions")?.model).toBe(
       "koboldcpp/Qwen4-35B",
     );
+    replies[0]("", "length");
+    await expect.poll(() => replies.length).toBe(2);
+    await expect(progress).toContainText("Retrying with shorter descriptions");
+    await expect(progress).not.toContainText("characters received");
+    replies[1]("<think></think>\n");
+    await expect(progress).toContainText(/\b16 characters received/);
+    const content = JSON.stringify({
+      shots: [
+        {
+          ...shots[0],
+          profile: "wan-text@1",
+          continuity: null,
+          dialogue: "",
+          inputs: { references: [] },
+          continuation: null,
+        },
+      ],
+    });
+    replies[1](`\`\`\`json\n${content}\n\`\`\``, "stop");
+    await expect(
+      page.getByRole("region", { name: "Proposed changes" }),
+    ).toContainText("Pedal past the gate");
     await page.request.post(`${studio.url}/api/configuration/planner`, {
       data: { provider: "openai" },
     });
@@ -606,7 +610,7 @@ test("switch planners across restarts without sharing credentials or falling bac
     await expect(page.getByText(/8192-token context/)).toBeVisible();
     expect(
       requests.filter((r) => r.url === "/v1/chat/completions"),
-    ).toHaveLength(3);
+    ).toHaveLength(4);
     local.close();
     await once(local, "close");
     await plan.click();
@@ -625,7 +629,6 @@ test("switch planners across restarts without sharing credentials or falling bac
     await plan.click();
     await expect(page.getByText(/Set OPENAI_API_KEY/)).toBeVisible();
   } finally {
-    release();
     local.close();
     await studio.stop();
   }
