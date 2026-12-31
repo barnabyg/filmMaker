@@ -147,7 +147,12 @@ try {
         try { Start-Process $studioUrl -ErrorAction Stop }
         catch { Write-Host "Open $studioUrl in your browser." }
     }
-    $null = Read-Host 'Press Enter here to stop filmMaker and the services this launcher started'
+    if ([Console]::IsInputRedirected) {
+        # A headless launcher receives Enter through its stdin pipe.
+        $null = [Console]::ReadLine()
+    } else {
+        $null = Read-Host 'Press Enter here to stop filmMaker and the services this launcher started'
+    }
 } finally {
     foreach ($child in $studio, $ownedGenerator, $vision) {
         if ($child) {
