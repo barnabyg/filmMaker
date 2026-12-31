@@ -57,7 +57,7 @@ For a matching person identity in **Continuity facts**, keep the fixed appearanc
 The Windows launcher needs all five commands below on your Windows `Path`, even if you only want to open **Configuration**.
 
 - [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows) provides `pwsh.exe`. Windows PowerShell 5.1 alone won't work.
-- [Node.js](https://nodejs.org/en/download) provides `node` and `npm.cmd`. Use Node.js 24.24.0 or later. If your version is older, the launcher asks npm for Node.js 24.24.0 without replacing your system installation.
+- [Node.js](https://nodejs.org/en/download) provides `node` and `npm.cmd`. Direct installation, startup and verification require Node.js 24.24.0 or later. CI tests this minimum. If your installed version is older, the Windows launcher uses npm to retrieve Node.js 24.24.0 from its cache or download it for the launcher session. Your system installation stays unchanged.
 - [FFmpeg for Windows](https://ffmpeg.org/download.html#build-windows) must include both `ffmpeg.exe` and `ffprobe.exe`. Choose a build with the `libx264` and `aac` encoders for film export.
 
 Open PowerShell 7 and check what Windows can already find.
@@ -505,7 +505,7 @@ To check assembly recovery, trim a shot in a completed film, select **Apply trim
 
 ## Verification
 
-From the repository root, install dependencies and Playwright Chromium, then run the canonical checks. FFmpeg and FFprobe must be on PATH. On Windows, the launcher tests also use PowerShell 7 and Python 3 (`pwsh.exe` and `python` on PATH) to run a temporary generator on an isolated port.
+From the repository root, check that `node --version` reports 24.24.0 or later. The launcher's runtime fallback does not apply to these commands. Install dependencies and Playwright Chromium, then run the canonical checks. FFmpeg and FFprobe must be on PATH. On Windows, the launcher tests also use PowerShell 7 and Python 3 (`pwsh.exe` and `python` on PATH) to run a temporary generator on an isolated port.
 
 ```powershell
 npm.cmd ci && npx.cmd playwright install chromium && npm.cmd run verify

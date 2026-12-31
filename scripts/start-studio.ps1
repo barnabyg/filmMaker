@@ -26,11 +26,16 @@ foreach ($tool in 'node', 'npm.cmd', 'ffmpeg', 'ffprobe') {
 }
 
 $nodePath = (Get-Command node).Source
+$npmCommand = 'npm.cmd'
+$npmArgs = @()
 if ([version](& $nodePath -p 'process.versions.node') -lt [version]'24.24.0') {
-    # Resolve the qualified runtime through npm's cache without changing the system Node.
-    $nodePath = & npm.cmd exec --yes --package=node@24.24.0 -- node -p 'process.execPath'
+    # npm.cmd prefers its adjacent node.exe even after PATH changes. Run the
+    # same npm CLI with the cached Node so npm ci checks the correct engine.
+    $paths = & npm.cmd exec --yes --package=node@24.24.0 -- node -p 'JSON.stringify([process.execPath,process.env.npm_execpath])'
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    $nodePath = ($nodePath | Select-Object -Last 1).Trim()
+    $nodePath, $npmCli = ($paths | Select-Object -Last 1 | ConvertFrom-Json)
+    $npmCommand = $nodePath
+    $npmArgs = @($npmCli)
 }
 $env:Path = (Split-Path $nodePath -Parent) + [IO.Path]::PathSeparator + $env:Path
 if ($LongFilms) {
@@ -60,9 +65,9 @@ if ($CalibrateReview -or $ScoreH3Pairs -or $Reliability) {
     & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -WithReview -CalibrateReview:$CalibrateReview -ScoreH3Pairs $ScoreH3Pairs -Reliability $Reliability
     exit 0
 }
-& npm.cmd ci
+& $npmCommand @npmArgs ci
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& npm.cmd run build
+& $npmCommand @npmArgs run build
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($WithComfyUI) {
     & "$PSScriptRoot/run-local.ps1" -NodePath $nodePath -StudioPort $studioPort -NoBrowser:$NoBrowser -WithReview:$WithReview
