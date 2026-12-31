@@ -66,6 +66,14 @@ foreach ($group in ($weights | Group-Object Folder)) {
 
 Double-click **run.bat** in the filmMaker project folder, or run `.\run.bat` from that folder in PowerShell 7. With Node.js, npm, FFmpeg and FFprobe on PATH, the launcher prepares the studio, starts the dedicated generator on port 8189 and opens filmMaker in your default browser. Use `.\run.bat -NoBrowser` to print the URL without opening a tab. Closing the browser leaves rendering active. After renders finish, press **Enter** in the launcher's window. It stops filmMaker and any ComfyUI process it started. An already-running dedicated generator stays available.
 
+### Worktrees and older revisions
+
+Run `node server/configuration.ts` from each checkout in the same Windows account. The resolved folder should match across worktrees. A blank result can mean the shell has a different `LOCALAPPDATA`. Check in the operator's PowerShell session before saving a new folder. Early versions read the saved file but ignore `FILMMAKER_COMFYUI_PORTABLE`. If the paths differ, resolve that difference before running a qualification.
+
+For a checkout with the shared setting, use `.\run.bat` there. If the old launcher hardcodes an installation or predates `server/configuration.ts`, use the two terminals below instead. Run the generator step from a current checkout and the studio step from the **older** checkout. Skip the generator step only if the configured embedded Python is already serving ComfyUI on loopback port 8189. Stop if a different program owns the port.
+
+The studio command omits `-WithComfyUI` so the old launcher leaves the generator alone. For a hardware qualification, set the same process variable in the second terminal and run the older revision's qualification command using its versioned API graphs. Check that the command honours `COMFYUI_URL` and does not start a hardcoded installation. From an older branch you can read these instructions with `git show main:docs/dedicated-comfyui.md` when local main contains this guide.
+
 ### Start the services separately
 
 Start the generator in one PowerShell 7 terminal. The stock double-click launcher defaults to port 8188. This command gives the dedicated copy its own address.
