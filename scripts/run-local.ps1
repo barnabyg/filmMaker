@@ -158,7 +158,12 @@ try {
         if ($child) {
             try {
                 if (!$child.HasExited) {
-                    $child.Kill($true)
+                    if ($child -eq $studio -and !$portable) {
+                        # A generator started from Configuration is a grandchild
+                        # of the studio. Stop descendants before their parents.
+                        & taskkill.exe /PID $child.Id /T /F | Out-Null
+                    }
+                    if (!$child.HasExited) { $child.Kill($true) }
                     $child.WaitForExit()
                 }
             } finally { $child.Dispose() }

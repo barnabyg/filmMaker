@@ -4,6 +4,6 @@ param([string]$Portable)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/local-services.ps1"
 $owned = Start-DedicatedGenerator $Portable ([uri]$env:COMFYUI_URL).Port
-# Keep Python in the studio process tree for the launcher's Kill($true).
+# Keep Python in the studio process tree until the launcher stops it.
 [Console]::WriteLine('filmMaker: ComfyUI ready')
 if ($owned) { $owned.WaitForExit() }
