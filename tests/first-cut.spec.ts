@@ -401,9 +401,10 @@ test("The first-cut API recovers the accepted reference after a studio restart w
   await page.getByLabel("Scenario").fill(scenario);
   try {
     await submitFirstCut(page);
+    // A submission can arrive before the studio saves the returned prompt ID.
     await expect
-      .poll(() => generator.submissions.length, { timeout: 30000 })
-      .toBe(1);
+      .poll(() => generator.firstHistoryRequested, { timeout: 30000 })
+      .toBe(true);
     studio.reply = (request) =>
       request.stage === "outline" ? {} : plan(request);
     await studio.restart();

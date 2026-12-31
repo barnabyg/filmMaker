@@ -57,7 +57,7 @@ For a matching person identity in **Continuity facts**, keep the fixed appearanc
 The Windows launcher needs all five commands below on your Windows `Path`, even if you only want to open **Configuration**.
 
 - [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows) provides `pwsh.exe`. Windows PowerShell 5.1 alone won't work.
-- [Node.js](https://nodejs.org/en/download) provides `node` and `npm.cmd`. Use Node.js 24.24.0 or later. If your version is older, the launcher asks npm for Node.js 24.24.0 without replacing your system installation.
+- [Node.js](https://nodejs.org/en/download) provides `node` and `npm.cmd`. Direct installation, startup and verification require Node.js 24.24.0 or later. CI tests this minimum. If your installed version is older, the Windows launcher uses npm to retrieve Node.js 24.24.0 from its cache or download it for the launcher session. Your system installation stays unchanged.
 - [FFmpeg for Windows](https://ffmpeg.org/download.html#build-windows) must include both `ffmpeg.exe` and `ffprobe.exe`. Choose a build with the `libx264` and `aac` encoders for film export.
 
 Open PowerShell 7 and check what Windows can already find.
@@ -505,7 +505,7 @@ To check assembly recovery, trim a shot in a completed film, select **Apply trim
 
 ## Verification
 
-From the repository root, install dependencies and Playwright Chromium, then run the canonical checks. FFmpeg and FFprobe must be on PATH. On Windows, the launcher tests also use PowerShell 7 and Python 3 (`pwsh.exe` and `python` on PATH) to run a temporary generator on an isolated port.
+From the repository root, check that `node --version` reports 24.24.0 or later. The launcher's runtime fallback does not apply to these commands. Install dependencies and Playwright Chromium, then run the canonical checks. FFmpeg and FFprobe must be on PATH. On Windows, the launcher tests also use PowerShell 7 and Python 3 (`pwsh.exe` and `python` on PATH) to run a temporary generator on an isolated port.
 
 ```powershell
 npm.cmd ci && npx.cmd playwright install chromium && npm.cmd run verify
@@ -513,7 +513,7 @@ npm.cmd ci && npx.cmd playwright install chromium && npm.cmd run verify
 
 Verification checks formatting, Biome static and lint rules, strict TypeScript, browser workflows with an isolated SQLite library and a repeatable HTTP generator, dependency vulnerabilities and package integrity, secrets, and the production UI build. The browser tests generate real MP4 fixtures through FFmpeg. Set `PLAYWRIGHT_CHANNEL=chrome` in the environment to use an installed Google Chrome. To run a hardware qualification against the actual generator, run `npm.cmd run qualify:text`. It renders the Signal box prompt, plays the take in a browser, checks its dimensions and duration, and stores the recovered MP4 and SQLite catalogue under `qualification-results`.
 
-GitHub Actions verifies pull requests and pushes to `main`. Six runners split the Playwright tests. Each runs the canonical checks and logs individual test durations under **npm run verify**. A failed test stops its runner and cancels the other shards. The **verify** check requires all six to pass. Local verification runs the entire suite and reports all failures.
+GitHub Actions verifies pull requests and pushes to `main`. Six Ubuntu runners split the Playwright tests. Each runs the canonical checks and logs individual test durations under **npm run verify**. A failed test stops its runner and cancels the other shards. A separate Windows runner tests the launcher with missing and invalid portable folders and checks assembly recovery while a file is locked. The **verify** check requires all six shards and the Windows job to pass. Local verification runs the entire suite and reports all failures.
 
 To rebalance the suite, sum the logged durations by file and adjust the five groups in `playwright.config.ts`. The sixth runner handles every remaining file, including new ones. Keep each file in at most one group.
 

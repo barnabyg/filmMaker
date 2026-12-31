@@ -53,11 +53,28 @@ jobs:
           VERIFY_SHARD: ${{ matrix.index }}
           VERIFY_TOTAL: ${{ strategy.job-total }}
 
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.24.0
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: choco install ffmpeg --yes --no-progress
+      - run: npm.cmd ci
+      - run: npx.cmd playwright install --only-shell chromium
+      - run: npm.cmd test -- launcher.spec.ts recovery.spec.ts -g "Windows launcher|interrupting assembly" --workers=3 --reporter=list --output=dist/t
+
   # Keep the existing required check name for branch protection.
   verify:
-    needs: shard
+    needs: [shard, windows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: test "${{ needs.shard.result }}" = success
+      - run: test "${{ needs.shard.result }}" = success && test "${{ needs.windows.result }}" = success

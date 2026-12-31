@@ -80,7 +80,6 @@ HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port")+1])), Handler).se
         },
       },
     );
-    const closed = once(launcher, "close");
     let output = "";
     launcher.stderr.on("data", (data) => (output += data));
     launcher.stdout.on("data", (data) => (output += data));
@@ -110,9 +109,20 @@ HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port")+1])), Handler).se
       await expect(page.getByText(/0 of 12 present/)).toBeVisible();
       await expect(page.getByText(/Restart run.bat/)).toHaveCount(0);
     } finally {
-      launcher.stdin.end("\n");
-      const [code] = await closed;
-      expect(code, output).toBe(0);
+      launcher.stdin.end("\r\n");
+      try {
+        await expect
+          .poll(() => launcher.exitCode, { timeout: 30000 })
+          .not.toBeNull();
+      } finally {
+        if (launcher.exitCode === null && launcher.pid) {
+          console.error(output);
+          execFileSync("taskkill", ["/PID", String(launcher.pid), "/T", "/F"], {
+            timeout: 15000,
+          });
+        }
+      }
+      expect(launcher.exitCode, output).toBe(0);
       await info.attach("launcher.log", {
         body: output,
         contentType: "text/plain",

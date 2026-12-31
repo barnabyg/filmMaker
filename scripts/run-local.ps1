@@ -147,13 +147,23 @@ try {
         try { Start-Process $studioUrl -ErrorAction Stop }
         catch { Write-Host "Open $studioUrl in your browser." }
     }
-    $null = Read-Host 'Press Enter here to stop filmMaker and the services this launcher started'
+    if ([Console]::IsInputRedirected) {
+        # A headless launcher receives Enter through its stdin pipe.
+        $null = [Console]::ReadLine()
+    } else {
+        $null = Read-Host 'Press Enter here to stop filmMaker and the services this launcher started'
+    }
 } finally {
     foreach ($child in $studio, $ownedGenerator, $vision) {
         if ($child) {
             try {
                 if (!$child.HasExited) {
-                    $child.Kill($true)
+                    if ($child -eq $studio -and !$portable) {
+                        # A generator started from Configuration is a grandchild
+                        # of the studio. Stop descendants before their parents.
+                        & taskkill.exe /PID $child.Id /T /F | Out-Null
+                    }
+                    if (!$child.HasExited) { $child.Kill($true) }
                     $child.WaitForExit()
                 }
             } finally { $child.Dispose() }

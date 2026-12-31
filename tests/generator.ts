@@ -31,6 +31,7 @@ export async function startGenerator(
     { timeout: 60000 },
   );
   const media = readFileSync(clip);
+  let firstHistoryRequested = false;
   let releaseFirst = () => {};
   const firstHeld = new Promise<void>((resolve) => {
     releaseFirst = resolve;
@@ -376,7 +377,10 @@ export async function startGenerator(
             },
           }),
         );
-      if (faults.holdFirst && url.pathname === "/history/1") await firstHeld;
+      if (faults.holdFirst && url.pathname === "/history/1") {
+        firstHistoryRequested = true;
+        await firstHeld;
+      }
       if (url.pathname === `/history/${faults.holdHistory}`) await held;
       if (faults.holdSecond && url.pathname === "/history/2") {
         // Send one matching step followed by an unrelated job on the same stream.
@@ -530,6 +534,9 @@ export async function startGenerator(
     },
     outputOverrides,
     wanByLength,
+    get firstHistoryRequested() {
+      return firstHistoryRequested;
+    },
     releaseFirst,
     release,
     inputs,
