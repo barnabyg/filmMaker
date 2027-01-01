@@ -7,6 +7,7 @@ import { generateFilm } from "./studio.ts";
 for (const kind of [
   "exchange",
   "reorder",
+  "replan",
   "boundary",
   "reverse-scene",
   "reverse-shot",
@@ -76,7 +77,7 @@ for (const kind of [
       faceToFace: true,
       settingId: selection?.id,
       screenTransition:
-        i === 1 && kind !== "unexplained" && !selection
+        i === 1 && kind !== "unexplained" && kind !== "replan" && !selection
           ? {
               kind: exchange
                 ? "exchange"
@@ -114,6 +115,20 @@ for (const kind of [
     await expect(page.getByLabel("Storyboard status")).toContainText(
       "Saved revision 2",
     );
+    if (kind === "replan") {
+      outline[1].screenTransition = { kind: "exchange", reason };
+      await button("Create").click();
+      await page.getByText("Planning options", { exact: true }).click();
+      await button("Plan timed beats").click();
+      await button("Use this plan").click();
+      await expect(page.getByLabel("Storyboard status")).toContainText(
+        "Saved revision 3",
+      );
+      const saved = await (await page.request.get(`${api}/storyboard`)).json();
+      expect(saved.shots[1].blocking.end).toEqual(["person1", "person0"]);
+      expect(saved.shots[2].blocking.start).toEqual(["person1", "person0"]);
+      return;
+    }
     if (selection) {
       const status = page.getByLabel("Workflow check");
       await page

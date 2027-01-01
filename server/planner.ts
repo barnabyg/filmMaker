@@ -1592,7 +1592,10 @@ function materialize(
         ...value,
         manualPrompt: undefined,
         ...(board.fullTakes && !h3 && { duration: 5 }),
-        blocking: previous?.blocking,
+        // Locked shots and preserved edits bypass this proposal. Recompute
+        // generated directions for the new Cast, scene and transition.
+        blocking: undefined,
+        blockingIssue: undefined,
         cast: plannedLinks(board, original, value.cast),
         settingId:
           value.settingId === undefined
