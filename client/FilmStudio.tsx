@@ -767,6 +767,7 @@ export function FilmStudio({
           {current && (
             <CutEditor
               key={current.id}
+              audio={checks.audio.report}
               impacts={impacts}
               reviewing={reviewing}
               cut={current}

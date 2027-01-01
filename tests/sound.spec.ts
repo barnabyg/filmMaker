@@ -1100,6 +1100,13 @@ test.describe("local transcription", () => {
     );
     const download = page.waitForEvent("download");
     await page.getByRole("link", { name: "Download audio report" }).click();
+    await page.getByLabel("Review shot").selectOption({ index: 1 });
+    await page.getByLabel("Trim start (frames)").fill("12");
+    await expect(
+      page.getByText(/This trim may cut speech detected at 5.25–6.45 s/),
+    ).toBeVisible();
+    await page.getByLabel("Trim start (frames)").fill("0");
+    await expect(page.getByText(/This trim may cut speech/)).toHaveCount(0);
     const file = info.outputPath("a.json");
     await (await download).saveAs(file);
     const report = JSON.parse(await readFile(file, "utf8"));

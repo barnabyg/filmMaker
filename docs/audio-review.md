@@ -8,6 +8,12 @@ pwsh -File ./scripts/start-studio.ps1 -WithComfyUI
 
 Open the project at [the local studio](http://127.0.0.1:4173) and choose **Review & export → Check audio**. The studio decodes the current export on the CPU. It scores each event and join automatically and shows the overall verdict and evaluator version. An inspection never approves a final or requests a render. **Play join** starts a second before the cut where possible. A line's times are seconds in the film after source offsets and trims. Listen through the end of the line. **Download audio report** saves a local JSON record including cut ID, revision, takes, format, mix and findings. The JSON includes the overall score, event verdicts, evidence and the SHA-256 digests of the CLI and model if transcription ran. Keep it local because it may contain private dialogue.
 
+## Check speech before trimming
+
+H3 can speak earlier or later than planned. Run **Check audio** on the current cut with [local transcription](#optional-offline-transcription) enabled. Select a speaking shot under **Review shot** and change **Trim start** or **Trim end**. If the proposed range excludes part of a detected line, the editor warns you before **Apply trims**. Times refer to the current film. Reduce the trim to keep the line and listen to both ends.
+
+This warning uses the current cut only. It cannot find speech already missing from that cut. Missing or ambiguous transcript evidence calls for listening by ear. The planned intervals still protect the script when applying trims and offsets. Check audio again after an edit.
+
 ## Manual mix check
 
 1. Choose **Adjust sound**, then a shot with audible background and no speech. Set gain to −6 dB and **Short fade** to **Both ends**. Select **Apply sound**. Play the new cut and download it. The shot should be quieter with short fades, with the same pictures, timing, duration and take count. Open **Adjust sound** again, select the shot and choose **Reset sound** to restore the original take audio.
