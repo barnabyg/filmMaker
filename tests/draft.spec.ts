@@ -168,15 +168,25 @@ test("a rejected save stays recoverable in its project until explicitly discarde
   page,
 }) => {
   await createProject(page, "Late train");
+  const indicator = page.getByRole("status", { name: "Storyboard save state" });
+  await expect(indicator).toHaveText("New storyboard");
   await page.getByRole("button", { name: "Add shot", exact: true }).click();
   const prompt = page.getByLabel("Render prompt", { exact: true });
   await prompt.fill("Engine departs");
-  await page
-    .getByRole("button", { name: "Save storyboard", exact: true })
-    .click();
+  const quickSave = indicator.getByRole("button", {
+    name: "Unsaved changes · Save",
+  });
+  await expect(indicator).toBeInViewport({ ratio: 1 });
+  await quickSave.click();
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",
   );
+  await expect(indicator).toHaveText("Saved");
+  await expect(indicator.getByRole("button")).toHaveCount(0);
+  await prompt.fill("Empty platform");
+  await expect(quickSave).toBeEnabled();
+  await prompt.fill("Engine departs");
+  await expect(indicator).toHaveText("Saved");
   await prompt.fill("Empty platform");
   await page.getByLabel("Cut duration (seconds)", { exact: true }).fill("99");
   await page
@@ -185,6 +195,7 @@ test("a rejected save stays recoverable in its project until explicitly discarde
   await expect(
     page.getByRole("alert").filter({ hasText: /^Error: Shot 1.*Duration/ }),
   ).toBeVisible();
+  await expect(indicator.getByRole("button")).toHaveText("Save failed · Retry");
   await page.getByRole("link", { name: "filmMaker" }).click();
   await createProject(page, "Morning train");
   await expect(page.getByRole("button", { name: "Restore draft" })).toHaveCount(
@@ -192,7 +203,10 @@ test("a rejected save stays recoverable in its project until explicitly discarde
   );
   await page.getByRole("link", { name: "filmMaker" }).click();
   await page.getByRole("link", { name: "Late train" }).click();
+  await expect(indicator).toHaveText("Unsaved browser draft");
+  await expect(indicator.getByRole("button")).toHaveCount(0);
   await page.getByRole("button", { name: "Restore draft" }).click();
+  await expect(quickSave).toBeEnabled();
   await expect(prompt).toHaveValue("Empty platform");
   await expect(
     page.getByLabel("Cut duration (seconds)", { exact: true }),

@@ -137,10 +137,12 @@ export function PlanningStatus({
 }
 
 export function StudioStatus({
+  statusRef,
   job,
   operation,
   onJob,
 }: {
+  statusRef: (element: HTMLElement | null) => void;
   job: string;
   operation: string;
   onJob: () => void;
@@ -154,7 +156,7 @@ export function StudioStatus({
       : "Connecting…"
     : operation;
   return (
-    <footer className="studio-status">
+    <footer className="studio-status" ref={statusRef}>
       <div role="status" aria-label="Studio status" aria-atomic="true">
         <div className="current-activity">
           {(phase !== "idle" || tasks.length > 0 || operation) && (
