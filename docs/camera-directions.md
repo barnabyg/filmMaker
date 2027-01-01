@@ -4,6 +4,10 @@ Start with what the viewer needs to see. For a handover, keep both hands and the
 
 This [#110 study](https://github.com/barnabyg/filmMaker/issues/110) guides [planning and prompt writing](https://github.com/barnabyg/filmMaker/issues/111). It uses existing evidence only. The [design decision](adr/0002-use-demonstrated-capabilities.md) explains how to handle limitations.
 
+## Short H3 descriptions
+
+The planner targets fewer than 100 words of visual direction per H3 shot. The limit guides the writer. It does not truncate dialogue, reference definitions or manual prompts. Check the starting positions, the order of contact and movement, and what the viewer sees at the end. For example, if a courier speaks before offering a parcel, keep the parcel still during the line, then extend it across the counter. The courier still holds it until the recipient takes its weight.
+
 ## Inspect a plan before rendering
 
 Use PowerShell 7 from the repository root on a [configured Windows PC](dedicated-comfyui.md) with Node 24.24+, npm, FFmpeg, FFprobe and a working [storyboard planner](../README.md#plan-and-edit-a-storyboard). Launch the studio and the dedicated generator with

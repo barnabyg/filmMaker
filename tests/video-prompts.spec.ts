@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { compileH3 } from "../server/video-prompts.ts";
+import { compileH3, h3Guide } from "../server/video-prompts.ts";
 import { cyclistPrompt } from "./h3-draft.ts";
 import { automaticPrompt } from "../shared/production.ts";
 
@@ -9,6 +9,25 @@ const catalog = new Map(
     { id, name: id, sha256: id, mime: "image/jpeg" as const },
   ]),
 );
+
+test("H3 guidance keeps staging concise across silent and speaking plans", () => {
+  for (const [timed, deliveries] of [
+    [false, false],
+    [true, false],
+    [false, true],
+  ]) {
+    const guide = h3Guide(timed, deliveries);
+    expect(guide).toContain("Keep prompt.description under 100 words");
+    expect(guide).toContain("relative to the camera and each other");
+    expect(guide).toContain("taking the weight before the giver releases it");
+    expect(guide.includes("[Speech]")).toBe(timed || deliveries);
+    const example = JSON.parse(guide.split("\n")[1]);
+    expect(example.deliveries).toEqual(deliveries ? [] : undefined);
+    const draft = example.shots[0].prompt;
+    expect(draft.description.split(/\s+/).length).toBeLessThan(100);
+    expect(compileH3(draft, catalog, "").prompt).toContain(draft.description);
+  }
+});
 
 test("H3 framing stays visual, distinct from speech and reference syntax", () => {
   const draft = cyclistPrompt("ref2", "ref1");

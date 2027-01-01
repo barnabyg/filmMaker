@@ -1228,7 +1228,7 @@ async function requestPlan(
       contextGuide,
       profiles.some((p) => p.id !== h3Profile.id) ? wanGuide : "",
       profiles.some((p) => p.id === h3Profile.id)
-        ? h3Guide(concise || !!localBeat, !!expansion, !!lines.length)
+        ? h3Guide(!!expansion, !!lines.length)
         : "",
       localBeat
         ? `Return exactly ONE shot for beat ${localBeat.shot}. Write only the assigned action. Never copy another shot. Use only these exact assigned image IDs and roles in order: ${JSON.stringify(localBeat.references)}. A Setting label is always a location or object. Never attribute body parts or actions of a person to a Setting. Keep all H3 fields including soundscape and music inside prompt. Use concise descriptions of the visible interval. A prior action belongs to the previous shot and a future event must wait.`
