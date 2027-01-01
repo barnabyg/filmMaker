@@ -7,7 +7,7 @@ import {
   type VoiceDraft,
 } from "./CharacterVoice.tsx";
 import { ImageEditor, GalleryImage } from "./ImageEditor.tsx";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import type { ReactNode } from "react";
 import type { Character, Setting } from "../shared/studio-library.ts";
 import { api } from "./api.ts";
@@ -188,6 +188,7 @@ export function EntryForm<T extends Entry>({
   )) {
   const endpoint = `/api/${kind.toLowerCase()}s`;
   const [error, setError] = useState("");
+  const notesHint = useId();
   const [voice, setVoice] = useState<VoiceDraft>();
   const [images, setImages] = useState(item?.images);
   const [loadingImage, setLoadingImage] = useState(false);
@@ -245,8 +246,20 @@ export function EntryForm<T extends Entry>({
       {children}
       <label>
         Notes
-        <textarea name="notes" maxLength={4000} defaultValue={item?.notes} />
+        <textarea
+          name="notes"
+          maxLength={4000}
+          defaultValue={item?.notes}
+          aria-describedby={kind === "Setting" ? notesHint : undefined}
+        />
       </label>
+      {kind === "Setting" && (
+        <small id={notesHint}>
+          Give the storyboard planner background or continuity reminders. Notes
+          can influence the plan but aren’t added directly to view or video
+          prompts.
+        </small>
+      )}
       <ImageEditor
         kind={kind === "Setting" ? "view" : "portrait"}
         images={images}

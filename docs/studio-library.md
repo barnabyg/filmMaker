@@ -20,7 +20,13 @@ Open **Characters** or **Settings** in the studio header. Edit a shared entry or
 
 ## Settings
 
-Choose **Settings** from the studio header, then **New Setting**. Name the station and record the layout, distinguishing features and notes that stay true across shots. Leave time of day, lighting and weather for the film.
+Choose **Settings** from the studio header, then **New Setting**. Name the station and record what stays true across shots. Leave time of day, lighting and weather for the film.
+
+- **Layout** describes where things are. **Distinguishing features** lists recognisable details. Both inform storyboard planning, view generation and automatic video prompts.
+- **Notes** give the storyboard planner background and continuity guidance. They are never appended directly to view or video prompts.
+- **View description** describes one angle or composition. Generate and regenerate use the current layout and features, including unsaved edits, so you can omit them here. The description stays separate for planning and automatic video prompts when the view is selected. Text-only shots omit the view description.
+
+`POST /api/studio-images/generate` accepts optional `layout` and `features` strings for `kind: "view"` (up to 4000 characters each). The view description remains required. Portrait generation ignores these fields.
 
 Describe the ticket office and upload its picture. Add a platform view using another upload or **Generate view** with the configured generator. Choose the platform as default and save. Restart the studio and check that one station appears with the platform thumbnail. Open it and confirm both descriptions. To remove the default, select another view or explicitly clear the default first. Save after replacing, removing or restoring a version. **Retire Setting** removes the place from new selections while retaining its history and media.
 
