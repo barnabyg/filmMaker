@@ -147,6 +147,14 @@ export const test = base.extend<{
       info.outputPath("backend", browserName),
     );
     const planner = createServer(async (req, res) => {
+      if (req.url === "/v1/models")
+        return res.end(
+          JSON.stringify({ data: [{ id: "koboldcpp/Qwen4-test" }] }),
+        );
+      if (req.url === "/api/v1/config/max_context_length")
+        return res.end(JSON.stringify({ value: 16384 }));
+      if (req.url === "/api/extra/tokencount")
+        return res.end(JSON.stringify({ value: 2000 }));
       if (req.url === "/api/show") {
         generator.faults.freeVram = 8 * 1024 ** 3;
         return res.end('{"model_info":{},"capabilities":["vision"]}');

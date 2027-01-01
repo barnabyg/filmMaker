@@ -267,22 +267,22 @@ function checkBrief(
 }
 // Keep hand edits in place with the planner's existing lock semantics.
 // Only the user's own lock should disable controls after applying a proposal.
-function planningBoard(board: Storyboard) {
-  return {
-    ...board,
-    shots: board.shots.map((shot) =>
-      shot.state?.preserve ? { ...shot, locked: true } : shot,
-    ),
-  };
-}
-
-function restoreEdits(board: Storyboard, shots: Shot[]) {
-  const preserved = new Map(
+function planningBoard(board: Storyboard, timed = false) {
+  const edits = new Map(
     board.shots
-      .filter((shot) => shot.state?.preserve)
+      .filter((shot) => shot.state?.preserve || (timed && shot.manualPrompt))
       .map((shot) => [shot.id, shot]),
   );
-  return shots.map((shot) => preserved.get(shot.id) ?? shot);
+  return {
+    board: {
+      ...board,
+      shots: board.shots.map((shot) =>
+        edits.has(shot.id) ? { ...shot, locked: true } : shot,
+      ),
+    },
+    restoreEdits: (shots: Shot[]) =>
+      shots.map((shot) => edits.get(shot.id) ?? shot),
+  };
 }
 
 async function checkedPlanningImages(
@@ -293,7 +293,7 @@ async function checkedPlanningImages(
   const selected = planningImages(board, images);
   const needed = new Set(selectedImageIds(board, images));
   for (const shot of board.shots)
-    if (shot.locked || shot.state?.preserve)
+    if (shot.locked)
       for (const ref of effectiveInputs(board, shot).references)
         needed.add(ref.imageId);
   const required = images.filter((image) => needed.has(image.id));
@@ -310,15 +310,19 @@ export async function propose(
   images: ImageAsset[],
   progressId?: string,
 ) {
-  checkBrief(board, await checkedPlanningImages(project, board, images));
+  const planning = planningBoard(board);
+  checkBrief(
+    board,
+    await checkedPlanningImages(project, planning.board, images),
+  );
   const result = await withPlanner(
     "Planning shots",
-    (target) => requestPlan(project, planningBoard(board), images, target),
+    (target) => requestPlan(project, planning.board, images, target),
     progressId,
   );
   return {
     ...result,
-    shots: establishBlocking(restoreEdits(board, result.shots), result.cast),
+    shots: establishBlocking(planning.restoreEdits(result.shots), result.cast),
   };
 }
 
@@ -411,30 +415,35 @@ async function outlineBeats(
   const min = Math.min(...profiles.map((p) => p.min));
   const max = Math.max(...profiles.map((p) => p.max));
   const locked = board.shots.filter((s) => s.locked);
+  const context = planningContext(board, images, target.provider === "local");
   const remaining =
     board.brief.runtime - locked.reduce((sum, s) => sum + s.duration, 0);
+  const maximumShots = Math.min(
+    200,
+    locked.length +
+      (board.fullTakes
+        ? Math.max(0, Math.ceil(remaining / min))
+        : Math.floor((remaining + 1 / fps) / min)),
+  );
   const moments = prepareReferences
     ? await structured(
         target,
         "staging",
         stagingGuide +
-          "\nChoose a view compatible with the brief's explicit camera directions. Avoid person when the face is deliberately out of frame.",
+          "\nChoose a view compatible with the brief's explicit camera directions. Avoid person when the face is deliberately out of frame." +
+          (target.provider === "local"
+            ? ` Return at most ${maximumShots} moments. Keep simultaneous background details and held poses within the action they accompany. Count the moments before returning JSON.`
+            : ""),
         {
           brief: board.brief,
           profiles,
-          ...planningContext(board, images),
+          ...context,
           protectDiscovery: protect,
           minimumShots: Math.max(
             board.shots.findLastIndex((s) => s.locked) + 1,
             locked.length + Math.ceil((remaining - 1 / fps) / max),
           ),
-          maximumShots: Math.min(
-            200,
-            locked.length +
-              (board.fullTakes
-                ? Math.max(0, Math.ceil(remaining / min))
-                : Math.floor((remaining + 1 / fps) / min)),
-          ),
+          maximumShots,
         },
         {
           moments: {
@@ -511,7 +520,7 @@ For a reveal at a cut, show the discovery clearly in its first visible state. De
       lines: scenarioLines(board.brief),
       references: referenceCatalog(board, images),
       profiles,
-      ...planningContext(board, images),
+      ...context,
       fps,
       targetFrames: Math.round(board.brief.runtime * fps),
     },
@@ -679,7 +688,7 @@ export async function proposeTimed(
     runtimeEdited:
       original.brief.runtimeEdited ?? original.brief.runtime !== 20,
   };
-  const board = planningBoard({ ...original, brief });
+  const { board, restoreEdits } = planningBoard({ ...original, brief }, true);
   const library = images;
   images = await checkedPlanningImages(project, board, library);
   const canGenerate = prepareReferences && board.allowImageGeneration !== false;
@@ -899,7 +908,7 @@ export async function proposeTimed(
           validateProposal(project, candidate, [...library, ...images], shots);
         checkTiming(candidate, fps);
         return {
-          shots: establishBlocking(restoreEdits(original, shots), board.cast),
+          shots: establishBlocking(restoreEdits(shots), board.cast),
           brief: planned,
           cast: board.cast,
           filmSettings: board.filmSettings,
@@ -1144,8 +1153,23 @@ function allowedProfiles(
     : profiles;
 }
 
-function planningContext(board: Storyboard, images: ImageAsset[]) {
+function planningContext(
+  board: Storyboard,
+  images: ImageAsset[],
+  compact = false,
+) {
   const ids = new Set(images.map((image) => image.id));
+  // Local timed planning already sends the cast, locations and individual
+  // shot overrides. Only omit generated H3 text and their resolved duplicates.
+  function omitGenerated(shot: Shot) {
+    return (
+      compact &&
+      !shot.locked &&
+      !shot.manualPrompt &&
+      shot.profile === h3Profile.id &&
+      shot.prompt.startsWith("subject_definitions:")
+    );
+  }
   function inputs(settings: ProductionSettings | undefined) {
     return (
       settings && {
@@ -1199,11 +1223,14 @@ function planningContext(board: Storyboard, images: ImageAsset[]) {
     effectiveInputs: board.shots.map((shot) => ({
       id: shot.id,
       ...inputs(effectiveInputs(board, shot)),
+      ...(omitGenerated(shot) && { cast: undefined, setting: undefined }),
     })),
     shots: board.shots.map((shot) => ({
       ...shot,
       manualPrompt: undefined,
-      prompt: shot.manualPrompt?.text ?? shot.prompt,
+      prompt: omitGenerated(shot)
+        ? ""
+        : (shot.manualPrompt?.text ?? shot.prompt),
       inputs: inputs(shot.inputs),
       openingImageId:
         shot.openingImageId && ids.has(shot.openingImageId)
@@ -1315,7 +1342,7 @@ async function requestPlan(
     brief: board.brief,
     ...(lines.length && { lines }),
     profiles,
-    ...planningContext(board, eligible),
+    ...planningContext(board, eligible, provider === "local" && !!expansion),
     references: localBeat?.references
       ? localBeat.references.flatMap((ref) => cardsById.get(ref.imageId) ?? [])
       : catalogCards,
@@ -1417,6 +1444,23 @@ async function requestPlan(
             throw new StoryboardError(
               `Use ${beat.profile} for shot ${beat.shot}.`,
             );
+          // Qwen may echo the existing shot's asset IDs. Accept only the
+          // exact image already assigned to this slot, then validate as usual.
+          if (
+            localBeat &&
+            beat.profile === h3Profile.id &&
+            Array.isArray(shot.prompt?.references)
+          ) {
+            for (const [index, ref] of shot.prompt.references.entries()) {
+              const expected = beat.references?.[index];
+              if (
+                expected &&
+                ref?.role === expected.role &&
+                ref.imageId === catalog.get(expected.imageId)?.id
+              )
+                ref.imageId = expected.imageId;
+            }
+          }
           return {
             ...withSpeech(shot, beat),
             screenTransition: beat.screenTransition,
