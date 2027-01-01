@@ -141,7 +141,7 @@ export async function prepareShots(
         : undefined;
     }
   }
-  requireContinuity(board.shots, focus ? required : undefined);
+  requireContinuity(board, focus ? required : undefined);
   const catalog = await inventory(),
     images = projectImages(project.id),
     sources = new Map<string, Source>(),

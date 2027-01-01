@@ -59,7 +59,7 @@ export type Shot = Record<keyof typeof shotFields, string> & {
     reverse?: { scope: "scene" | "shot"; reason: string };
     inherited: boolean;
   };
-  manualPrompt?: { text: string; source: string };
+  manualPrompt?: { text: string; source: string; managedCast?: string };
   frozenCast?: CastMember[];
   cast?: ShotCastMember[];
   portraitFirst?: boolean;

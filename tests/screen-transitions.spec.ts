@@ -6,6 +6,8 @@ import { generateFilm } from "./studio.ts";
 
 for (const kind of [
   "exchange",
+  "reorder",
+  "boundary",
   "reverse-scene",
   "reverse-shot",
   "ambiguous",
@@ -36,14 +38,31 @@ for (const kind of [
         };
       }),
     );
+    const setting =
+      kind === "boundary"
+        ? await (
+            await page.request.post(new URL("/api/settings", api).href, {
+              data: { name: "Pier" },
+            })
+          ).json()
+        : undefined;
+    const selection = setting
+      ? await (
+          await page.request.post(`${api}/settings`, { data: setting })
+        ).json()
+      : undefined;
     await expect(
       await page.request.post(`${api}/storyboard`, {
-        data: { ...board, cast },
+        data: {
+          ...board,
+          cast,
+          filmSettings: selection ? [selection] : undefined,
+        },
       }),
     ).toBeOK();
     await page.reload();
     await button("Storyboard").click();
-    const exchange = kind === "exchange";
+    const exchange = kind === "exchange" || kind === "reorder";
     const reason = "Show both reactions from the doorway";
     const outline = [
       "Conversation begins",
@@ -55,10 +74,15 @@ for (const kind of [
       action,
       duration: 5,
       faceToFace: true,
+      settingId: selection?.id,
       screenTransition:
-        i === 1 && kind !== "unexplained"
+        i === 1 && kind !== "unexplained" && !selection
           ? {
-              kind: kind === "ambiguous" ? "reverse-scene" : kind,
+              kind: exchange
+                ? "exchange"
+                : kind === "ambiguous"
+                  ? "reverse-scene"
+                  : kind,
               reason: kind === "ambiguous" ? "" : reason,
             }
           : null,
@@ -90,6 +114,29 @@ for (const kind of [
     await expect(page.getByLabel("Storyboard status")).toContainText(
       "Saved revision 2",
     );
+    if (selection) {
+      const status = page.getByLabel("Workflow check");
+      await page
+        .getByRole("button", { name: /3\. Conversation continues/ })
+        .click();
+      await page.getByText("Continuity facts", { exact: true }).click();
+      await page.getByLabel("Start a new scene").check();
+      await page
+        .getByLabel("Screen left", { exact: true })
+        .selectOption("person1");
+      await expect(status).toContainText("Workflow ready");
+      await button("Save storyboard").click();
+      await expect(page.getByLabel("Storyboard status")).toContainText(
+        "Saved revision 3",
+      );
+      await page.reload();
+      const saved = await (await page.request.get(`${api}/storyboard`)).json();
+      for (const [i, shot] of saved.shots.entries()) {
+        expect(shot.settingId).toBe(selection.id);
+        expect(shot.blocking.start[0]).toBe(i < 2 ? "person0" : "person1");
+      }
+      return;
+    }
     if (kind === "ambiguous" || kind === "unexplained") {
       await page.reload();
       await expect(page.getByLabel("Workflow check")).toContainText(
@@ -99,6 +146,21 @@ for (const kind of [
       );
       const saved = await (await page.request.get(`${api}/storyboard`)).json();
       expect(saved.shots[2].blocking.start).toEqual(["person0", "person1"]);
+      await page.getByRole("button", { name: /2\. The pair pause/ }).click();
+      await page.getByText("Continuity facts", { exact: true }).click();
+      await page.getByLabel("Reason for camera reversal").fill(reason);
+      await button("Reverse camera for one shot").click();
+      await expect(page.getByLabel("Workflow check")).toContainText(
+        "Workflow ready",
+      );
+      await button("Save storyboard").click();
+      await expect(page.getByLabel("Storyboard status")).toContainText(
+        "Saved revision 3",
+      );
+      await page.reload();
+      await expect(page.getByLabel("Workflow check")).toContainText(
+        "Workflow ready",
+      );
       return;
     }
     await page
@@ -110,6 +172,57 @@ for (const kind of [
       "Saved revision 3",
     );
     await page.reload();
+    if (kind === "reorder") {
+      await page.getByRole("button", { name: /2\. They change/ }).click();
+      await button("Move down").click();
+      await button("Save storyboard").click();
+      await expect(page.getByLabel("Storyboard status")).toContainText(
+        "Saved revision 4",
+      );
+      await page.reload();
+      const status = page.getByLabel("Workflow check");
+      await expect(status).toContainText(
+        /shot 2.*shot 1.*Alice left.*Bob right.*Bob left.*Alice right/i,
+      );
+      expect(studio.generator.submissions).toHaveLength(0);
+      await button("Render").click();
+      await expect(button("Render final now")).toBeDisabled();
+      await button("Storyboard").click();
+      const prompt = page.getByLabel("Render prompt", { exact: true });
+      await prompt.fill(`Low lens. ${await prompt.inputValue()}`);
+      await page.getByText("Continuity facts", { exact: true }).click();
+      await page
+        .getByLabel("Screen left", { exact: true })
+        .selectOption("person1");
+      await expect(status).toContainText(/shot 1.*stale/i);
+      const refresh = button("Update screen directions in prompt");
+      await refresh.click();
+      for (const id of ["person0", "person1"]) {
+        await page.getByLabel("Screen left", { exact: true }).selectOption(id);
+        await refresh.click();
+      }
+      await expect(prompt).toHaveValue(/^Low lens.*Alice, [^.]*screen right/s);
+      await page.getByLabel("Alice position").fill("screen left");
+      await expect(status).toContainText(/shot 1.*Alice.*right.*left/i);
+      await page.getByLabel("Alice position").clear();
+      await expect(status).toContainText("Workflow ready");
+      await button("Save storyboard").click();
+      await expect(page.getByLabel("Storyboard status")).toContainText(
+        "Saved revision 5",
+      );
+      studio.reply = (r) =>
+        plan(r, [outline[0], outline[2], outline[1], outline[3]]);
+      await button("Create").click();
+      await page.getByText("Planning options", { exact: true }).click();
+      await button("Plan timed beats").click();
+      await button("Use this plan").click();
+      await expect(status).toContainText("Workflow ready");
+      await page
+        .getByRole("button", { name: /2\. Conversation continues/ })
+        .click();
+      await expect(prompt).toBeDisabled();
+      expect(studio.generator.submissions).toHaveLength(0);
+    }
     if (!exchange) {
       const saved = await (await page.request.get(`${api}/storyboard`)).json();
       expect(saved.shots[1].blocking.reverse).toEqual({
@@ -127,7 +240,15 @@ for (const kind of [
       .toBe(4);
     for (const [i, graph] of generator.submissions.entries()) {
       const prompt = String(graph["136"].inputs.prompt);
-      if (i === 1 && exchange) {
+      if (kind === "reorder") {
+        if (!i) expect(prompt).toContain("Low lens.");
+        expect(prompt.match(/Alice, [^.]*screen/g)).toHaveLength(1);
+        expect(prompt).toMatch(
+          i === 3 ? /Alice, [^.]*screen left/ : /Alice, [^.]*screen right/,
+        );
+        if (i === 2)
+          expect(prompt).toMatch(/screen right[^.]*cross[^.]*screen left/);
+      } else if (i === 1 && exchange) {
         expect(prompt).toMatch(
           /Alice, [^.]*screen left[^.]*cross[^.]*screen right/i,
         );

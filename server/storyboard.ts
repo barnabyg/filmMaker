@@ -1,3 +1,4 @@
+import { blockingConflict } from "../shared/blocking.ts";
 import { characterPin } from "./character-pin.ts";
 import { parseFilmSettings } from "./film-settings.ts";
 import { voiceInputs } from "../shared/voice-reference.ts";
@@ -24,6 +25,7 @@ import { checkContinuity } from "../shared/continuity.ts";
 import { parseSettings, dictionary, parseCard } from "./production.ts";
 import {
   effectiveInputs,
+  staleScreenGuidance,
   imageAssignments,
   withWanDurations,
 } from "../shared/production.ts";
@@ -45,13 +47,21 @@ import {
 export class StoryboardError extends InputError {}
 export class StoryboardConflict extends StoryboardError {}
 export function requireContinuity(
-  shots: Shot[],
+  board: Storyboard,
   required?: ReadonlySet<string>,
 ) {
+  const { shots } = board;
   for (const [i, check] of checkContinuity(shots).entries()) {
     const shot = shots[i];
-    if (check.message && (!required || required.has(shot.id)))
-      throw new StoryboardError(`Shot ${i + 1}: ${check.message}`, {
+    const message =
+      blockingConflict(shots, i, board.cast ?? []) ||
+      (shot.blocking &&
+        shot.manualPrompt &&
+        staleScreenGuidance(shot, effectiveInputs(board, shot)) &&
+        "Screen directions in the manual prompt are stale. Update the Cast guidance.") ||
+      ((!required || required.has(shot.id)) && check.message);
+    if (message)
+      throw new StoryboardError(`Shot ${i + 1}: ${message}`, {
         field: "continuity",
         shotId: shot.id,
       });
@@ -257,6 +267,9 @@ export function parseShot(value: unknown): Shot {
     ...fields,
     ...(manual && {
       manualPrompt: {
+        ...(manual.managedCast !== undefined && {
+          managedCast: textField(manual.managedCast, "Cast directions"),
+        }),
         text: textField(manual.text, "manual H3 prompt"),
         source: textField(manual.source, "prompt inputs", 128 * 1024),
       },
@@ -631,6 +644,10 @@ function lockedCast(board: Storyboard, shot: Shot) {
     ?.filter((p) => p.shotId === shot.id)
     .map((p) => p.memberId);
   return JSON.stringify([
+    shot.blocking,
+    shot.blockingIssue,
+    shot.newScene,
+    shot.faceToFace,
     shot.portraitFirst,
     shot.settingIndex,
     shot.cast?.map((link) => {

@@ -5,6 +5,8 @@ import { h3Profile } from "../shared/h3.ts";
 import type { Shot } from "../shared/storyboard.ts";
 import {
   automaticPrompt,
+  screenGuidance,
+  staleScreenGuidance,
   type effectiveInputs,
   promptNeedsReview,
   promptSource,
@@ -41,8 +43,17 @@ export function PromptEditor({
     text: string,
     source = manual?.source ?? promptSource(shot, inputs),
   ) {
-    update({ manualPrompt: { text, source } });
+    update({
+      manualPrompt: {
+        text,
+        source,
+        managedCast: manual?.managedCast ?? screenGuidance(shot, inputs),
+      },
+    });
   }
+  const guidance = screenGuidance(shot, inputs) ?? "";
+  const old = manual?.managedCast;
+  const replaceable = manual && old && manual.text.split(old).length === 2;
   const controls = h3 && (
     <div className="prompt-mode">
       {manual ? (
@@ -55,13 +66,50 @@ export function PromptEditor({
           ) : (
             <small>Manual · H3 will use this text exactly as written.</small>
           )}
-          {stale && (
-            <button
-              type="button"
-              onClick={() => customize(prompt, promptSource(shot, inputs))}
-            >
-              Keep my prompt
-            </button>
+          {staleScreenGuidance(shot, inputs) ? (
+            <>
+              <strong role="alert">
+                Screen directions are stale.{" "}
+                {replaceable
+                  ? ""
+                  : "The Cast text was edited. Match the automatic Cast directions below."}
+              </strong>
+              {replaceable ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    update({
+                      manualPrompt: {
+                        text: prompt.replace(old, () => guidance),
+                        source: promptSource(shot, inputs),
+                        managedCast: guidance || undefined,
+                      },
+                    })
+                  }
+                >
+                  Update screen directions in prompt
+                </button>
+              ) : (
+                <p>{guidance}</p>
+              )}
+            </>
+          ) : (
+            stale && (
+              <button
+                type="button"
+                onClick={() =>
+                  update({
+                    manualPrompt: {
+                      text: prompt,
+                      source: promptSource(shot, inputs),
+                      managedCast: guidance || undefined,
+                    },
+                  })
+                }
+              >
+                Keep my prompt
+              </button>
+            )
           )}
           <button
             type="button"
