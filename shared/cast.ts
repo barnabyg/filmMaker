@@ -1,3 +1,4 @@
+import { eyeline, type EyelineShot } from "./eyeline.ts";
 import { applyBlocking } from "./blocking.ts";
 import { h3Profile, pictureLabel } from "./h3.ts";
 import type { Binding } from "./production.ts";
@@ -105,10 +106,11 @@ export interface CastInput {
 
 export function resolveCast(
   members: CastMember[],
-  shot: Pick<Shot, "cast" | "portraitFirst" | "settingIndex" | "blocking"> & {
-    locked?: boolean;
-    frozenCast?: CastMember[];
-  },
+  shot: EyelineShot &
+    Pick<Shot, "portraitFirst" | "settingIndex"> & {
+      locked?: boolean;
+      frozenCast?: CastMember[];
+    },
   profile: string,
   references: Binding[],
 ) {
@@ -205,8 +207,16 @@ export function resolveCast(
       person.picture = references.findIndex(
         (r) => r.role === "Character" && r.imageId === person.portraitId,
       );
-  if (profile === h3Profile.id && shot.blocking)
+  if (profile === h3Profile.id && shot.blocking) {
     applyBlocking(shot.blocking, cast);
+    for (const person of cast) {
+      const gaze = eyeline(shot, person.memberId);
+      if (gaze)
+        person.action = [person.action, `looks ${gaze} in frame`]
+          .filter(Boolean)
+          .join(", ");
+    }
+  }
   return { references, cast, derivedPortrait };
 }
 
