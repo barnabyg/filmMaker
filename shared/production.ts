@@ -2,6 +2,7 @@ import { preferredView, shotSetting, shotViewId } from "./film-settings.ts";
 import { resolveVoices, voiceInputs, voicePrompt } from "./voice-reference.ts";
 import { resolveCast, castPrompt } from "./cast.ts";
 import { h3Profile } from "./h3.ts";
+import { renderSpeech } from "./dialogue.ts";
 import {
   h3Size,
   nativeSize,
@@ -206,17 +207,31 @@ export function withWanDurations(board: Storyboard): Storyboard {
 
 export function automaticPrompt(
   prompt: string,
-  { cast, voices, setting }: Pick<Take, "cast" | "voices" | "setting">,
+  {
+    cast,
+    voices,
+    setting,
+    performances,
+  }: Pick<Take, "cast" | "voices" | "setting"> &
+    Pick<Storyboard["brief"], "performances">,
 ) {
+  if (performances?.length) prompt = renderSpeech(prompt, performances, cast);
   if (setting?.description) {
-    const sound = prompt.indexOf("\n\noverall_soundscape:");
-    const end = sound < 0 ? prompt.length : sound;
-    prompt =
-      prompt.slice(0, end) +
-      "\nSetting · " +
-      setting.description +
-      "." +
-      prompt.slice(end);
+    const heading = "\n[Shot 1] ";
+    const place = setting.description.replace(/[.]+$/, "");
+    const opening = /^(\[Shot 1\] )?The scene opens in (<Subject \d+>)\./m;
+    if (opening.test(prompt))
+      prompt = prompt.replace(
+        opening,
+        (_, prefix, subject) =>
+          `${prefix ?? ""}The scene opens in ${subject} (${place}).`,
+      );
+    else if (prompt.includes(heading))
+      prompt = prompt.replace(
+        heading,
+        () => `${heading}The setting is ${place}.\n`,
+      );
+    else prompt = `${prompt}\nSetting · ${place}.`;
   }
   return voicePrompt(castPrompt(prompt, cast), voices, cast);
 }
@@ -298,6 +313,10 @@ export function effectiveInputs(board: Storyboard, shot: Shot) {
   return {
     profile,
     setting,
+    performances:
+      profile === h3Profile.id
+        ? board.brief.performances?.filter((p) => p.shotId === shot.id)
+        : undefined,
     voices: profile === h3Profile.id ? resolveVoices(board, shot) : undefined,
     nativePreset:
       board.filmPreset ??

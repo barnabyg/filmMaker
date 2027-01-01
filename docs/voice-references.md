@@ -8,6 +8,12 @@
 4. If a file is missing, replace it in Cast or clear the assignment. If the backend lacks voice support, check the [dedicated installation](dedicated-comfyui.md) for LoadAudio, the H3 standalone audio inputs and audio VAE. You can still render without recordings.
 5. Render and inspect the selected take in **Review & export**. Play the cut and download the film. Listen for the scripted lines. The samples guide the generated voices. Replacing a sample affects future renders and leaves existing takes, queued work and retries intact.
 
+## Dialogue timing and pictures
+
+**Plan timed beats** keeps the planned start and end of each line for scheduling, review and editing. In automatic H3 prompts, filmMaker places the words beside the action and omits numeric speech times. For example, `<Subject 2> (S1) says <d>[English] Ready?</d>` links the second picture to the first speaker. A linked visible speaker uses their portrait number even if the audio slots have a different order. Off-screen and unpictured speakers keep their names.
+
+Earlier saved plans with timed cues still open. New automatic renders translate those cues. Manual prompt text and existing takes keep their original wording. Listen to the generated line and [check the audio before trimming](audio-review.md#check-speech-before-trimming).
+
 ## Edit the H3 generation prompt
 
 Expand **Shot 1 render prompt** in the proposed plan to preview it. Choose **Use this plan**, then open the shot in **Storyboard**. **Render prompt** shows the complete text for a new H3 render. Choose **Expand editor** for more room. Check the audio tags in `subject_definitions`, the audio reference in `summary` and each voice’s instructions in `retention_analysis`. Audio slots follow dialogue order, independently of portrait order.

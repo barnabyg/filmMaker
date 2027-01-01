@@ -1,4 +1,4 @@
-import { cue, scenarioLines } from "../shared/dialogue.ts";
+import { cue, findCue, scenarioLines } from "../shared/dialogue.ts";
 import { castNameKey } from "../shared/cast.ts";
 import { checkMotion } from "./staging.ts";
 import type {
@@ -388,10 +388,8 @@ export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
         { shotId: shot.id, field: "prompt" },
       );
     };
-    if (
-      assigned.length &&
-      effectiveInputs(board, shot).profile !== h3Profile.id
-    )
+    const inputs = assigned.length ? effectiveInputs(board, shot) : undefined;
+    if (inputs && inputs.profile !== h3Profile.id)
       fail(`Wan is silent. “${assigned[0].text}” needs H3.`);
     const prompt = shot.manualPrompt?.text ?? shot.prompt;
     const [picture, sound = ""] = prompt.split("\n\noverall_soundscape:");
@@ -406,12 +404,16 @@ export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
         fail(
           `“${line.text}” needs ${line.start}–${line.end} s inside the selected interval.`,
         );
-      const expected = cue(line);
-      const index = playback.indexOf(expected, start);
+      const hit = findCue(
+        playback,
+        line,
+        start,
+        shot.manualPrompt ? inputs?.cast : undefined,
+      );
       // A short reply like “No” can be part of a word like “None”.
       const quoted = line.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       if (
-        index === -1 ||
+        !hit ||
         new RegExp(`(?<![\\p{L}\\p{N}])${quoted}(?![\\p{L}\\p{N}])`, "u").test(
           sound,
         )
@@ -419,7 +421,7 @@ export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
         fail(
           `The render prompt must keep “${line.text}” with ${line.speaker} in the timed description, separate from effects and music.`,
         );
-      start = index + expected.length;
+      if (hit) start = hit.index + hit.text.length;
     }
     if (
       (prompt.match(/<d>/gi)?.length ?? 0) !== assigned.length ||
@@ -427,6 +429,24 @@ export function checkTiming(board: Storyboard, fps: number, cut?: Cut) {
     )
       fail("The dialogue and render prompt must match the plan exactly.");
   }
+}
+
+function mergeSounds(ambience = "", effects = "") {
+  const base = ambience.trim();
+  if (!base) return effects.trim();
+  // Remove echoes of the outline, preserving deliberate repeated effects.
+  const sentences = (s: string) => s.trim().split(/(?<=[.!?])\s+/);
+  const key = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/[.!?]+$/, "")
+      .trim();
+  const background = new Set(sentences(base).map(key));
+  const extra = sentences(effects)
+    .filter((s) => !background.has(key(s)))
+    .join(" ");
+  return extra ? `${base}${/[.!?]$/.test(base) ? "" : "."} ${extra}` : base;
 }
 
 export function withSpeech(shot: { prompt: unknown }, beat: Beat) {
@@ -459,7 +479,7 @@ export function withSpeech(shot: { prompt: unknown }, beat: Beat) {
       : "";
   const soundscape = beat.silence
     ? "Complete silence."
-    : [beat.ambience, effects].filter(Boolean).join(". ");
+    : mergeSounds(beat.ambience, effects);
   if (!soundscape)
     throw new StoryboardError(
       `Shot ${beat.shot}: the planner omitted the H3 soundscape. Include physical sounds in prompt.soundscape, separate from dialogue and music.`,

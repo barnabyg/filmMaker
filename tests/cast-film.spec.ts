@@ -354,7 +354,7 @@ async function checkInputs(
   const stages = [
     /Alice, Left, Offers key.*Bob, Right, Waits/,
     /Alice.*Close-up.*Bob \(S2\) off-screen.*<d>\[English\] For me\?<\/d>/s,
-    /Bob.*Close-up.*Bob \(S2\) speaks.*<d>\[English\] Thank you\.<\/d>/s,
+    /Bob.*Close-up.*<Subject 1> \(S2\) says <d>\[English\] Thank you\.<\/d>/s,
     /Alice, Left, Waves.*Bob, Right, Bows/,
   ];
   for (const [i, image] of [

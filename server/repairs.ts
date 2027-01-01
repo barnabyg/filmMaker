@@ -182,7 +182,12 @@ function retake(
       /(?=\n\noverall_soundscape:)|$/,
       () => ` ${shot.action}`,
     );
-    const prompt = automaticPrompt(shot.prompt, take);
+    const prompt = automaticPrompt(shot.prompt, {
+      ...take,
+      performances: candidate.board.brief.performances?.filter(
+        (p) => p.shotId === shot.id,
+      ),
+    });
     if (prompt.length > 12000)
       throw Error("Corrected prompt exceeds 12000 characters.");
     return {

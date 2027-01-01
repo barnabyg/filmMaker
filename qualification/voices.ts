@@ -13,7 +13,7 @@ const cast = [
   { name: "Zira", voice: 1 },
 ];
 const script =
-  "Hazel (S2) off-screen speaks from 0 to 3 seconds: <d>[English] Did you find the missing ticket?</d> Zira (S1) off-screen speaks from 3 to 6 seconds: <d>[English] Yes, it was inside my coat.</d> Hazel (S2) off-screen speaks from 6 to 9 seconds: <d>[English] Good. We can still catch the train.</d>";
+  "Hazel (S2) off-screen says <d>[English] Did you find the missing ticket?</d> Zira (S1) off-screen says <d>[English] Yes, it was inside my coat.</d> Hazel (S2) off-screen says <d>[English] Good. We can still catch the train.</d>";
 
 async function prepare(page: Page, url: string, files: [Buffer, Buffer]) {
   const { id } = await (

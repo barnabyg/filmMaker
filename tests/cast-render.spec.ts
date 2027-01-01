@@ -590,7 +590,7 @@ test("H3 stages a voice reference once for repeated lines and saves the visible 
       "<Audio 1> is the voice-timbre reference for <Subject 1> (S2)",
       "[reference generation + audio reference]",
       "<Audio 1>: reference -",
-      script,
+      "Pan left. <Subject 1> (S2) says <d>[French] Salut.</d> <Subject 1> (S2) says <d>[French] Viens.</d>",
       "Waves.",
       "non_diegetic_music: None.",
     ])
@@ -623,7 +623,7 @@ test("an off-screen voice reference needs a linked line and no portrait", async 
   const { generator, button, voiceScene, stop } = await setup(page, info);
   try {
     generator.outputOverrides.set(1, footage("blue", 5, true));
-    const { file, shot } = await voiceScene(false);
+    const { file } = await voiceScene(false);
     await expect(page.getByText("Unlinked · S2 · Wait!")).toBeVisible();
     await expect(page.getByText(/<Audio 1>/)).toHaveCount(0);
     await page.getByLabel(/Off-screen speaker · Wait!/).selectOption("Alice");
@@ -650,7 +650,10 @@ test("an off-screen voice reference needs a linked line and no portrait", async 
     expect(
       Object.values(graph).filter((n) => n.class_type === "LoadImage"),
     ).toHaveLength(1);
-    expect(h3.prompt).toContain(shot.prompt);
+    expect(h3.prompt).toContain(
+      "Alice (S2) off-screen says <d>[English] Wait!</d>",
+    );
+    expect(h3.prompt).not.toContain("speaks from");
     expect(h3.prompt).toContain(
       "<Audio 1> is the voice-timbre reference for off-screen Alice (S2)",
     );
@@ -725,7 +728,9 @@ test("Unlinked speech keeps the legacy H3 graph without audio conditioning suppo
     const h3 = nodes.find(
       (n) => n.class_type === "MiniMaxH3ReferenceToVideo",
     )?.inputs;
-    expect(h3?.prompt).toBe(shot.prompt);
+    expect(h3?.prompt).toBe(
+      shot.prompt.replace("speaks from 1 to 2 seconds:", "says"),
+    );
     expect(Object.keys(h3 ?? {}).some((k) => k.startsWith("ref_audios"))).toBe(
       false,
     );
@@ -823,7 +828,7 @@ test("H3 conversation keeps dialogue order across mixed recordings and reversed 
   const scene = await setup(page, info, ["Alice", "Bob", "Carla", "Dee"], 2);
   const { button, generator } = scene;
   try {
-    const { files, mixed, full } = await conversation(page, scene);
+    const { files } = await conversation(page, scene);
     await expect(page.getByText("Dee · S1 · No voice reference")).toBeVisible();
     await expect(
       page.getByText("Bob · S2 · <Audio 1> · Bob.wav"),
@@ -881,7 +886,12 @@ test("H3 conversation keeps dialogue order across mixed recordings and reversed 
             ?.equals(file),
         ).toBe(true);
       }
-      expect(h3.prompt).toContain(i ? full.prompt : mixed.prompt);
+      expect(h3.prompt).not.toContain("speaks from");
+      expect(h3.prompt).toContain(
+        i
+          ? "<Subject 2> (S3) says <d>[English] Where?</d> <Subject 1> (S2) says <d>[English] Here.</d> <Subject 2> (S3) says <d>[English] Sure?</d> Carla (S4) off-screen says <d>[English] Yes.</d>"
+          : "Dee (S1) off-screen says <d>[English] Go!</d> <Subject 2> (S2) says <d>[English] Wait!</d>",
+      );
       expect(h3.prompt).toContain(
         `<Audio 1> is the voice-timbre reference for <Subject 2> (S${i ? 3 : 2})`,
       );

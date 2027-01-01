@@ -1,3 +1,4 @@
+import { hasSpeech, type AudioReport } from "../shared/audio.ts";
 import { shotTitle } from "./shotTitle.ts";
 import { TakeComparison } from "./TakeComparison.tsx";
 import { type ReactNode, useState } from "react";
@@ -5,6 +6,7 @@ import { cutTimeline, type Cut, type FilmState } from "../shared/film.ts";
 
 export type ReorderCut = (id: string, board: Cut["board"]) => ReactNode;
 export function CutEditor({
+  audio,
   reorderCut,
   impacts,
   reviewing,
@@ -17,6 +19,7 @@ export function CutEditor({
   submit,
   playhead,
 }: {
+  audio?: AudioReport;
   reorderCut: ReorderCut;
   impacts: ReactNode;
   reviewing: boolean;
@@ -37,6 +40,23 @@ export function CutEditor({
 
   const timeline = cutTimeline(cut);
   const span = timeline[index];
+  const [trim, setTrim] = useState<{
+    id: string;
+    head: number;
+    tail: number;
+  }>();
+  const proposed = trim?.id === shotId ? trim : span;
+  const { fps } = cut.settings;
+  // Transcription times refer to the assembled cut, including earlier trims.
+  const from = (span.startFrame + proposed.head - span.head) / fps;
+  const to = (span.endFrame - proposed.tail + span.tail) / fps;
+  const lines =
+    audio?.findings.filter((f) => f.shot === index + 1 && f.check === "line") ??
+    [];
+  const clipped = lines.find(
+    (f) =>
+      f.located && (f.located.start < from - 1e-6 || f.located.end > to + 1e-6),
+  );
   const [seek, setSeek] = useState({ time: 0, serial: 0 });
   function selectPlayhead() {
     const frame = Math.floor(playhead() * cut.settings.fps);
@@ -145,6 +165,14 @@ export function CutEditor({
         />
         <form
           key={shotId}
+          onChange={(event) => {
+            const data = new FormData(event.currentTarget);
+            setTrim({
+              id: shotId,
+              head: Number(data.get("head")),
+              tail: Number(data.get("tail")),
+            });
+          }}
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
@@ -167,7 +195,7 @@ export function CutEditor({
                   type="number"
                   min="0"
                   max={span.frames - 1}
-                  defaultValue={span.head}
+                  defaultValue={proposed.head}
                   name="head"
                   required
                 />
@@ -178,12 +206,24 @@ export function CutEditor({
                   type="number"
                   min="0"
                   max={span.frames - 1}
-                  defaultValue={span.tail}
+                  defaultValue={proposed.tail}
                   name="tail"
                   required
                 />
               </label>
             </div>
+            {hasSpeech(cut.board, cut.board.shots[index]) && (
+              <p role="status">
+                {clipped?.located
+                  ? `This trim may cut speech detected at ${clipped.located.start.toFixed(2)}–${clipped.located.end.toFixed(2)} s in the current film. Listen before applying.`
+                  : !audio
+                    ? "Speech can fall outside the planned times. Run Check audio before trimming."
+                    : !lines.length ||
+                        lines.some((f) => !f.located || f.words !== "pass")
+                      ? "Speech timing is uncertain. Listen to both ends before trimming."
+                      : "The trim keeps the detected speech intervals. Verify by ear."}
+              </p>
+            )}
             <button type="submit">Apply trims</button>
           </fieldset>
         </form>

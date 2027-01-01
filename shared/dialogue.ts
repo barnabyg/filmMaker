@@ -1,13 +1,66 @@
+import type { CastInput } from "./cast.ts";
 import type { Performance, UntimedPerformance } from "./storyboard.ts";
 
-export function cue(
-  line: Omit<Performance, "shotId"> | Omit<UntimedPerformance, "shotId">,
+type Line = Omit<Performance, "shotId"> | Omit<UntimedPerformance, "shotId">;
+
+export function cue(line: Line) {
+  return `${line.speaker} (S${line.voice})${line.offScreen ? " off-screen" : ""} says <d>[${line.language}] ${line.text}</d>`;
+}
+
+// Old storyboards persisted the planned interval inside the cue. Only
+// recognize the exact original wording for this performance.
+export function findCue(
+  prompt: string,
+  line: Line,
+  start: number,
+  cast?: CastInput[],
 ) {
-  const delivery =
-    "untimed" in line
-      ? "says"
-      : `speaks from ${line.start} to ${line.end} seconds:`;
-  return `${line.speaker} (S${line.voice})${line.offScreen ? " off-screen" : ""} ${delivery} <d>[${line.language}] ${line.text}</d>`;
+  const current = cue(line);
+  const options = [current];
+  if ("start" in line)
+    options.push(
+      current.replace(
+        " says <d>",
+        ` speaks from ${line.start} to ${line.end} seconds: <d>`,
+      ),
+    );
+  if (cast) options.push(renderCue(line, cast));
+  return options
+    .map((text) => ({ text, index: prompt.indexOf(text, start) }))
+    .filter((match) => match.index >= 0)
+    .sort((a, b) => a.index - b.index)[0];
+}
+
+function renderCue(line: Line, cast?: CastInput[]) {
+  const picture =
+    !line.offScreen && line.memberId
+      ? cast?.find((p) => p.memberId === line.memberId)?.picture
+      : undefined;
+  return cue(
+    picture === undefined
+      ? line
+      : { ...line, speaker: `<Subject ${picture + 1}>` },
+  );
+}
+
+export function renderSpeech(
+  prompt: string,
+  lines: Line[],
+  cast?: CastInput[],
+) {
+  let cursor = prompt.search(/^\[Shot 1\]\s/m);
+  if (cursor < 0) return prompt;
+  for (const line of lines) {
+    const hit = findCue(prompt, line, cursor);
+    if (!hit) continue;
+    const rendered = renderCue(line, cast);
+    prompt =
+      prompt.slice(0, hit.index) +
+      rendered +
+      prompt.slice(hit.index + hit.text.length);
+    cursor = hit.index + rendered.length;
+  }
+  return prompt;
 }
 
 // Allow two former 12,000-character fields plus quotation marks and escaping.

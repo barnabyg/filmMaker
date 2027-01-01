@@ -140,8 +140,10 @@ test("keep an explicitly assigned setting when the generated description omits o
   };
   await planStation(page);
   expect(expansions).toBe(1);
-  expect(compiled[0]).toMatch(
-    /detailed_description:[\s\S]*<Subject 1>[\s\S]*<Subject 2>/,
+  expect(compiled[0]).toContain("<Subject 1> is Cyclist in <Picture 1>.");
+  expect(compiled[0]).toContain("<Subject 2> is Station in <Picture 2>.");
+  expect(compiled[0].split("detailed_description:")[1]).toContain(
+    "The shot shows <Subject 2>. <Subject 1> enters the station under its stone arch.",
   );
   expect(studio.generator.submissions).toHaveLength(2);
 });

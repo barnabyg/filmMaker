@@ -105,10 +105,12 @@ export function voicePrompt(
   const retention = voices
     .map(
       (v, i) =>
-        `<Audio ${i + 1}>: reference - retain only the vocal timbre for S${v.voice}. Perform the scripted words with the specified language and timing. Do not copy the sample's words or background sounds.`,
+        `<Audio ${i + 1}>: reference - retain only the vocal timbre for S${v.voice}. Perform the scripted words in the specified language. Do not copy the sample's words or background sounds.`,
     )
     .join("\n");
-  const sound = "Use the referenced voices for timbre only.";
+  const audio = voices
+    .map((v, i) => `Use <Audio ${i + 1}> for S${v.voice}'s vocal timbre.`)
+    .join(" ");
   if (
     prompt.includes("\n\nsummary: [reference generation]") &&
     prompt.includes("retention_analysis:") &&
@@ -120,9 +122,12 @@ export function voicePrompt(
         () =>
           "\n" +
           definitions +
-          "\n\nsummary: [reference generation + audio reference]",
+          "\n\nsummary: [reference generation + audio reference] " +
+          audio,
       )
-      .replace("retention_analysis:", () => `retention_analysis:\n${retention}`)
-      .replace("overall_soundscape:", `overall_soundscape: ${sound}`);
-  return `subject_definitions:\n${definitions}\n\nsummary: [reference generation + audio reference] Perform the scripted dialogue.\n\nretention_analysis:\n${retention}\n\ndetailed_description:\n${prompt}\n\noverall_soundscape: ${sound}`;
+      .replace(
+        "retention_analysis:",
+        () => `retention_analysis:\n${retention}`,
+      );
+  return `subject_definitions:\n${definitions}\n\nsummary: [reference generation + audio reference] ${audio}\n\nretention_analysis:\n${retention}\n\ndetailed_description:\n${prompt}\n\noverall_soundscape: Follow the ambience and effects of the scene.\n\nnon_diegetic_music: None.`;
 }

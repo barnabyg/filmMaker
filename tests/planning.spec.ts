@@ -638,6 +638,7 @@ test("local planning retries a truncated four-shot H3 proposal with concise desc
   page,
 }, info) => {
   const limits: number[] = [];
+  const guidance: string[] = [];
   const draftRequests: { shots: { prompt: string }[] }[] = [];
   const local = createServer(async (req, res) => {
     let data = "";
@@ -661,7 +662,9 @@ test("local planning retries a truncated four-shot H3 proposal with concise desc
     }
     const { messages, max_tokens } = JSON.parse(data);
     limits.push(max_tokens);
-    if (messages[0].content.includes("350–500 words") || max_tokens < 4500)
+    guidance.push(messages[0].content);
+    // Simulate a truncated first answer independently of the prompt wording.
+    if (limits.length === 1 || max_tokens < 4500)
       return send({
         choices: [
           { finish_reason: "length", message: { content: '{"shots":[' } },
@@ -725,6 +728,11 @@ test("local planning retries a truncated four-shot H3 proposal with concise desc
     await page.getByRole("button", { name: "Propose changes" }).click();
     expect((await (await replan).json()).error).toBeUndefined();
     expect(limits.slice(2)).toEqual([2160, 4960]);
+    for (const system of guidance) {
+      expect(system).toContain("Keep prompt.description under 100 words");
+      expect(system).not.toContain("350–500 words");
+    }
+    expect(guidance[1]).toContain("Return compact JSON");
     const [original, retry] = draftRequests;
     expect(retry).toEqual({
       ...original,
