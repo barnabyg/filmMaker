@@ -1,3 +1,5 @@
+import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { startStudio } from "./studio.ts";
 
@@ -62,5 +64,48 @@ test("renaming preserves each Character's details even when names coincide", asy
     await expect(page.getByLabel("Notes")).toHaveValue("Station master");
   } finally {
     await studio.stop();
+  }
+});
+
+test("deleting an unused Character requires confirmation and removes its history", async ({
+  page,
+}, info) => {
+  const library = info.outputPath("library");
+  const studio = await startStudio(library);
+  try {
+    const url = `${studio.url}/api/characters`;
+    const original = await (
+      await page.request.post(url, { data: { name: "Shaw" } })
+    ).json();
+    const edit = await page.request.post(url, {
+      data: { ...original, name: "Edith" },
+    });
+    expect(edit.ok()).toBeTruthy();
+    const stale = await page.request.post(`${url}/${original.id}/delete`, {
+      data: original,
+    });
+    expect(stale.status()).toBe(400);
+    await page.goto(`${studio.url}/characters`);
+    await page.getByRole("button", { name: "Edith" }).click();
+    const remove = page.getByRole("button", { name: "Delete Character" });
+    page.once("dialog", (d) => d.dismiss());
+    await remove.click();
+    await expect(remove).toBeEnabled();
+    page.once("dialog", (d) => d.accept());
+    await remove.click();
+    await expect(page.getByText(/A name is enough/)).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(/A name is enough/)).toBeVisible();
+  } finally {
+    await studio.stop();
+  }
+  const db = new DatabaseSync(join(library, "library.sqlite"), {
+    readOnly: true,
+  });
+  try {
+    for (const table of ["studio_entries", "studio_revisions"])
+      expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+  } finally {
+    db.close();
   }
 });

@@ -16,7 +16,7 @@ import "./characters.css";
 export type Entry = Character | Setting;
 type Kind = "Character" | "Setting";
 export interface EditorActions<T> {
-  onRetire?: (id: string) => void;
+  onRemove?: (id: string) => void;
   onSave: (saved: T) => void;
   onCancel: () => void;
 }
@@ -47,7 +47,7 @@ export function Gallery<T extends Entry>({
   }, [endpoint]);
   if (editing)
     return editor(editing === "new" ? undefined : editing, {
-      onRetire: (id) => {
+      onRemove: (id) => {
         setItems((current) => current?.filter((item) => item.id !== id));
         setEditing(undefined);
       },
@@ -119,19 +119,43 @@ export function Gallery<T extends Entry>({
   );
 }
 
-function EntryUsage({ item, kind }: { item: Entry; kind: Kind }) {
+function useEntryUsage(id?: string) {
   const [uses, setUses] = useState<StudioUse[]>();
   const [error, setError] = useState("");
   useEffect(() => {
-    api<StudioUse[]>(`/api/studio-usage/${item.id}`)
-      .then(setUses)
-      .catch((e) => setError(e.message));
-  }, [item.id]);
+    if (!id) return;
+    let active = true;
+    api<StudioUse[]>(`/api/studio-usage/${id}`)
+      .then((result) => {
+        if (active) setUses(result);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+  return { uses, error };
+}
+
+function EntryUsage({
+  item,
+  kind,
+  uses,
+  error,
+}: { item: Entry; kind: Kind } & ReturnType<typeof useEntryUsage>) {
   return (
     <section aria-label="Saved films">
       <h2>Saved films</h2>
       {error && <p role="alert">{error}</p>}
       {uses?.length === 0 && <p>No current selections.</p>}
+      {kind === "Character" && !!uses?.length && (
+        <p>
+          A saved film uses this Character. You can retire it, but you cannot
+          delete it.
+        </p>
+      )}
       {uses?.map((u) => {
         const voice = "voice" in item ? item.voice?.revisionId : undefined;
         const changed = u.revisionId !== item.revisionId || u.voice !== voice;
@@ -157,7 +181,7 @@ export function EntryForm<T extends Entry>({
   children,
   onSave,
   onCancel,
-  onRetire,
+  onRemove,
 }: EditorActions<T> & { children: ReactNode } & (
     | { kind: "Character"; item?: Character }
     | { kind: "Setting"; item?: Setting }
@@ -168,6 +192,26 @@ export function EntryForm<T extends Entry>({
   const [images, setImages] = useState(item?.images);
   const [loadingImage, setLoadingImage] = useState(false);
   const [busy, setBusy] = useState(false);
+  const usage = useEntryUsage(onRemove ? item?.id : undefined);
+  async function remove(action: "retire" | "delete") {
+    if (!item || !onRemove) return;
+    const message =
+      action === "delete"
+        ? `Permanently delete “${item.name}” and all its revisions? This cannot be undone.`
+        : `Retire “${item.name}” from new selections? Existing films keep their selections and history.`;
+    if (!window.confirm(message)) return;
+    setBusy(true);
+    try {
+      await api(`${endpoint}/${item.id}/${action}`, {
+        revisionId: item.revisionId,
+      });
+      onRemove(item.id);
+    } catch (error) {
+      setError(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <form
       onSubmit={async (e) => {
@@ -220,7 +264,7 @@ export function EntryForm<T extends Entry>({
           disabled={busy}
         />
       )}
-      {item && onRetire && <EntryUsage item={item} kind={kind} />}
+      {item && onRemove && <EntryUsage item={item} kind={kind} {...usage} />}
       <div className="studio-actions">
         <button type="submit" disabled={busy || loadingImage}>
           Save {kind}
@@ -232,31 +276,22 @@ export function EntryForm<T extends Entry>({
         >
           Cancel
         </button>
-        {item && onRetire && (
+        {item && onRemove && (
           <button
             type="button"
             disabled={busy || loadingImage}
-            onClick={async () => {
-              if (
-                !window.confirm(
-                  `Retire “${item.name}” from new selections? Existing films keep their selections and history.`,
-                )
-              )
-                return;
-              setBusy(true);
-              try {
-                await api(`${endpoint}/${item.id}/retire`, {
-                  revisionId: item.revisionId,
-                });
-                onRetire(item.id);
-              } catch (error) {
-                setError(String(error));
-              } finally {
-                setBusy(false);
-              }
-            }}
+            onClick={() => remove("retire")}
           >
             Retire {kind}
+          </button>
+        )}
+        {kind === "Character" && item && onRemove && (
+          <button
+            type="button"
+            disabled={busy || loadingImage || usage.uses?.length !== 0}
+            onClick={() => remove("delete")}
+          >
+            Delete Character
           </button>
         )}
       </div>

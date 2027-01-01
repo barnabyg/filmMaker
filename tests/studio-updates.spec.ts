@@ -33,6 +33,21 @@ test("saved films show their pinned revisions before retirement", async ({
     await page.goto(`${studio.url}/characters`);
     await page.getByRole("button", { name: /Shaw/ }).click();
     await expect(page.getByRole("link", { name: "Arrival" })).toBeVisible();
+    await expect(button("Delete Character")).toBeDisabled();
+    const url = `${studio.url}/api/characters`;
+    const [shaw] = await (await page.request.get(url)).json();
+    const updated = await (
+      await page.request.post(url, { data: { ...shaw, notes: "New revision" } })
+    ).json();
+    const blocked = await page.request.post(`${url}/${shaw.id}/delete`, {
+      data: updated,
+    });
+    expect(blocked.status()).toBe(400);
+    expect(await blocked.text()).toContain("A saved film uses");
+    await page.reload();
+    await page.getByRole("button", { name: /Shaw/ }).click();
+    await expect(page.getByRole("link", { name: "Arrival" })).toBeVisible();
+    await expect(button("Delete Character")).toBeDisabled();
     page.once("dialog", (d) => d.accept());
     await button("Retire Character").click();
     await expect(button("New Character")).toBeVisible();
