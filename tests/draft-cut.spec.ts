@@ -180,6 +180,7 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
     );
     await button("Render final").click();
     const request = await approval;
+    await expect(page.getByLabel("Rendering monitor")).toBeVisible();
     const repeated = await page.request.post(request.url(), {
       data: request.postDataJSON(),
     });
@@ -393,7 +394,6 @@ test("failed final submission keeps both cuts and retries just that approved sho
     );
     await button("Render final").click();
     const data = (await approval).postDataJSON();
-    await button("Render").click();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
       "Generator rejected shot",
       { timeout: 60000 },
@@ -613,6 +613,7 @@ test("matching draft and final sizes need one pass even after retrying a failed 
       .toEqual([512, 288, 8]);
     await expect(page.getByLabel("Film player")).toHaveCount(0);
     await button("Render final").click();
+    await button("Review cut").click({ timeout: 60000 });
     await expect(page.getByLabel("Film player")).toBeVisible({
       timeout: 60000,
     });

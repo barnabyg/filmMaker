@@ -282,7 +282,6 @@ test("approve a Cast draft and replace one portrait after recovery", async ({
   generator.faults.rejectSubmission = 8;
   generator.outputOverrides.set(11, generator.outputOverrides.get(8) as Buffer);
   await button("Render final").click();
-  await button("Render").click();
   await expect(button("Retry final")).toBeEnabled({ timeout: 60000 });
   await button("Storyboard").click();
   await button("Cast").click();

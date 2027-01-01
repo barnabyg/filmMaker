@@ -83,6 +83,7 @@ test("trimming a reviewed draft retains its reference warning through explicit a
   );
   expect(generator.submissions).toHaveLength(4);
   await button("Render final").click();
+  await button("Review cut").click({ timeout: 60000 });
   const player = page.getByLabel("Film player");
   await expect(player).toBeVisible({ timeout: 60000 });
   const result = player.locator("..").getByLabel("Delivery result");

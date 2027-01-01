@@ -80,6 +80,7 @@ test("H3 retains the planned two-shot and angle change through restart and an ap
   expect(close).not.toMatch(/two-shot/i);
   await button("Review & export").click();
   await button("Render final").click();
+  await button("Review cut").click({ timeout: 60000 });
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
   expect(
     generator.submissions.slice(2).map((graph) => graph["136"].inputs.prompt),

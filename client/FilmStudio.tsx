@@ -52,7 +52,7 @@ export function FilmStudio({
   onFirstCut,
   onImages,
   setPreset,
-  navigation: { stage, setCut, navigate, setJobStatus },
+  navigation: { stage, setCut, navigate, navigateIfUnchanged, setJobStatus },
   projectId,
   projectName,
   check,
@@ -244,6 +244,7 @@ export function FilmStudio({
       else {
         setReview(null);
         setFilm(result);
+        if (data.action === "promote") navigateIfUnchanged("Generate");
       }
     } catch (e) {
       await onFailure(e);
@@ -264,6 +265,26 @@ export function FilmStudio({
       onGenerationFailure,
     );
   }
+  const renderFinal = current?.pass === "draft" &&
+    current.target &&
+    !dirty &&
+    revision === current.board.revision && (
+      <button
+        type="button"
+        className="primary"
+        disabled={busy || !!unresolved || disabled}
+        onClick={() =>
+          submit({
+            action: "promote",
+            cutId: current.id,
+            revision,
+            jobId: latest?.id,
+          })
+        }
+      >
+        Render final
+      </button>
+    );
   const primary = stage === "Brief" ? undefined : "primary";
   const reviewing = stage === "Review & export";
   const [formatOpen, setFormatOpen] = useState(false);
@@ -357,6 +378,12 @@ export function FilmStudio({
         createFormat &&
         createPortal(settings, createFormat)}
       <Rendering
+        renderFinal={
+          latest &&
+          latest.id === current?.id &&
+          !pendingPromotion(latest) &&
+          renderFinal
+        }
         viewPrompt={(index) => viewPrompt.current?.(index)}
         key={latest?.id}
         visible={stage === "Generate" && !starting}
@@ -644,21 +671,7 @@ export function FilmStudio({
                     storyboard.
                   </p>
                 ) : (
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busy || !!unresolved || disabled}
-                    onClick={() =>
-                      submit({
-                        action: "promote",
-                        cutId: current.id,
-                        revision,
-                        jobId: latest?.id,
-                      })
-                    }
-                  >
-                    Render final
-                  </button>
+                  renderFinal
                 )}
               </section>
             )}

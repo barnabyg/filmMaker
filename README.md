@@ -209,7 +209,7 @@ High renders more pixels. Memory requirements depend on clip length, model weigh
 
 Save the desired final format in the storyboard. Open **Render** to compare the actual draft and final dimensions and aspect ratios. Both use the displayed running time and frame rate. New H3-only films start at 24 fps. A previous export rate or an explicit change takes precedence. For older projects with individual shot sizes, choose and save a film aspect ratio before using **Draft**.
 
-After rendering, the monitor shows the full cut unless you selected a shot. Choose **Show full cut** to return from a selected take or **Review cut** to download the film.
+After rendering, the monitor shows the full cut unless you selected a shot. For a finished draft, choose **Render final** beside the target dimensions to approve it directly. Choosing **Render final** from **Review & export** also opens the render monitor once the job is accepted. Choose **Show full cut** to return from a selected take or **Review cut** to download the film.
 
 **Render draft** checks both sizes and submits just the draft shots. Presets use the smaller size in the table. Custom H3 drafts keep the target ratio where the 32-pixel grid permits it and never enlarge a small target. Matching sizes need just one pass. **Render final now** still starts a fresh single pass at the selected final size.
 
