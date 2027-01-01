@@ -189,6 +189,7 @@ export function EntryForm<T extends Entry>({
   const endpoint = `/api/${kind.toLowerCase()}s`;
   const [error, setError] = useState("");
   const notesHint = useId();
+  const nameHint = useId();
   const [voice, setVoice] = useState<VoiceDraft>();
   const [images, setImages] = useState(item?.images);
   const [loadingImage, setLoadingImage] = useState(false);
@@ -241,8 +242,20 @@ export function EntryForm<T extends Entry>({
       </h1>
       <label>
         {kind} name
-        <input required maxLength={200} name="name" defaultValue={item?.name} />
+        <input
+          required
+          maxLength={200}
+          name="name"
+          defaultValue={item?.name}
+          aria-describedby={kind === "Character" ? nameHint : undefined}
+        />
       </label>
+      {kind === "Character" && (
+        <small id={nameHint}>
+          The storyboard planner and automatic video prompts use the character’s
+          name in the film. Portrait generation skips the name.
+        </small>
+      )}
       {children}
       <label>
         Notes
@@ -250,16 +263,14 @@ export function EntryForm<T extends Entry>({
           name="notes"
           maxLength={4000}
           defaultValue={item?.notes}
-          aria-describedby={kind === "Setting" ? notesHint : undefined}
+          aria-describedby={notesHint}
         />
       </label>
-      {kind === "Setting" && (
-        <small id={notesHint}>
-          Give the storyboard planner background or continuity reminders. Notes
-          can influence the plan but aren’t added directly to view or video
-          prompts.
-        </small>
-      )}
+      <small id={notesHint}>
+        Give the storyboard planner background or continuity reminders. Notes
+        can influence the plan but aren’t added directly to{" "}
+        {kind === "Setting" ? "view" : "portrait"} or video prompts.
+      </small>
       <ImageEditor
         kind={kind === "Setting" ? "view" : "portrait"}
         images={images}

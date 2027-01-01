@@ -202,6 +202,8 @@ export async function generateStudioImage({
   description,
   layout = "",
   features = "",
+  appearance = "",
+  costume = "",
 }: Record<string, unknown>) {
   if (
     (kind !== "portrait" && kind !== "view") ||
@@ -215,14 +217,15 @@ export async function generateStudioImage({
       ? "Single portrait on a plain background"
       : "Wide view of an empty location, no people";
   const prompt = [description];
-  if (kind === "view") {
-    for (const detail of [layout, features]) {
-      if (typeof detail !== "string" || detail.length > 4000)
-        throw new InputError(
-          "Layout and distinguishing features can each contain up to 4000 characters.",
-        );
-      if (detail.trim()) prompt.push(detail.trim());
-    }
+  const details = kind === "view" ? [layout, features] : [appearance, costume];
+  for (const detail of details) {
+    if (typeof detail !== "string" || detail.length > 4000)
+      throw new InputError(
+        kind === "view"
+          ? "Layout and distinguishing features can each contain up to 4000 characters."
+          : "Appearance and costume can each contain up to 4000 characters.",
+      );
+    if (detail.trim()) prompt.push(detail.trim());
   }
   const id = randomUUID();
   const graph = referenceGraph(

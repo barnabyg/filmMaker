@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import { maxVoiceMiB, maxVoiceSeconds } from "../shared/voice-reference.ts";
 import { api } from "./api.ts";
 import type { Character, StudioVoice } from "../shared/studio-library.ts";
@@ -29,6 +29,7 @@ export function CharacterVoice({
   disabled: boolean;
 }) {
   const file = draft instanceof File ? draft : undefined;
+  const hint = useId();
   const [history, setHistory] = useState<StudioVoice[]>([]);
   const id = character?.voice && character.id;
   useEffect(() => {
@@ -55,6 +56,7 @@ export function CharacterVoice({
         {file || saved ? "Replace" : "Upload"} voice reference
         <input
           type="file"
+          aria-describedby={hint}
           accept=".wav,.mp3"
           onChange={(e) => {
             const next = e.target.files?.[0];
@@ -69,9 +71,11 @@ export function CharacterVoice({
           }}
         />
       </label>
-      <small>
-        PCM WAV or MP3 up to {maxVoiceSeconds} seconds and {maxVoiceMiB} MiB.
-        Save Character to validate and keep this recording.
+      <small id={hint}>
+        H3 video prompts use this recording to match the speaker’s voice. The
+        script supplies the words. Portrait generation ignores audio. PCM WAV or
+        MP3 up to {maxVoiceSeconds} seconds and {maxVoiceMiB} MiB. Save
+        Character to validate and keep this recording.
       </small>
       {error && <p role="alert">{error}</p>}
       {draft === null && (

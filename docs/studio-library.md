@@ -61,6 +61,12 @@ Try replacing the recording and choosing **Cancel**. Reopen the speaker and chec
 
 ## Portraits and views
 
+**Fixed appearance** describes lasting traits. **Default costume** describes the usual outfit. Both guide storyboard planning, portrait generation and automatic video prompts. A shot can override the costume. The film name identifies the character in planning and automatic video prompts. **Notes** give the planner context and are never appended directly to portrait or video prompts.
+
+Use **Portrait description** for the pose, expression and angle. Generate and regenerate combine it with the current appearance and costume, including unsaved edits. Only the description is saved with the portrait. The planner can use it to choose a reference. Automatic video prompts do not append the portrait description.
+
+`POST /api/studio-images/generate` accepts optional `appearance` and `costume` strings for `kind: "portrait"` (up to 4000 characters each). The portrait description remains required. View generation ignores these fields.
+
 In a new Character, describe a portrait and upload `examples/cyclist/rider.jpg`. The first portrait becomes the default. Add a second image, select its default option and save. Reopen the Character, replace the second image, save and reopen. Restore its first version and save again. Expect the earlier picture in the gallery and both versions available when editing. Choose another default or clear the selection before removing the current default.
 
 Upload PNG or JPEG files up to 32 MiB each. Save in stages for large images, since one JSON save including encoded recordings and images is limited to 64 MiB. With the [dedicated generator](dedicated-comfyui.md), enter the visible details in the description and choose **Generate portrait**. Generation uses the low Wan still preset. Cancel discards the result even if the generator has already started. Previews and edits become permanent together on save.

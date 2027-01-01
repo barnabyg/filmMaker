@@ -66,7 +66,9 @@ export function ImageEditor({
   const fields = useRef<HTMLFieldSetElement>(null);
   const hint = useId();
   const descriptionHelp =
-    "Describe the angle and framing. This guides view generation and can inform storyboard planning. Automatic video prompts include it when this view is selected.";
+    kind === "portrait"
+      ? "Describe the pose, expression and angle. This guides portrait generation and helps the storyboard planner choose a reference. Automatic video prompts don’t include this text directly."
+      : "Describe the angle and framing. This guides view generation and can inform storyboard planning. Automatic video prompts include it when this view is selected.";
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
   function finish() {
@@ -95,8 +97,15 @@ export function ImageEditor({
             {
               kind,
               description: item?.description ?? description,
-              layout: kind === "view" ? data?.get("layout") : undefined,
-              features: kind === "view" ? data?.get("features") : undefined,
+              ...(kind === "view"
+                ? {
+                    layout: data?.get("layout"),
+                    features: data?.get("features"),
+                  }
+                : {
+                    appearance: data?.get("appearance"),
+                    costume: data?.get("costume"),
+                  }),
             },
           );
       await validate(upload.src);
@@ -181,17 +190,13 @@ export function ImageEditor({
                     required
                     maxLength={4000}
                     value={item.description}
-                    aria-describedby={
-                      kind === "view" ? `${hint}-${index}` : undefined
-                    }
+                    aria-describedby={`${hint}-${index}`}
                     onChange={(e) =>
                       edit(item, { description: e.target.value })
                     }
                   />
                 </label>
-                {kind === "view" && (
-                  <small id={`${hint}-${index}`}>{descriptionHelp}</small>
-                )}
+                <small id={`${hint}-${index}`}>{descriptionHelp}</small>
                 <label>
                   <input
                     type="radio"
@@ -269,11 +274,11 @@ export function ImageEditor({
           <input
             maxLength={4000}
             value={description}
-            aria-describedby={kind === "view" ? hint : undefined}
+            aria-describedby={hint}
             onChange={(e) => setDescription(e.target.value)}
           />
         </label>
-        {kind === "view" && <small id={hint}>{descriptionHelp}</small>}
+        <small id={hint}>{descriptionHelp}</small>
         {picker(`Upload ${kind}`)}
         <button
           type="button"
