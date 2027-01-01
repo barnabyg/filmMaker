@@ -31,6 +31,8 @@ import {
 import { readFile } from "node:fs/promises";
 import { createProject, projects, deleteProject } from "./store.ts";
 import { pictureAdvice, soundAdvice } from "./delivery.ts";
+import { matchesPictureTimeline } from "../shared/visual-review.ts";
+import { inspectPicture } from "./visual-review.ts";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
@@ -588,10 +590,24 @@ async function projectRoute(
     url.pathname,
   );
   if (picture && req.method === "POST") {
-    const { cutId } = await body(req);
+    const { cutId, revision } = await body(req);
     const cut = typeof cutId === "number" ? findCut(cutId) : undefined;
     if (cut?.status !== "ready" || cut.projectId !== picture[1])
       throw new InputError("Choose a playable cut in this project.");
+    if (revision !== undefined) {
+      const board = readStoryboard(cut.projectId);
+      if (
+        board.revision !== revision ||
+        films(cut.projectId).current?.id !== cut.id ||
+        !matchesPictureTimeline(cut.board, board)
+      )
+        throw new InputError(
+          "The plan or cut changed. Refresh before inspecting.",
+        );
+      // Comparing a newer plan must not rewrite the original delivery record.
+      if (board.revision !== cut.board.revision)
+        return json(res, await inspectPicture({ ...cut, board }));
+    }
     return json(res, await pictureAdvice(cut));
   }
   const projectFilms = /^\/api\/projects\/([\w-]+)\/films$/.exec(url.pathname);

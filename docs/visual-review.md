@@ -16,6 +16,14 @@ The motion check flags a nearly still shot when all 160 grid cells remain within
 
 `picture@5` asks a separate question about the last two samples before a cut and the first two after it. It checks appearance, fittings, state and ownership while allowing a new camera angle. Missing evidence, conflicting assessments or a subject obscured across the cut leave the join inconclusive. A change of view alone cannot establish a failed handover. The downloadable assessment keeps the comparison and the original findings when reconciliation changed a verdict. See [saved scoring results](scoring-replay.md).
 
+## Check screen order
+
+For a stable H3 two-shot with a saved screen order, **Inspect picture** compares each sampled frame with the plan. Read the names from the viewer’s left to right. The local observer gets one frame at a time with the Cast names, appearances and costumes, without the planned order. The report also compares the outgoing and incoming frames of adjacent shots with the same planned pair and order. A steady join can still have two failed shots if both show the pair reversed.
+
+Choose a finding’s timecode to pause on the evidence. Hidden people, uncertain identities, invalid answers and unavailable evaluation leave the relevant check inconclusive. Review the frames manually, compare takes, trim or mark a shot for a retake. The score is advisory. Inspection cannot mirror a shot, submit a render or approve a selection.
+
+After changing the plan or framing, save the storyboard and inspect again. The shots, timing and profiles must still match the cut. Comparing an existing cut with a newer saved plan leaves the original delivery record intact. The downloaded report includes the reviewed revision, framing, sampled orders and both boundary timecodes as frame numbers.
+
 ## Optional evaluator
 
 Use a **trusted, offline** Ollama server bound to `127.0.0.1` on this PC. Disable cloud features in the server process with `OLLAMA_NO_CLOUD=1`, restart it and verify the [local-only setting](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features) before use. Keep this instance dedicated to review. Use installed local weights that support multiple images and structured JSON output. Leave them unloaded until review. The studio does not install or pull models. Text-only KoboldCpp is insufficient.

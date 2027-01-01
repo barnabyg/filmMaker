@@ -41,6 +41,7 @@ import { CutEditor, type ReorderCut } from "./CutEditor.tsx";
 import { api } from "./api.ts";
 import { AudioReview } from "./AudioReview.tsx";
 import { useCutChecks } from "./useCutChecks.ts";
+import { matchesPictureTimeline } from "../shared/visual-review.ts";
 function aspect(size: ExportSettings) {
   const { x, y } = aspectRatio(size);
   return `${x}:${y}`;
@@ -143,7 +144,12 @@ export function FilmStudio({
     };
   }, [endpoint, pending]);
   const { current, latest, retained } = film;
-  const checks = useCutChecks(current);
+  const pictureBlock = dirty
+    ? "Save the storyboard before inspecting the picture."
+    : current && !matchesPictureTimeline(current.board, board)
+      ? "Inspect picture when the cut matches the storyboard timeline."
+      : "";
+  const checks = useCutChecks(current, pictureBlock ? undefined : revision);
   const refreshImages = useEffectEvent(onImages);
   const referencesDone =
     latest?.firstCut &&
@@ -640,7 +646,8 @@ export function FilmStudio({
             {current && (
               <VisualReview
                 key={current.id}
-                cut={current}
+                cut={{ ...current, board }}
+                blocked={pictureBlock}
                 player={player}
                 checks={checks}
               />

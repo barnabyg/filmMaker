@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { exportCut } from "../qualification/first-cut.ts";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { expect, test, type Page } from "@playwright/test";
@@ -168,6 +169,7 @@ async function localVision() {
     remote: false,
     badCitation: false,
     resident: false,
+    left: (_shot: number, _frame: number) => "bob",
   };
   const server = createServer(async (req, res) => {
     const bytes = [];
@@ -205,6 +207,26 @@ async function localVision() {
       return res.end(JSON.stringify({ done: true, done_reason: "length" }));
     const prompt = data.messages.at(-1);
     prompts.push(prompt);
+    const { screenOrder } = JSON.parse(prompt.content);
+    if (screenOrder) {
+      const answer = settings.left(screenOrder.shot, screenOrder.frame);
+      const observation =
+        answer === "bob"
+          ? "Green coat on the left, red on the right."
+          : answer === "unknown"
+            ? "Two people with similar features."
+            : answer === "occluded"
+              ? "A pillar hides one person."
+              : "Red coat on the left, green on the right.";
+      return res.end(
+        JSON.stringify({
+          done: true,
+          message: {
+            content: JSON.stringify({ left: { answer, observation } }),
+          },
+        }),
+      );
+    }
     const { question, questions, currentFrames } = JSON.parse(prompt.content);
     if (questions) {
       if (questions.action0.states.visible)
@@ -282,7 +304,7 @@ async function localVision() {
       : {
           shot: {
             status: settings.outcome === "pass" ? "consistent" : "uncertain",
-            frame: 95,
+            frame: currentFrames?.at(-1) ?? 95,
             observation:
               settings.outcome === "pass"
                 ? "Lamp is glowing."
@@ -290,7 +312,7 @@ async function localVision() {
           },
           join: {
             status: settings.badJoin ? "uncertain" : "consistent",
-            frame: 80,
+            frame: currentFrames[0],
             observation: "The planned time jump explains the lighting.",
           },
         };
@@ -317,6 +339,162 @@ async function localVision() {
     stop: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
+
+test("screen order compares both stable shots with the plan and each other", async ({
+  page,
+}, info) => {
+  test.setTimeout(240000);
+  const vision = await localVision();
+  const generator = await startGenerator(info.outputPath("backend"));
+  const studio = await startStudio(
+    info.outputPath("library"),
+    generator.url,
+    vision.env,
+  );
+  try {
+    const clip = await numberedTake(info.outputPath("count.mp4"), false, true);
+    generator.outputOverrides.set(1, clip);
+    generator.outputOverrides.set(2, clip);
+    const { id } = await (
+      await page.request.post(`${studio.url}/api/projects`, {
+        data: { name: "Two coats" },
+      })
+    ).json();
+    const endpoint = `${studio.url}/api/projects/${id}`;
+    const action = "Alice and Bob talk.";
+    const first = await h3Shot(page, endpoint, action, 5);
+    const cast = ["Alice", "Bob"].map((name, i) => ({
+      id: name.toLowerCase(),
+      name,
+      appearance: i ? "Green coat" : "Red coat",
+      costume: "",
+      portraitIds: [],
+    }));
+    const saved = await page.request.post(`${endpoint}/storyboard`, {
+      data: {
+        ...blankStoryboard(),
+        filmPreset: "wide-large",
+        cast,
+        shots: ["Wide", "Medium"].map((framing, i) => ({
+          ...blankShot(),
+          ...first,
+          action,
+          framing,
+          cast: cast.map((m) => ({ memberId: m.id, textOnly: true })),
+          blocking: { start: ["alice", "bob"], inherited: !!i },
+        })),
+      },
+    });
+    expect(saved.ok(), await saved.text()).toBeTruthy();
+    await page.goto(`${studio.url}?project=${id}`);
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).click({ timeout: 60000 });
+    await click("Render");
+    await click("Render draft");
+    await click("Review cut");
+    generator.faults.unavailableQueue = true;
+    generator.faults.freeVram = 12 * 1024 ** 3;
+    vision.settings.outcome = "pass";
+    const review = page.getByRole("region", { name: "Visual review" });
+    const inspect = async (verdict: RegExp) => {
+      await click("Inspect picture");
+      await expect(review.getByRole("status")).toContainText(verdict, {
+        timeout: 30000,
+      });
+    };
+    await inspect(/Fail/);
+    for (const shot of [1, 2]) {
+      await expect(
+        review.getByRole("group", { name: `Screen order · Shot ${shot}` }),
+      ).toContainText(/Expected Alice → Bob.*Fail.*Bob → Alice/);
+    }
+    const join = review.getByRole("group", {
+      name: "Screen order · Join 1 → 2",
+    });
+    await expect(join).toContainText(/Pass.*Bob → Alice.*Bob → Alice/);
+    const cut = (await (await page.request.get(`${endpoint}/films`)).json())
+      .current;
+    await exportCut(
+      page,
+      cut.id,
+      "draft",
+      info.outputPath("reversed.mp4"),
+      10,
+      512,
+      288,
+      24,
+    );
+    vision.settings.left = (shot) => (shot === 1 ? "alice" : "bob");
+    await inspect(/Fail/);
+    await expect(join).toContainText(/Fail.*Alice → Bob.*Bob → Alice/);
+    vision.settings.left = () => "alice";
+    await inspect(/Pass/);
+    vision.settings.left = (_shot, frame) =>
+      frame === 0 ? "unknown" : frame === 120 ? "occluded" : "invalid";
+    await inspect(/Inconclusive/);
+    await expect(review).toContainText(
+      /Identity uncertain.*Invalid evidence.*Occluded/,
+    );
+    await expect(join).toContainText("Inconclusive");
+    await expect(review.getByRole("img").first()).toBeVisible();
+    vision.settings.remote = true;
+    await inspect(/Inconclusive.*locally installed/);
+    await expect(review).toContainText("Evaluation unavailable");
+    vision.settings.remote = false;
+    vision.settings.left = (shot, frame) =>
+      shot === 1 && frame === 60 ? "bob" : "alice";
+    await inspect(/Fail/);
+    const shotOne = review.getByRole("group", {
+      name: "Screen order · Shot 1",
+    });
+    await shotOne.getByRole("button", { name: "00:02:12" }).click();
+    const player = page.getByLabel("Draft player");
+    await expect
+      .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeCloseTo(2.5, 3);
+    await page.getByLabel("Trim end (frames)").fill("72");
+    await click("Apply trims");
+    await expect(player).not.toHaveAttribute(
+      "src",
+      `/api/films/${cut.id}/media`,
+      { timeout: 60000 },
+    );
+    await expect(shotOne).toHaveCount(0);
+    await inspect(/Pass/);
+    await expect(join.getByRole("button")).toHaveText(["00:01:23", "00:02:00"]);
+    await click("Storyboard");
+    await page
+      .getByText("Advanced shot inputs", { exact: true })
+      .first()
+      .click();
+    await page
+      .getByLabel("Framing", { exact: true })
+      .first()
+      .fill("Wide, from above");
+    await click("Review & export");
+    await expect(shotOne).toHaveCount(0);
+    await expect(
+      review.getByRole("button", { name: "Inspect picture" }),
+    ).toBeDisabled();
+    await click("Storyboard");
+    await click("Save storyboard");
+    await click("Review & export");
+    await inspect(/Pass/);
+    const download = page.waitForEvent("download");
+    await review.getByRole("link", { name: "Download visual report" }).click();
+    const report = JSON.parse(
+      await readFile(await (await download).path(), "utf8"),
+    );
+    expect(report.revision).toBeGreaterThan(cut.board.revision);
+    expect(report.shots[0].framing).toBe("Wide, from above");
+    expect(report.shots[0].assessment.order.at(-1).frame).toBe(47);
+    expect(generator.submissions).toHaveLength(2);
+  } finally {
+    await studio.stop();
+    await generator.stop();
+    await vision.stop();
+  }
+});
 
 test("visual findings cite real evidence and distinguish a permitted jump from an uncertain action without approving or replacing the draft", async ({
   page,
