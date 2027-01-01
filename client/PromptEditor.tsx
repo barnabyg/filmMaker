@@ -39,19 +39,17 @@ export function PromptEditor({
     (prompt !== shot.prompt ||
       !!manual ||
       prompt.includes("subject_definitions:"));
-  function customize(
-    text: string,
-    source = manual?.source ?? promptSource(shot, inputs),
-  ) {
+  const guidance = screenGuidance(shot, inputs);
+  function customize(text: string, mode: "edit" | "refresh" = "edit") {
+    const prior = mode === "edit" ? manual : undefined;
     update({
       manualPrompt: {
         text,
-        source,
-        managedCast: manual?.managedCast ?? screenGuidance(shot, inputs),
+        source: prior?.source ?? promptSource(shot, inputs),
+        managedCast: prior?.managedCast ?? guidance,
       },
     });
   }
-  const guidance = screenGuidance(shot, inputs) ?? "";
   const old = manual?.managedCast;
   const replaceable = manual && old && manual.text.split(old).length === 2;
   const controls = h3 && (
@@ -78,13 +76,10 @@ export function PromptEditor({
                 <button
                   type="button"
                   onClick={() =>
-                    update({
-                      manualPrompt: {
-                        text: prompt.replace(old, () => guidance),
-                        source: promptSource(shot, inputs),
-                        managedCast: guidance || undefined,
-                      },
-                    })
+                    customize(
+                      prompt.replace(old, () => guidance ?? ""),
+                      "refresh",
+                    )
                   }
                 >
                   Update screen directions in prompt
@@ -97,15 +92,7 @@ export function PromptEditor({
             stale && (
               <button
                 type="button"
-                onClick={() =>
-                  update({
-                    manualPrompt: {
-                      text: prompt,
-                      source: promptSource(shot, inputs),
-                      managedCast: guidance || undefined,
-                    },
-                  })
-                }
+                onClick={() => customize(prompt, "refresh")}
               >
                 Keep my prompt
               </button>
