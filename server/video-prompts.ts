@@ -4,6 +4,7 @@ import {
   type PictureAssignment,
 } from "../shared/h3.ts";
 import type { Binding } from "../shared/production.ts";
+import { type FilmSetting, preferredView } from "../shared/film-settings.ts";
 import type { ImageAsset } from "../shared/opening.ts";
 import { words } from "./phrases.ts";
 
@@ -75,6 +76,7 @@ export function compileH3(
   assigned?: Binding[],
   framing = "",
   action?: string,
+  location?: FilmSetting,
 ) {
   if (
     !draft ||
@@ -85,7 +87,7 @@ export function compileH3(
     throw Error(
       "Return an H3 prompt object with references, summary, style, description, soundscape and music.",
     );
-  const subjects = draft.references;
+  const subjects = [...draft.references];
   if (!subjects.length || subjects.length > 3)
     throw Error(
       "H3 needs one to three relevant images. Import a matching reference or choose Automatic planning.",
@@ -162,6 +164,26 @@ export function compileH3(
     !description.includes(labels[labels.length - 1])
   )
     description = `${description} The setting is ${labels.at(-1)}.`;
+  if (
+    location &&
+    subjects.length < 3 &&
+    subjects.every((s) => s?.role === "Character")
+  ) {
+    const view = preferredView(location);
+    const card = [...catalog].find(([, image]) => image.id === view);
+    if (card) {
+      const label = subjectLabel(subjects.length);
+      labels.push(label);
+      subjects.push({
+        role: "Setting",
+        imageId: card[0],
+        description: location.setting.name,
+        retention: "fully_preserved",
+        preserve: "Keep the layout and distinctive features of the location.",
+      });
+      description += ` The setting is ${label}.`;
+    }
+  }
   for (const [i, s] of subjects.entries()) {
     const original = labels[i];
     if (!description.includes(original)) continue;

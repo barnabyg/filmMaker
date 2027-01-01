@@ -135,6 +135,29 @@ export function readPictures(
   };
 }
 
+// Only continue an established location. Selecting a Setting for a film
+// doesn't mean every scene takes place there.
+export function plannedLocation(
+  board: Storyboard,
+  shot: { scene?: string | null; settingId?: string | null },
+  prior?: {
+    scene?: string;
+    settingId?: string;
+    viewId?: string | null;
+    profile: string;
+  },
+) {
+  const id =
+    shot.settingId ??
+    (prior?.profile === h3Profile.id &&
+    prior.scene === (shot.scene ?? undefined) &&
+    prior.viewId !== null
+      ? prior.settingId
+      : undefined);
+  const place = board.filmSettings?.find((p) => p.id === id);
+  if (place && preferredView(place)) return place;
+}
+
 export function referenceCatalog(board: Storyboard, images: ImageAsset[]) {
   return images.map((image, i) => {
     const { id, name } = image;
@@ -484,7 +507,23 @@ export async function preparePictures(
         return { role: "Character" as const, imageId: card.id };
       }
       const assignedPeople = new Set<string>();
-      beat.references = beat.pictures.flatMap((picture) => {
+      const pictures = [...beat.pictures];
+      if (
+        !original &&
+        beat.profile === h3Profile.id &&
+        !pictures.some((p) => p.role === "Setting")
+      ) {
+        const place = plannedLocation(board, beat, beats[i - 1]);
+        if (place) {
+          beat.settingId = place.id;
+          pictures.push({
+            role: "Setting",
+            subject: place.setting.name,
+            details: place.setting.features,
+          });
+        }
+      }
+      beat.references = pictures.flatMap((picture) => {
         let linkPortrait: ((id: string) => void) | undefined;
         if (picture.role === "Character" && beat.cast?.length) {
           const named = outline.cast?.find(
