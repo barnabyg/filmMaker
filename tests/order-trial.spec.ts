@@ -134,6 +134,13 @@ test("browser exports anonymous scores for each clip with no default vote", asyn
     [{ wide: "", medium: "", outgoing: "", incoming: "" }],
   );
   await page.setContent(html);
+  await expect(page.getByText(/ignore voices/i)).toBeVisible();
+  await expect(
+    page.getByText(/use the stills to judge the cut/i),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: /swapped places within this video/i }),
+  ).toHaveCount(2);
   const controls = page.getByRole("combobox");
   await expect(controls).toHaveCount(8);
   for (const field of await controls.all()) {

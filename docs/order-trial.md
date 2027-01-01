@@ -29,7 +29,7 @@ $env:COMFYUI_URL = 'http://127.0.0.1:8189'; npm.cmd ci && node qualification/ord
 
 The runner creates `projects/order-208` exclusively and refuses to overwrite a previous run. Stop on missing capability, failed validation or persistent unusability. Two successive joins with a black outgoing or incoming frame stop further submissions. FFmpeg’s blackframe filter marks a frame when at least 98% of pixels are below luma 32. A negative detection cannot establish visibility. Interrupted runs retain their manifest, requests and any completed evidence. Do not repeat a submitted job to complete an interrupted set.
 
-Give the scorer **only** `review.html`. This self-contained local page shuffles joins and removes embedded prompt metadata from copies of both clips. Keep `key.json`, the manifest and the numbered originals private until scoring ends. Play both clips per join and record identity loss, within-shot changes of places and any unjudgeable frames separately. Use unknown if unclear. On the stills identify the person on the left at source frames 242 and 0 only when both identities are clear. Choose **Save scores** and retain the resulting JSON.
+Give the scorer **only** `review.html`. This self-contained local page shuffles joins and removes embedded prompt metadata from copies of both clips. Keep `key.json`, the manifest and the numbered originals private until scoring ends. Score the pictures alone. Ignore voices. Watch each clip in full and record identity loss, changes of places within that clip and any unjudgeable frames separately. A change across the cut belongs only in the still-frame answers. Use unknown if unclear. On the stills identify the person on the left at source frames 242 and 0 only when both identities are clear. Choose **Save scores** and retain the resulting JSON.
 
 After generation, keep ComfyUI idle and start the installed [offline vision server](calibration.md#windows-profile) with the exact local model below. Evaluate existing evidence once. The observer receives portrait descriptions and individual sampled images without planned positions. This uses the production screen order checks over the full takes. It omits other picture and sound checks.
 
@@ -62,7 +62,7 @@ node --input-type=module -e 'import {plan,validate} from "./qualification/order-
 
 ### Machine review
 
-The local Qwen3-VL 4B Instruct digest was `84f7ed8042fa7cdbd902f7dcb7d0370e032095047cc3244179f263b77b5bc318`. Each `evaluation-*.json` contains the sampled JPEGs, raw observations, order findings and join verdict. These are model estimates, with no independent ground truth until a human scores the shuffled material.
+The local Qwen3-VL 4B Instruct digest was `84f7ed8042fa7cdbd902f7dcb7d0370e032095047cc3244179f263b77b5bc318`. Each `evaluation-*.json` contains the sampled JPEGs, raw observations, order findings and join verdict.
 
 Each entry below names the person the evaluator placed on the left, in outgoing / incoming order. A question mark means inconclusive.
 
@@ -86,8 +86,23 @@ Each entry below names the person the evaluator placed on the left, in outgoing 
 | Clips with a sampled swap                 | 0/12     | 0/12      |
 | Clips with inconclusive within-shot order | 6/12     | 7/12      |
 
-### Human review outstanding
+### Human review
 
-The scorer’s page loaded all 24 clips in Edge at their original duration. No human scores were available at reporting time (0/6 joins in each arm). Human order, identity loss, swaps and unreadable-frame counts remain unknown. False alarms and misses each have zero comparable cases in both arms. Use the saved package and replay command to complete the comparison without rendering again.
+The reviewer scored all 12 shuffled joins with no unknowns. Both boundary frames matched the intended order in **5/6 baseline joins and 6/6 candidate joins**. Only seed 3423 differed. Bob was on the left at the end of both wide shots. The baseline medium opened with Alice on the left, while the candidate medium opened with Bob on the left.
 
-The machine returned the same number of stable joins in both arms. The one baseline reversal was paired with an inconclusive candidate result. This does not demonstrate an improvement. A change of framing or background and brief identity loss could escape an order check. The protocol measures one scene with illustrated portraits, fixed speaker order and three seeds per opening arrangement.
+Across all 24 clips the reviewer saw no swaps within a clip, identity loss or unjudgeable frames. The reviewer found the voices hard to distinguish. The trial used no voice references and excluded speaker attribution, so these results say nothing about who delivered each line.
+
+### Machine comparison with human scores
+
+| Comparison                            | Baseline | Candidate |
+| ------------------------------------- | -------- | --------- |
+| Agreement on resolved boundary frames | 9/9      | 9/9       |
+| Inconclusive boundary frames          | 3/12     | 3/12      |
+| False alarms on stable joins          | 0/3      | 0/3       |
+| Missed reversals across the cut       | 0/1      | —         |
+| Inconclusive joins                    | 2/6      | 3/6       |
+| False alarms on stable clips          | 0/6      | 0/5       |
+| Missed swaps within a clip            | —        | —         |
+| Inconclusive clips                    | 6/12     | 7/12      |
+
+A dash means there were no positive human cases to test. The machine caught the single baseline reversal but could not resolve the candidate join for that seed. With just one differing pair in one illustrated scene, fixed speaker order and three seeds per opening arrangement, this trial cannot establish a reliable improvement or estimate how often the machine misses reversals.

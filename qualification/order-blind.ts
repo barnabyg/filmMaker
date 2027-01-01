@@ -31,7 +31,7 @@ export function blindReview<T extends Pair>(
 <section>
 <video controls preload="metadata" src="data:video/mp4;base64,${video}"></video>
 ${options("identityLoss", "Lost an identity?")}
-${options("swap", "Swapped places during the shot?")}
+${options("swap", "Swapped places within this video?")}
 ${options("unreadable", "Any unjudgeable frames?")}
 <h3>${boundary}</h3>
 <img src="data:image/png;base64,${still}" alt="${boundary}">
@@ -42,7 +42,8 @@ ${options("left", "Who is on the viewer’s left here?", ["Alice", "Bob", "unkno
 <style>body{font:17px/1.5 system-ui;background:#faf9f7;color:#202529;max-width:1080px;margin:auto;padding:2em}figure{display:inline-grid;margin:0 2em 0 0}figure img{height:130px}article{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:24px}video,section img{width:100%}label{display:flex;justify-content:space-between;margin:.4em 0}select,button{font:inherit;padding:.2em .6em}button{margin-top:2em;background:#205d54;color:white}</style>
 <h1>Screen order review</h1>
 <figure><img src="data:image/png;base64,${portraits[0]}" alt="Alice">Alice</figure><figure><img src="data:image/png;base64,${portraits[1]}" alt="Bob">Bob</figure>
-<p>Watch both clips in each pair from start to finish. Record visible identity loss and exchanges separately. Mark any frames where the order is unreadable, including black frames. Use unknown when you cannot tell. For each still, identify the person on the left only if both people are clear.</p>
+<p>Score only what you see. Ignore voices. Watch each video from start to finish. Count a swap only if the people change sides during that video. Record identity loss separately and flag any frames where the order is unreadable, including black frames.</p>
+<p>Use the stills to judge the cut. A change between videos does not count as a swap. For each still, identify the person on the left only if both people are clear. Use unknown whenever you cannot tell.</p>
 <form>${order
     .map((index, i) => {
       const id = randomUUID();
