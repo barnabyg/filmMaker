@@ -447,13 +447,23 @@ export function withSpeech(shot: { prompt: unknown }, beat: Beat) {
     typeof draft !== "object" ||
     !("description" in draft) ||
     typeof draft.description !== "string" ||
-    !("soundscape" in draft) ||
-    typeof draft.soundscape !== "string"
+    !draft.description.trim()
   )
-    throw new StoryboardError("Supply a detailed H3 prompt with soundscape.");
+    throw new StoryboardError(
+      `Shot ${beat.shot}: the planner omitted the H3 visual description. Return a prompt object with references, summary, style, description, soundscape and music.`,
+    );
+  // Effects are optional when the outline already supplies the scene sound.
+  const effects =
+    "soundscape" in draft && typeof draft.soundscape === "string"
+      ? draft.soundscape.trim()
+      : "";
   const soundscape = beat.silence
     ? "Complete silence."
-    : [beat.ambience, draft.soundscape].filter(Boolean).join(". ");
+    : [beat.ambience, effects].filter(Boolean).join(". ");
+  if (!soundscape)
+    throw new StoryboardError(
+      `Shot ${beat.shot}: the planner omitted the H3 soundscape. Include physical sounds in prompt.soundscape, separate from dialogue and music.`,
+    );
   return {
     ...shot,
     dialogue: lines.map((line) => line.text).join("\n"),

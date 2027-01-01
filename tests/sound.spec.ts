@@ -11,6 +11,7 @@ import { footage, numberedTake } from "./footage.ts";
 import { playFilm } from "./cyclist.ts";
 
 type Request = {
+  profiles?: { id: string }[];
   filmSettings?: { settingId: string }[];
   references?: { id: string; assetId: string }[];
   cast?: { id: string; portraitIds: string[] }[];
@@ -1181,6 +1182,69 @@ test("a reloaded plan rejects a prompt that drops the repeated line before rende
   await button("Render").click();
   await expect(button("Render final now")).toBeDisabled();
   expect(studio.generator.submissions).toEqual([]);
+});
+
+test("timed H3 keeps dungeon ambience and dialogue when effects are omitted", async ({
+  page,
+  studio,
+}) => {
+  const actions = [
+    "Sven and Katya enter cautiously from off screen",
+    "Katya turns to look at Sven",
+    "Sven draws his sword",
+  ];
+  let ambience = "";
+  let workflows: string[] | undefined;
+  studio.reply = (request) => {
+    if (request.stage === "outline")
+      return {
+        facts: "A dungeon",
+        deliveries: ["Katya", "Sven"].map((speaker, i) => ({
+          ...deliveries[i],
+          speaker,
+          shot: i + 2,
+        })),
+        beats: actions.map((action, i) => ({
+          action,
+          duration: i === 1 ? 10 : 5,
+          profile: "h3-ref2va@1",
+          state: [],
+          ambience: i === 0 ? ambience : "",
+          silence: false,
+        })),
+      };
+    if (request.stage === "expand")
+      workflows = request.profiles?.map((profile) => profile.id);
+    const response = propose(request);
+    for (const shot of response.shots ?? []) {
+      if (typeof shot.prompt === "string") continue;
+      shot.prompt.description = `Inside <Subject 1>, ${shot.action}.`;
+      Reflect.deleteProperty(shot.prompt, "soundscape");
+    }
+    return response;
+  };
+  await page.getByLabel("Project workflow").selectOption("");
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page.getByText("Planning options", { exact: true }).click();
+  await page
+    .getByLabel("Scenario")
+    .fill(`Shot 1: The shot opens with an empty dungeon. Sven and Katya enter cautiously from off screen.
+Shot 2: Katya turns to look at Sven. Katya: "I don't like it Sven. Something is wrong about this place."
+Shot 3: Sven draws his sword. Sven: "Prepare for trouble Katya."`);
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Shot 1: the planner omitted the H3 soundscape",
+  );
+  expect(workflows).toEqual(["h3-ref2va@1"]);
+  ambience = "Water dripping";
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  const review = page.getByRole("region", { name: "Proposed changes" });
+  await expect(review).toContainText(/Shot 2.*Katya.*I don't like it Sven/);
+  await expect(review).toContainText(/Shot 3.*Sven.*Prepare for trouble Katya/);
+  await review.getByRole("button", { name: /Shot 2 render prompt/ }).click();
+  await expect(review.getByLabel("Proposed prompt")).toContainText(
+    "overall_soundscape: Water dripping",
+  );
 });
 
 test("repair speech leaking into effects before showing a proposal", async ({

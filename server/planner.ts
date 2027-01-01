@@ -1177,7 +1177,12 @@ async function requestPlan(
 ) {
   const { provider } = target;
   const eligible = expansion ? images : planningImages(board, images);
-  const profiles = allowedProfiles(board, eligible);
+  // Timed beats already have a workflow. Don't offer a plain Wan prompt
+  // in the schema or writing instructions for an H3-only group.
+  const profiles = allowedProfiles(board, eligible).filter(
+    (profile) =>
+      !expansion || expansion.beats.some((b) => b.profile === profile.id),
+  );
   const catalog = new Map(
     eligible.map((image, index) => [`ref${index + 1}`, image]),
   );
