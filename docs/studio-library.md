@@ -8,7 +8,7 @@ npm.cmd ci && npm.cmd start
 
 Open [the studio](http://127.0.0.1:4173/), choose **Characters** and save **Professor Shaw** with just a name. Select the initial in the gallery. Add fixed appearance, default costume and notes, then rename the Character. Create a second Character with the same name. Both should appear after restarting. Choose **Retire Character** on one and confirm. Only the other should remain available. Creating or deleting a project leaves the studio collection intact.
 
-To permanently remove an unused Character, open it in **Characters**, choose **Delete Character** and confirm. This deletes the library entry and all its revisions. Shared media and existing backups are kept. Save any pending Cast changes first. If a saved film uses any revision, **Saved films** lists it and deletion is blocked. Use **Retire Character** to keep existing films intact and hide the Character from new selections.
+To permanently remove an unused Character or Setting, open it in its library, choose **Delete Character** or **Delete Setting** and confirm. This deletes the library entry and all its revisions. Shared media and existing backups are kept. Save any pending Cast or Film Settings changes first. If a saved film uses any revision, **Saved films** lists it and deletion is blocked. Use **Retire Character** or **Retire Setting** to keep existing films intact and hide the entry from new selections.
 
 For a clean development studio, use the [isolated launch command](#import-a-library) below. Keep your original folder. Existing development films are neither converted nor deleted.
 
