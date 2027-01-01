@@ -401,7 +401,8 @@ test("repair an omitted action in a new draft revision and use a fresh seed only
     expect(fixed.takeIds[1]).toBe(old.takeIds[1]);
     expect(fixed.board.shots[0].prompt).toBe("Cyclist stops. Cyclist enters");
     const jobs = run.generator.submissions;
-    const direction = "\nCyclist, Blue eyes, Yellow coat.";
+    const direction =
+      "\nCyclist, Blue eyes, costume at the start of the shot: Yellow coat.";
     expect(jobs.map((g) => g["5"].inputs.text)).toEqual([
       `Cyclist stops.${direction}`,
       station.prompt,
