@@ -8,6 +8,8 @@ H3 can take two distinct portraits directly. The original Wan preflight below pr
 
 Both MP4s decoded with H.264 picture and AAC sound. At 0.5, 1.5 and 2.5 seconds the two illustrated characters kept their distinct faces, colours, headwear or hair and positions. Alice raised her hand. Bob’s nod was unclear. The railway interior was absent. FFmpeg detected black from 3.833 s without the setting and 3.875 s with it through the end of each 10.125 s take. These examples demonstrate separate inputs and brief likeness only. Review the entire take before using it. Realistic faces, dialogue and sustained likeness remain unverified.
 
+See the [wide-to-medium screen order trial](order-trial.md) for a separate comparison with paired seeds and a blind review protocol.
+
 ## Live evidence
 
 [Trial #138](https://github.com/barnabyg/filmMaker/issues/138) ran on the configured Windows portable installation, loopback port 8189, ComfyUI 0.48.0, PyTorch 2.14.1+cu130, RTX 3090 (24 GiB), Node 24.24.0. The live node catalogue and loader menus were reachable. The standard Wan node and weight checks passed. The missing capability is specific to this installation and the [versioned workflows](adr/0001-own-comfyui-workflows.md).
