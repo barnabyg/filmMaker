@@ -12,6 +12,21 @@ const image: ImageAsset = {
 const portrait = { role: "Character", image } as const;
 const setting = { role: "Setting", image } as const;
 
+test("the cast prompt leaves room to remove a hat", () => {
+  const prompt = castPrompt("Wide shot.", [
+    {
+      memberId: "1",
+      name: "Maya",
+      appearance: "",
+      costume: "red hat",
+      action: "removes the hat",
+    },
+  ]);
+  expect(prompt).toContain(
+    "costume at the start of the shot: red hat, removes the hat",
+  );
+});
+
 test("a portrait cannot establish the camera location", () => {
   for (const prompt of [
     "From Maya’s perspective, the courier approaches.",

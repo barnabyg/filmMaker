@@ -216,6 +216,7 @@ export async function assessPicture(
     );
     const guidance = [
       instructions,
+      "A costume fact with a blank end applies only to the opening frame. Judge later clothing changes against the action.",
       previous &&
         "For join, status means agreement with the continuity plan. A planned discontinuity that actually occurs is consistent. A required transition that does not happen is an issue.",
       motion[i].still &&

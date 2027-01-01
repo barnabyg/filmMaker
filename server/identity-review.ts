@@ -77,10 +77,11 @@ export function identityProbes(
           shot,
           kind: "property",
           attribute: p.attribute,
-          expected: p.change
-            ? `Starts as ${p.start}, then ${p.change}, ends as ${p.end}`
-            : p.start,
-          views: current,
+          expected:
+            p.change && p.end
+              ? `Starts as ${p.start}, then ${p.change}, ends as ${p.end}`
+              : p.start,
+          views: p.end ? current : [views[0]],
         });
       }
     }

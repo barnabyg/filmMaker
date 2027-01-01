@@ -26,6 +26,35 @@ function shot(...facts: Fact[]) {
   return { ...blankShot(), state: { facts, applied: "" } };
 }
 
+test("costume constrains only the opening unless a result is specified", () => {
+  const person = fact("Maya", "person identity", "brown eyes");
+  const hat = fact("Maya", "Costume", "red hat");
+  const removal = { ...hat, change: "removes the hat" };
+  const states = checkContinuity([
+    shot(person, hat),
+    shot({ ...removal, start: "" }),
+    shot(fact("Maya", "costume", "bareheaded")),
+  ]);
+  expect(states.map((s) => s.issue)).toEqual(["", "", ""]);
+  expect(states[0].conditions[1].end).toBe("");
+  expect(states[1].text).toContain(
+    "costume starts as red hat, removes the hat.",
+  );
+  const frames = [0, 10, 20].map((frame) => ({ frame, jpeg: "image" }));
+  const probes = identityProbes([states[0]], [frames]);
+  expect(probes.find((p) => p.attribute === "costume")?.views).toEqual([
+    frames[0],
+  ]);
+  expect(probes.find((p) => p.kind === "identity")?.views).toEqual(frames);
+  const changed = shot(person, { ...removal, end: "bareheaded" });
+  const next = checkContinuity([changed, shot(person)]);
+  expect(next[0].text).toContain("ends as bareheaded");
+  expect(next[1].text).toContain("costume starts as bareheaded");
+  expect(checkContinuity([changed, shot(hat)])[1].issue).toContain(
+    "bareheaded",
+  );
+});
+
 test("a cutaway and handover keep one box, never a substitute or a second copy", () => {
   const box = "Red box";
   const appearance = "rectangular lacquer with a brass clasp";

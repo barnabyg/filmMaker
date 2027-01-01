@@ -12,7 +12,12 @@ export interface Fact {
   reason: string;
 }
 
-type Previous = { value: string; shot: number; identity: boolean };
+type Previous = {
+  value: string;
+  shot: number;
+  identity: boolean;
+  open: boolean;
+};
 
 // A cutaway hides a subject but leaves its last known conditions intact.
 export function continuity(sequence: Fact[][], shots?: Shot[]) {
@@ -53,7 +58,8 @@ export function continuity(sequence: Fact[][], shots?: Shot[]) {
           (previous?.identity || fact?.identity) && identityKind(attribute),
         );
         const start = fact?.start.trim() || previous?.value || "";
-        const end = fact?.end.trim() || start;
+        const costume = attribute === "costume";
+        const end = fact?.end.trim() || (costume ? "" : start);
         const label = `${facts[0].subject} ${attribute}`;
         if (matches.length > 1) issue ||= `Use only one entry for ${label}.`;
         else if (!start)
@@ -67,13 +73,14 @@ export function continuity(sequence: Fact[][], shots?: Shot[]) {
           issue ||= `Keep ${label} fixed. Track visible changes separately.`;
         else if (
           previous &&
+          !previous.open &&
           key(previous.value) !== key(start) &&
           !fact?.reason.trim()
         )
           issue ||= `${label} starts “${start}” but was “${previous.value}” in shot ${previous.shot}. Match that value or give a reason for the discontinuity.`;
-        else if (key(start) !== key(end) && !fact?.change.trim())
+        else if (end && key(start) !== key(end) && !fact?.change.trim())
           issue ||= `Describe the visible change of ${label} from “${start}” to “${end}”.`;
-        else if (fact?.change.trim() && !fact.end.trim())
+        else if (!costume && fact?.change.trim() && !fact.end.trim())
           issue ||= `Specify the closing ${label} after the change.`;
         conditions.push({
           ...(identity && { identity }),
@@ -84,7 +91,13 @@ export function continuity(sequence: Fact[][], shots?: Shot[]) {
           change: fact?.change.trim() ?? "",
           reason: fact?.reason.trim() ?? "",
         });
-        prior.set(attribute, { value: end, shot: i + 1, identity });
+        // An opening costume is a fallback for the next shot, not a known ending.
+        prior.set(attribute, {
+          value: end || start,
+          shot: i + 1,
+          identity,
+          open: !end,
+        });
       }
     }
     issue ||= identityProblem(conditions, knownProps);
@@ -96,10 +109,12 @@ export function continuity(sequence: Fact[][], shots?: Shot[]) {
 
 export function continuityText(conditions: Fact[]) {
   return conditions
-    .map(
-      ({ subject, attribute, start, change, end }) =>
-        `${subject} ${attribute} ${change ? `starts as ${start}, ${change}, ends as ${end}` : `is ${start}`}.`,
-    )
+    .map(({ subject, attribute, start, change, end }) => {
+      const label = `${subject} ${attribute}`;
+      if (!end && key(attribute) === "costume")
+        return `${label} starts as ${start}${change ? `, ${change}` : ""}.`;
+      return `${label} ${change ? `starts as ${start}, ${change}, ends as ${end}` : `is ${start}`}.`;
+    })
     .join(" ");
 }
 

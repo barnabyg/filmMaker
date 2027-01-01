@@ -50,8 +50,8 @@ export function ContinuityEditor({
         </label>
         {state.facts.length > 0 && (
           <small>
-            Leave the start blank to carry a value forward. Leave the end blank
-            if it stays the same.
+            Leave the start blank to carry a value forward. A blank end keeps
+            other facts unchanged but leaves the closing costume open.
           </small>
         )}
         {entries.map((fact, i) => {

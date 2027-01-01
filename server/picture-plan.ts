@@ -284,13 +284,21 @@ function trackReplacements(
 // Preserve the first look until a visible change. Selected portraits still take priority.
 function reusePortraits(beats: Beat[]) {
   const portraits = new Map<string, string>();
+  const costumes = new Map<string, string>();
   const key = (name: string) => name.trim().toLowerCase();
   for (const beat of beats) {
     const looks = beat.conditions.filter((fact) =>
       ["appearance", "costume"].includes(key(fact.attribute)),
     );
-    for (const fact of looks)
-      if (fact.reason) portraits.delete(key(fact.subject));
+    for (const fact of looks) {
+      const subject = key(fact.subject);
+      if (fact.reason) portraits.delete(subject);
+      if (key(fact.attribute) === "costume") {
+        const previous = costumes.get(subject);
+        if (previous && previous !== key(fact.start)) portraits.delete(subject);
+        costumes.set(subject, key(fact.end || fact.start));
+      }
+    }
     for (const picture of beat.pictures ?? []) {
       if (picture.role !== "Character") continue;
       const subject = key(picture.subject);
@@ -299,7 +307,7 @@ function reusePortraits(beats: Beat[]) {
     }
     // A visible transformation starts with the previous look.
     for (const fact of looks)
-      if (key(fact.start) !== key(fact.end))
+      if (fact.change && key(fact.start) !== key(fact.end))
         portraits.delete(key(fact.subject));
   }
 }

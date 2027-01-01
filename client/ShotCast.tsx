@@ -15,7 +15,7 @@ import type {
 const labels = {
   position: "Position",
   action: "Action",
-  costume: "Costume for this shot",
+  costume: "Costume at shot start",
 };
 
 export function ShotCast({
