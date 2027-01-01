@@ -93,6 +93,7 @@ export interface OrderFinding extends VisualCheck {
   previousFrame?: number;
 }
 export interface VisualAssessment {
+  gaze?: OrderFinding[];
   order?: OrderFinding[];
   orderJoin?: OrderFinding;
   identities?: IdentityFinding[];
@@ -104,11 +105,12 @@ export interface VisualAssessment {
 
 export function visualChecks(assessments: VisualAssessment[] = []) {
   return assessments.flatMap(
-    ({ shot, join, identities = [], order = [], orderJoin }) => [
+    ({ shot, join, identities = [], order = [], gaze = [], orderJoin }) => [
       ...(join ? [join] : []),
       shot,
       ...identities,
       ...order,
+      ...gaze,
       ...(orderJoin ? [orderJoin] : []),
     ],
   );

@@ -2,7 +2,13 @@ import { once } from "node:events";
 import { exportCut } from "../qualification/first-cut.ts";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { expect, test, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Page,
+  type Locator,
+  type TestInfo,
+} from "@playwright/test";
 import { blankShot, blankStoryboard } from "../shared/storyboard.ts";
 import {
   frameNumbers,
@@ -169,6 +175,8 @@ async function localVision() {
     remote: false,
     badCitation: false,
     resident: false,
+    gaze: (_shot: number, id: string): string =>
+      id === "alice" ? "right" : "left",
     left: (_shot: number, _frame: number) => "bob",
   };
   const server = createServer(async (req, res) => {
@@ -207,7 +215,26 @@ async function localVision() {
       return res.end(JSON.stringify({ done: true, done_reason: "length" }));
     const prompt = data.messages.at(-1);
     prompts.push(prompt);
-    const { screenOrder } = JSON.parse(prompt.content);
+    const { screenOrder, gaze } = JSON.parse(prompt.content);
+    if (gaze) {
+      const answer = settings.gaze(gaze.shot, gaze.person.id);
+      return res.end(
+        JSON.stringify({
+          done: true,
+          message: {
+            content: JSON.stringify({
+              gaze: {
+                answer,
+                observation:
+                  answer === "occluded"
+                    ? "A pillar hides the eyes."
+                    : `${gaze.person.name} looks ${answer}.`,
+              },
+            }),
+          },
+        }),
+      );
+    }
     if (screenOrder) {
       const answer = settings.left(screenOrder.shot, screenOrder.frame);
       const observation =
@@ -340,9 +367,24 @@ async function localVision() {
   };
 }
 
-test("screen order compares both stable shots with the plan and each other", async ({
-  page,
-}, info) => {
+async function conversationReview(
+  page: Page,
+  info: TestInfo,
+  views: {
+    action?: string;
+    framing?: string;
+    visible?: string[];
+    blocking?: object;
+    faceToFace?: boolean;
+  }[],
+  check: (ctx: {
+    review: Locator;
+    vision: Awaited<ReturnType<typeof localVision>>;
+    inspect: (verdict: RegExp) => Promise<void>;
+    click: (name: string) => Promise<void>;
+    endpoint: string;
+  }) => Promise<void>,
+) {
   test.setTimeout(240000);
   const vision = await localVision();
   const generator = await startGenerator(info.outputPath("backend"));
@@ -353,8 +395,7 @@ test("screen order compares both stable shots with the plan and each other", asy
   );
   try {
     const clip = await numberedTake(info.outputPath("count.mp4"), false, true);
-    generator.outputOverrides.set(1, clip);
-    generator.outputOverrides.set(2, clip);
+    for (const i of views.keys()) generator.outputOverrides.set(i + 1, clip);
     const { id } = await (
       await page.request.post(`${studio.url}/api/projects`, {
         data: { name: "Two coats" },
@@ -375,13 +416,13 @@ test("screen order compares both stable shots with the plan and each other", asy
         ...blankStoryboard(),
         filmPreset: "wide-large",
         cast,
-        shots: ["Wide", "Medium"].map((framing, i) => ({
+        shots: views.map(({ visible = ["alice", "bob"], ...view }, i) => ({
           ...blankShot(),
           ...first,
           action,
-          framing,
-          cast: cast.map((m) => ({ memberId: m.id, textOnly: true })),
+          cast: visible.map((memberId) => ({ memberId, textOnly: true })),
           blocking: { start: ["alice", "bob"], inherited: !!i },
+          ...view,
         })),
       },
     });
@@ -402,98 +443,243 @@ test("screen order compares both stable shots with the plan and each other", asy
         timeout: 30000,
       });
     };
-    await inspect(/Fail/);
-    for (const shot of [1, 2]) {
-      await expect(
-        review.getByRole("group", { name: `Screen order · Shot ${shot}` }),
-      ).toContainText(/Expected Alice → Bob.*Fail.*Bob → Alice/);
-    }
-    const join = review.getByRole("group", {
-      name: "Screen order · Join 1 → 2",
-    });
-    await expect(join).toContainText(/Pass.*Bob → Alice.*Bob → Alice/);
-    const cut = (await (await page.request.get(`${endpoint}/films`)).json())
-      .current;
-    await exportCut(
-      page,
-      cut.id,
-      "draft",
-      info.outputPath("reversed.mp4"),
-      10,
-      512,
-      288,
-      24,
-    );
-    vision.settings.left = (shot) => (shot === 1 ? "alice" : "bob");
-    await inspect(/Fail/);
-    await expect(join).toContainText(/Fail.*Alice → Bob.*Bob → Alice/);
-    vision.settings.left = () => "alice";
-    await inspect(/Pass/);
-    vision.settings.left = (_shot, frame) =>
-      frame === 0 ? "unknown" : frame === 120 ? "occluded" : "invalid";
-    await inspect(/Inconclusive/);
-    await expect(review).toContainText(
-      /Identity uncertain.*Invalid evidence.*Occluded/,
-    );
-    await expect(join).toContainText("Inconclusive");
-    await expect(review.getByRole("img").first()).toBeVisible();
-    vision.settings.remote = true;
-    await inspect(/Inconclusive.*locally installed/);
-    await expect(review).toContainText("Evaluation unavailable");
-    vision.settings.remote = false;
-    vision.settings.left = (shot, frame) =>
-      shot === 1 && frame === 60 ? "bob" : "alice";
-    await inspect(/Fail/);
-    const shotOne = review.getByRole("group", {
-      name: "Screen order · Shot 1",
-    });
-    await shotOne.getByRole("button", { name: "00:02:12" }).click();
-    const player = page.getByLabel("Draft player");
-    await expect
-      .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
-      .toBeCloseTo(2.5, 3);
-    await page.getByLabel("Trim end (frames)").fill("72");
-    await click("Apply trims");
-    await expect(player).not.toHaveAttribute(
-      "src",
-      `/api/films/${cut.id}/media`,
-      { timeout: 60000 },
-    );
-    await expect(shotOne).toHaveCount(0);
-    await inspect(/Pass/);
-    await expect(join.getByRole("button")).toHaveText(["00:01:23", "00:02:00"]);
-    await click("Storyboard");
-    await page
-      .getByText("Advanced shot inputs", { exact: true })
-      .first()
-      .click();
-    await page
-      .getByLabel("Framing", { exact: true })
-      .first()
-      .fill("Wide, from above");
-    await click("Review & export");
-    await expect(shotOne).toHaveCount(0);
-    await expect(
-      review.getByRole("button", { name: "Inspect picture" }),
-    ).toBeDisabled();
-    await click("Storyboard");
-    await click("Save storyboard");
-    await click("Review & export");
-    await inspect(/Pass/);
-    const download = page.waitForEvent("download");
-    await review.getByRole("link", { name: "Download visual report" }).click();
-    const report = JSON.parse(
-      await readFile(await (await download).path(), "utf8"),
-    );
-    expect(report.revision).toBeGreaterThan(cut.board.revision);
-    expect(report.shots[0].framing).toBe("Wide, from above");
-    expect(report.shots[0].assessment.order.at(-1).frame).toBe(47);
-    expect(generator.submissions).toHaveLength(2);
+    await check({ review, vision, inspect, click, endpoint });
+    expect(generator.submissions).toHaveLength(views.length);
   } finally {
     await studio.stop();
     await generator.stop();
     await vision.stop();
   }
+}
+
+test("planned gaze in singles and two-shots skips inserts and glances", async ({
+  page,
+}, info) => {
+  await conversationReview(
+    page,
+    info,
+    [
+      { faceToFace: true },
+      { action: "Alice listens.", visible: ["alice"], faceToFace: true },
+      { action: "Bob replies.", visible: ["bob"], faceToFace: true },
+      { action: "Alice glances away.", visible: ["alice"], faceToFace: true },
+      { action: "Insert of a clock.", visible: [] },
+    ],
+    async ({ review, vision, inspect, endpoint, click }) => {
+      const current = async () =>
+        (await (await page.request.get(`${endpoint}/films`)).json()).current;
+      const cut = await current();
+      vision.settings.left = () => "alice";
+      await inspect(/Pass/);
+      const gaze = (i: number) =>
+        review.getByRole("group", { name: `Gaze · Shot ${i}` });
+      await expect(gaze(2)).toContainText(/Expected Alice.*right.*Pass/);
+      await expect(gaze(3)).toContainText(/Expected Bob.*left.*Pass/);
+      await expect(gaze(4)).toHaveCount(0);
+      await expect(gaze(5)).toHaveCount(0);
+      await expect(
+        review.getByRole("group", { name: /Screen order · Shot/ }),
+      ).toHaveCount(1);
+      vision.settings.gaze = (shot, id) =>
+        shot === 1 && id === "bob" ? "occluded" : "right";
+      await inspect(/Fail/);
+      await expect(gaze(3)).toContainText(/Fail.*Bob.*right/);
+      await expect(gaze(1)).toContainText(/Alice.*Pass.*Bob.*Inconclusive/);
+      await expect(
+        review.getByRole("group", { name: "Screen order · Shot 1" }),
+      ).toContainText("Pass");
+      await gaze(3).getByRole("button", { name: "00:10:00" }).click();
+      await expect
+        .poll(() =>
+          page
+            .getByLabel("Draft player")
+            .evaluate((v: HTMLVideoElement) => v.currentTime),
+        )
+        .toBeCloseTo(10, 3);
+      expect(await current()).toEqual(cut);
+      const board = await (
+        await page.request.get(`${endpoint}/storyboard`)
+      ).json();
+      board.shots[2].faceToFace = false;
+      await expect(
+        await page.request.post(`${endpoint}/storyboard`, { data: board }),
+      ).toBeOK();
+      await page.reload();
+      await click("Review & export");
+      await expect(gaze(3)).toHaveCount(0);
+      await inspect(/Inconclusive/);
+      await expect(gaze(3)).toHaveCount(0);
+      await expect(gaze(2)).toContainText("Pass");
+      expect((await current()).takeIds).toEqual(cut.takeIds);
+    },
+  );
+});
+
+test("screen order follows an exchange, a sustained reversal and a temporary reverse angle", async ({
+  page,
+}, info) => {
+  const start = ["alice", "bob"],
+    end = ["bob", "alice"];
+  const reason = "Show reactions from the doorway";
+  await conversationReview(
+    page,
+    info,
+    [
+      {
+        action: "They exchange places.",
+        blocking: { start, end, inherited: false },
+      },
+      { blocking: { start: end, inherited: true } },
+      {
+        blocking: {
+          start,
+          inherited: false,
+          reverse: { scope: "scene", reason },
+        },
+      },
+      {},
+      {
+        blocking: {
+          start: end,
+          inherited: false,
+          reverse: { scope: "shot", reason },
+        },
+      },
+      {},
+    ],
+    async ({ review, vision, inspect }) => {
+      const left = (shot: number, frame: number) =>
+        shot === 2 || shot === 5 || (shot === 1 && frame >= 60)
+          ? "bob"
+          : "alice";
+      vision.settings.left = left;
+      await inspect(/Pass/);
+      const order = (label: string) =>
+        review.getByRole("group", { name: `Screen order · ${label}` });
+      await expect(order("Shot 1")).toContainText(
+        /Expected Alice → Bob.*Pass.*Expected Bob → Alice.*Pass/,
+      );
+      for (const i of [1, 2, 3, 4, 5]) {
+        await expect(order(`Join ${i} → ${i + 1}`)).toContainText(
+          i === 1 || i === 3 ? /Same order.*Pass/ : /Reversed order.*Pass/,
+        );
+      }
+      vision.settings.left = (shot, frame) =>
+        shot === 1 && frame === 119 ? "occluded" : left(shot, frame);
+      await inspect(/Inconclusive/);
+      await expect(order("Join 1 → 2")).toContainText("Inconclusive");
+      vision.settings.left = (shot, frame) =>
+        shot === 6 ? "bob" : shot === 1 ? "alice" : left(shot, frame);
+      await inspect(/Fail/);
+      await expect(order("Shot 1")).toContainText(/Expected Bob → Alice.*Fail/);
+      await expect(order("Join 5 → 6")).toContainText(
+        /Fail.*Bob → Alice.*Bob → Alice/,
+      );
+    },
+  );
+});
+
+test("screen order compares both stable shots with the plan and each other", async ({
+  page,
+}, info) => {
+  await conversationReview(
+    page,
+    info,
+    [{ framing: "Wide" }, { framing: "Medium" }],
+    async ({ review, vision, inspect, click, endpoint }) => {
+      await inspect(/Fail/);
+      for (const shot of [1, 2]) {
+        await expect(
+          review.getByRole("group", { name: `Screen order · Shot ${shot}` }),
+        ).toContainText(/Expected Alice → Bob.*Fail.*Bob → Alice/);
+      }
+      const join = review.getByRole("group", {
+        name: "Screen order · Join 1 → 2",
+      });
+      await expect(join).toContainText(/Pass.*Bob → Alice.*Bob → Alice/);
+      const cut = (await (await page.request.get(`${endpoint}/films`)).json())
+        .current;
+      await exportCut(
+        page,
+        cut.id,
+        "draft",
+        info.outputPath("reversed.mp4"),
+        10,
+        512,
+        288,
+        24,
+      );
+      vision.settings.left = (shot) => (shot === 1 ? "alice" : "bob");
+      await inspect(/Fail/);
+      await expect(join).toContainText(/Fail.*Alice → Bob.*Bob → Alice/);
+      vision.settings.left = () => "alice";
+      await inspect(/Pass/);
+      vision.settings.left = (_shot, frame) =>
+        frame === 0 ? "unknown" : frame === 120 ? "occluded" : "invalid";
+      await inspect(/Inconclusive/);
+      await expect(review).toContainText(
+        /Identity uncertain.*Invalid evidence.*Occluded/,
+      );
+      await expect(join).toContainText("Inconclusive");
+      await expect(review.getByRole("img").first()).toBeVisible();
+      vision.settings.remote = true;
+      await inspect(/Inconclusive.*locally installed/);
+      await expect(review).toContainText("Evaluation unavailable");
+      vision.settings.remote = false;
+      vision.settings.left = (shot, frame) =>
+        shot === 1 && frame === 60 ? "bob" : "alice";
+      await inspect(/Fail/);
+      const shotOne = review.getByRole("group", {
+        name: "Screen order · Shot 1",
+      });
+      await shotOne.getByRole("button", { name: "00:02:12" }).click();
+      const player = page.getByLabel("Draft player");
+      await expect
+        .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
+        .toBeCloseTo(2.5, 3);
+      await page.getByLabel("Trim end (frames)").fill("72");
+      await click("Apply trims");
+      await expect(player).not.toHaveAttribute(
+        "src",
+        `/api/films/${cut.id}/media`,
+        { timeout: 60000 },
+      );
+      await expect(shotOne).toHaveCount(0);
+      await inspect(/Pass/);
+      await expect(join.getByRole("button")).toHaveText([
+        "00:01:23",
+        "00:02:00",
+      ]);
+      await click("Storyboard");
+      await page
+        .getByText("Advanced shot inputs", { exact: true })
+        .first()
+        .click();
+      await page
+        .getByLabel("Framing", { exact: true })
+        .first()
+        .fill("Wide, from above");
+      await click("Review & export");
+      await expect(shotOne).toHaveCount(0);
+      await expect(
+        review.getByRole("button", { name: "Inspect picture" }),
+      ).toBeDisabled();
+      await click("Storyboard");
+      await click("Save storyboard");
+      await click("Review & export");
+      await inspect(/Pass/);
+      const download = page.waitForEvent("download");
+      await review
+        .getByRole("link", { name: "Download visual report" })
+        .click();
+      const report = JSON.parse(
+        await readFile(await (await download).path(), "utf8"),
+      );
+      expect(report.revision).toBeGreaterThan(cut.board.revision);
+      expect(report.shots[0].framing).toBe("Wide, from above");
+      expect(report.shots[0].assessment.order.at(-1).frame).toBe(47);
+    },
+  );
 });
 
 test("visual findings cite real evidence and distinguish a permitted jump from an uncertain action without approving or replacing the draft", async ({

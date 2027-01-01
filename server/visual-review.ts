@@ -242,7 +242,7 @@ export async function assessVisual(
     const version = [
       visualVersion,
       identities && identityVersion,
-      order.requests.length && "order@1",
+      order.requests.length && "order@2",
     ]
       .filter(Boolean)
       .join("+");

@@ -106,14 +106,16 @@ export function VisualReview({
       </button>
     );
   }
-  function order(label: string, items?: OrderFinding[]) {
+  function spatial(label: string, items?: OrderFinding[]) {
     if (!items?.length) return;
     return (
       <fieldset>
-        <legend>Screen order · {label}</legend>
-        <p>Expected {items[0].expected}</p>
-        {items.map((item) => (
-          <p key={item.frame} data-finding={item.status}>
+        <legend>{label}</legend>
+        {items.map((item, index) => (
+          <p key={`${item.frame}-${item.expected}`} data-finding={item.status}>
+            {items[index - 1]?.expected !== item.expected && (
+              <>Expected {item.expected} · </>
+            )}
             {item.previousFrame !== undefined && evidence(item.previousFrame)}{" "}
             {evidence(item.frame)} <b>{labels[item.verdict]}</b> ·{" "}
             {item.observed && <>Observed {item.observed} · </>}
@@ -194,7 +196,9 @@ export function VisualReview({
                     )}
                     {observed(assessment?.join)}
                     {assessment?.orderJoin &&
-                      order(`Join ${i} → ${i + 1}`, [assessment.orderJoin])}
+                      spatial(`Screen order · Join ${i} → ${i + 1}`, [
+                        assessment.orderJoin,
+                      ])}
                   </>
                 )}
                 <strong>Shot {i + 1}</strong>
@@ -206,7 +210,8 @@ export function VisualReview({
                   </p>
                 )}
                 {observed(assessment?.shot)}
-                {order(`Shot ${i + 1}`, assessment?.order)}
+                {spatial(`Screen order · Shot ${i + 1}`, assessment?.order)}
+                {spatial(`Gaze · Shot ${i + 1}`, assessment?.gaze)}
                 {assessment?.identities?.map((item) => (
                   <div
                     key={JSON.stringify([
