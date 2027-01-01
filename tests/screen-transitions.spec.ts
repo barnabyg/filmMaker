@@ -102,9 +102,13 @@ for (const kind of [
       cast: cast.map((m) => ({
         memberId: m.id,
         position:
-          kind === "unexplained" && i === 1 && m.name === "Alice"
-            ? "screen right"
-            : "",
+          kind === "boundary" && i === 2
+            ? m.name === "Alice"
+              ? "screen left"
+              : "screen right"
+            : kind === "unexplained" && i === 1 && m.name === "Alice"
+              ? "screen right"
+              : "",
       })),
     }));
     if (kind.startsWith("single")) {
@@ -200,6 +204,8 @@ for (const kind of [
       await page
         .getByLabel("Screen left", { exact: true })
         .selectOption("person1");
+      await expect(page.getByLabel("Alice position")).toHaveValue("");
+      await expect(page.getByLabel("Bob position")).toHaveValue("");
       await expect(status).toContainText("Workflow ready");
       await button("Save storyboard").click();
       await expect(page.getByLabel("Storyboard status")).toContainText(

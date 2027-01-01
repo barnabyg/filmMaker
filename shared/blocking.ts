@@ -117,6 +117,18 @@ export function updateOrder(
     state: { ...(shot.state ?? { facts: [], applied: "" }), preserve: true },
   };
   if (!next[index].blocking) return next;
+  // The edited pair now owns placement. Keep prose and single-shot framing.
+  const { start } = next[index].blocking;
+  if (
+    shot.blocking?.start[0] !== start[0] &&
+    start.every((id) => shot.cast?.some((link) => link.memberId === id))
+  ) {
+    next[index].cast = shot.cast?.map((link) =>
+      start.includes(link.memberId) && screenSide(link.position ?? "")
+        ? { ...link, position: "" }
+        : link,
+    );
+  }
   let order = followingOrder(next[index].blocking);
   for (let i = index + 1; i < shots.length; i++) {
     const s = shots[i];
