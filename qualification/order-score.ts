@@ -76,66 +76,70 @@ export function score(
     baseline: counts(pairedSeeds),
     candidate: counts(pairedSeeds),
   };
-  for (const [i, record] of records.entries()) {
-    const { condition, left } = clips[i];
+  for (let first = 0; first < records.length; first += 2) {
+    const { condition, left } = clips[first];
     const count = result[condition];
-    count.takes++;
-    count.elapsedMs += record.elapsedMs;
-    count.blackFrames += record.black.length;
-    const o = scores[ids[Math.floor(i / 2)]]?.[i % 2];
-    const checks = samples[i] ?? [];
-    const observed = checks.includes("pass") && checks.includes("fail");
-    const within = count.withinShot;
-    if (observed) within.swaps++;
-    if (
-      !observed &&
-      (record.black.length ||
-        checks.length < 2 ||
-        checks.includes("inconclusive"))
-    )
-      within.inconclusive++;
-    else if (o?.swap === "yes") {
-      within.positives++;
-      if (!observed) within.misses++;
-    } else if (o?.swap === "no") {
-      within.negatives++;
-      if (observed) within.falseAlarms++;
+    const pair = first / 2;
+    const observations = pair < ids.length ? scores[ids[pair]] : undefined;
+    const takes = records.slice(first, first + 2).map((record, index) => {
+      const checks = samples[first + index] ?? [];
+      const frame = index === 0 ? settings.frames - 1 : 0;
+      return {
+        record,
+        checks,
+        observation: observations?.[index],
+        black: record.black.includes(frame),
+        boundaryCheck: checks.at(index === 0 ? -1 : 0),
+      };
+    });
+    for (const { record, checks, observation: o } of takes) {
+      count.takes++;
+      count.elapsedMs += record.elapsedMs;
+      count.blackFrames += record.black.length;
+      const observed = checks.includes("pass") && checks.includes("fail");
+      const within = count.withinShot;
+      if (observed) within.swaps++;
+      if (
+        !observed &&
+        (record.black.length ||
+          checks.length < 2 ||
+          checks.includes("inconclusive"))
+      )
+        within.inconclusive++;
+      else if (o?.swap === "yes") {
+        within.positives++;
+        if (!observed) within.misses++;
+      } else if (o?.swap === "no") {
+        within.negatives++;
+        if (observed) within.falseAlarms++;
+      }
     }
-    if (i % 2 === 0) {
-      if (!records[i + 1]) count.unpaired++;
+    if (takes.length < 2) {
+      count.unpaired++;
       continue;
     }
     count.complete++;
-    for (const j of [i - 1, i]) {
+    for (const { boundaryCheck: check, observation, black } of takes) {
       const boundary = count.boundaries;
-      const check = samples[j]?.at(j === i ? 0 : -1);
-      if (
-        !check ||
-        check === "inconclusive" ||
-        records[j].black.includes(j === i ? 0 : settings.frames - 1)
-      ) {
+      if (!check || check === "inconclusive" || black) {
         boundary.inconclusive++;
         continue;
       }
       if (check === "pass") boundary.planned++;
       else boundary.reversed++;
-      const human = scores[ids[(i - 1) / 2]]?.[j % 2].left;
+      const human = observation?.left;
       if (human && human !== "unknown") {
         boundary.compared++;
         if ((human === left) === (check === "pass")) boundary.correct++;
       }
     }
-    const pair = (i - 1) / 2;
-    const blackJoin =
-      records[i - 1].black.includes(settings.frames - 1) ||
-      record.black.includes(0);
+    const blackJoin = takes.some((take) => take.black);
     const verdict = blackJoin
       ? "inconclusive"
       : (verdicts[pair] ?? "inconclusive");
     if (verdict === "pass") count.evaluatorPass++;
     if (verdict === "fail") count.evaluatorFail++;
     if (verdict === "inconclusive") count.inconclusive++;
-    const observations = scores[ids[pair]];
     if (!observations) continue;
     count.scored++;
     for (const [j, o] of observations.entries()) {
@@ -143,7 +147,7 @@ export function score(
       if (o.identityLoss === "unknown") count.identityUnknown++;
       if (o.swap === "yes") count.swaps++;
       if (o.swap === "unknown") count.swapUnknown++;
-      if (o.unreadable === "yes" || records[i - 1 + j].black.length)
+      if (o.unreadable === "yes" || takes[j].record.black.length)
         count.unreadable++;
       else if (o.unreadable === "unknown") count.unreadableUnknown++;
     }
