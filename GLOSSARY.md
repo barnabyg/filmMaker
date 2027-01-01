@@ -5,6 +5,8 @@
 - **Visibility constraint** — what a shot must show, what may appear and what the audience must not see until a later reveal. A prop can be present in the story while remaining hidden from the camera.
 - **Continuity fact** — a named subject's attribute, such as a lamp's power or a prop's owner. Its closing value carries forward until a visible change or an explained discontinuity.
 - **Screen order** — the two Cast members in a continuous interaction, listed from the viewer’s left to right. A cut to a closer view keeps this arrangement independently of portrait numbers and speaking order.
+- **Exchange of places** — both Cast members cross visibly during a shot. The closing screen order becomes the opening order of the next shot.
+- **Camera reversal** — the camera crosses the axis at a cut while the actors stay in place. Explain the reason and specify one shot to restore the prior order on return, or the rest of the scene to keep the new order.
 - **Persistent identity** — a [continuity fact](docs/persistent-identities.md) describing the stable visible features of one named person, setting or prop. State, location and ownership can change independently.
 - **Storyboard** — an ordered, editable plan of shots. A saved revision can be rendered after the planner disconnects.
 - **Shot** — one planned action or camera view, with a duration target and instructions for generating its footage. In full-take projects the H3 take sets the actual shot length and Wan contributes five seconds, before manual trims.

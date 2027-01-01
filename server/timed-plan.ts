@@ -22,6 +22,7 @@ import { verifyVisibility, type Visibility } from "./visibility.ts";
 import { framingLine } from "./video-prompts.ts";
 
 export interface Beat {
+  screenTransition?: unknown;
   newScene?: boolean;
   faceToFace?: boolean;
   cast?: Shot["cast"];
@@ -134,6 +135,7 @@ export function allocateBeats(
             );
     return {
       settingId: locked ? original.settingId : (item.settingId ?? undefined),
+      screenTransition: item.screenTransition,
       newScene: item.newScene,
       faceToFace: item.faceToFace,
       cast: locked ? original.cast : item.cast,

@@ -102,6 +102,7 @@ export function checkContinuity(shots: Shot[]) {
   return continuity(shots.map((shot) => shot.state?.facts ?? [])).map(
     ({ conditions, issue, entries }, i) => {
       const shot = shots[i];
+      issue ||= shot.blockingIssue ?? "";
       const text = continuityText(conditions);
       const stale =
         shot.state &&

@@ -261,6 +261,9 @@ export function parseShot(value: unknown): Shot {
         source: textField(manual.source, "prompt inputs", 128 * 1024),
       },
     }),
+    ...(s.blockingIssue !== undefined && {
+      blockingIssue: textField(s.blockingIssue, "screen order", 240),
+    }),
     ...(s.newScene === true && { newScene: true }),
     ...(typeof s.faceToFace === "boolean" && { faceToFace: s.faceToFace }),
     ...(s.blocking !== undefined && { blocking: parseBlocking(s.blocking) }),
@@ -309,7 +312,7 @@ export function parseImageIds(value: unknown) {
 }
 
 function parseBlocking(raw: unknown): Shot["blocking"] {
-  const { start, inherited } = record(raw);
+  const { start, end, inherited, reverse } = record(raw);
   if (
     !Array.isArray(start) ||
     start.length !== 2 ||
@@ -320,7 +323,36 @@ function parseBlocking(raw: unknown): Shot["blocking"] {
     throw new StoryboardError(
       "Choose two distinct Cast members for screen order.",
     );
-  return { start: [start[0], start[1]], inherited };
+  if (
+    end !== undefined &&
+    (!Array.isArray(end) ||
+      end.length !== 2 ||
+      end[0] !== start[1] ||
+      end[1] !== start[0])
+  )
+    throw new StoryboardError(
+      "An exchange must end with the same two Cast members in reverse order.",
+    );
+  const blocking: NonNullable<Shot["blocking"]> = {
+    start: [start[0], start[1]],
+    inherited,
+  };
+  if (end) blocking.end = [end[0], end[1]];
+  if (reverse !== undefined) {
+    const { scope, reason } = record(reverse);
+    if (
+      end ||
+      (scope !== "scene" && scope !== "shot") ||
+      typeof reason !== "string" ||
+      !reason.trim() ||
+      reason.length > 240
+    )
+      throw new StoryboardError(
+        "Explain the camera reversal in up to 240 characters and choose its scope.",
+      );
+    blocking.reverse = { scope, reason: reason.trim() };
+  }
+  return blocking;
 }
 function parseCastLinks(raw: unknown, locked: boolean) {
   if (raw === undefined) return;

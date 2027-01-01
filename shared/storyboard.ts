@@ -50,9 +50,15 @@ export interface ShotCastMember {
   textOnly?: boolean;
 }
 export type Shot = Record<keyof typeof shotFields, string> & {
+  blockingIssue?: string;
   newScene?: boolean;
   faceToFace?: boolean;
-  blocking?: { start: [string, string]; inherited: boolean };
+  blocking?: {
+    start: [string, string];
+    end?: [string, string];
+    reverse?: { scope: "scene" | "shot"; reason: string };
+    inherited: boolean;
+  };
   manualPrompt?: { text: string; source: string };
   frozenCast?: CastMember[];
   cast?: ShotCastMember[];
