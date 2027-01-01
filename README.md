@@ -120,7 +120,7 @@ On the [configured Windows PC](docs/dedicated-comfyui.md), with a working storyb
 
 1. Create an empty project, open **Create** and enter “A 20-second film. A pirate captain at the wheel spots a sail, extends a brass telescope and sees another ship.”
 2. Check **Target runtime** and **Allow automatic image generation**. Choose **Plan timed beats**. The planner can generate missing stills during this step. Review the proposed shots and prompts for the telescope extension and reveal.
-3. Choose **Use this plan**. Edit the saved shots in **Storyboard** and save any changes. Neither planning nor saving starts video rendering.
+3. Choose **Unsaved proposal · Review** to return to the proposed shots at any time before saving. Choose **Use this plan** to save. Edit the saved shots in **Storyboard** and save any changes. Neither planning nor saving starts video rendering.
 4. Open **Render**. Check the final dimensions and frame rate under **Film format**. Choose **Render final now** to commit to a full-cost pass. Once the job starts you can close the browser and leave the studio running.
 5. Reopen the project. In **Review & export**, play the film and choose **Download film**. Check the footage to see how closely the performance follows the plan.
 

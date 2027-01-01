@@ -51,6 +51,7 @@ header:has(.project-title) a:hover {
   color: #0f2020;
   background: #98e3cb;
 }
+.project-studio .shot-changes:focus,
 .project-studio :focus-visible,
 header:has(.project-title) :focus-visible {
   outline: 2px solid #ffda99;
