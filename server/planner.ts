@@ -20,6 +20,7 @@ import type { SaveReference } from "./reference-submission.ts";
 import type { ReferenceReview } from "./reference-review.ts";
 import {
   preparePictures,
+  plannedLocation,
   pictureGuide,
   portraitGuide,
   referenceCatalog,
@@ -1399,6 +1400,7 @@ async function requestPlan(
         proposed,
         assigned,
         expansion?.beats,
+        expansion?.previous,
       );
       for (const [i, shot] of shots.entries()) {
         const beat = expansion?.beats[i];
@@ -1486,6 +1488,7 @@ function materialize(
   proposed: unknown,
   assigned?: ReturnType<typeof assignShotSpeech>["assigned"],
   beats?: Expansion["beats"],
+  preceding?: Shot,
 ) {
   if (!Array.isArray(proposed) || proposed.length < 1 || proposed.length > 200)
     throw new StoryboardError("Planner must propose between 1 and 200 shots");
@@ -1527,6 +1530,12 @@ function materialize(
           ...r,
           imageId: catalog.get(r?.imageId)?.id ?? r?.imageId,
         }));
+      // Without prepared pictures the writer chooses the references itself.
+      // Complete the prompt and binding together, keeping portrait numbers.
+      const location =
+        !original && !beats?.[i]?.references && value.profile === h3Profile.id
+          ? plannedLocation(board, value, shots.at(-1) ?? preceding)
+          : undefined;
       const h3 =
         value.profile === h3Profile.id
           ? compileH3(
@@ -1536,6 +1545,7 @@ function materialize(
               beats?.[i]?.references,
               value.framing,
               value.action,
+              location,
             )
           : undefined;
       const expected = beats?.[i]?.references;
