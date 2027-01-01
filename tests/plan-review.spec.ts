@@ -96,6 +96,24 @@ const test = base.extend<{
   },
 });
 
+test("Unsaved proposal returns to review without accepting the plan", async ({
+  page,
+  propose,
+}) => {
+  await propose([shot("Rain falls", "wan-text@1")]);
+  const indicator = page.getByRole("button", { name: /Unsaved proposal/ });
+  const changes = page.getByLabel("Shot changes");
+  await indicator.click();
+  await expect(changes).toBeFocused();
+  await page.getByRole("button", { name: "Edit brief" }).click();
+  await expect(changes).toBeHidden();
+  await indicator.press("Enter");
+  await expect(changes).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Use this plan" }),
+  ).toBeInViewport();
+});
+
 test("changing planning workflow keeps a locked shot's inherited workflow", async ({
   page,
   propose,

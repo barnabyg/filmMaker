@@ -866,15 +866,13 @@ export function Storyboard({
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const [createFormat, setCreateFormat] = useState<HTMLDivElement | null>(null);
   const showDetails = correction && !disabled && !proposal;
+  function reviewProposal() {
+    if (!editing) flushSync(() => navigate("Storyboard"));
+    reviewRef.current?.focus();
+  }
   const checkSummary =
     proposal && !editing ? (
-      <button
-        type="button"
-        onClick={() => {
-          flushSync(() => navigate("Storyboard"));
-          reviewRef.current?.focus();
-        }}
-      >
+      <button type="button" onClick={reviewProposal}>
         Review proposal
       </button>
     ) : (
@@ -974,7 +972,12 @@ export function Storyboard({
   function saveLabel() {
     if (operation === "saving") return "Saving…";
     if (draft) return "Unsaved browser draft";
-    if (proposal) return "Unsaved proposal";
+    if (proposal)
+      return (
+        <button type="button" onClick={reviewProposal}>
+          Unsaved proposal · Review
+        </button>
+      );
     if (dirty || saveError)
       return (
         <button type="button" disabled={disabled} onClick={() => save()}>
