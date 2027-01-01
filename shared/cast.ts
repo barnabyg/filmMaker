@@ -242,7 +242,7 @@ export function castPrompt(prompt: string, cast?: CastInput[]) {
           : `<Subject ${p.picture + 1}> in ${pictureLabel(p.picture)}`,
         p.principal ? "principal person" : "",
         p.appearance,
-        p.costume,
+        p.costume ? `costume at the start of the shot: ${p.costume}` : "",
         p.position,
         p.action,
       ]

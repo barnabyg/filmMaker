@@ -113,6 +113,36 @@ async function renderPlan(page: Page) {
     .toBeCloseTo(20, 1);
 }
 
+test("a hat can come off during a shot with only an opening costume", async ({
+  page,
+  plan,
+}) => {
+  plan.beats = [
+    beat("Maya arrives", fact("Maya", "costume", "red hat")),
+    beat("Maya removes the hat", fact("Maya", "costume")),
+    beat("A clock ticks"),
+    beat("Maya waves", fact("Maya", "costume", "bareheaded")),
+  ];
+  await page
+    .getByLabel("Scenario")
+    .fill("Maya arrives, removes the hat, then a clock ticks and Maya waves.");
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await page.getByRole("button", { name: "Use this plan" }).click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 1",
+  );
+  await page.reload();
+  await page.getByRole("button", { name: /2\. Maya removes/ }).click();
+  await page.getByText("Continuity facts", { exact: true }).click();
+  await expect(page.getByLabel("Ends as")).toHaveAttribute("placeholder", "");
+  await renderPlan(page);
+  const prompts = plan.submissions.map((g) => String(g["5"].inputs.text));
+  expect(prompts[1]).toContain("Maya removes the hat");
+  expect(prompts[1]).toContain("costume starts as red hat.");
+  expect(prompts[3]).toContain("costume starts as bareheaded.");
+  expect(prompts[3]).not.toContain("red hat");
+});
+
 test("cyclist enters across groups", async ({ page, plan }) => {
   plan.beats = [
     beat(

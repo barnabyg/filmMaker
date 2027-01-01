@@ -61,7 +61,7 @@ Try replacing the recording and choosing **Cancel**. Reopen the speaker and chec
 
 ## Portraits and views
 
-**Fixed appearance** describes lasting traits. **Default costume** describes the usual outfit. Both guide storyboard planning, portrait generation and automatic video prompts. A shot can override the costume. The film name identifies the character in planning and automatic video prompts. **Notes** give the planner context and are never appended directly to portrait or video prompts.
+**Fixed appearance** describes lasting traits. **Default costume** describes the usual outfit. Both guide storyboard planning, portrait generation and automatic video prompts. A shot can override the costume. **Costume at shot start** describes the opening frame only. For example, start with a hat and put “removes the hat” in Action. In Continuity facts, leave the costume end blank to keep the ending open. The next shot defaults to the last known outfit, so set its start to “bareheaded” or record the visible change and “bareheaded” end in the removal shot. Update any matching Cast override or portrait as well. The film name identifies the character in planning and automatic video prompts. **Notes** give the planner context and are never appended directly to portrait or video prompts.
 
 Use **Portrait description** for the pose, expression and angle. Generate and regenerate combine it with the current appearance and costume, including unsaved edits. Only the description is saved with the portrait. The planner can use it to choose a reference. Automatic video prompts do not append the portrait description.
 
