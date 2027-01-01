@@ -12,6 +12,16 @@ export function followingOrder({ start, end, reverse }: Blocking) {
   return reverse?.scope === "shot" ? reversed(start) : (end ?? start);
 }
 
+export function isScreenFact(
+  fact: { subject: string; attribute: string },
+  name: string,
+) {
+  return (
+    canonical(fact.subject) === canonical(name) &&
+    /^screen (position|side)$/i.test(fact.attribute.trim())
+  );
+}
+
 export function screenSide(text: string) {
   return /^(?:on (?:the )?)?(?:screen[ -]|viewer[’']s )?(left|right)(?: side)?$/i
     .exec(text.trim())?.[1]
@@ -70,11 +80,7 @@ export function blockingConflict(
       );
       const expected = side ? "right" : "left";
       for (const fact of shots[index].state?.facts ?? []) {
-        if (
-          canonical(fact.subject) !== canonical(name(id)) ||
-          !/^screen (position|side)$/i.test(fact.attribute.trim())
-        )
-          continue;
+        if (!isScreenFact(fact, name(id))) continue;
         const start = screenSide(fact.start);
         const end = screenSide(fact.end);
         const closing = blocking.end ? (side ? "left" : "right") : expected;

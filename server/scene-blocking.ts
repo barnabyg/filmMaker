@@ -1,24 +1,18 @@
 import {
   followingOrder,
+  isScreenFact,
   reversed,
   screenSide,
   type Blocking,
 } from "../shared/blocking.ts";
 import { checkContinuity, withContinuity } from "../shared/continuity.ts";
-import { canonical } from "../shared/identity.ts";
 import { h3Profile } from "../shared/h3.ts";
 import type { Shot, CastMember } from "../shared/storyboard.ts";
-
-const screenAttribute = /^screen (position|side)$/i;
 
 function placement(shot: Shot, member: CastMember) {
   const position =
     shot.cast?.find((link) => link.memberId === member.id)?.position ?? "";
-  const fact = shot.state?.facts.find(
-    (f) =>
-      canonical(f.subject) === canonical(member.name) &&
-      screenAttribute.test(f.attribute.trim()),
-  );
+  const fact = shot.state?.facts.find((f) => isScreenFact(f, member.name));
   const side = screenSide(fact?.start || position);
   if (side) return side;
   if (
@@ -130,11 +124,11 @@ export function establishBlocking(
     const facts = state?.facts.filter(
       (f) =>
         !(
-          screenAttribute.test(f.attribute.trim()) &&
+          visible.length === 2 &&
           !f.change &&
           !f.reason &&
           (!f.start || screenSide(f.start)) &&
-          visible.some((m) => canonical(m.name) === canonical(f.subject))
+          visible.some((m) => isScreenFact(f, m.name))
         ),
     );
     const changed = state && facts && facts.length !== state.facts.length;

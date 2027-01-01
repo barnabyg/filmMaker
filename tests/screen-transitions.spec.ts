@@ -8,6 +8,7 @@ for (const kind of [
   "exchange",
   "reorder",
   "replan",
+  "single",
   "boundary",
   "reverse-scene",
   "reverse-shot",
@@ -77,7 +78,11 @@ for (const kind of [
       faceToFace: true,
       settingId: selection?.id,
       screenTransition:
-        i === 1 && kind !== "unexplained" && kind !== "replan" && !selection
+        i === 1 &&
+        kind !== "unexplained" &&
+        kind !== "single" &&
+        kind !== "replan" &&
+        !selection
           ? {
               kind: exchange
                 ? "exchange"
@@ -100,7 +105,34 @@ for (const kind of [
             : "",
       })),
     }));
-    studio.reply = (r) => plan(r, outline);
+    if (kind === "single") {
+      outline[1].pictures.pop();
+      outline[1].cast.pop();
+    }
+    studio.reply = (r) => {
+      const reply = plan(r, outline);
+      if (kind !== "single" || !reply.beats) return reply;
+      return {
+        ...reply,
+        beats: reply.beats.map((beat, i) =>
+          i === 1
+            ? {
+                ...beat,
+                state: [
+                  {
+                    subject: "Alice",
+                    attribute: "screen side",
+                    start: "right",
+                    change: "",
+                    end: "",
+                    reason: "",
+                  },
+                ],
+              }
+            : beat,
+        ),
+      };
+    };
     await button("Plan from a brief").click();
     await page
       .getByLabel("Scenario")
@@ -115,6 +147,14 @@ for (const kind of [
     await expect(page.getByLabel("Storyboard status")).toContainText(
       "Saved revision 2",
     );
+    if (kind === "single") {
+      await page.reload();
+      await page.getByRole("button", { name: /2\. The pair pause/ }).click();
+      expect(
+        await page.getByLabel("Render prompt", { exact: true }).inputValue(),
+      ).toMatch(/Alice screen side is right/i);
+      return;
+    }
     if (kind === "replan") {
       outline[1].screenTransition = { kind: "exchange", reason };
       await button("Create").click();
