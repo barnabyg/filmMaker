@@ -4,6 +4,120 @@ import { generateFilm } from "./studio.ts";
 import { playFilm } from "./cyclist.ts";
 import { footage } from "./footage.ts";
 import { test, beats, rider, station, plan } from "./planning-fixture.ts";
+import type { Storyboard } from "../shared/storyboard.ts";
+import { effectiveInputs, promptSource } from "../shared/production.ts";
+
+test("local timed replan trims generated descriptions and retains protected shots and overrides", async ({
+  page,
+  studio,
+}) => {
+  const outline = [
+    "enters the station",
+    "checks the clock",
+    "waves to the porter",
+    "sits on the bench",
+  ].map((action) => ({ ...beats[0], action, duration: 5 }));
+  studio.reply = (req) => plan(req, outline);
+  await planStation(page);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Use this plan").click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 1",
+  );
+  const endpoint = () =>
+    new URL(
+      `/api/projects/${new URL(page.url()).searchParams.get("project")}/storyboard`,
+      page.url(),
+    ).href;
+  const board: Storyboard = await (await page.request.get(endpoint())).json();
+  const [locked, manual, preserved, editable] = board.shots;
+  locked.locked = true;
+  manual.manualPrompt = {
+    text: manual.prompt.replace("[Shot 1]", "[Shot 1] Hold on the clock."),
+    source: promptSource(manual, effectiveInputs(board, manual)),
+  };
+  preserved.state = { facts: [], applied: "", preserve: true };
+  preserved.framing = "Low angle on the platform";
+  const link = editable.cast?.[0];
+  const portrait = board.cast?.[0].defaultPortraitId;
+  const view = board.filmSettings?.[0].setting.defaultViewId;
+  if (!link || !portrait || !view) throw Error("Missing fixture references");
+  link.costume = "Blue scarf";
+  link.portraitId = portrait;
+  editable.viewId = view;
+  const saved = await page.request.post(endpoint(), { data: board });
+  await expect(saved).toBeOK();
+  const prior: Storyboard = await saved.json();
+  studio.environment.KOBOLDCPP_PORT = new URL(studio.planner).port;
+  await studio.restart();
+  await expect(
+    await page.request.post(
+      new URL("/api/configuration/planner", page.url()).href,
+      { data: { provider: "local" } },
+    ),
+  ).toBeOK();
+  const seen: Record<string, unknown> = {};
+  studio.reply = (req) => {
+    seen[req.stage] = req;
+    const reply = plan(req, outline);
+    // Reproduce Qwen echoing the old shot's asset IDs instead of ref1/ref2.
+    if (reply.shots) {
+      const inputs = effectiveInputs(board, editable);
+      for (const [i, ref] of reply.shots[0].prompt.references.entries())
+        ref.imageId = inputs.references[i].imageId;
+    }
+    return reply;
+  };
+  await button("Create").click();
+  await page
+    .getByLabel("Scenario")
+    .fill(
+      "The cyclist enters, checks the clock, waves and sits on the bench in silence.",
+    );
+  const response = page.waitForResponse("**/storyboard/plan");
+  await button("Plan timed beats").click();
+  const result = await response;
+  expect((await result.json()).error).toBeUndefined();
+  expect(seen.verify).toMatchObject({
+    prompts: expect.arrayContaining([
+      expect.objectContaining({
+        shot: 2,
+        prompt: expect.stringContaining("Hold on the clock."),
+      }),
+    ]),
+  });
+  for (const stage of ["staging", "outline"]) {
+    expect(seen[stage]).toMatchObject({
+      shots: [
+        { locked: true, prompt: locked.prompt },
+        { locked: true, prompt: manual.manualPrompt.text },
+        { locked: true, framing: preserved.framing },
+        { prompt: "", cast: editable.cast, viewId: editable.viewId },
+      ],
+      cast: [{ name: "Cyclist" }],
+      filmSettings: [{ name: "Station" }],
+    });
+    const inputs = (seen[stage] as { effectiveInputs: unknown[] })
+      .effectiveInputs[3];
+    expect(inputs).not.toHaveProperty("cast");
+    expect(inputs).not.toHaveProperty("setting");
+    expect(inputs).toMatchObject({
+      references: effectiveInputs(board, editable).references,
+    });
+  }
+  await button("Use this plan").click();
+  await expect(page.getByLabel("Storyboard status")).toContainText(
+    "Saved revision 3",
+  );
+  const after: Storyboard = await (await page.request.get(endpoint())).json();
+  expect(after.shots.slice(0, 3)).toEqual(prior.shots.slice(0, 3));
+  expect(after.shots[3]).toMatchObject({
+    cast: editable.cast,
+    viewId: editable.viewId,
+  });
+  expect(after.shots[3].prompt).toContain("subject_definitions:");
+});
 
 test("repair a missing first location before creating the planned references", async ({
   page,
@@ -109,6 +223,58 @@ test("a new film keeps one portrait across gestures and cuts until a costume cha
   expect(studio.generator.submissions).toHaveLength(3);
 });
 
+test("review Katya by identity when her H3 picture number changes across cuts", async ({
+  page,
+  studio,
+}) => {
+  const sven = { ...rider, subject: "Sven" };
+  const katya = { ...rider, subject: "Katya", details: "Red coat" };
+  const dungeon = { ...station, subject: "Dungeon" };
+  const outline = ["sit down", "look up", "stand up together"].map(
+    (action, i) => ({
+      ...beats[0],
+      duration: 6,
+      scene: "Dungeon",
+      action,
+      pictures: i === 2 ? [katya, sven] : [dungeon, sven, katya],
+    }),
+  );
+  let reviewed: string[] = [];
+  studio.reply = (req) => {
+    const result = plan(req, outline);
+    for (const shot of result.shots ?? []) {
+      shot.prompt.description =
+        shot.action === "stand up together"
+          ? "Katya from <Subject 1> and Sven from <Subject 2> push themselves upright."
+          : `In <Subject 1>, Sven from <Subject 2> and Katya from <Subject 3> ${shot.action}.`;
+    }
+    if (req.stage === "verify") {
+      reviewed = req.prompts?.map((p) => p.prompt ?? "") ?? [];
+      return {
+        ...result,
+        coverage: [{ shot: 3, evidence: "<Sven> push themselves upright" }],
+      };
+    }
+    return result;
+  };
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page
+    .getByLabel("Scenario")
+    .fill(
+      "Sven and Katya sit down in the dungeon, look up and stand up together.",
+    );
+  await page.getByText("Planning options", { exact: true }).click();
+  await page.getByLabel("Create missing references with Wan").check();
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 30000 },
+  );
+  expect(reviewed[0]).toContain(
+    "In <Dungeon>, Sven from <Sven> and Katya from <Katya>",
+  );
+  expect(reviewed[2]).toContain("Katya from <Katya> and Sven from <Sven>");
+});
+
 async function planStation(page: Page) {
   await page.getByRole("button", { name: "Plan from a brief" }).click();
   await page
@@ -140,10 +306,10 @@ test("keep an explicitly assigned setting when the generated description omits o
   };
   await planStation(page);
   expect(expansions).toBe(1);
-  expect(compiled[0]).toContain("<Subject 1> is Cyclist in <Picture 1>.");
-  expect(compiled[0]).toContain("<Subject 2> is Station in <Picture 2>.");
+  expect(compiled[0]).toContain("<Cyclist> is Cyclist in <Picture ref1>.");
+  expect(compiled[0]).toContain("<Station> is Station in <Picture ref2>.");
   expect(compiled[0].split("detailed_description:")[1]).toContain(
-    "The shot shows <Subject 2>. <Subject 1> enters the station under its stone arch.",
+    "The shot shows <Station>. <Cyclist> enters the station under its stone arch.",
   );
   expect(studio.generator.submissions).toHaveLength(2);
 });

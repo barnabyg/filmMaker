@@ -327,6 +327,8 @@ In **Create**, check **Guided target**. An edit to **Target runtime** takes prio
 
 The guided planner outlines the actions and ending, fits the visible intervals to the film frame rate and expands up to three shots at a time. It keeps locked shots in place and creates independent cuts for unlocked beats. It checks each action against the prompt and asks the selected planner to review the sequence. It can correct affected unlocked shots once. Review the prompts yourself, as the planner can miss a detail and cannot predict what the footage will show.
 
+When you edit the scenario and choose **Plan timed beats**, the local planner saves context space by leaving out old generated H3 render prompts and repeated Cast and Setting descriptions for editable shots. It still receives the film’s character and location details, shot actions, continuity, reference assignments and shot overrides. Locked shots, preserved edits and manual H3 prompts stay in place. To let the planner rewrite a manual prompt, switch that shot back to automatic first. A long storyboard with many protected shots can still reach the local model’s context limit.
+
 To try this with a configured planner and the [studio prerequisites](#check-the-studio-prerequisites), run from the repository root in PowerShell 7.
 
 ```powershell
