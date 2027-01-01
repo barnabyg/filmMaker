@@ -63,7 +63,6 @@ export function establishBlocking(
   cast: CastMember[] = [],
 ) {
   let order: Blocking["start"] | undefined;
-  let converted = false;
   const managed = new Set<number>();
   const planned = shots.map(({ screenTransition, ...shot }, i) => {
     if (shot.newScene) order = undefined;
@@ -132,7 +131,6 @@ export function establishBlocking(
         ),
     );
     const changed = state && facts && facts.length !== state.facts.length;
-    if (changed) converted = true;
     managed.add(i);
     const blocking: Blocking = {
       start: reverse ? reversed(order) : order,
@@ -148,7 +146,7 @@ export function establishBlocking(
       state: changed ? { ...state, facts } : state,
     };
   });
-  if (!converted) return planned;
+  if (!managed.size) return planned;
   const checks = checkContinuity(planned);
   return planned.map((shot, i) => {
     const state = shot.state;

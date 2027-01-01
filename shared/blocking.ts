@@ -12,13 +12,17 @@ export function followingOrder({ start, end, reverse }: Blocking) {
   return reverse?.scope === "shot" ? reversed(start) : (end ?? start);
 }
 
+export function isScreenAttribute(attribute: string) {
+  return /^screen (position|side)$/i.test(attribute.trim());
+}
+
 export function isScreenFact(
   fact: { subject: string; attribute: string },
   name: string,
 ) {
   return (
     canonical(fact.subject) === canonical(name) &&
-    /^screen (position|side)$/i.test(fact.attribute.trim())
+    isScreenAttribute(fact.attribute)
   );
 }
 

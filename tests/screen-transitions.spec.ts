@@ -135,7 +135,21 @@ for (const kind of [
                   },
                 ],
               }
-            : beat,
+            : i === 2
+              ? {
+                  ...beat,
+                  state: [
+                    {
+                      subject: "Alice",
+                      attribute: "coat",
+                      start: "red",
+                      change: "",
+                      end: "",
+                      reason: "",
+                    },
+                  ],
+                }
+              : beat,
         ),
       };
     };
@@ -159,6 +173,18 @@ for (const kind of [
       expect(
         await page.getByLabel("Render prompt", { exact: true }).inputValue(),
       ).toMatch(/Alice screen side is right/i);
+      const clip = footage("green", 5, true);
+      const { generator } = studio;
+      for (const i of [1, 2, 3, 4]) generator.outputOverrides.set(i, clip);
+      generator.release();
+      await generateFilm(page);
+      await expect
+        .poll(() => generator.submissions.length, { timeout: 60000 })
+        .toBe(4);
+      const returning = String(generator.submissions[2]["136"].inputs.prompt);
+      expect(returning).toMatch(/Alice, [^.]*screen left/i);
+      expect(returning).toContain("Alice coat is red");
+      expect(returning).not.toMatch(/Alice screen side is right/i);
       return;
     }
     if (kind === "single boundary") {
