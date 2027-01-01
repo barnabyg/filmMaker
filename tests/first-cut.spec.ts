@@ -121,6 +121,7 @@ test("The first-cut API waits for review and promotes the saved draft after rest
   expect(generator.submissions).toHaveLength(4);
   generator.faults.freeVram = 4096;
   await button("Render final").click();
+  await button("Review cut").click({ timeout: 60000 });
   const film = page.getByLabel("Film player");
   await expect(film).toBeVisible({ timeout: 60000 });
   const src = await film.evaluate(async (v: HTMLVideoElement) => {
@@ -236,7 +237,6 @@ test("mixed cyclist first cut retries the failed final source and opens on its d
   expect(draft.target).toEqual({ width: 1024, height: 576, fps: 24 });
   expect(submissions).toHaveLength(5);
   await button("Render final").click();
-  await button("Render").click();
   await expect(button("Retry final")).toBeEnabled({ timeout: 60000 });
   const failed = (await state()).latest;
   expect(submissions).toHaveLength(7);

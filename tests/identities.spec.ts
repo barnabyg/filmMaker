@@ -272,6 +272,7 @@ test("the selected box, owner and opening state survive a selective repair and f
   );
   expect(generator.submissions).toHaveLength(9);
   await button("Render final").click();
+  await button("Review cut").click({ timeout: 120000 });
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 120000 });
   const url = new URL(page.url());
   const endpoint = `${url.origin}/api/projects/${url.searchParams.get("project")}`;

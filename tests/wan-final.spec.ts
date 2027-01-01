@@ -117,6 +117,7 @@ test("Wan promotion retains the generated still and explicit frame, and follows 
   expect(submissions).toHaveLength(5);
   expect(submissions[0]["113"]).toBeDefined();
   await button("Render final").click();
+  await button("Review cut").click({ timeout: 60000 });
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
   const final = await current();
   expect(final.trims).toEqual(draft.trims);
@@ -193,7 +194,9 @@ test("a low-resolution pin blocks promotion and a replacement full-size pin keep
   const [high] = (await current()).takeIds;
   await save([first, pinned(high)]);
   await button("Render draft for approval").click();
-  await button("Review cut").click({ timeout: 60000 });
+  await expect(page.getByLabel("Full cut player")).toBeVisible({
+    timeout: 60000,
+  });
   await button("Render final").click();
   await expect
     .poll(async () => (await current()).approvedDraftId, { timeout: 60000 })
@@ -296,6 +299,7 @@ test("the source renders before its continuation even when playback was reordere
     .toBe(continuation.id);
   await button("Review & export").click();
   await button("Render final").click();
+  await button("Review cut").click({ timeout: 60000 });
   await expect(page.getByLabel("Film player")).toBeVisible({ timeout: 60000 });
   const final = await current();
   const takes: Take[] = await (

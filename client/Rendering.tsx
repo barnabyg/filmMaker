@@ -1,6 +1,6 @@
 import { shotTitle } from "./shotTitle.ts";
 import { cutPreview } from "./cutPreview.ts";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   pendingPromotion,
   type FilmState,
@@ -47,12 +47,14 @@ export function Rendering({
   film: { latest: cut, progress },
   job: { active, completed, phase },
   navigate,
+  renderFinal,
   visible,
   monitoring,
   viewPrompt,
 }: {
   film: FilmState;
   job: JobSummary;
+  renderFinal: ReactNode;
   visible: boolean;
   monitoring: boolean;
   viewPrompt: (index: number) => void;
@@ -241,6 +243,12 @@ export function Rendering({
                 ? `Preview · Shot ${preview + 1} of ${progress.length}`
                 : "Preview available after the first shot"}
           </span>
+          {wholeFilm && renderFinal && cut.target && (
+            <span className="render-line">
+              {cut.target.width} × {cut.target.height}
+              {renderFinal}
+            </span>
+          )}
           {selected !== undefined && (
             <button type="button" onClick={() => select(undefined)}>
               {cut.status === "ready" ? "Show full cut" : "Follow latest"}
