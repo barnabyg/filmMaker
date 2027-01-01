@@ -32,8 +32,15 @@ export function screenSide(text: string) {
     .toLowerCase();
 }
 
+function pairVisible(
+  start: Blocking["start"],
+  cast: { memberId: string }[] = [],
+) {
+  return start.every((id) => cast.some((p) => p.memberId === id));
+}
+
 export function applyBlocking({ start, end }: Blocking, cast: CastInput[]) {
-  if (!start.every((id) => cast.some((p) => p.memberId === id))) return;
+  if (!pairVisible(start, cast)) return;
   for (const p of cast) {
     const side = start.indexOf(p.memberId);
     if (side < 0) continue;
@@ -72,9 +79,7 @@ export function blockingConflict(
   const describe = ([a, b]: Blocking["start"]) =>
     `${name(a)} left, ${name(b)} right`;
   const links = shots[index].cast ?? [];
-  const both = blocking.start.every((id) =>
-    links.some((l) => l.memberId === id),
-  );
+  const both = pairVisible(blocking.start, links);
   if (blocking.end && !both)
     return "Show both Cast members for the exchange of places.";
   if (both)
@@ -123,10 +128,7 @@ export function updateOrder(
   if (!next[index].blocking) return next;
   // The edited pair now owns placement. Keep prose and single-shot framing.
   const { start } = next[index].blocking;
-  if (
-    shot.blocking?.start[0] !== start[0] &&
-    start.every((id) => shot.cast?.some((link) => link.memberId === id))
-  ) {
+  if (shot.blocking?.start[0] !== start[0] && pairVisible(start, shot.cast)) {
     next[index].cast = shot.cast?.map((link) =>
       start.includes(link.memberId) && screenSide(link.position ?? "")
         ? { ...link, position: "" }
