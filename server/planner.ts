@@ -1271,6 +1271,7 @@ async function requestPlan(
       expansion
         ? `Write ONLY one shot per supplied beat, in order. Return JSON {"shots":[...]} with these string fields: ${descriptiveFields.join(", ")}, profile. Include prompt, id (null for new), scene (null if none), inputs, continuation:null and duration in seconds. Use beat.profile and beat.duration exactly. Use the brief as film content. Preserve facts, dialogue and the adjacent state. Do not repeat adjacent actions. Include each beat.action verbatim in the visible prompt (H3 description), completed within its visible duration, even if the take is longer. startFrame is inclusive, endFrame exclusive at the supplied fps. Use catalog ids for references. If a correction is given, revise its prompt to show the missing action, keeping the other details.`
         : instructions,
+      'Use a short text name for scene, e.g. "Station" or "1", or null if unassigned.',
       lines.length
         ? deliveryGuide +
           " Return deliveries alongside shots at the top level. Number shots from 1. Keep dialogue empty and leave all spoken words out of prompt descriptions. filmMaker inserts the original lines."
@@ -1596,6 +1597,19 @@ function materialize(
       if (original?.locked) continue;
       const previous =
         original?.profile === value.profile ? original : undefined;
+      // Some planners number scenes. Match their text equivalents before
+      // looking up inherited locations and scene-specific workflows.
+      const scene = Number.isSafeInteger(value.scene)
+        ? String(value.scene)
+        : (value.scene ?? previous?.scene);
+      if (scene !== undefined && typeof scene !== "string")
+        throw Error(
+          'Return scene as a short text name or null, e.g. "Station".',
+        );
+      if (scene?.length > 12000)
+        throw Error(
+          "Scene name exceeds 12000 characters. Return a short name.",
+        );
       let link = previous?.continuation;
       // H3 continues the action through its prompt and references, never a source frame.
       if (value.profile === h3Profile.id || value.continuation === null)
@@ -1625,7 +1639,11 @@ function materialize(
       // Complete the prompt and binding together, keeping portrait numbers.
       const location =
         !original && !beats?.[i]?.references && value.profile === h3Profile.id
-          ? plannedLocation(board, value, shots.at(-1) ?? preceding)
+          ? plannedLocation(
+              board,
+              { scene, settingId: value.settingId },
+              shots.at(-1) ?? preceding,
+            )
           : undefined;
       const h3 =
         value.profile === h3Profile.id
@@ -1677,7 +1695,7 @@ function materialize(
         inputs: h3
           ? { ...previous?.inputs, references: h3.references }
           : inputsOverride,
-        scene: value.scene ?? previous?.scene,
+        scene,
         id,
         locked: false,
         continuation: link,

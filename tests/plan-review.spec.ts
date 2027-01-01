@@ -25,7 +25,11 @@ function shot(action: string, profile = "wan-opening@1") {
 }
 
 const test = base.extend<{
-  propose: (shots: object[], additions?: object[]) => Promise<void>;
+  propose: (
+    shots: object[],
+    additions?: object[],
+    failure?: RegExp,
+  ) => Promise<void>;
 }>({
   propose: async ({ page }, use, info) => {
     let plan: object[] = [],
@@ -68,7 +72,7 @@ const test = base.extend<{
         .getByRole("button", { name: "Storyboard", exact: true })
         .click();
       await page.getByLabel("Project workflow").selectOption("");
-      await use(async (shots, people = []) => {
+      await use(async (shots, people = [], failure) => {
         additions = people;
         plan = shots;
         await page.getByRole("button", { name: "Create", exact: true }).click();
@@ -78,7 +82,11 @@ const test = base.extend<{
         await page
           .getByRole("button", { name: /^(Plan shots|Propose changes)$/ })
           .press("Enter");
-        await expect(page.getByLabel("Shot changes")).toBeFocused();
+        if (failure)
+          await expect(
+            page.getByRole("alert").filter({ hasText: failure }),
+          ).toBeVisible();
+        else await expect(page.getByLabel("Shot changes")).toBeFocused();
       });
     } finally {
       await studio.stop();
@@ -208,6 +216,37 @@ test("a portrait swap revises the binding even with identical H3 wording", async
   await expect(
     page.getByText("Character · rider.jpg", { exact: true }),
   ).toBeVisible();
+});
+
+test("planner distinguishes malformed scene names from overlong names", async ({
+  propose,
+}) => {
+  const first = shot("Cyclist stops", "wan-text@1");
+  await propose(
+    [{ ...first, scene: { id: 1 } }],
+    [],
+    /Proposed shot 1: Return scene as a short text name or null/,
+  );
+  await propose(
+    [{ ...first, scene: "x".repeat(12001) }],
+    [],
+    /Proposed shot 1: Scene name exceeds 12000 characters/,
+  );
+});
+
+test("numbered planner scenes survive acceptance and reload", async ({
+  page,
+  propose,
+}) => {
+  await propose([{ ...shot("Cyclist stops", "wan-text@1"), scene: 1 }]);
+  await page.getByRole("button", { name: "Use this plan" }).click();
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    "Saved revision 1",
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Storyboard", exact: true }).click();
+  await page.getByText("Advanced shot inputs", { exact: true }).click();
+  await expect(page.getByLabel("Scene name")).toHaveValue("1");
 });
 
 test("moving scenes shows inherited images and adapters, and preserves a lock", async ({
