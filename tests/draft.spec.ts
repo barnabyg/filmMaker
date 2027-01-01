@@ -32,6 +32,35 @@ async function createProject(page: Page, name: string) {
   );
 }
 
+test("expand a long scenario and keep edits on Escape and Close", async ({
+  page,
+}) => {
+  await createProject(page, "Night train");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  const scenario = page.getByLabel("Scenario");
+  const expand = page.getByRole("button", { name: "Expand editor" });
+  const draft = "A train pulls in.\n".repeat(40);
+  await scenario.fill(draft);
+  await scenario.press("Control+End");
+  await expand.click();
+  await expect(scenario).toBeFocused();
+  await expect(scenario).toBeInViewport({ ratio: 1 });
+  expect((await scenario.boundingBox())?.height).toBeGreaterThan(350);
+  await scenario.pressSequentially("Rain.");
+  await scenario.press("Escape");
+  await expect(expand).toBeFocused();
+  await expect(scenario).toHaveValue(`${draft}Rain.`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expand.click();
+  await expect(scenario).toBeInViewport({ ratio: 1 });
+  await scenario.pressSequentially(" Dawn.");
+  const close = page.getByRole("button", { name: "Close editor" });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(scenario).toHaveValue(`${draft}Rain. Dawn.`);
+});
+
 test("restoring a draft recovers shot order, prompts, brief and inherited settings before an explicit save", async ({
   page,
 }) => {
