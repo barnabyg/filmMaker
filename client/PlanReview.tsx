@@ -35,7 +35,77 @@ import {
   type Shot,
   type Storyboard,
 } from "../shared/storyboard.ts";
-import { type Ref, useEffect, useRef, useState } from "react";
+import { type Ref, type RefObject, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+
+function ScenarioEditor({
+  scenarioRef,
+  value,
+  change,
+}: {
+  scenarioRef: RefObject<HTMLTextAreaElement | null>;
+  value: string;
+  change: (value: string) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  function moveEditor(open: boolean) {
+    const field = scenarioRef.current;
+    if (!field) return;
+    const { selectionStart, selectionEnd, selectionDirection } = field;
+    flushSync(() => setExpanded(open));
+    if (open) dialog.current?.showModal();
+    scenarioRef.current?.setSelectionRange(
+      selectionStart,
+      selectionEnd,
+      selectionDirection,
+    );
+  }
+  const field = (
+    <label>
+      Scenario
+      <textarea
+        ref={scenarioRef}
+        value={value}
+        maxLength={scenarioLimit}
+        placeholder="Describe each scene and put spoken lines in quotation marks."
+        rows={2}
+        onChange={(e) => change(e.target.value)}
+      />
+    </label>
+  );
+  return (
+    <div className="prompt-editor">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => moveEditor(true)}
+      >
+        Expand editor
+      </button>
+      {!expanded && field}
+      <dialog
+        className="prompt-dialog"
+        ref={dialog}
+        aria-label="Expanded editor"
+        onClose={(e) => {
+          if (!e.currentTarget.open) moveEditor(false);
+        }}
+      >
+        {expanded && field}
+        <div className="prompt-actions">
+          <output>
+            {value.length} / {scenarioLimit} characters
+          </output>
+          <button type="button" onClick={() => dialog.current?.close()}>
+            Close editor
+          </button>
+        </div>
+      </dialog>
+    </div>
+  );
+}
+
 export function FilmBrief({
   settings,
   profile,
@@ -68,7 +138,7 @@ export function FilmBrief({
   generateImages: boolean;
   createFormat: Ref<HTMLDivElement>;
   manual?: () => void;
-  scenarioRef: Ref<HTMLTextAreaElement>;
+  scenarioRef: RefObject<HTMLTextAreaElement | null>;
   brief: Brief;
   change: (next: Brief) => void;
   plan: (guided: boolean) => void;
@@ -112,17 +182,11 @@ export function FilmBrief({
           )}
         </div>
         <div className="shot-fields">
-          <label>
-            Scenario
-            <textarea
-              ref={scenarioRef}
-              value={brief.scenario}
-              maxLength={scenarioLimit}
-              placeholder="Describe each scene and put spoken lines in quotation marks."
-              rows={2}
-              onChange={(e) => change({ ...brief, scenario: e.target.value })}
-            />
-          </label>
+          <ScenarioEditor
+            scenarioRef={scenarioRef}
+            value={brief.scenario}
+            change={(scenario) => change({ ...brief, scenario })}
+          />
           <div className="brief-runtime">
             <CheckField field="runtime" label="Target runtime (seconds)">
               <input
