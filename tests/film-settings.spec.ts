@@ -111,6 +111,22 @@ test("two films keep their preferred views and descriptions across library edits
     await expect(station).toBeVisible();
     await studio.stop();
     studio = await startStudio(library);
+    await page.goto(`${studio.url}/settings`);
+    await station.click();
+    for (const name of films)
+      await expect(page.getByRole("link", { name })).toBeVisible();
+    await expect(button("Delete Setting")).toBeDisabled();
+    await expect(button("Retire Setting")).toBeEnabled();
+    const url = `${studio.url}/api/settings`;
+    const entries = await (await page.request.get(url)).json();
+    const current = entries.find(
+      (entry: { name: string }) => entry.name === "Station",
+    );
+    const blocked = await page.request.post(`${url}/${current.id}/delete`, {
+      data: current,
+    });
+    expect(blocked.status()).toBe(400);
+    expect(await blocked.text()).toContain("A saved film uses this Setting");
     for (const film of films) {
       await page.goto(studio.url);
       await page.getByRole("link", { name: film }).click();

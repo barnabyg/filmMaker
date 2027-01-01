@@ -150,9 +150,9 @@ function EntryUsage({
       <h2>Saved films</h2>
       {error && <p role="alert">{error}</p>}
       {uses?.length === 0 && <p>No current selections.</p>}
-      {kind === "Character" && !!uses?.length && (
+      {!!uses?.length && (
         <p>
-          A saved film uses this Character. You can retire it, but you cannot
+          A saved film uses this {kind}. You can retire it, but you cannot
           delete it.
         </p>
       )}
@@ -285,13 +285,13 @@ export function EntryForm<T extends Entry>({
             Retire {kind}
           </button>
         )}
-        {kind === "Character" && item && onRemove && (
+        {item && onRemove && (
           <button
             type="button"
             disabled={busy || loadingImage || usage.uses?.length !== 0}
             onClick={() => remove("delete")}
           >
-            Delete Character
+            Delete {kind}
           </button>
         )}
       </div>

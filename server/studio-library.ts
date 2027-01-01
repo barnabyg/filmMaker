@@ -179,23 +179,24 @@ export function retireEntry(kind: string, id: string, revisionId: unknown) {
     );
 }
 
-export function deleteCharacter(id: string, revisionId: unknown) {
+export function deleteEntry(kind: string, id: string, revisionId: unknown) {
+  const label = kind === "setting" ? "Setting" : "Character";
   db.exec("BEGIN IMMEDIATE");
   try {
     if (studioUsage(id).length)
       throw new InputError(
-        "A saved film uses this Character. Retire it instead.",
+        `A saved film uses this ${label}. Retire it instead.`,
       );
     if (
       typeof revisionId !== "string" ||
       !db
         .prepare(
-          "DELETE FROM studio_entries WHERE id=? AND kind='character' AND current_revision=? AND retired=0",
+          "DELETE FROM studio_entries WHERE id=? AND kind=? AND current_revision=? AND retired=0",
         )
-        .run(id, revisionId).changes
+        .run(id, kind, revisionId).changes
     )
       throw new InputError(
-        "This Character has changed. Reload the library before deleting it.",
+        `This ${label} has changed. Reload the library before deleting it.`,
       );
     db.prepare("DELETE FROM studio_revisions WHERE entry_id=?").run(id);
     db.exec("COMMIT");
