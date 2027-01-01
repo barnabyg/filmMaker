@@ -1,5 +1,5 @@
 import { api } from "./api.ts";
-import { useState, useRef } from "react";
+import { useState, useRef, useId } from "react";
 import {
   emptyImages,
   type StudioImages,
@@ -63,6 +63,12 @@ export function ImageEditor({
   const [description, setDescription] = useState("");
   const [error, setError] = useState("");
   const title = kind === "portrait" ? "Portrait" : "View";
+  const fields = useRef<HTMLFieldSetElement>(null);
+  const hint = useId();
+  const descriptionHelp =
+    kind === "portrait"
+      ? "Describe the pose, expression and angle. This guides portrait generation and helps the storyboard planner choose a reference. Automatic video prompts don’t include this text directly."
+      : "Describe the angle and framing. This guides view generation and can inform storyboard planning. Automatic video prompts include it when this view is selected.";
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
   function finish() {
@@ -82,11 +88,25 @@ export function ImageEditor({
     setBusy(true);
     onBusyChange?.(true);
     try {
+      const form = fields.current?.form;
+      const data = !file && form ? new FormData(form) : undefined;
       const upload = file
         ? await read(file)
         : await api<NonNullable<StudioImage["upload"]>>(
             "/api/studio-images/generate",
-            { kind, description: item?.description ?? description },
+            {
+              kind,
+              description: item?.description ?? description,
+              ...(kind === "view"
+                ? {
+                    layout: data?.get("layout"),
+                    features: data?.get("features"),
+                  }
+                : {
+                    appearance: data?.get("appearance"),
+                    costume: data?.get("costume"),
+                  }),
+            },
           );
       await validate(upload.src);
       if (token !== request.current) return;
@@ -133,7 +153,7 @@ export function ImageEditor({
   }
   return (
     <>
-      <fieldset className="studio-images" disabled={busy}>
+      <fieldset ref={fields} className="studio-images" disabled={busy}>
         <legend>{title}s</legend>
         {images.items.length > 0 && (
           <label>
@@ -170,11 +190,13 @@ export function ImageEditor({
                     required
                     maxLength={4000}
                     value={item.description}
+                    aria-describedby={`${hint}-${index}`}
                     onChange={(e) =>
                       edit(item, { description: e.target.value })
                     }
                   />
                 </label>
+                <small id={`${hint}-${index}`}>{descriptionHelp}</small>
                 <label>
                   <input
                     type="radio"
@@ -252,9 +274,11 @@ export function ImageEditor({
           <input
             maxLength={4000}
             value={description}
+            aria-describedby={hint}
             onChange={(e) => setDescription(e.target.value)}
           />
         </label>
+        <small id={hint}>{descriptionHelp}</small>
         {picker(`Upload ${kind}`)}
         <button
           type="button"

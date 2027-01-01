@@ -49,13 +49,54 @@ test("a generated portrait can be replaced and restored without losing the other
     await page.goto(`${studio.url}/characters`);
     await button("New Character").click();
     await label("Character name").fill("Shaw");
+    await expect(label("Character name")).toHaveAccessibleDescription(
+      /storyboard planner/,
+    );
+    const appearance = label("Fixed appearance");
+    const costume = label("Default costume");
+    await expect(appearance).toHaveAccessibleDescription(/portrait generation/);
+    await expect(costume).toHaveAccessibleDescription(
+      /automatic video prompts/i,
+    );
+    await expect(label("Notes")).toHaveAccessibleDescription(
+      /storyboard planner/,
+    );
+    await expect(label("Upload voice reference")).toHaveAccessibleDescription(
+      /H3 video prompts/,
+    );
+    await appearance.fill("Silver curls");
+    await costume.fill("Blue coat");
     await label("Notes").fill("Station master");
     const voice = recording("wav");
     await label("Upload voice reference").setInputFiles(voice);
     await label("Upload portrait").setInputFiles("examples/cyclist/rider.jpg");
     await label("Portrait description").fill("Side profile");
+    await expect(label("Portrait description")).toHaveAccessibleDescription(
+      /portrait generation/,
+    );
     await button("Generate portrait").click();
     await label("Default portrait 2").check();
+    const first = JSON.stringify(generator.submissions[0]);
+    expect(first).toContain("Side profile");
+    expect(first).toContain("Silver curls");
+    expect(first).toContain("Blue coat");
+    expect(first).not.toContain("Station master");
+    expect(first).not.toContain("Shaw");
+    await appearance.fill("Dark curls");
+    await costume.fill("Grey suit");
+    const portrait = label("Portrait 2 description");
+    await expect(portrait).toHaveAccessibleDescription(/storyboard planner/);
+    await portrait.fill("Three-quarter angle");
+    await button("Regenerate portrait 2").click();
+    await expect(button("Regenerate portrait 2")).toBeEnabled();
+    const second = JSON.stringify(generator.submissions[1]);
+    expect(second).toContain("Three-quarter angle");
+    expect(second).toContain("Dark curls");
+    expect(second).toContain("Grey suit");
+    expect(second).not.toMatch(
+      /Silver curls|Blue coat|Side profile|Station master|Shaw/,
+    );
+    await expect(portrait).toHaveValue("Three-quarter angle");
     await save.click();
     const initial = await shaw.locator("img").getAttribute("src");
     const originalBytes = await (
@@ -70,7 +111,7 @@ test("a generated portrait can be replaced and restored without losing the other
     await expect(page.getByRole("alert")).toContainText("PNG or JPEG");
     await expect(label("Default portrait 2")).toBeChecked();
     await expect(
-      page.getByRole("img", { name: "Side profile" }),
+      page.getByRole("img", { name: "Three-quarter angle" }),
     ).toHaveAttribute("src", String(initial));
     await label("Replace portrait 2").setInputFiles(
       "examples/cyclist/approach.jpg",
@@ -109,7 +150,9 @@ test("a generated portrait can be replaced and restored without losing the other
       (await (await page.request.get(voiceUrl)).body()).equals(voice.buffer),
     ).toBe(true);
     await button("Restore portrait 2").click();
-    await expect(label("Portrait 2 description")).toHaveValue("Side profile");
+    await expect(label("Portrait 2 description")).toHaveValue(
+      "Three-quarter angle",
+    );
   } finally {
     await studio.stop();
     await generator.stop();

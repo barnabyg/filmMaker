@@ -72,6 +72,21 @@ test("one station keeps uploaded and generated views, defaults and original byte
     await page.getByLabel("Setting name").fill("West station");
     const description = page.getByLabel("View description", { exact: true });
     await expect(description).toBeVisible();
+    await expect(description).toHaveAccessibleDescription(
+      /automatic video prompts/i,
+    );
+    const layout = page.getByLabel("Layout", { exact: true });
+    const features = page.getByLabel("Distinguishing features", {
+      exact: true,
+    });
+    await expect(layout).toHaveAccessibleDescription(/view generation/);
+    await expect(features).toHaveAccessibleDescription(/view generation/);
+    await expect(page.getByLabel("Notes")).toHaveAccessibleDescription(
+      /storyboard planner/,
+    );
+    await layout.fill("Two tracks");
+    await features.fill("Iron bridge");
+    await page.getByLabel("Notes").fill("Planner reminder");
     await description.fill("Ticket office");
     await page.getByLabel("Upload view").setInputFiles(office);
     await expect(page.getByLabel("Default view 1")).toBeChecked();
@@ -80,10 +95,24 @@ test("one station keeps uploaded and generated views, defaults and original byte
       .getByRole("button", { name: "Generate view", exact: true })
       .click();
     await page.getByLabel("Default view 2").check();
+    const first = JSON.stringify(generator.submissions[0]);
+    expect(first).toContain("Platform");
+    expect(first).toContain("Two tracks");
+    expect(first).toContain("Iron bridge");
+    expect(first).not.toContain("Planner reminder");
+    await layout.fill("Three tracks");
+    await features.fill("Brass clock");
+    await button("Regenerate view 2").click();
+    await expect(button("Regenerate view 2")).toBeEnabled();
+    const second = JSON.stringify(generator.submissions[1]);
+    expect(second).toContain("Platform");
+    expect(second).toContain("Three tracks");
+    expect(second).toContain("Brass clock");
+    expect(second).not.toContain("Iron bridge");
+    expect(second).not.toContain("Planner reminder");
     await button("Save Setting").click();
     await expect(station).toHaveCount(1);
-    expect(generator.submissions).toHaveLength(1);
-    expect(JSON.stringify(generator.submissions)).toContain("Platform");
+    expect(generator.submissions).toHaveLength(2);
     const platform = await galleryBytes();
     expect(platform.subarray(1, 4).toString()).toBe("PNG");
     await studio.stop();
