@@ -136,7 +136,15 @@ export function studioUsage(entryId: string) {
     .iterate()) {
     const board: Storyboard = JSON.parse(String(row.content));
     const project = { projectId: String(row.id), name: String(row.name) };
-    for (const { id, character } of board.cast ?? [])
+    const cast = board.cast ?? [];
+    // Locked shots can retain a selection after the live Cast changes.
+    const selections = cast.some((member) => member.character?.id === entryId)
+      ? cast
+      : board.shots
+          .flatMap((shot) => shot.frozenCast ?? [])
+          .filter((member) => member.character?.id === entryId)
+          .slice(0, 1);
+    for (const { id, character } of selections)
       if (character?.id === entryId)
         uses.push({
           ...project,
@@ -169,6 +177,32 @@ export function retireEntry(kind: string, id: string, revisionId: unknown) {
     throw new InputError(
       "This entry has changed. Reload the library before retiring it.",
     );
+}
+
+export function deleteCharacter(id: string, revisionId: unknown) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (studioUsage(id).length)
+      throw new InputError(
+        "A saved film uses this Character. Retire it instead.",
+      );
+    if (
+      typeof revisionId !== "string" ||
+      !db
+        .prepare(
+          "DELETE FROM studio_entries WHERE id=? AND kind='character' AND current_revision=? AND retired=0",
+        )
+        .run(id, revisionId).changes
+    )
+      throw new InputError(
+        "This Character has changed. Reload the library before deleting it.",
+      );
+    db.prepare("DELETE FROM studio_revisions WHERE entry_id=?").run(id);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 export function settings() {

@@ -8,6 +8,7 @@ import { voiceHistory } from "./studio-voices.ts";
 import { studioMedia } from "./studio-media.ts";
 import {
   characters,
+  deleteCharacter,
   retireEntry,
   studioUsage,
   saveCharacter,
@@ -197,6 +198,13 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   if (req.method === "GET" && voices) return json(res, voiceHistory(voices[1]));
   const usage = /^\/api\/studio-usage\/([\w-]+)$/.exec(url.pathname);
   if (usage && req.method === "GET") return json(res, studioUsage(usage[1]));
+  const removeCharacter = /^\/api\/characters\/([\w-]+)\/delete$/.exec(
+    url.pathname,
+  );
+  if (removeCharacter && req.method === "POST") {
+    deleteCharacter(removeCharacter[1], (await body(req)).revisionId);
+    return json(res, { deleted: true });
+  }
   const retireLibraryEntry =
     /^\/api\/(character|setting)s\/([\w-]+)\/retire$/.exec(url.pathname);
   if (retireLibraryEntry && req.method === "POST") {
