@@ -84,6 +84,7 @@ const operationLabels = {
 };
 
 export function Storyboard({
+  statusBar,
   navigation,
   projectId,
   projectName,
@@ -92,6 +93,7 @@ export function Storyboard({
   children,
   onOperation,
 }: {
+  statusBar: HTMLElement | null;
   navigation: Navigation;
   children: (
     assets: ReturnType<typeof useProjectImages>,
@@ -968,8 +970,34 @@ export function Storyboard({
       openCast={openCast}
     />
   );
+  function saveLabel() {
+    if (operation === "saving") return "Saving…";
+    if (draft) return "Unsaved browser draft";
+    if (proposal) return "Unsaved proposal";
+    if (dirty || saveError)
+      return (
+        <button type="button" disabled={disabled} onClick={() => save()}>
+          {saveError ? "Save failed · Retry" : "Unsaved changes · Save"}
+        </button>
+      );
+    return board.revision ? "Saved" : "New storyboard";
+  }
   const content = (
     <section className="production storyboard">
+      {statusBar &&
+        saved &&
+        stage !== "Standalone test render" &&
+        createPortal(
+          <span
+            className="save-indicator"
+            role="status"
+            aria-label="Storyboard save state"
+            data-pending={!!(draft || dirty || proposal || saveError)}
+          >
+            {saveLabel()}
+          </span>,
+          statusBar,
+        )}
       {navigation.studioSlot &&
         createPortal(
           (["Characters", "Settings"] as const).map((kind) => (

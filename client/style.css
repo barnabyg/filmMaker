@@ -28,6 +28,10 @@ header {
   flex-direction: column;
 }
 .studio-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
   position: sticky;
   bottom: 0;
   z-index: 5;
@@ -40,10 +44,28 @@ header {
   line-height: 22px;
 }
 .studio-status > div {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 20px;
+}
+.save-indicator {
+  order: -1;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: #24453e;
+  color: #a1efd5;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.save-indicator[data-pending="true"] {
+  background: #ffcf78;
+  color: #382308;
+}
+.save-indicator:has(button) {
+  padding: 0;
 }
 .current-activity {
   display: flex;
@@ -203,6 +225,20 @@ li {
   background: transparent;
   padding: 0.4rem 0.75rem;
 }
+.save-indicator button {
+  display: block;
+  padding: 1px 10px;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+}
 .project-list button:hover {
   background: #49292a;
+}
+.save-indicator button:disabled {
+  cursor: wait;
+}
+.save-indicator button:is(:enabled:hover, :focus-visible) {
+  background: #ffe2a9;
+  text-decoration: underline;
 }

@@ -59,6 +59,7 @@ function App() {
     project?.resume,
   );
   const [operation, setOperation] = useState("");
+  const [statusBar, setStatusBar] = useState<HTMLElement | null>(null);
   const assets = useProjectImages(project?.id, takeState.takes);
   return (
     <>
@@ -96,6 +97,7 @@ function App() {
           <Settings />
         ) : project ? (
           <Storyboard
+            statusBar={statusBar}
             navigation={navigation}
             onOperation={setOperation}
             projectId={project.id}
@@ -183,6 +185,7 @@ function App() {
         {error && <p role="alert">{error}</p>}
       </main>
       <StudioStatus
+        statusRef={setStatusBar}
         job={jobStatus}
         operation={operation}
         onJob={() => navigation.navigate("Generate")}

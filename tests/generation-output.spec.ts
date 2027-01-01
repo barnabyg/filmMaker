@@ -41,6 +41,9 @@ test("Generate summarises the draft and submits the shared output for the saved 
       .fill("0.75");
     await button("Render").click();
     await expect(summary).toContainText("Unsaved draft");
+    const indicator = page.getByLabel("Storyboard save state");
+    await expect(indicator).toHaveText("Unsaved changes · Save");
+    await expect(indicator).toBeInViewport({ ratio: 1 });
     await expect(summary).toContainText("Saved revision 1");
     await expect(summary).toContainText("2 shots · 1.75 s");
     await page.getByText("Film format", { exact: true }).press("Enter");
@@ -62,12 +65,9 @@ test("Generate summarises the draft and submits the shared output for the saved 
     await expect(aspect).toHaveValue("portrait");
     await expect(rate).toHaveValue("24");
     await rate.fill("32");
-    await button("Storyboard").click();
-    await button("Save storyboard").click();
-    await expect(page.getByLabel("Storyboard status")).toHaveText(
-      "Saved revision 2",
-    );
     await button("Render").click();
+    await indicator.getByRole("button").press("Enter");
+    await expect(indicator).toHaveText("Saved");
     await expect(summary).not.toContainText("Unsaved draft");
     await expect(summary).toContainText("Saved revision 2");
     await expect(summary).toContainText("288 × 512 · 32 fps");
