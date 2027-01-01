@@ -790,6 +790,27 @@ export async function proposeTimed(
     }
     for (let attempt = 0; ; attempt++) {
       onStage?.("Writing prompts");
+      // H3 restarts picture numbering at each cut. Review and check citations
+      // against the same named copy, leaving the render and repair prompts intact.
+      const cards = new Map(
+        referenceCatalog(board, images).map((card) => [card.assetId, card]),
+      );
+      const reviewShots = shots.map((shot) => {
+        const inputs = effectiveInputs(board, shot);
+        if (inputs.profile !== h3Profile.id) return shot;
+        const prompt = (shot.manualPrompt?.text ?? shot.prompt).replace(
+          /<(Subject|Picture) (\d+)>/g,
+          (tag, kind, number) => {
+            const ref = inputs.references[Number(number) - 1];
+            const card = ref && cards.get(ref.imageId);
+            if (!card) return tag;
+            return kind === "Subject"
+              ? `<${card.name}>`
+              : `<Picture ${card.id}>`;
+          },
+        );
+        return { ...shot, prompt };
+      });
       const issues = await structured(
         target,
         "verify",
@@ -797,7 +818,7 @@ export async function proposeTimed(
         {
           brief,
           fps,
-          prompts: shots.map((shot, i) => ({
+          prompts: reviewShots.map((shot, i) => ({
             shot: i + 1,
             required: beats[i].action,
             prompt: prepareReferences ? reviewPrompt(shot) : stagedAction(shot),
@@ -859,7 +880,7 @@ export async function proposeTimed(
             }),
           },
         },
-        (value) => reviewIssues(value, shots, beats, brief.scenario),
+        (value) => reviewIssues(value, reviewShots, beats, brief.scenario),
       );
       if (!issues.size) {
         // Link by final shot identity after all repairs, including across prompt groups.

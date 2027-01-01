@@ -109,6 +109,58 @@ test("a new film keeps one portrait across gestures and cuts until a costume cha
   expect(studio.generator.submissions).toHaveLength(3);
 });
 
+test("review Katya by identity when her H3 picture number changes across cuts", async ({
+  page,
+  studio,
+}) => {
+  const sven = { ...rider, subject: "Sven" };
+  const katya = { ...rider, subject: "Katya", details: "Red coat" };
+  const dungeon = { ...station, subject: "Dungeon" };
+  const outline = ["sit down", "look up", "stand up together"].map(
+    (action, i) => ({
+      ...beats[0],
+      duration: 6,
+      scene: "Dungeon",
+      action,
+      pictures: i === 2 ? [katya, sven] : [dungeon, sven, katya],
+    }),
+  );
+  let reviewed: string[] = [];
+  studio.reply = (req) => {
+    const result = plan(req, outline);
+    for (const shot of result.shots ?? []) {
+      shot.prompt.description =
+        shot.action === "stand up together"
+          ? "Katya from <Subject 1> and Sven from <Subject 2> push themselves upright."
+          : `In <Subject 1>, Sven from <Subject 2> and Katya from <Subject 3> ${shot.action}.`;
+    }
+    if (req.stage === "verify") {
+      reviewed = req.prompts?.map((p) => p.prompt ?? "") ?? [];
+      return {
+        ...result,
+        coverage: [{ shot: 3, evidence: "<Sven> push themselves upright" }],
+      };
+    }
+    return result;
+  };
+  await page.getByRole("button", { name: "Plan from a brief" }).click();
+  await page
+    .getByLabel("Scenario")
+    .fill(
+      "Sven and Katya sit down in the dungeon, look up and stand up together.",
+    );
+  await page.getByText("Planning options", { exact: true }).click();
+  await page.getByLabel("Create missing references with Wan").check();
+  await page.getByRole("button", { name: "Plan timed beats" }).click();
+  await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
+    { timeout: 30000 },
+  );
+  expect(reviewed[0]).toContain(
+    "In <Dungeon>, Sven from <Sven> and Katya from <Katya>",
+  );
+  expect(reviewed[2]).toContain("Katya from <Katya> and Sven from <Sven>");
+});
+
 async function planStation(page: Page) {
   await page.getByRole("button", { name: "Plan from a brief" }).click();
   await page
@@ -140,10 +192,10 @@ test("keep an explicitly assigned setting when the generated description omits o
   };
   await planStation(page);
   expect(expansions).toBe(1);
-  expect(compiled[0]).toContain("<Subject 1> is Cyclist in <Picture 1>.");
-  expect(compiled[0]).toContain("<Subject 2> is Station in <Picture 2>.");
+  expect(compiled[0]).toContain("<Cyclist> is Cyclist in <Picture ref1>.");
+  expect(compiled[0]).toContain("<Station> is Station in <Picture ref2>.");
   expect(compiled[0].split("detailed_description:")[1]).toContain(
-    "The shot shows <Subject 2>. <Subject 1> enters the station under its stone arch.",
+    "The shot shows <Station>. <Cyclist> enters the station under its stone arch.",
   );
   expect(studio.generator.submissions).toHaveLength(2);
 });
