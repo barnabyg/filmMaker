@@ -261,6 +261,9 @@ export function parseShot(value: unknown): Shot {
         source: textField(manual.source, "prompt inputs", 128 * 1024),
       },
     }),
+    ...(s.newScene === true && { newScene: true }),
+    ...(typeof s.faceToFace === "boolean" && { faceToFace: s.faceToFace }),
+    ...(s.blocking !== undefined && { blocking: parseBlocking(s.blocking) }),
     cast: parseCastLinks(s.cast, s.locked),
     viewId: s.viewId == null ? s.viewId : textField(s.viewId, "View ID", 80),
     settingId:
@@ -305,6 +308,20 @@ export function parseImageIds(value: unknown) {
   return [...new Set<string>(value)];
 }
 
+function parseBlocking(raw: unknown): Shot["blocking"] {
+  const { start, inherited } = record(raw);
+  if (
+    !Array.isArray(start) ||
+    start.length !== 2 ||
+    start[0] === start[1] ||
+    !start.every((id) => typeof id === "string" && /^[\w-]{1,64}$/.test(id)) ||
+    typeof inherited !== "boolean"
+  )
+    throw new StoryboardError(
+      "Choose two distinct Cast members for screen order.",
+    );
+  return { start: [start[0], start[1]], inherited };
+}
 function parseCastLinks(raw: unknown, locked: boolean) {
   if (raw === undefined) return;
   if (!Array.isArray(raw))

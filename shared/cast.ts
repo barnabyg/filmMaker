@@ -1,3 +1,4 @@
+import { applyBlocking } from "./blocking.ts";
 import { h3Profile, pictureLabel } from "./h3.ts";
 import type { Binding } from "./production.ts";
 import { canonical, visibleIdentities } from "./identity.ts";
@@ -104,7 +105,7 @@ export interface CastInput {
 
 export function resolveCast(
   members: CastMember[],
-  shot: Pick<Shot, "cast" | "portraitFirst" | "settingIndex"> & {
+  shot: Pick<Shot, "cast" | "portraitFirst" | "settingIndex" | "blocking"> & {
     locked?: boolean;
     frozenCast?: CastMember[];
   },
@@ -204,6 +205,8 @@ export function resolveCast(
       person.picture = references.findIndex(
         (r) => r.role === "Character" && r.imageId === person.portraitId,
       );
+  if (profile === h3Profile.id && shot.blocking)
+    applyBlocking(shot.blocking, cast);
   return { references, cast, derivedPortrait };
 }
 

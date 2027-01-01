@@ -13,9 +13,18 @@ export function ContinuityEditor({
   index: number;
   update: (changes: Partial<Shot>) => void;
 }) {
-  const { state, prompt: base, manualPrompt } = shots[index];
+  const { blocking, state, prompt: base, manualPrompt } = shots[index];
   const prompt = manualPrompt?.text ?? base;
-  if (!state) return null;
+  const order = blocking?.start.map(
+    (id) => cast?.find((m) => m.id === id)?.name ?? id,
+  );
+  const positions = blocking && order && (
+    <p>
+      {blocking.inherited ? "Inherited" : "Established"} screen order ·{" "}
+      {order[0]} left · {order[1]} right
+    </p>
+  );
+  if (!state) return positions ?? null;
   const { text, message, stale, issue, conditions, entries } =
     checkContinuity(shots)[index];
   const nextPrompt = withContinuity(prompt, text, state.applied);
@@ -23,6 +32,7 @@ export function ContinuityEditor({
   return (
     <details className="advanced-inputs">
       <summary id="board-continuity">Continuity facts</summary>
+      {positions}
       <div className="shot-fields">
         <label>
           <input

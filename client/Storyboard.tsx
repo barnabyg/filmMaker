@@ -1702,7 +1702,7 @@ export function Storyboard({
                       </button>
                     )}
                   <fieldset className="shot-fields" disabled={shot.locked}>
-                    {shot.state && (
+                    {(shot.state || shot.blocking) && (
                       <ContinuityEditor
                         cast={board.cast}
                         shots={board.shots}

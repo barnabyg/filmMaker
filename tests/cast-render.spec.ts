@@ -1185,3 +1185,31 @@ test("a text-only Setting leaves the H3 Setting input available for a prop", asy
     await stop();
   }
 });
+
+test("legacy two-shot keeps its original prompt and has no inferred positions", async ({
+  page,
+}, info) => {
+  const { generator, open, stop } = await setup(page, info);
+  try {
+    generator.outputOverrides.set(1, footage("blue", 5, true));
+    await open([
+      {
+        ...blankShot(),
+        duration: 5,
+        profile: "h3-ref2va@1",
+        prompt: "Hold a wide two-shot.",
+        action: "Conversation",
+        cast: [{ memberId: "Bob" }, { memberId: "Alice" }],
+      },
+    ]);
+    await generateFilm(page);
+    await expect
+      .poll(() => generator.submissions.length, { timeout: 60000 })
+      .toBe(1);
+    const prompt = String(generator.submissions[0]["136"].inputs.prompt);
+    expect(prompt).toContain("Hold a wide two-shot.");
+    expect(prompt).not.toMatch(/screen (left|right)/i);
+  } finally {
+    await stop();
+  }
+});
