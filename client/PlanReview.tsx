@@ -76,7 +76,6 @@ function ScenarioEditor({
   );
   return (
     <div className="prompt-editor">
-      {!expanded && field}
       <button
         type="button"
         aria-haspopup="dialog"
@@ -84,6 +83,7 @@ function ScenarioEditor({
       >
         Expand editor
       </button>
+      {!expanded && field}
       <dialog
         className="prompt-dialog"
         ref={dialog}

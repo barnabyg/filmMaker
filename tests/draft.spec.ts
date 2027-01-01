@@ -42,7 +42,9 @@ test("expand a long scenario and keep edits on Escape and Close", async ({
   const draft = "A train pulls in.\n".repeat(40);
   await scenario.fill(draft);
   await scenario.press("Control+End");
-  await expand.click();
+  await scenario.press("Shift+Tab");
+  await expect(expand).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(scenario).toBeFocused();
   await expect(scenario).toBeInViewport({ ratio: 1 });
   expect((await scenario.boundingBox())?.height).toBeGreaterThan(350);
