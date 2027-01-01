@@ -1,4 +1,22 @@
 import type { Score, Verdict } from "./review-score.ts";
+import type { Storyboard } from "./storyboard.ts";
+
+// A revised plan can be compared to existing footage only while each
+// planned interval still refers to the same shot in the assembled cut.
+export function matchesPictureTimeline(source: Storyboard, plan: Storyboard) {
+  return (
+    source.fullTakes === plan.fullTakes &&
+    source.shots.length === plan.shots.length &&
+    source.shots.every((s, i) => {
+      const next = plan.shots[i];
+      return (
+        s.id === next.id &&
+        s.duration === next.duration &&
+        s.profile === next.profile
+      );
+    })
+  );
+}
 export const visualVersion = "picture@5";
 export interface MotionEvidence {
   still: boolean;
@@ -69,7 +87,15 @@ export interface IdentityFinding extends IdentityTarget, VisualCheck {
   support?: VisualCheck;
   contradiction?: VisualCheck;
 }
+export interface OrderFinding extends VisualCheck {
+  expected: string;
+  observed?: string;
+  previousFrame?: number;
+}
 export interface VisualAssessment {
+  gaze?: OrderFinding[];
+  order?: OrderFinding[];
+  orderJoin?: OrderFinding;
   identities?: IdentityFinding[];
   shot: VisualCheck;
   join?: VisualCheck;
@@ -78,7 +104,14 @@ export interface VisualAssessment {
 }
 
 export function visualChecks(assessments: VisualAssessment[] = []) {
-  return assessments.flatMap(({ shot, join, identities = [] }) =>
-    join ? [join, shot, ...identities] : [shot, ...identities],
+  return assessments.flatMap(
+    ({ shot, join, identities = [], order = [], gaze = [], orderJoin }) => [
+      ...(join ? [join] : []),
+      shot,
+      ...identities,
+      ...order,
+      ...gaze,
+      ...(orderJoin ? [orderJoin] : []),
+    ],
   );
 }

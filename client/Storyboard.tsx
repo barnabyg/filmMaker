@@ -1,3 +1,4 @@
+import { updateOrder } from "../shared/blocking.ts";
 import { resolveRuntime } from "../shared/timing.ts";
 import { shotTitle } from "./shotTitle.ts";
 import { PromptEditor } from "./PromptEditor.tsx";
@@ -1702,8 +1703,18 @@ export function Storyboard({
                       </button>
                     )}
                   <fieldset className="shot-fields" disabled={shot.locked}>
-                    {shot.state && (
+                    {(shot.state ||
+                      shot.blocking ||
+                      shot.blockingIssue ||
+                      shot.newScene) && (
                       <ContinuityEditor
+                        key={shot.id}
+                        changeOrder={(changes) =>
+                          edit({
+                            ...board,
+                            shots: updateOrder(board.shots, index, changes),
+                          })
+                        }
                         cast={board.cast}
                         shots={board.shots}
                         index={index}

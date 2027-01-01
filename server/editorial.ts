@@ -68,7 +68,7 @@ export function editorialDraft(
   )
     return;
   try {
-    requireContinuity(board.shots);
+    requireContinuity(board);
     checkTiming(board, current.settings.fps, { ...current, takeIds });
   } catch (error) {
     if (mode === "automatic" && error instanceof StoryboardError) return;

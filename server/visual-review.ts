@@ -11,7 +11,8 @@ import {
   type VisualReview,
 } from "../shared/visual-review.ts";
 import { filmPath } from "./assemble.ts";
-import { assessPicture } from "./local-vision.ts";
+import { assessPicture, inspectFrames } from "./local-vision.ts";
+import { orderReview } from "./order-review.ts";
 import { reviewScore } from "../shared/review-score.ts";
 
 const run = promisify(execFile);
@@ -209,16 +210,42 @@ export async function assessVisual(
     shot: unavailable(frames[0].frame),
     join: i ? unavailable(frames[0].frame) : undefined,
   });
+  const order = orderReview(cut, shots);
   try {
     const result = await assessPicture(cut, shots, motion);
     const assessments = shots.map(
       (frames, i) => result.assessments[i] ?? missing(frames, i),
     );
+    if (order.requests.length && !result.issue) {
+      try {
+        const review = await inspectFrames(order.requests, "observation");
+        if (review.digest !== result.digest)
+          throw Error("Vision weights changed during screen order checks.");
+        order.apply(assessments, review.assessments);
+        result.issue = review.issue;
+      } catch (error) {
+        result.issue = String(error);
+        order.apply(assessments);
+      }
+    } else order.apply(assessments);
     const checks = visualChecks(assessments);
-    const extra = assessments.reduce(
+    const identities = assessments.reduce(
       (n, a) => n + (a.identities?.length ?? 0),
       0,
     );
+    const expected =
+      2 * shots.length -
+      1 +
+      identities +
+      order.requests.length +
+      assessments.filter((a) => a.orderJoin).length;
+    const version = [
+      visualVersion,
+      identities && identityVersion,
+      order.requests.length && "order@2",
+    ]
+      .filter(Boolean)
+      .join("+");
     return {
       cutId: cut.id,
       shots,
@@ -226,17 +253,19 @@ export async function assessVisual(
       motion,
       assessments,
       ...reviewScore(
-        `${visualVersion}${extra ? `+${identityVersion}` : ""}/${result.model}/${result.digest}`,
+        `${version}/${result.model}/${result.digest}`,
         checks,
-        !result.issue && checks.length === 2 * shots.length - 1 + extra,
+        !result.issue && checks.length === expected,
       ),
     };
   } catch (error) {
+    const assessments = shots.map(missing);
+    order.apply(assessments);
     return {
       ...identity,
       shots,
       motion,
-      assessments: shots.map(missing),
+      assessments,
       issue: `Visual evaluation unavailable. ${(error as Error).message} Check the frames and play the cut.`,
     };
   }

@@ -1,3 +1,4 @@
+import { establishBlocking } from "./scene-blocking.ts";
 import { uniqueCastName } from "../shared/cast.ts";
 import { preferredView } from "../shared/film-settings.ts";
 import { scenarioLines, scenarioLimit } from "../shared/dialogue.ts";
@@ -108,7 +109,21 @@ function objectSchema(properties: Record<string, unknown>) {
 function nullable(schema: unknown) {
   return { anyOf: [schema, { type: "null" }] };
 }
-const castGuide = `Use supplied cast IDs. For a selected film Setting use its settingId, otherwise null. Use its effective view in H3 when present. Keep weather, lighting and time of day in the shot. Never put costume, action or pose in fixed appearance. Return top-level additions:[{id,name,appearance,costume}] for new or ambiguous people only. Choose unique short IDs. Give each shot a cast array of visible people only: {memberId,position,action,costume,principal,portraitId,textOnly}. Keep the correct giver, recipient, costume and prop owner. Never infer visibility from speech. Respect concealment and explicit views. Use at most one principal. No new portraits on angle changes. For portraitId use a linked portrait ID only for an explicit override, otherwise null. For H3 use textOnly:false and a separate matching Character reference for each visible person with a portrait, up to two. Use textOnly:true for additional people and for Wan. For deliveries give memberId or null for an unlinked speaker.`;
+const sceneFields = {
+  screenTransition: nullable(
+    objectSchema({
+      kind: {
+        type: "string",
+        enum: ["exchange", "reverse-shot", "reverse-scene"],
+      },
+      reason: stringField,
+    }),
+  ),
+  newScene: { type: "boolean" },
+  faceToFace: { type: "boolean" },
+};
+const castGuide = `Use screenTransition {kind,reason} only when explicitly directed: exchange for a visible swap (supply opening sides only), reverse-shot for a one-shot camera reversal or reverse-scene to stay across the axis. For camera reversals explain why in 1–240 characters, leave cast.position blank and keep actors in place. Do not duplicate these changes as state facts. For normal framing changes use null.
+Use supplied cast IDs. Set newScene true only at the start of a distinct scene, even at a reused location. Keep false through cuts and inserts. Set faceToFace true for mutual attention, including a single looking at the unseen partner. Set false during glances away, concealment of the gaze, inserts and unrelated action. Put deliberate gaze changes in cast.action. The studio derives mutual eyelines, so omit default gaze directions from prompt.description. Put explicit viewer-relative sides from the brief in cast.position as "screen left" or "screen right" only when specified. Leave unspecified sides blank. The studio applies these positions, so omit them from prompt.description. For a selected film Setting use its settingId, otherwise null. Use its effective view in H3 when present. Keep weather, lighting and time of day in the shot. Never put costume, action or pose in fixed appearance. Return top-level additions:[{id,name,appearance,costume}] for new or ambiguous people only. Choose unique short IDs. Give each shot a cast array of visible people only: {memberId,position,action,costume,principal,portraitId,textOnly}. Keep the correct giver, recipient, costume and prop owner. Never infer visibility from speech. Respect concealment and explicit views. Use at most one principal. No new portraits on angle changes. For portraitId use a linked portrait ID only for an explicit override, otherwise null. For H3 use textOnly:false and a separate matching Character reference for each visible person with a portrait, up to two. Use textOnly:true for additional people and for Wan. For deliveries give memberId or null for an unlinked speaker.`;
 const additions = {
   type: "array",
   items: objectSchema({
@@ -191,7 +206,11 @@ function plannerSchema(
     }),
   };
   const shot = objectSchema({
-    ...(!expansion && { cast: castLinks, settingId: nullable(stringField) }),
+    ...(!expansion && {
+      ...sceneFields,
+      cast: castLinks,
+      settingId: nullable(stringField),
+    }),
     ...Object.fromEntries(descriptiveFields.map((key) => [key, stringField])),
     prompt: profileIds.includes(h3Profile.id)
       ? profileIds.length === 1
@@ -297,7 +316,10 @@ export async function propose(
     (target) => requestPlan(project, planningBoard(board), images, target),
     progressId,
   );
-  return { ...result, shots: restoreEdits(board, result.shots) };
+  return {
+    ...result,
+    shots: establishBlocking(restoreEdits(board, result.shots), result.cast),
+  };
 }
 
 type PlannerTarget = Awaited<ReturnType<typeof plannerTarget>> & {
@@ -507,6 +529,7 @@ For a reveal at a cut, show the discovery clearly in its first visible state. De
         type: "array",
         items: objectSchema({
           action: stringField,
+          ...sceneFields,
           cast: castLinks,
           settingId: nullable(stringField),
           ...(protect && {
@@ -855,7 +878,7 @@ export async function proposeTimed(
           validateProposal(project, candidate, [...library, ...images], shots);
         checkTiming(candidate, fps);
         return {
-          shots: restoreEdits(original, shots),
+          shots: establishBlocking(restoreEdits(original, shots), board.cast),
           brief: planned,
           cast: board.cast,
           filmSettings: board.filmSettings,
@@ -1207,7 +1230,7 @@ async function requestPlan(
           ? ""
           : "Write each quoted line from the scenario verbatim, in order, once per occurrence, in a shot's dialogue field.",
       expansion
-        ? "Respect beat.cast blocking, costumes and visibility."
+        ? "Respect beat.cast blocking, costumes and visibility. The studio applies screen placement from cast.position. Do not repeat left/right position in the description."
         : castGuide,
       cameraGuide,
       expansion
@@ -1375,6 +1398,9 @@ async function requestPlan(
             );
           return {
             ...withSpeech(shot, beat),
+            screenTransition: beat.screenTransition,
+            newScene: beat.newScene,
+            faceToFace: beat.faceToFace,
             cast: beat.cast,
             settingId: beat.settingId,
             scene: beat.scene ?? shot.scene,
@@ -1566,6 +1592,10 @@ function materialize(
         ...value,
         manualPrompt: undefined,
         ...(board.fullTakes && !h3 && { duration: 5 }),
+        // Locked shots and preserved edits bypass this proposal. Recompute
+        // generated directions for the new Cast, scene and transition.
+        blocking: undefined,
+        blockingIssue: undefined,
         cast: plannedLinks(board, original, value.cast),
         settingId:
           value.settingId === undefined
@@ -1689,7 +1719,8 @@ function materialize(
         );
       if (!h3 && /<(?:Picture|Subject) \d+>/.test(shot.prompt))
         throw Error("Write plain Wan prose without reference labels.");
-      shots.push(shot);
+      const planned = { ...shot, screenTransition: value.screenTransition };
+      shots.push(planned);
     } catch (error) {
       throw new StoryboardError(
         `Proposed shot ${i + 1}: ${(error as Error).message}`,

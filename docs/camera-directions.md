@@ -8,6 +8,10 @@ This [#110 study](https://github.com/barnabyg/filmMaker/issues/110) guides [plan
 
 The planner targets fewer than 100 words of visual direction per H3 shot. The limit guides the writer. It does not truncate dialogue, reference definitions or manual prompts. Check the starting positions, the order of contact and movement, and what the viewer sees at the end. For example, if a courier speaks before offering a parcel, keep the parcel still during the line, then extend it across the counter. The courier still holds it until the recipient takes its weight.
 
+## Cut between two speakers
+
+When planning an H3 conversation, describe who starts on the viewer’s left. During mutual attention filmMaker directs that person to look right in frame and the other to look left. A single can centre the visible person. An off-screen line can use the speaker’s voice without their portrait. Describe a deliberate glance away in the action. A glance or an insert leaves the saved screen order intact for the return to wide.
+
 ## Inspect a plan before rendering
 
 Use PowerShell 7 from the repository root on a [configured Windows PC](dedicated-comfyui.md) with Node 24.24+, npm, FFmpeg, FFprobe and a working [storyboard planner](../README.md#plan-and-edit-a-storyboard). Launch the studio and the dedicated generator with

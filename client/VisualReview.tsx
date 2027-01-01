@@ -7,6 +7,7 @@ import {
   visualVersion,
   type VisualReview as Report,
   type VisualCheck,
+  type OrderFinding,
 } from "../shared/visual-review.ts";
 import type { CutChecks } from "./useCutChecks.ts";
 import "./visual-review.css";
@@ -65,6 +66,7 @@ function reportLink(
       shot: i + 1,
       ...plans[i],
       id: cut.board.shots[i].id,
+      framing: cut.board.shots[i].framing,
       frames: frames.map((image) => image.frame),
       assessment: assessments?.[i],
     })),
@@ -76,10 +78,12 @@ function reportLink(
 }
 
 export function VisualReview({
+  blocked,
   cut,
   player,
   checks,
 }: {
+  blocked: string;
   cut: Cut;
   player: RefObject<HTMLVideoElement | null>;
   checks: CutChecks;
@@ -87,6 +91,40 @@ export function VisualReview({
   const { picture, audio } = checks;
   const { report, pending: busy } = picture;
   const plans = report ? expectations(cut) : [];
+  function seek(frame: number) {
+    const video = player.current;
+    if (video) {
+      video.pause();
+      video.currentTime = frame / cut.settings.fps;
+      video.scrollIntoView({ block: "nearest" });
+    }
+  }
+  function evidence(frame: number) {
+    return (
+      <button type="button" onClick={() => seek(frame)}>
+        {timecode(frame, cut.settings.fps)}
+      </button>
+    );
+  }
+  function spatial(label: string, items?: OrderFinding[]) {
+    if (!items?.length) return;
+    return (
+      <fieldset>
+        <legend>{label}</legend>
+        {items.map((item, index) => (
+          <p key={`${item.frame}-${item.expected}`} data-finding={item.status}>
+            {items[index - 1]?.expected !== item.expected && (
+              <>Expected {item.expected} · </>
+            )}
+            {item.previousFrame !== undefined && evidence(item.previousFrame)}{" "}
+            {evidence(item.frame)} <b>{labels[item.verdict]}</b> ·{" "}
+            {item.observed && <>Observed {item.observed} · </>}
+            {item.observation}
+          </p>
+        ))}
+      </fieldset>
+    );
+  }
   function observed(check: VisualCheck | undefined) {
     if (!check) return;
     return (
@@ -102,7 +140,7 @@ export function VisualReview({
     <section className="visual-review" aria-label="Visual review">
       <button
         type="button"
-        disabled={busy || audio.pending}
+        disabled={busy || audio.pending || !!blocked}
         onClick={() => {
           void picture.run();
           void audio.run();
@@ -110,9 +148,10 @@ export function VisualReview({
       >
         Score picture and sound
       </button>{" "}
-      <button type="button" disabled={busy} onClick={picture.run}>
+      <button type="button" disabled={busy || !!blocked} onClick={picture.run}>
         {busy ? "Inspecting picture…" : "Inspect picture"}
       </button>
+      {blocked && <p>{blocked}</p>}
       {picture.error && (
         <p role="alert">Picture · Inconclusive · {picture.error}</p>
       )}
@@ -156,6 +195,10 @@ export function VisualReview({
                       <p>Almost no brightness change across this cut.</p>
                     )}
                     {observed(assessment?.join)}
+                    {assessment?.orderJoin &&
+                      spatial(`Screen order · Join ${i} → ${i + 1}`, [
+                        assessment.orderJoin,
+                      ])}
                   </>
                 )}
                 <strong>Shot {i + 1}</strong>
@@ -167,6 +210,8 @@ export function VisualReview({
                   </p>
                 )}
                 {observed(assessment?.shot)}
+                {spatial(`Screen order · Shot ${i + 1}`, assessment?.order)}
+                {spatial(`Gaze · Shot ${i + 1}`, assessment?.gaze)}
                 {assessment?.identities?.map((item) => (
                   <div
                     key={JSON.stringify([
@@ -198,14 +243,7 @@ export function VisualReview({
                         key={frame}
                         type="button"
                         aria-label={`Shot ${i + 1} · ${time}`}
-                        onClick={() => {
-                          const video = player.current;
-                          if (video) {
-                            video.pause();
-                            video.currentTime = frame / cut.settings.fps;
-                            video.scrollIntoView({ block: "nearest" });
-                          }
-                        }}
+                        onClick={() => seek(frame)}
                       >
                         <img
                           src={`data:image/jpeg;base64,${jpeg}`}

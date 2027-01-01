@@ -5,6 +5,8 @@ import { h3Profile } from "../shared/h3.ts";
 import type { Shot } from "../shared/storyboard.ts";
 import {
   automaticPrompt,
+  screenGuidance,
+  staleScreenGuidance,
   type effectiveInputs,
   promptNeedsReview,
   promptSource,
@@ -37,12 +39,19 @@ export function PromptEditor({
     (prompt !== shot.prompt ||
       !!manual ||
       prompt.includes("subject_definitions:"));
-  function customize(
-    text: string,
-    source = manual?.source ?? promptSource(shot, inputs),
-  ) {
-    update({ manualPrompt: { text, source } });
+  const guidance = screenGuidance(shot, inputs);
+  function customize(text: string, mode: "edit" | "refresh" = "edit") {
+    const prior = mode === "edit" ? manual : undefined;
+    update({
+      manualPrompt: {
+        text,
+        source: prior?.source ?? promptSource(shot, inputs),
+        managedCast: prior?.managedCast ?? guidance,
+      },
+    });
   }
+  const old = manual?.managedCast;
+  const replaceable = manual && old && manual.text.split(old).length === 2;
   const controls = h3 && (
     <div className="prompt-mode">
       {manual ? (
@@ -55,13 +64,39 @@ export function PromptEditor({
           ) : (
             <small>Manual · H3 will use this text exactly as written.</small>
           )}
-          {stale && (
-            <button
-              type="button"
-              onClick={() => customize(prompt, promptSource(shot, inputs))}
-            >
-              Keep my prompt
-            </button>
+          {staleScreenGuidance(shot, inputs) ? (
+            <>
+              <strong role="alert">
+                Screen directions are stale.{" "}
+                {replaceable
+                  ? ""
+                  : "The Cast text was edited. Match the automatic Cast directions below."}
+              </strong>
+              {replaceable ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    customize(
+                      prompt.replace(old, () => guidance ?? ""),
+                      "refresh",
+                    )
+                  }
+                >
+                  Update screen directions in prompt
+                </button>
+              ) : (
+                <p>{guidance}</p>
+              )}
+            </>
+          ) : (
+            stale && (
+              <button
+                type="button"
+                onClick={() => customize(prompt, "refresh")}
+              >
+                Keep my prompt
+              </button>
+            )
           )}
           <button
             type="button"

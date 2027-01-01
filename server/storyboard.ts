@@ -1,3 +1,4 @@
+import { blockingConflict } from "../shared/blocking.ts";
 import { characterPin } from "./character-pin.ts";
 import { parseFilmSettings } from "./film-settings.ts";
 import { voiceInputs } from "../shared/voice-reference.ts";
@@ -24,6 +25,7 @@ import { checkContinuity } from "../shared/continuity.ts";
 import { parseSettings, dictionary, parseCard } from "./production.ts";
 import {
   effectiveInputs,
+  staleScreenGuidance,
   imageAssignments,
   withWanDurations,
 } from "../shared/production.ts";
@@ -45,13 +47,21 @@ import {
 export class StoryboardError extends InputError {}
 export class StoryboardConflict extends StoryboardError {}
 export function requireContinuity(
-  shots: Shot[],
+  board: Storyboard,
   required?: ReadonlySet<string>,
 ) {
+  const { shots } = board;
   for (const [i, check] of checkContinuity(shots).entries()) {
     const shot = shots[i];
-    if (check.message && (!required || required.has(shot.id)))
-      throw new StoryboardError(`Shot ${i + 1}: ${check.message}`, {
+    const message =
+      blockingConflict(shots, i, board.cast ?? []) ||
+      (shot.blocking &&
+        shot.manualPrompt &&
+        staleScreenGuidance(shot, effectiveInputs(board, shot)) &&
+        "Screen directions in the manual prompt are stale. Update the Cast guidance.") ||
+      ((!required || required.has(shot.id)) && check.message);
+    if (message)
+      throw new StoryboardError(`Shot ${i + 1}: ${message}`, {
         field: "continuity",
         shotId: shot.id,
       });
@@ -257,10 +267,19 @@ export function parseShot(value: unknown): Shot {
     ...fields,
     ...(manual && {
       manualPrompt: {
+        ...(manual.managedCast !== undefined && {
+          managedCast: textField(manual.managedCast, "Cast directions"),
+        }),
         text: textField(manual.text, "manual H3 prompt"),
         source: textField(manual.source, "prompt inputs", 128 * 1024),
       },
     }),
+    ...(s.blockingIssue !== undefined && {
+      blockingIssue: textField(s.blockingIssue, "screen order", 240),
+    }),
+    ...(s.newScene === true && { newScene: true }),
+    ...(typeof s.faceToFace === "boolean" && { faceToFace: s.faceToFace }),
+    ...(s.blocking !== undefined && { blocking: parseBlocking(s.blocking) }),
     cast: parseCastLinks(s.cast, s.locked),
     viewId: s.viewId == null ? s.viewId : textField(s.viewId, "View ID", 80),
     settingId:
@@ -305,6 +324,49 @@ export function parseImageIds(value: unknown) {
   return [...new Set<string>(value)];
 }
 
+function parseBlocking(raw: unknown): Shot["blocking"] {
+  const { start, end, inherited, reverse } = record(raw);
+  if (
+    !Array.isArray(start) ||
+    start.length !== 2 ||
+    start[0] === start[1] ||
+    !start.every((id) => typeof id === "string" && /^[\w-]{1,64}$/.test(id)) ||
+    typeof inherited !== "boolean"
+  )
+    throw new StoryboardError(
+      "Choose two distinct Cast members for screen order.",
+    );
+  if (
+    end !== undefined &&
+    (!Array.isArray(end) ||
+      end.length !== 2 ||
+      end[0] !== start[1] ||
+      end[1] !== start[0])
+  )
+    throw new StoryboardError(
+      "An exchange must end with the same two Cast members in reverse order.",
+    );
+  const blocking: NonNullable<Shot["blocking"]> = {
+    start: [start[0], start[1]],
+    inherited,
+  };
+  if (end) blocking.end = [end[0], end[1]];
+  if (reverse !== undefined) {
+    const { scope, reason } = record(reverse);
+    if (
+      end ||
+      (scope !== "scene" && scope !== "shot") ||
+      typeof reason !== "string" ||
+      !reason.trim() ||
+      reason.length > 240
+    )
+      throw new StoryboardError(
+        "Explain the camera reversal in up to 240 characters and choose its scope.",
+      );
+    blocking.reverse = { scope, reason: reason.trim() };
+  }
+  return blocking;
+}
 function parseCastLinks(raw: unknown, locked: boolean) {
   if (raw === undefined) return;
   if (!Array.isArray(raw))
@@ -582,6 +644,10 @@ function lockedCast(board: Storyboard, shot: Shot) {
     ?.filter((p) => p.shotId === shot.id)
     .map((p) => p.memberId);
   return JSON.stringify([
+    shot.blocking,
+    shot.blockingIssue,
+    shot.newScene,
+    shot.faceToFace,
     shot.portraitFirst,
     shot.settingIndex,
     shot.cast?.map((link) => {

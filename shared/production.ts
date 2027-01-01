@@ -255,6 +255,22 @@ export function promptSource(shot: Shot, inputs: ShotInputs) {
   ]);
 }
 
+export function screenGuidance(shot: Shot, inputs: ShotInputs) {
+  if (!shot.blocking || inputs.profile !== h3Profile.id) return;
+  return castPrompt("", inputs.cast).trim() || undefined;
+}
+export function staleScreenGuidance(shot: Shot, inputs: ShotInputs) {
+  const guidance = screenGuidance(shot, inputs);
+  return !!(
+    shot.manualPrompt &&
+    shot.blocking &&
+    inputs.profile === h3Profile.id &&
+    (guidance
+      ? shot.manualPrompt.text.split(guidance).length !== 2
+      : shot.manualPrompt.managedCast &&
+        shot.manualPrompt.text.includes(shot.manualPrompt.managedCast))
+  );
+}
 export function promptNeedsReview(shot: Shot, inputs: ShotInputs) {
   return (
     inputs.profile === h3Profile.id &&

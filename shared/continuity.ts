@@ -1,4 +1,5 @@
 import { canonical as key, identityKind, identityProblem } from "./identity.ts";
+import { isScreenAttribute } from "./blocking.ts";
 import type { Shot } from "./storyboard.ts";
 
 export interface Fact {
@@ -14,7 +15,7 @@ export interface Fact {
 type Previous = { value: string; shot: number; identity: boolean };
 
 // A cutaway hides a subject but leaves its last known conditions intact.
-export function continuity(sequence: Fact[][]) {
+export function continuity(sequence: Fact[][], shots?: Shot[]) {
   const knownProps = new Map<string, string>();
   const known = new Map<string, Map<string, Previous>>();
   return sequence.map((state, i) => {
@@ -32,6 +33,10 @@ export function continuity(sequence: Fact[][]) {
       ])) {
         const matches = facts.filter((f) => key(f.attribute) === attribute);
         const fact = matches[0];
+        // Screen order already carries between managed shots. Keep explicit
+        // framing local, even when another fact brings the subject back.
+        if (!fact && shots?.[i].blocking && isScreenAttribute(attribute))
+          continue;
         entries.push(
           fact ?? {
             subject: facts[0].subject,
@@ -99,9 +104,11 @@ export function continuityText(conditions: Fact[]) {
 }
 
 export function checkContinuity(shots: Shot[]) {
-  return continuity(shots.map((shot) => shot.state?.facts ?? [])).map(
+  const sequence = shots.map((shot) => shot.state?.facts ?? []);
+  return continuity(sequence, shots).map(
     ({ conditions, issue, entries }, i) => {
       const shot = shots[i];
+      issue ||= shot.blockingIssue ?? "";
       const text = continuityText(conditions);
       const stale =
         shot.state &&

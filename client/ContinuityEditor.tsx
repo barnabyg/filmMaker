@@ -1,3 +1,4 @@
+import { ScreenOrderEditor } from "./ScreenOrderEditor.tsx";
 import type { Shot, CastMember } from "../shared/storyboard.ts";
 import { castIdentityIssue } from "../shared/cast.ts";
 import { checkContinuity, withContinuity } from "../shared/continuity.ts";
@@ -7,15 +8,27 @@ export function ContinuityEditor({
   cast,
   index,
   update,
+  changeOrder,
 }: {
   shots: Shot[];
   cast?: CastMember[];
   index: number;
+  changeOrder: (changes: Partial<Shot>) => void;
   update: (changes: Partial<Shot>) => void;
 }) {
-  const { state, prompt: base, manualPrompt } = shots[index];
+  const { blocking, state, prompt: base, manualPrompt } = shots[index];
   const prompt = manualPrompt?.text ?? base;
-  if (!state) return null;
+  const positions = (blocking ||
+    shots[index].blockingIssue ||
+    shots[index].newScene) && (
+    <ScreenOrderEditor
+      shots={shots}
+      index={index}
+      cast={cast}
+      changeOrder={changeOrder}
+    />
+  );
+  if (!state) return positions ?? null;
   const { text, message, stale, issue, conditions, entries } =
     checkContinuity(shots)[index];
   const nextPrompt = withContinuity(prompt, text, state.applied);
@@ -23,6 +36,7 @@ export function ContinuityEditor({
   return (
     <details className="advanced-inputs">
       <summary id="board-continuity">Continuity facts</summary>
+      {positions}
       <div className="shot-fields">
         <label>
           <input
