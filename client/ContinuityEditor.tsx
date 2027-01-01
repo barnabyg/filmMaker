@@ -18,7 +18,9 @@ export function ContinuityEditor({
 }) {
   const { blocking, state, prompt: base, manualPrompt } = shots[index];
   const prompt = manualPrompt?.text ?? base;
-  const positions = (blocking || shots[index].blockingIssue) && (
+  const positions = (blocking ||
+    shots[index].blockingIssue ||
+    shots[index].newScene) && (
     <ScreenOrderEditor
       shots={shots}
       index={index}

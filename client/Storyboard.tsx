@@ -1703,7 +1703,10 @@ export function Storyboard({
                       </button>
                     )}
                   <fieldset className="shot-fields" disabled={shot.locked}>
-                    {(shot.state || shot.blocking || shot.blockingIssue) && (
+                    {(shot.state ||
+                      shot.blocking ||
+                      shot.blockingIssue ||
+                      shot.newScene) && (
                       <ContinuityEditor
                         key={shot.id}
                         changeOrder={(changes) =>

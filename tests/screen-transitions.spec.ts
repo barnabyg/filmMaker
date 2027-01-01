@@ -9,6 +9,7 @@ for (const kind of [
   "reorder",
   "replan",
   "single",
+  "single boundary",
   "boundary",
   "reverse-scene",
   "reverse-shot",
@@ -76,11 +77,12 @@ for (const kind of [
       action,
       duration: 5,
       faceToFace: true,
+      newScene: kind === "single boundary" && i === 1,
       settingId: selection?.id,
       screenTransition:
         i === 1 &&
         kind !== "unexplained" &&
-        kind !== "single" &&
+        !kind.startsWith("single") &&
         kind !== "replan" &&
         !selection
           ? {
@@ -105,7 +107,7 @@ for (const kind of [
             : "",
       })),
     }));
-    if (kind === "single") {
+    if (kind.startsWith("single")) {
       outline[1].pictures.pop();
       outline[1].cast.pop();
     }
@@ -153,6 +155,25 @@ for (const kind of [
       expect(
         await page.getByLabel("Render prompt", { exact: true }).inputValue(),
       ).toMatch(/Alice screen side is right/i);
+      return;
+    }
+    if (kind === "single boundary") {
+      await page.getByRole("button", { name: /2\. The pair pause/ }).click();
+      await page.getByText("Continuity facts", { exact: true }).click();
+      const scene = page.getByLabel("Start a new scene");
+      await expect(scene).toBeChecked();
+      await scene.uncheck();
+      await expect(
+        page.getByText(/Inherited.*Alice.*left.*Bob.*right/i),
+      ).toBeVisible();
+      await button("Save storyboard").click();
+      await expect(page.getByLabel("Storyboard status")).toContainText(
+        "Saved revision 3",
+      );
+      await page.reload();
+      const saved = await (await page.request.get(`${api}/storyboard`)).json();
+      expect(saved.shots[1].newScene).toBeFalsy();
+      expect(saved.shots[1].blocking.start).toEqual(["person0", "person1"]);
       return;
     }
     if (kind === "replan") {

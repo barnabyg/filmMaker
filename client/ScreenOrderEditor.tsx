@@ -39,15 +39,48 @@ export function ScreenOrderEditor({
     ...(shot.cast ?? []).flatMap((l) => [l.position, l.action]),
     manualPrompt?.text.replace(manualPrompt.managedCast ?? "", ""),
   ].join(" ");
+  const boundary = (
+    <label>
+      <input
+        type="checkbox"
+        checked={!!shot.newScene}
+        onChange={(e) => {
+          const newScene = e.target.checked;
+          const previous = previousOrder(shots, index, newScene)?.order;
+          const carry =
+            !newScene &&
+            previous &&
+            (!pair || pair.every((id) => previous.includes(id)));
+          const start = carry ? previous : pair;
+          changeOrder({
+            newScene,
+            blocking: start
+              ? {
+                  start,
+                  inherited: !!carry,
+                  end: blocking?.end ? reversed(start) : undefined,
+                }
+              : undefined,
+          });
+        }}
+      />
+      Start a new scene
+    </label>
+  );
   if (!pair)
-    return shot.blockingIssue ? (
-      <button
-        type="button"
-        onClick={() => changeOrder({ blocking: undefined })}
-      >
-        Discard invalid screen transition
-      </button>
-    ) : null;
+    return (
+      <>
+        {boundary}
+        {shot.blockingIssue && (
+          <button
+            type="button"
+            onClick={() => changeOrder({ blocking: undefined })}
+          >
+            Discard invalid screen transition
+          </button>
+        )}
+      </>
+    );
   return (
     <div className="shot-fields">
       {blocking && (
@@ -76,30 +109,7 @@ export function ScreenOrderEditor({
           Review the wording for possible conflicts with screen directions.
         </small>
       )}
-      <label>
-        <input
-          type="checkbox"
-          checked={!!shot.newScene}
-          onChange={(e) => {
-            const newScene = e.target.checked;
-            const previous = previousOrder(shots, index, newScene)?.order;
-            const carry =
-              !newScene &&
-              previous &&
-              pair.every((id) => previous.includes(id));
-            const start = carry ? previous : pair;
-            changeOrder({
-              newScene,
-              blocking: {
-                start,
-                inherited: !!carry,
-                end: blocking?.end ? reversed(start) : undefined,
-              },
-            });
-          }}
-        />
-        Start a new scene
-      </label>
+      {boundary}
       <label>
         Screen left
         <select
