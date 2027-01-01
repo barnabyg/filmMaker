@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { compileH3 } from "../server/video-prompts.ts";
 import { cyclistPrompt } from "./h3-draft.ts";
+import { automaticPrompt } from "../shared/production.ts";
 
 const catalog = new Map(
   ["station", "rider"].map((id, i) => [
@@ -62,14 +63,19 @@ test("H3 allows a setting to first appear in the detailed action", () => {
   const { prompt, references } = compileH3(draft, catalog, "");
   expect(references).toHaveLength(2);
   expect(prompt).toContain(`[Shot 1] ${draft.description}`);
+  expect(prompt.split("retention_analysis:")[0]).toContain(
+    "The shot features <Subject 2>.",
+  );
 });
 
-test("H3 carries a summary-only setting into the shot using the planner's words", () => {
+test("H3 establishes a summary-only setting without repeating the action", () => {
   const draft = cyclistPrompt("ref2", "ref1");
   draft.description = "A slow pan follows <Subject 1> through the door.";
   const { prompt, references } = compileH3(draft, catalog, "");
   expect(references).toHaveLength(2);
-  expect(prompt).toContain(`[Shot 1] ${draft.summary} ${draft.description}`);
+  expect(prompt).toContain(
+    `[Shot 1] The shot shows <Subject 2>. ${draft.description}`,
+  );
 });
 
 test("H3 drops an unmentioned portrait and renumbers the remaining setting", () => {
@@ -102,4 +108,41 @@ test("H3 rejects unknown and misnumbered references before review", () => {
   );
   draft.references[0].retention = "keep";
   expect(() => compileH3(draft, catalog, "")).toThrow(/retention/);
+});
+
+test("H3 introduces an automatic setting before the action and includes it in the summary", () => {
+  const draft = cyclistPrompt("ref2", "ref1");
+  draft.references.pop();
+  draft.summary = draft.description = "<Subject 1> stops.";
+  const { prompt } = compileH3(draft, catalog, "", undefined, "", "", {
+    id: "station",
+    setting: {
+      id: "station",
+      parentId: null,
+      notes: "",
+      name: "Station",
+      defaultViewId: "station",
+      views: [],
+      revisionId: "v1",
+      viewRevisionId: null,
+      layout: "",
+      features: "",
+    },
+  });
+  expect(prompt).toContain(
+    "[Shot 1] The scene opens in <Subject 2>. <Subject 1> stops.",
+  );
+  expect(prompt).toContain(
+    "summary: [reference generation] <Subject 1> stops. The shot features <Subject 2>.",
+  );
+  const rendered = automaticPrompt(prompt, {
+    setting: {
+      id: "station",
+      revisionId: "v1",
+      description: "Station, brass clock.",
+    },
+  });
+  expect(rendered).toMatch(
+    /\[Shot 1\] The scene opens in <Subject 2> \(Station, brass clock\)\./,
+  );
 });

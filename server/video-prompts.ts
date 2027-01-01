@@ -140,14 +140,13 @@ export function compileH3(
       ? action.trim()
       : undefined;
   let summary = field(draft, "summary", true, fallback);
-  // Keep the planner's own account of where a subject appears, even if
-  // it put that information only in the overview.
-  if (
-    labels.some(
-      (label) => summary.includes(label) && !description.includes(label),
-    )
-  )
-    description = `${summary} ${description}`;
+  // Establish a summary-only reference without replaying the outcome
+  // before the first action. A Setting slot may also contain a prop.
+  const missing = labels.filter(
+    (label) => summary.includes(label) && !description.includes(label),
+  );
+  if (missing.length)
+    description = `The shot shows ${missing.join(" and ")}. ${description}`;
   // A timed plan can explicitly bind a setting which the writer describes
   // without its label. Never invent a subject or fix up a different assignment.
   if (
@@ -163,7 +162,7 @@ export function compileH3(
     labels.slice(0, -1).every((label) => description.includes(label)) &&
     !description.includes(labels[labels.length - 1])
   )
-    description = `${description} The setting is ${labels.at(-1)}.`;
+    description = `The shot shows ${labels.at(-1)}. ${description}`;
   if (
     location &&
     subjects.length < 3 &&
@@ -181,7 +180,7 @@ export function compileH3(
         retention: "fully_preserved",
         preserve: "Keep the layout and distinctive features of the location.",
       });
-      description += ` The setting is ${label}.`;
+      description = `The scene opens in ${label}. ${description}`;
     }
   }
   for (const [i, s] of subjects.entries()) {
@@ -215,6 +214,11 @@ export function compileH3(
     throw Error(
       "The planner did not identify any visible reference in this H3 shot. Use <Subject 1> where the first reference appears in the description.",
     );
+  const unlisted = references
+    .map((_, i) => subjectLabel(i))
+    .filter((label) => !summary.includes(label));
+  if (unlisted.length)
+    summary = `${summary}${/[.!?]$/.test(summary) ? "" : "."} The shot features ${unlisted.join(" and ")}.`;
   const spoken = Array.from(
     description.matchAll(/<d>\[[^\]]+\]\s*([\s\S]*?)<\/d>/g),
     (m) => m[1],

@@ -163,12 +163,19 @@ export async function editFilm(
           if (shot.manualPrompt) {
             source = { ...prepared, voices };
           } else if (voices || take.voices) {
+            const performances = board.brief.performances?.filter(
+              (p) => p.shotId === shot.id,
+            );
             const prompt = automaticPrompt(shot.prompt, {
+              performances,
               cast: take.cast,
               setting: take.setting,
               voices,
             });
-            const previous = automaticPrompt(shot.prompt, take);
+            const previous = automaticPrompt(shot.prompt, {
+              ...take,
+              performances,
+            });
             if (prompt !== previous && previous !== take.prompt)
               throw new FilmError(
                 "The selected take uses a different script. Preview corrections before changing speakers.",

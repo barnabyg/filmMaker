@@ -182,7 +182,7 @@ function propose({ stage, beats }: Request) {
               style: "Realism",
               summary: "Delivery at <Subject 1>.",
               description: `At <Subject 1> the courier ${action}.`,
-              soundscape: "Footsteps",
+              soundscape: "soft   rain. Footsteps. Knock. Knock.",
               music: "Strings",
             },
     })),
@@ -427,6 +427,8 @@ test("Plan shots links recorded library speakers when the planner omits Cast IDs
   expect(prompt).toMatch(
     /subject_definitions:.*<Audio 1>.*<Audio 2>.*summary: \[reference generation \+ audio reference\].*retention_analysis:.*<Audio 1>: reference.*<Audio 2>: reference/s,
   );
+  expect(prompt).toContain("Use <Audio 1> for S1's vocal timbre.");
+  expect(prompt.split("overall_soundscape:")[1]).not.toMatch(/timbre|<Audio/);
   await button("Use this plan").click();
   await expect(page.getByText(/Bob · S1 · <Audio 1> · Bob.wav/)).toBeVisible();
   await expect(
@@ -643,10 +645,10 @@ Woman walks away.`;
   );
   expect(prompt).not.toContain("<Subject 2>");
   expect(prompt).toContain(
-    "Professor (S2) says <d>[English] Then you will have to work harder.</d>",
+    "<Subject 1> (S2) says <d>[English] Then you will have to work harder.</d>",
   );
   expect(prompt).toMatch(
-    /turns back towards Woman\. Professor .*<\/d> He waits\./,
+    /turns back towards Woman\. <Subject 1> .*<\/d> He waits\./,
   );
   await page.getByRole("button", { name: /3\. Woman walks away/ }).click();
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
@@ -882,9 +884,9 @@ test("repair a Wan assignment, retain repeats and an off-screen speaker across a
     /Box owner is watchmaker\.\s+overall_soundscape:/,
   );
   expect(speech.match(/<d>\[English\] This is yours,<\/d>/g)).toHaveLength(2);
-  expect(speech).toMatch(/Courier \(S1\).*0.25.*1.45.*<d>/);
+  expect(speech).not.toMatch(/speaks from|0\.25|1\.45|2\.9 seconds/);
   expect(speech).toMatch(
-    /1\.7 to 2\.9 seconds: .*<\/d> At <Subject 1> the courier hands over the box/,
+    /Courier \(S1\) says .*<\/d> At <Subject 1> the courier hands over the box/,
   );
   expect(second["136"].inputs.prompt).toMatch(
     /Watchmaker \(S2\).*off.screen.*<d>\[French\] Merci beaucoup !<\/d>/,
@@ -894,7 +896,8 @@ test("repair a Wan assignment, retain repeats and an off-screen speaker across a
     const sound = String(graph["136"].inputs.prompt).split(
       "overall_soundscape:",
     )[1];
-    expect(sound).toMatch(/Soft rain.*Footsteps/);
+    expect(sound).toContain("Soft rain. Footsteps. Knock. Knock.");
+    expect(sound.match(/rain/gi)).toHaveLength(1);
     expect(sound).toContain("non_diegetic_music: Strings");
     expect(sound).not.toMatch(/This is yours|Merci|<d>|Box owner/);
   }
