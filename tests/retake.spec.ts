@@ -85,6 +85,9 @@ test("preview corrections compares a saved prompt with the selected takes and re
     await button("Preview corrections").click();
     const plan = page.getByRole("region", { name: "Correction preview" });
     await expect(plan).toBeFocused();
+    await expect(plan.getByRole("listitem").first()).toBeInViewport({
+      ratio: 1,
+    });
     await expect(button("Apply corrections")).toBeInViewport({ ratio: 1 });
     await expect(plan.getByRole("listitem")).toHaveText([
       /Shot 1.*Reuse/,
