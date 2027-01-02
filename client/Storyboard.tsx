@@ -219,6 +219,7 @@ export function Storyboard({
         )
         ?.focus();
   }
+  const galleryScroll = useRef(0);
   const [assetId, setAsset] = useState("");
   const imports = useLibraryImport(assets, ({ id }) => {
     setAsset(id);
@@ -1138,6 +1139,7 @@ export function Storyboard({
       )}
       {libraryOpen && (
         <FilmImages
+          galleryScroll={galleryScroll}
           pickerRole={pickerRole}
           closeButton={closeButton}
           close={closeLibrary}
