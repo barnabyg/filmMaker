@@ -2021,6 +2021,8 @@ export function Storyboard({
                 navigation={navigation}
                 returnToStoryboard={returnToStoryboard}
                 checkSummary={checkSummary}
+                fixTarget={showDetails ? correction.target : undefined}
+                correct={correct}
                 onOutput={onOutput}
                 marked={marked}
                 mark={mark}

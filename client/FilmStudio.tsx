@@ -14,8 +14,14 @@ import {
   filmSize,
   isH3Film,
   promptNeedsReview,
+  takePrompt,
 } from "../shared/production.ts";
-import { planningProfiles, type Storyboard } from "../shared/storyboard.ts";
+import "./preflight.css";
+import {
+  type CheckTarget,
+  planningProfiles,
+  type Storyboard,
+} from "../shared/storyboard.ts";
 import type { FilmPreset, H3Resolution } from "../shared/native.ts";
 import "./review.css";
 import { createPortal } from "react-dom";
@@ -69,6 +75,8 @@ export function FilmStudio({
   continueButton,
   returnToStoryboard,
   checkSummary,
+  fixTarget,
+  correct,
   bar,
   disabled,
   workflow,
@@ -103,6 +111,8 @@ export function FilmStudio({
   workflow: string;
   returnToStoryboard: () => void;
   checkSummary?: ReactNode;
+  fixTarget?: CheckTarget;
+  correct: (target: CheckTarget) => void;
   check: ReactNode;
   continueButton: ReactNode;
   revision: number;
@@ -316,6 +326,13 @@ export function FilmStudio({
     ? "—"
     : `${Number(((cutTimeline({ board, settings: output }).at(-1)?.endFrame ?? 0) / fps).toFixed(3))} s`;
   const shotInputs = board.shots.map((shot) => effectiveInputs(board, shot));
+  const [inspected, inspect] = useState<string>();
+  const selectedIndex = Math.max(
+    0,
+    board.shots.findIndex((s) => s.id === inspected),
+  );
+  const selected = board.shots[selectedIndex];
+  const selectedInputs = shotInputs[selectedIndex];
   const reviewPrompts = board.shots.flatMap((shot, i) =>
     shot.manualPrompt && promptNeedsReview(shot, shotInputs[i]) ? [i + 1] : [],
   );
@@ -395,6 +412,43 @@ export function FilmStudio({
   // A previous job puts a full-height monitor ahead of the setup form.
   // Keep its next-run actions in the persistent bar while that monitor exists.
   const pinRenderActions = !!film.progress?.length;
+
+  const sameSize = draft?.width === width && draft.height === height;
+  const renderChoice = (label: string, action?: "draft" | "review-draft") => {
+    const size = action ? draft : output;
+    const id = `render-choice-${action ?? "direct-final"}`;
+    const approval = action === "review-draft";
+    const nextPass = approval && draft && !sameSize;
+    return (
+      <button
+        type="button"
+        className={action || reason || jobAction ? undefined : primary}
+        aria-label={label}
+        aria-describedby={reason ? "generation-readiness" : id}
+        disabled={!!reason || disabled || !size}
+        onClick={() => generate(action)}
+      >
+        {label}
+        <span className="pass-details" id={id}>
+          <span>
+            {size?.width ? `${size.width} × ${size.height}` : "Size unknown"} ·
+            1 pass · {board.shots.length}{" "}
+            {board.shots.length === 1 ? "shot" : "shots"}
+          </span>
+          <span>
+            {nextPass
+              ? `+1 at ${width} × ${height} on approval`
+              : approval
+                ? "Wait for approval"
+                : action
+                  ? "Preview only"
+                  : "Skip draft"}{" "}
+            · Time unknown
+          </span>
+        </span>
+      </button>
+    );
+  };
   const renderActions = (
     <div className="generation-actions">
       <button type="button" onClick={returnToStoryboard}>
@@ -420,31 +474,10 @@ export function FilmStudio({
           Preview corrections
         </button>
       )}
-      <button
-        type="button"
-        aria-describedby={reason ? "generation-readiness" : undefined}
-        disabled={!!reason || disabled || !draft}
-        onClick={() => generate("draft")}
-      >
-        Render draft
-      </button>
-      <button
-        type="button"
-        aria-describedby={reason ? "generation-readiness" : undefined}
-        disabled={!!reason || disabled || !draft}
-        onClick={() => generate("review-draft")}
-      >
-        Render draft for approval
-      </button>
-      <button
-        type="button"
-        aria-describedby={reason ? "generation-readiness" : undefined}
-        disabled={!!reason || disabled}
-        className={reason || jobAction ? undefined : primary}
-        onClick={() => generate()}
-      >
-        Render final now
-      </button>
+
+      {renderChoice("Render draft", "draft")}
+      {renderChoice("Render draft for approval", "review-draft")}
+      {renderChoice("Render final now")}
     </div>
   );
   const panel = useRef<HTMLDivElement>(null);
@@ -723,9 +756,7 @@ export function FilmStudio({
             {draft && (
               <p>
                 Draft {draft.width} × {draft.height} · {aspect(draft)}
-                {draft.width === width &&
-                  draft.height === height &&
-                  " · Same size, one pass. No resolution savings. Approval skips a second render."}
+                {sameSize && " · Same size. Approval skips a second render."}
               </p>
             )}
             <p>
@@ -738,78 +769,144 @@ export function FilmStudio({
                     : "Missing opening images. Automatic image generation is off."
                   : "No new stills."}
             </p>
-            {draft && (
-              <p>
-                Draft stops after preview. Draft for approval waits for your
-                decision in Review &amp; export.
-              </p>
-            )}
-            <p>
-              Final now · Spend the full render cost immediately without a draft
-              or approval step.
-            </p>
+
+            <p>Final now commits to full render cost.</p>
             {!board.filmPreset && (
               <p>Choose and save a film aspect ratio to render a draft.</p>
             )}
           </section>
           {settings}
           <section className="render-order">
-            <h3>Render order</h3>
-            <ol>
-              {board.shots.map((shot, i) => {
-                const inputs = shotInputs[i];
-                const image = inputs.references[0]?.imageId;
-                return (
-                  <li key={shot.id}>
-                    {image && (
-                      <img
-                        src={`${imageEndpoint}/${image}`}
-                        loading="lazy"
-                        alt=""
-                      />
-                    )}
-                    <div>
-                      <strong>
-                        {i + 1}. {shotTitle(shot)}
-                      </strong>
-                      <small>
-                        {Number(shotSeconds(board, shot).toFixed(3))} s ·{" "}
+            <h3 id="order-title">Render order</h3>
+            <table aria-labelledby="order-title">
+              <thead>
+                <tr>
+                  {[
+                    "Order",
+                    "Shot",
+                    "Duration",
+                    "Workflow profile",
+                    "References",
+                    "Warnings",
+                  ].map((label) => (
+                    <th key={label} scope="col">
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {board.shots.map((shot, i) => {
+                  const inputs = shotInputs[i];
+                  const number = i + 1;
+                  const image = inputs.references[0]?.imageId;
+                  const blocked = fixTarget?.shotId === shot.id;
+                  const reviewPrompt = reviewPrompts.includes(number);
+                  return (
+                    <tr key={shot.id} data-active={i === selectedIndex}>
+                      <td>{number}</td>
+                      <td>
+                        <button
+                          className="inspect"
+                          type="button"
+                          aria-label={`Inspect shot ${number} · ${shotTitle(shot, true)}`}
+                          aria-pressed={i === selectedIndex}
+                          onClick={() => inspect(shot.id)}
+                        >
+                          {shotTitle(shot)}
+                        </button>
+                      </td>
+                      <td>{Number(shotSeconds(board, shot).toFixed(3))} s</td>
+                      <td>
                         {planningProfiles.find((p) => p.id === inputs.profile)
-                          ?.name ?? inputs.profile}{" "}
-                        ·{" "}
-                        {shot.continuation
-                          ? "Continues from a frame"
-                          : `${inputs.references.length} ${inputs.references.length === 1 ? "reference" : "references"}`}
-                      </small>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
+                          ?.name ?? inputs.profile}
+                      </td>
+                      <td>
+                        {shot.continuation ? (
+                          "Prior frame"
+                        ) : (
+                          <>
+                            {image && (
+                              <img
+                                src={`${imageEndpoint}/${image}`}
+                                loading="lazy"
+                                alt=""
+                              />
+                            )}{" "}
+                            {inputs.references.length}
+                          </>
+                        )}
+                      </td>
+                      <td>
+                        {blocked && (
+                          <button
+                            type="button"
+                            onClick={() => correct(fixTarget)}
+                          >
+                            Fix shot {number}
+                          </button>
+                        )}
+                        {reviewPrompt && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              correct({ shotId: shot.id, field: "prompt" })
+                            }
+                          >
+                            Review prompt {number}
+                          </button>
+                        )}
+                        {!blocked && !reviewPrompt && "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </section>
           <div className="generation-state" data-blocked={!!reason}>
             <div role="status" aria-label="Workflow check">
               <span id="generation-readiness">{reason || workflow}</span>
             </div>
             {checkSummary}
-            <section className="render-inputs">
-              <h3>Reference images</h3>
-              {Array.from(
-                new Set(
-                  shotInputs.flatMap((input) =>
-                    input.references.map((ref) => ref.imageId),
-                  ),
-                ),
-              ).map((id) => (
-                <p key={id}>
-                  <img src={`${imageEndpoint}/${id}`} loading="lazy" alt="" />
-                  {referenceName(id) || "Reference unavailable"}
+
+            {fixTarget && !fixTarget.shotId && (
+              <button type="button" onClick={() => correct(fixTarget)}>
+                {fixTarget.field === "check" ? "Go to check" : "Fix setting"}
+              </button>
+            )}
+            {selected && (
+              <section
+                className="render-inputs"
+                aria-label={`Inputs for shot ${selectedIndex + 1}`}
+              >
+                <h3>
+                  Shot {selectedIndex + 1} · {shotTitle(selected)}
+                </h3>
+                <small>
+                  {selectedInputs.profile} · {selectedInputs.nativePreset}
+                </small>
+                {selected.continuation && <p>Continues from a frame</p>}
+                {selectedInputs.references.map(({ role, imageId }) => (
+                  <p key={`${role}-${imageId}`}>
+                    <img
+                      src={`${imageEndpoint}/${imageId}`}
+                      loading="lazy"
+                      alt=""
+                    />
+                    {role} · {referenceName(imageId) || "Reference unavailable"}
+                  </p>
+                ))}
+                {!selected.continuation &&
+                  !selectedInputs.references.length && (
+                    <p>No reference images assigned.</p>
+                  )}
+                <strong>Render prompt</strong>
+                <p>
+                  {takePrompt(selected, selectedInputs) || "Missing prompt"}
                 </p>
-              ))}
-              {!shotInputs.some((input) => input.references.length) && (
-                <p>No reference images assigned.</p>
-              )}
-            </section>
+              </section>
+            )}
           </div>
           {correction &&
             current?.id === correction.cutId &&
