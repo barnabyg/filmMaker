@@ -7,7 +7,7 @@ import {
   type VoiceDraft,
 } from "./CharacterVoice.tsx";
 import { ImageEditor, GalleryImage } from "./ImageEditor.tsx";
-import { useState, useEffect, useId } from "react";
+import { useState, useEffect, useId, useRef, useLayoutEffect } from "react";
 import type { ReactNode } from "react";
 import type { Character, Setting } from "../shared/studio-library.ts";
 import { api } from "./api.ts";
@@ -16,6 +16,8 @@ import "./characters.css";
 export type Entry = Character | Setting;
 type Kind = "Character" | "Setting";
 export interface EditorActions<T> {
+  onDirty?: () => void;
+  onBusy?: (busy: boolean) => void;
   onRemove?: (id: string) => void;
   onSave: (saved: T) => void;
   onCancel: () => void;
@@ -45,77 +47,148 @@ export function Gallery<T extends Entry>({
       .then(setItems)
       .catch((e) => setError(e.message));
   }, [endpoint]);
-  if (editing)
-    return editor(editing === "new" ? undefined : editing, {
-      onRemove: (id) => {
-        setItems((current) => current?.filter((item) => item.id !== id));
-        setEditing(undefined);
-      },
-      onCancel: () => setEditing(undefined),
-      onSave: (saved) => {
-        setItems((current) =>
-          [
-            ...(current ?? []).filter((item) => item.id !== saved.id),
-            saved,
-          ].sort((a, b) => a.name.localeCompare(b.name)),
-        );
-        setEditing(undefined);
-      },
-    });
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const dirty = useRef(false);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const search = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (!editing && opener.current) {
+      (opener.current.isConnected ? opener.current : search.current)?.focus();
+      opener.current = null;
+    }
+  }, [editing]);
+  function open(next: T | "new", button: HTMLButtonElement) {
+    if (next === editing) return;
+    if (
+      dirty.current &&
+      !window.confirm(`Discard unsaved changes to this ${kind}?`)
+    ) {
+      button.focus();
+      return;
+    }
+    dirty.current = false;
+    opener.current = button;
+    setEditing(next);
+  }
+  function close() {
+    dirty.current = false;
+    setEditing(undefined);
+  }
+  const filter = query.trim().toLocaleLowerCase();
+  const matches = (item: T) =>
+    [item.name, summary(item)].some((value) =>
+      value.toLocaleLowerCase().includes(filter),
+    );
+  const results = items?.filter(matches);
   return (
-    <>
-      <h1>
-        {film?.picking && "Choose "}
-        {kind}s
-      </h1>
-      {!film?.picking && (
-        <div className="library-actions">
-          <button
-            type="button"
-            disabled={!items}
-            onClick={() => setEditing("new")}
-          >
-            New {kind}
-          </button>
-          <StudioExport />
-          <StudioImport
-            onImported={() => {
-              api<T[]>(endpoint)
-                .then(setItems)
-                .catch((e) => setError(e.message));
-            }}
+    <div className="studio-library">
+      <div className="entry-browser" inert={busy} aria-hidden={busy}>
+        <h1>
+          {film?.picking && "Choose "}
+          {kind}s
+        </h1>
+        {!film?.picking && (
+          <div className="library-actions">
+            <button
+              type="button"
+              disabled={!items || editing === "new"}
+              onClick={(event) => open("new", event.currentTarget)}
+            >
+              New {kind}
+            </button>
+            {!editing && (
+              <>
+                <StudioExport />
+                <StudioImport
+                  onImported={() => {
+                    api<T[]>(endpoint)
+                      .then(setItems)
+                      .catch((e) => setError(e.message));
+                  }}
+                />
+              </>
+            )}
+          </div>
+        )}
+        {items?.length === 0 && (
+          <p>
+            Create a {kind} to reuse in your films. A name is enough to start.
+          </p>
+        )}
+        <label>
+          Search {kind}s
+          <input
+            ref={search}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
           />
+        </label>
+        {!!items?.length && !results?.length && (
+          <p>No matches. Try another name or description.</p>
+        )}
+        <ul className="studio-gallery">
+          {results?.map((item) => {
+            const preview = (
+              <>
+                <GalleryImage
+                  decorative={item === editing}
+                  images={item.images}
+                  name={item.name}
+                />
+                <strong>{item.name}</strong>
+                <small>{summary(item)}</small>
+              </>
+            );
+            return (
+              <li key={item.id}>
+                {!film?.picking && (
+                  <button
+                    type="button"
+                    aria-current={item === editing ? "true" : undefined}
+                    onClick={(event) => open(item, event.currentTarget)}
+                  >
+                    {preview}
+                    {film && <small>Edit in library</small>}
+                  </button>
+                )}
+                {!editing && film?.action(item, preview)}
+              </li>
+            );
+          })}
+        </ul>
+        {error && <p role="alert">{error}</p>}
+      </div>
+      {editing && (
+        <div
+          className="library-editor"
+          key={editing === "new" ? "new" : editing.id}
+        >
+          {editor(editing === "new" ? undefined : editing, {
+            onDirty: () => {
+              dirty.current = true;
+            },
+            onBusy: setBusy,
+            onRemove: (id) => {
+              setItems((current) => current?.filter((item) => item.id !== id));
+              close();
+            },
+            onCancel: close,
+            onSave: (saved) => {
+              if (!matches(saved)) setQuery("");
+              setItems((current) =>
+                [
+                  ...(current ?? []).filter((item) => item.id !== saved.id),
+                  saved,
+                ].sort((a, b) => a.name.localeCompare(b.name)),
+              );
+              close();
+            },
+          })}
         </div>
       )}
-      {items?.length === 0 && (
-        <p>
-          Create a {kind} to reuse in your films. A name is enough to start.
-        </p>
-      )}
-      <ul className="studio-gallery">
-        {items?.map((item) => {
-          const preview = (
-            <>
-              <GalleryImage images={item.images} name={item.name} />
-              <strong>{item.name}</strong>
-              <small>{summary(item)}</small>
-            </>
-          );
-          return (
-            <li key={item.id}>
-              {!film?.picking && (
-                <button type="button" onClick={() => setEditing(item)}>
-                  {preview}
-                  {film && <small>Edit in library</small>}
-                </button>
-              )}
-              {film?.action(item, preview)}
-            </li>
-          );
-        })}
-      </ul>
-      {error && <p role="alert">{error}</p>}
-    </>
+    </div>
   );
 }
 
@@ -182,6 +255,8 @@ export function EntryForm<T extends Entry>({
   onSave,
   onCancel,
   onRemove,
+  onDirty,
+  onBusy,
 }: EditorActions<T> & { children: ReactNode } & (
     | { kind: "Character"; item?: Character }
     | { kind: "Setting"; item?: Setting }
@@ -193,7 +268,16 @@ export function EntryForm<T extends Entry>({
   const [voice, setVoice] = useState<VoiceDraft>();
   const [images, setImages] = useState(item?.images);
   const [loadingImage, setLoadingImage] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setWorking] = useState(false);
+  const nameField = useRef<HTMLInputElement>(null);
+  const galleryEditor = !!onRemove;
+  useLayoutEffect(() => {
+    if (galleryEditor) nameField.current?.focus();
+  }, [galleryEditor]);
+  function setBusy(value: boolean) {
+    onBusy?.(value);
+    setWorking(value);
+  }
   const usage = useEntryUsage(onRemove ? item?.id : undefined);
   async function remove(action: "retire" | "delete") {
     if (!item || !onRemove) return;
@@ -217,6 +301,7 @@ export function EntryForm<T extends Entry>({
   return (
     <form
       className="entry-form"
+      onChange={onDirty}
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy || loadingImage) return;
@@ -268,6 +353,7 @@ export function EntryForm<T extends Entry>({
               required
               maxLength={200}
               name="name"
+              ref={nameField}
               defaultValue={item?.name}
               aria-describedby={kind === "Character" ? nameHint : undefined}
             />
@@ -298,14 +384,21 @@ export function EntryForm<T extends Entry>({
           <ImageEditor
             kind={kind === "Setting" ? "view" : "portrait"}
             images={images}
-            onChange={setImages}
-            onBusyChange={setLoadingImage}
+            onChange={(next) => {
+              onDirty?.();
+              setImages(next);
+            }}
+            onBusyChange={(loading) => {
+              onBusy?.(loading);
+              setLoadingImage(loading);
+            }}
           />
           {kind === "Character" && (
             <CharacterVoice
               character={item}
               draft={voice}
               onChange={(next) => {
+                onDirty?.();
                 setVoice(next);
                 setError("");
               }}
