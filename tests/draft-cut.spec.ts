@@ -287,7 +287,14 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
       .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoWidth))
       .toBe(1024);
     await player.evaluate((v: HTMLVideoElement) => {
-      v.currentTime = 2.75;
+      // Switch before the asynchronous seeked event can update the cut.
+      window.addEventListener(
+        "click",
+        () => {
+          v.currentTime = 2.75;
+        },
+        { capture: true, once: true },
+      );
     });
     await button("Show approved draft").click();
     await expect(player).toHaveAttribute("src", new RegExp(chosen));

@@ -112,6 +112,20 @@ export function TakeComparison({
   const [unavailable, setUnavailable] = useState(false);
   const { startFrame, endFrame } = selected;
   const sourceFrame = Math.round(start * fps);
+  function seekCut() {
+    const film = filmPlayer.current,
+      video = player.current;
+    if (!film || !video || !reviewing || side !== null) return;
+    if (!film.paused || !video.paused || film.seeking) return;
+    const relative = Math.floor(video.currentTime * fps + 0.0001) - sourceFrame;
+    const frame = startFrame + relative;
+    if (
+      relative >= 0 &&
+      frame < endFrame &&
+      Math.abs(film.currentTime - frame / fps) > 0.0001
+    )
+      film.currentTime = frame / fps;
+  }
   function step(direction: number) {
     const film = filmPlayer.current;
     if (!film) return;
@@ -158,19 +172,6 @@ export function TakeComparison({
       sync();
       if (!film.paused) animation = requestAnimationFrame(follow);
     };
-    const seekCut = () => {
-      if (!film.paused || !video.paused || film.seeking || video.readyState < 2)
-        return;
-      const relative =
-        Math.floor(video.currentTime * fps + 0.0001) - sourceFrame;
-      const frame = startFrame + relative;
-      if (
-        relative >= 0 &&
-        frame < endFrame &&
-        Math.abs(film.currentTime - frame / fps) > 0.0001
-      )
-        film.currentTime = frame / fps;
-    };
     const playCut = () => {
       if (film.paused) {
         void film.play().catch(() => {});
@@ -189,7 +190,6 @@ export function TakeComparison({
 
     for (const event of ["seeked", "seeking", "play", "pause"])
       film.addEventListener(event, follow);
-    video.addEventListener("seeked", seekCut);
     video.addEventListener("play", playCut);
     video.addEventListener("pause", pauseCut);
     video.addEventListener("loadeddata", follow);
@@ -198,7 +198,6 @@ export function TakeComparison({
       cancelAnimationFrame(animation);
       for (const event of ["seeked", "seeking", "play", "pause"])
         film.removeEventListener(event, follow);
-      video.removeEventListener("seeked", seekCut);
       video.removeEventListener("play", playCut);
       video.removeEventListener("pause", pauseCut);
       video.removeEventListener("loadeddata", follow);
@@ -264,6 +263,9 @@ export function TakeComparison({
             if (reviewing && side !== null)
               void v.play().catch(() => setSide(null));
           }}
+          onSeeked={(e) => {
+            if (e.currentTarget.readyState >= 2) seekCut();
+          }}
           onTimeUpdate={(e) => {
             const video = e.currentTarget;
             if (video.currentTime < start) video.currentTime = start;
@@ -294,6 +296,8 @@ export function TakeComparison({
           <button
             type="button"
             onClick={() => {
+              // Changing the source cancels an outstanding seeked event.
+              seekCut();
               compareDraft(!showDraft);
             }}
           >
