@@ -22,7 +22,7 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
     const title = inspector.getByRole("heading", { name: /^Shot \d/ });
     await expect(title).toHaveText("Shot 1 · Untitled shot");
     await page.getByLabel("Render prompt").fill(longPrompt);
-    await expect(title).toHaveText(/^Shot 1 · subject_definitions: .{1,80}…$/);
+    await expect(title).toHaveAccessibleName(`Shot 1 · ${longPrompt}`);
     await page.getByRole("button", { name: "Add shot" }).click();
     await page.getByLabel("Render prompt").fill("Courtyard lights");
     await page.getByRole("button", { name: "Move up" }).click();
@@ -31,8 +31,8 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
       .getByLabel("Action", { exact: true })
       .fill("Lights flicker".repeat(30));
     await page.getByLabel("Scene name").fill("Courtyard".repeat(10));
-    await expect(title).toHaveText(
-      /^Shot 1 · Courtyard.{1,40}… · Lights flicker.{1,80}…$/,
+    await expect(title).toHaveAccessibleName(
+      `Shot 1 · ${"Courtyard".repeat(10)} · ${"Lights flicker".repeat(30)}`,
     );
     for (const { width, height } of desktopViewports) {
       await page.setViewportSize({ width, height });
@@ -44,6 +44,14 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
       await expect(page.getByLabel("Render prompt")).toHaveValue(
         "Courtyard lights",
       );
+      await expect(title).toBeInViewport({ ratio: 0.999 });
+      expect(
+        await title.evaluate(
+          (el) =>
+            el.getBoundingClientRect().height /
+            parseFloat(getComputedStyle(el).lineHeight),
+        ),
+      ).toBeLessThanOrEqual(2.01);
       await page
         .getByRole("button", { name: /^2\. subject_definitions:/ })
         .press("Enter");
@@ -53,7 +61,7 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
       ).toBeLessThanOrEqual(width);
     }
     await page.getByLabel("Include shot 1 in batch", { exact: true }).check();
-    await expect(title).toHaveText(/^Shot 2 · subject_definitions: .{1,80}…$/);
+    await expect(title).toHaveAccessibleName(`Shot 2 · ${longPrompt}`);
     await page.getByLabel("Include shot 2 in batch", { exact: true }).check();
     await page
       .getByRole("button", { name: "Lock selected shots", exact: true })
