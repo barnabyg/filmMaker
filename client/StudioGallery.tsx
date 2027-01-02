@@ -216,6 +216,7 @@ export function EntryForm<T extends Entry>({
   }
   return (
     <form
+      className="entry-form"
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy || loadingImage) return;
@@ -237,89 +238,103 @@ export function EntryForm<T extends Entry>({
         }
       }}
     >
-      <h1>
-        {item ? "Edit" : "New"} {kind}
-      </h1>
-      <label>
-        {kind} name
-        <input
-          required
-          maxLength={200}
-          name="name"
-          defaultValue={item?.name}
-          aria-describedby={kind === "Character" ? nameHint : undefined}
-        />
-      </label>
-      {kind === "Character" && (
-        <small id={nameHint}>
-          The storyboard planner and automatic video prompts use the character’s
-          name in the film. Portrait generation skips the name.
-        </small>
-      )}
-      {children}
-      <label>
-        Notes
-        <textarea
-          name="notes"
-          maxLength={4000}
-          defaultValue={item?.notes}
-          aria-describedby={notesHint}
-        />
-      </label>
-      <small id={notesHint}>
-        Give the storyboard planner background or continuity reminders. Notes
-        can influence the plan but aren’t added directly to{" "}
-        {kind === "Setting" ? "view" : "portrait"} or video prompts.
-      </small>
-      <ImageEditor
-        kind={kind === "Setting" ? "view" : "portrait"}
-        images={images}
-        onChange={setImages}
-        onBusyChange={setLoadingImage}
-      />
-      {kind === "Character" && (
-        <CharacterVoice
-          character={item}
-          draft={voice}
-          onChange={(next) => {
-            setVoice(next);
-            setError("");
-          }}
-          disabled={busy}
-        />
-      )}
-      {item && onRemove && <EntryUsage item={item} kind={kind} {...usage} />}
-      <div className="studio-actions">
-        <button type="submit" disabled={busy || loadingImage}>
-          Save {kind}
-        </button>
-        <button
-          type="button"
-          disabled={busy || loadingImage}
-          onClick={onCancel}
-        >
-          Cancel
-        </button>
-        {item && onRemove && (
+      <div className="entry-toolbar">
+        <h1>
+          {item ? "Edit" : "New"} {kind}
+        </h1>
+        <div className="studio-actions">
+          <button
+            className="primary"
+            type="submit"
+            disabled={busy || loadingImage}
+          >
+            Save {kind}
+          </button>
           <button
             type="button"
             disabled={busy || loadingImage}
-            onClick={() => remove("retire")}
+            onClick={onCancel}
           >
-            Retire {kind}
+            Cancel
           </button>
-        )}
-        {item && onRemove && (
-          <button
-            type="button"
-            disabled={busy || loadingImage || usage.uses?.length !== 0}
-            onClick={() => remove("delete")}
-          >
-            Delete {kind}
-          </button>
-        )}
+        </div>
+        {error && <p role="alert">{error}</p>}
       </div>
-      {error && <p role="alert">{error}</p>}
+      <div className="entry-columns">
+        <div className="entry-details">
+          <label>
+            {kind} name
+            <input
+              required
+              maxLength={200}
+              name="name"
+              defaultValue={item?.name}
+              aria-describedby={kind === "Character" ? nameHint : undefined}
+            />
+          </label>
+          {kind === "Character" && (
+            <small id={nameHint}>
+              The storyboard planner and automatic video prompts use the
+              character’s name in the film. Portrait generation skips the name.
+            </small>
+          )}
+          {children}
+          <label>
+            Notes
+            <textarea
+              name="notes"
+              maxLength={4000}
+              defaultValue={item?.notes}
+              aria-describedby={notesHint}
+            />
+          </label>
+          <small id={notesHint}>
+            Give the storyboard planner background or continuity reminders.
+            Notes can influence the plan but aren’t added directly to{" "}
+            {kind === "Setting" ? "view" : "portrait"} or video prompts.
+          </small>
+        </div>
+        <div className="entry-media">
+          <ImageEditor
+            kind={kind === "Setting" ? "view" : "portrait"}
+            images={images}
+            onChange={setImages}
+            onBusyChange={setLoadingImage}
+          />
+          {kind === "Character" && (
+            <CharacterVoice
+              character={item}
+              draft={voice}
+              onChange={(next) => {
+                setVoice(next);
+                setError("");
+              }}
+              disabled={busy}
+            />
+          )}
+        </div>
+      </div>
+      {item && onRemove && (
+        <div className="entry-usage">
+          <EntryUsage item={item} kind={kind} {...usage} />
+          <div className="studio-actions">
+            <button
+              type="button"
+              disabled={busy || loadingImage}
+              onClick={() => remove("retire")}
+            >
+              Retire {kind}
+            </button>
+            <button
+              type="button"
+              disabled={busy || loadingImage || usage.uses?.length !== 0}
+              onClick={() => remove("delete")}
+            >
+              Delete {kind}
+            </button>
+          </div>
+        </div>
+      )}
     </form>
   );
 }
