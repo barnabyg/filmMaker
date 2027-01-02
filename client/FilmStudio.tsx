@@ -1,4 +1,6 @@
 import { FilmFormat } from "./FilmFormat.tsx";
+import { ShotTimeline } from "./ShotTimeline.tsx";
+import { shotTitle } from "./shotTitle.ts";
 import { VisualReview } from "./VisualReview.tsx";
 import { DeliveryResult } from "./DeliveryResult.tsx";
 import { CutHistory } from "./CutHistory.tsx";
@@ -11,11 +13,11 @@ import {
   isH3Film,
   promptNeedsReview,
 } from "../shared/production.ts";
-import type { Storyboard } from "../shared/storyboard.ts";
+import { planningProfiles, type Storyboard } from "../shared/storyboard.ts";
 import type { FilmPreset, H3Resolution } from "../shared/native.ts";
 import "./review.css";
 import { createPortal } from "react-dom";
-import type { Navigation } from "./Stages.tsx";
+import { type Navigation, wideWorkspace } from "./Stages.tsx";
 import { CheckField } from "./CheckField.tsx";
 import {
   type ReactNode,
@@ -26,6 +28,7 @@ import {
 } from "react";
 import {
   cutTimeline,
+  shotSeconds,
   invalidExportField,
   draftFormat,
   awaitingDecision,
@@ -48,6 +51,8 @@ function aspect(size: ExportSettings) {
 }
 export function FilmStudio({
   board,
+  imageEndpoint,
+  referenceName,
   automaticImages,
   createFormat,
   onFirstCut,
@@ -76,6 +81,8 @@ export function FilmStudio({
 }: {
   board: Storyboard;
   createFormat: HTMLDivElement | null;
+  imageEndpoint: string;
+  referenceName: (id: string) => string | undefined;
   automaticImages: boolean | undefined;
   onFirstCut: (saved: Storyboard) => void;
   onImages: () => void;
@@ -103,6 +110,16 @@ export function FilmStudio({
 }) {
   const viewPrompt = useRef<(index: number) => void>(null);
   const player = useRef<HTMLVideoElement>(null);
+  const cutPane = useRef<HTMLDivElement>(null);
+  function showReviewTool(selector: string) {
+    const target = cutPane.current?.querySelector<HTMLElement>(selector);
+    if (!target) return;
+    if (target instanceof HTMLDetailsElement) target.open = true;
+    target
+      .querySelector<HTMLElement>("summary, button:enabled")
+      ?.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start" });
+  }
   const endpoint = `/api/projects/${projectId}/films`;
   const [film, setFilm] = useState<FilmState>({});
   const [rate, change] = useState<number>();
@@ -293,20 +310,25 @@ export function FilmStudio({
     );
   const primary = stage === "Brief" ? undefined : "primary";
   const reviewing = stage === "Review & export";
-  const [formatOpen, setFormatOpen] = useState(false);
+  const editFormat = useState(false);
+  const [wide] = useState(wideWorkspace);
+  const setupFormat = useState(true);
+  const [formatOpen, setFormatOpen] =
+    wide && (stage === "Brief" || stage === "Generate")
+      ? setupFormat
+      : editFormat;
   const outputLabel = width
     ? `${width} × ${height} · ${fps || "—"} fps`
     : "Check resolution";
   const durationLabel = invalidExportField(output)
     ? "—"
     : `${Number(((cutTimeline({ board, settings: output }).at(-1)?.endFrame ?? 0) / fps).toFixed(3))} s`;
+  const shotInputs = board.shots.map((shot) => effectiveInputs(board, shot));
   const reviewPrompts = board.shots.flatMap((shot, i) =>
-    shot.manualPrompt && promptNeedsReview(shot, effectiveInputs(board, shot))
-      ? [i + 1]
-      : [],
+    shot.manualPrompt && promptNeedsReview(shot, shotInputs[i]) ? [i + 1] : [],
   );
-  const stillCount = board.shots.filter((shot) => {
-    const { profile, references } = effectiveInputs(board, shot);
+  const stillCount = board.shots.filter((shot, i) => {
+    const { profile, references } = shotInputs[i];
     return (
       profile === openingProfile.id && !shot.continuation && !references.length
     );
@@ -461,11 +483,63 @@ export function FilmStudio({
             )}
           </section>
           {settings}
+          <section className="render-order">
+            <h3>Render order</h3>
+            <ol>
+              {board.shots.map((shot, i) => {
+                const inputs = shotInputs[i];
+                const image = inputs.references[0]?.imageId;
+                return (
+                  <li key={shot.id}>
+                    {image && (
+                      <img
+                        src={`${imageEndpoint}/${image}`}
+                        loading="lazy"
+                        alt=""
+                      />
+                    )}
+                    <div>
+                      <strong>
+                        {i + 1}. {shotTitle(shot)}
+                      </strong>
+                      <small>
+                        {Number(shotSeconds(board, shot).toFixed(3))} s ·{" "}
+                        {planningProfiles.find((p) => p.id === inputs.profile)
+                          ?.name ?? inputs.profile}{" "}
+                        ·{" "}
+                        {shot.continuation
+                          ? "Continues from a frame"
+                          : `${inputs.references.length} ${inputs.references.length === 1 ? "reference" : "references"}`}
+                      </small>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
           <div className="generation-state" data-blocked={!!reason}>
             <div role="status" aria-label="Workflow check">
               <span id="generation-readiness">{reason || workflow}</span>
             </div>
             {checkSummary}
+            <section className="render-inputs">
+              <h3>Reference images</h3>
+              {Array.from(
+                new Set(
+                  shotInputs.flatMap((input) =>
+                    input.references.map((ref) => ref.imageId),
+                  ),
+                ),
+              ).map((id) => (
+                <p key={id}>
+                  <img src={`${imageEndpoint}/${id}`} loading="lazy" alt="" />
+                  {referenceName(id) || "Reference unavailable"}
+                </p>
+              ))}
+              {!shotInputs.some((input) => input.references.length) && (
+                <p>No reference images assigned.</p>
+              )}
+            </section>
           </div>
           <div className="generation-actions">
             <button type="button" onClick={returnToStoryboard}>
@@ -540,7 +614,10 @@ export function FilmStudio({
         hidden={stage === "Generate"}
         className={reviewing ? "review-grid" : undefined}
       >
-        <div className={reviewing ? "production-pane current-cut" : undefined}>
+        <div
+          ref={cutPane}
+          className={reviewing ? "production-pane current-cut" : undefined}
+        >
           <div hidden={!reviewing}>
             {loaded && !current && !awaitingDecision(latest) && (
               <div className="preview-message">
@@ -599,6 +676,17 @@ export function FilmStudio({
                     >
                       <track kind="captions" />
                     </video>
+                    {cut === current && reviewing && (
+                      <ShotTimeline
+                        board={cut.board}
+                        spans={cutTimeline(cut)}
+                        fps={cut.settings.fps}
+                        select={(_, seconds) => {
+                          if (player.current)
+                            player.current.currentTime = seconds;
+                        }}
+                      />
+                    )}
                     <DeliveryResult cut={cut} />
                     <p className="readout">
                       Cut {cut.id} · storyboard revision {cut.board.revision} ·{" "}
@@ -797,6 +885,37 @@ export function FilmStudio({
       {bar &&
         createPortal(
           <>
+            {reviewing && current && (
+              <div className="review-links">
+                <button
+                  type="button"
+                  onClick={() => {
+                    player.current?.focus({ preventScroll: true });
+                    cutPane.current?.scrollTo({ top: 0 });
+                  }}
+                >
+                  Player
+                </button>
+                <button
+                  type="button"
+                  onClick={() => showReviewTool(".visual-review")}
+                >
+                  Picture checks
+                </button>
+                <button
+                  type="button"
+                  onClick={() => showReviewTool(".audio-review")}
+                >
+                  Audio
+                </button>
+                <button
+                  type="button"
+                  onClick={() => showReviewTool(".export-settings")}
+                >
+                  Output settings
+                </button>
+              </div>
+            )}
             {stage === "Generate" && !starting && latest && film.progress && (
               <FilmJob
                 key={latest.id}

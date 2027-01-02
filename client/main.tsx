@@ -13,6 +13,7 @@ import { ShotStudio } from "./ShotStudio.tsx";
 import { Storyboard } from "./Storyboard.tsx";
 import { ActivityProvider, StudioStatus } from "./StudioStatus.tsx";
 import { useStages } from "./Stages.tsx";
+import "./desktop.css";
 function App() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]),
     [name, setName] = useState(""),

@@ -197,34 +197,36 @@
     grid-template-columns: 2fr 1fr;
   }
 
-  .brief:has(
-    .planning-strip,
-    .planning-options[open],
-    .reference-creator [aria-expanded="true"],
-    .reference-creator img
-  ).production-pane {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-    align-content: stretch;
-  }
-  .brief:has(
+  @media (width < 1500px) or (height < 820px) {
+    .brief:has(
       .planning-strip,
       .planning-options[open],
       .reference-creator [aria-expanded="true"],
       .reference-creator img
-    )
-    .brief-main {
-    display: flex;
-    overflow: auto;
-  }
-  .brief:has(
-      .planning-options[open],
-      .reference-creator [aria-expanded="true"],
-      .reference-creator img
-    )
-    .film-pair {
-    height: 8rem;
-    grid-template-rows: minmax(0, 1fr);
+    ).production-pane {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      align-content: stretch;
+    }
+    .brief:has(
+        .planning-strip,
+        .planning-options[open],
+        .reference-creator [aria-expanded="true"],
+        .reference-creator img
+      )
+      .brief-main {
+      display: flex;
+      overflow: auto;
+    }
+    .brief:has(
+        .planning-options[open],
+        .reference-creator [aria-expanded="true"],
+        .reference-creator img
+      )
+      .film-pair {
+      height: 8rem;
+      grid-template-rows: minmax(0, 1fr);
+    }
   }
 
   .brief-main .film-pair .board-actions {

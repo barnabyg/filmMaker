@@ -39,6 +39,7 @@ import { useLibraryImport } from "./LibraryImport.tsx";
 import { ShotReferences, assignmentTitle } from "./ShotReferences.tsx";
 import { FilmLibrary, type LibraryView } from "./FilmLibrary.tsx";
 import { FilmSelections } from "./FilmSelections.tsx";
+import { ShotTimeline } from "./ShotTimeline.tsx";
 import { CastEditor, CastUpdateNotice } from "./CastEditor.tsx";
 import { ShotCast, ShotSetting } from "./ShotCast.tsx";
 import { FilmImages } from "./FilmImages.tsx";
@@ -431,7 +432,23 @@ export function Storyboard({
   }
   const activeCardRef = useRef<HTMLButtonElement>(null);
   const railRef = useRef<HTMLOListElement>(null);
+  const castSection = useRef<HTMLDivElement>(null);
+  const referenceSection = useRef<HTMLDivElement>(null);
+  const continuitySection = useRef<HTMLFieldSetElement>(null);
+  function jumpTo(section: HTMLElement | null) {
+    const first = section?.querySelector<HTMLElement>(
+      "button:enabled, input:enabled, select:enabled, textarea:enabled, summary",
+    );
+    if (
+      first?.matches("summary") &&
+      first.parentElement instanceof HTMLDetailsElement
+    )
+      first.parentElement.open = true;
+    first?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: "start" });
+  }
   useLayoutEffect(() => {
+    if (!editing) return;
     const rail = railRef.current;
     const card = rail?.children[index];
     if (!rail || !card) return;
@@ -441,7 +458,10 @@ export function Storyboard({
       rail.scrollLeft += item.left - frame.left - 4;
     else if (item.right > frame.right - 4)
       rail.scrollLeft += item.right - frame.right + 4;
-  }, [index]);
+    if (item.top < frame.top) rail.scrollTop += item.top - frame.top;
+    else if (item.bottom > frame.bottom)
+      rail.scrollTop += item.bottom - frame.bottom;
+  }, [index, editing]);
   const backRef = useRef<HTMLButtonElement>(null);
   function focusEditor() {
     const target = promptRef.current?.matches(":enabled")
@@ -1381,6 +1401,15 @@ export function Storyboard({
                 </div>
               )}
             </section>
+            {editing && shot && !invalidExport && (
+              <ShotTimeline
+                board={board}
+                spans={timeline}
+                fps={output.fps}
+                selected={index}
+                select={(i) => openShot(board.shots[i].id)}
+              />
+            )}
           </div>
           <section className="production-pane shot-rail">
             <div className="rail-heading">
@@ -1568,6 +1597,31 @@ export function Storyboard({
                       </div>
                     </dialog>
                   </div>
+                  <div className="inspector-links">
+                    <button type="button" onClick={focusEditor}>
+                      Shot
+                    </button>
+                    {!!board.cast?.length && (
+                      <button
+                        type="button"
+                        onClick={() => jumpTo(castSection.current)}
+                      >
+                        Cast
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => jumpTo(referenceSection.current)}
+                    >
+                      References
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jumpTo(continuitySection.current)}
+                    >
+                      Continuity
+                    </button>
+                  </div>
                   <fieldset className="shot-fields" disabled={shot.locked}>
                     <PromptEditor
                       ref={promptRef}
@@ -1650,22 +1704,24 @@ export function Storyboard({
                       {shot.locked ? "Unlock shot" : "Lock shot"}
                     </button>
                   </div>
-                  <ShotSetting
-                    shot={shot}
-                    settings={board.filmSettings}
-                    update={updateShot}
-                  />
-                  {!!board.cast?.length && (
-                    <ShotCast
-                      members={board.cast}
+                  <div ref={castSection}>
+                    <ShotSetting
                       shot={shot}
+                      settings={board.filmSettings}
                       update={updateShot}
-                      referenceName={referenceName}
-                      brief={board.brief}
-                      updateBrief={(brief) => edit({ ...board, brief })}
                     />
-                  )}
-                  {references}
+                    {!!board.cast?.length && (
+                      <ShotCast
+                        members={board.cast}
+                        shot={shot}
+                        update={updateShot}
+                        referenceName={referenceName}
+                        brief={board.brief}
+                        updateBrief={(brief) => edit({ ...board, brief })}
+                      />
+                    )}
+                  </div>
+                  <div ref={referenceSection}>{references}</div>
                   {resolved.profile === h3Profile.id &&
                     !resolved.references.length &&
                     !shot.cast?.length &&
@@ -1705,7 +1761,11 @@ export function Storyboard({
                         Reverse input order
                       </button>
                     )}
-                  <fieldset className="shot-fields" disabled={shot.locked}>
+                  <fieldset
+                    ref={continuitySection}
+                    className="shot-fields"
+                    disabled={shot.locked}
+                  >
                     {(shot.state ||
                       shot.blocking ||
                       shot.blockingIssue ||
@@ -1775,6 +1835,8 @@ export function Storyboard({
             <section className="production-pane project-settings">
               <FilmStudio
                 board={board}
+                imageEndpoint={assets.endpoint}
+                referenceName={referenceName}
                 createFormat={createFormat}
                 automaticImages={
                   assets.ready

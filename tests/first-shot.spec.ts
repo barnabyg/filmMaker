@@ -361,9 +361,14 @@ for (const viewport of [
         ).toEqual(viewport);
       }
       await expectWorkspace();
-      expect((await status.boundingBox())?.y).toBeGreaterThan(
-        viewport.height - 80,
-      );
+      if (viewport.width === 1920) {
+        for (const item of [status, save])
+          expect((await item.boundingBox())?.y).toBeLessThan(150);
+      } else {
+        expect((await status.boundingBox())?.y).toBeGreaterThan(
+          viewport.height - 80,
+        );
+      }
       await page.getByRole("button", { name: "Add first shot" }).press("Enter");
       await expect(
         page.getByLabel("Render prompt", { exact: true }),

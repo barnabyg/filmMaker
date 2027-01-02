@@ -29,6 +29,79 @@ const test = base.extend<{ editor: Page }>({
   },
 });
 
+test.describe("Wide studio", () => {
+  test.use({ viewport: { width: 1920, height: 960 } });
+  test("keeps planning, shot editing and rendering actions above the workspace", async ({
+    editor: page,
+  }) => {
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const topAction = async (name: string) => {
+      const control = button(name);
+      await expect(control).toBeInViewport({ ratio: 1 });
+      expect((await control.boundingBox())?.y).toBeLessThan(220);
+    };
+    await button("Create").click();
+    const scenario = page.getByRole("textbox", {
+      name: "Scenario",
+      exact: true,
+    });
+    await scenario.fill("A train arrives at the station.");
+    await button("Film images").click();
+    await page
+      .getByLabel("Import reference")
+      .setInputFiles([
+        "examples/cyclist/approach.jpg",
+        "examples/cyclist/rider.jpg",
+        "examples/cyclist/signal-box.jpg",
+      ]);
+    await expect(button("signal-box.jpg")).toBeVisible();
+    await button("Close images").click();
+    for (const height of [960, 1080]) {
+      await page.setViewportSize({ width: 1920, height });
+      for (const field of [
+        scenario,
+        page.getByLabel("Planning workflow"),
+        page.getByLabel("Film frame rate"),
+        button("Choose characters"),
+        button("Choose images"),
+        page.getByLabel(/Allow automatic image generation/),
+      ]) {
+        await expect(field).toBeInViewport({ ratio: 1 });
+      }
+      await topAction("Plan shots");
+      await topAction("Plan timed beats");
+      expect(
+        await page.evaluate(() => [
+          document.documentElement.scrollWidth,
+          document.documentElement.scrollHeight,
+        ]),
+      ).toEqual([1920, height]);
+    }
+    await page.getByText("Film format", { exact: true }).click();
+    await button("Storyboard").click();
+    const prompt = page.getByLabel("Render prompt", { exact: true });
+    for (const action of ["Train arrives", "Train departs"]) {
+      await button("Add shot").click();
+      await prompt.fill(action);
+    }
+    await button("Go to 1. Train arrives").click();
+    await expect(prompt).toHaveValue("Train arrives");
+    await button("References").click();
+    await expect(button("Manage images")).toBeFocused();
+    await button("Shot").click();
+    await expect(prompt).toBeFocused();
+    await topAction("Save storyboard");
+    await topAction("Save & continue to render");
+    await button("Save & continue to render").click();
+    await topAction("Render final now");
+    await topAction("Render draft for approval");
+    await expect(
+      page.getByRole("heading", { name: "Render order" }),
+    ).toBeInViewport();
+  });
+});
+
 for (const viewport of [
   { width: 1366, height: 768 },
   { width: 1920, height: 1080 },
