@@ -19,10 +19,21 @@ export function ShotTimeline({
   const strip = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (selected === undefined) return;
-    strip.current?.children[selected]?.scrollIntoView({
-      block: "nearest",
-      inline: "nearest",
-    });
+    const track = strip.current;
+    const card = track?.children[selected];
+    if (!track || !card) return;
+    const reveal = () => {
+      const bounds = track.getBoundingClientRect();
+      const item = card.getBoundingClientRect();
+      if (item.left < bounds.left)
+        track.scrollLeft += item.left - bounds.left - 4;
+      else if (item.right > bounds.right)
+        track.scrollLeft += item.right - bounds.right + 4;
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(track);
+    reveal();
+    return () => observer.disconnect();
   }, [selected]);
   return (
     <div className="shot-timeline">

@@ -70,6 +70,7 @@ import "./storyboard.css";
 import "./production.css";
 import "./readiness.css";
 import "./shot-editor.css";
+import "./shot-rail.css";
 import { PlanningImages } from "./PlanningImages.tsx";
 import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
 import { useStoryboardChecks } from "./useStoryboardChecks.ts";
@@ -449,20 +450,29 @@ export function Storyboard({
     section?.scrollIntoView({ block: "start" });
   }
   useLayoutEffect(() => {
-    if (!editing) return;
+    if (!editing || !shot?.id) return;
     const rail = railRef.current;
     const card = rail?.children[index];
-    if (!rail || !card) return;
-    const frame = rail.getBoundingClientRect();
-    const item = card.getBoundingClientRect();
-    if (item.left < frame.left + 4)
-      rail.scrollLeft += item.left - frame.left - 4;
-    else if (item.right > frame.right - 4)
-      rail.scrollLeft += item.right - frame.right + 4;
-    if (item.top < frame.top) rail.scrollTop += item.top - frame.top;
-    else if (item.bottom > frame.bottom)
-      rail.scrollTop += item.bottom - frame.bottom;
-  }, [index, editing]);
+    if (!rail || !(card instanceof HTMLElement)) return;
+    function reveal(list: HTMLElement, active: HTMLElement) {
+      // Leave keyboard and batch navigation alone while browsing other shots.
+      if (
+        list.contains(document.activeElement) &&
+        !active.contains(document.activeElement)
+      )
+        return;
+      const frame = list.getBoundingClientRect();
+      const item = active.getBoundingClientRect();
+      if (item.top < frame.top + 4) list.scrollTop += item.top - frame.top - 4;
+      else if (item.bottom > frame.bottom - 4)
+        list.scrollTop += item.bottom - frame.bottom + 4;
+    }
+    const observer = new ResizeObserver(() => reveal(rail, card));
+    observer.observe(rail);
+    observer.observe(card);
+    reveal(rail, card);
+    return () => observer.disconnect();
+  }, [index, editing, shot?.id]);
   const backRef = useRef<HTMLButtonElement>(null);
   function focusEditor() {
     const target = promptRef.current?.matches(":enabled")
@@ -1467,7 +1477,7 @@ export function Storyboard({
                     >
                       <span className="rail-copy">
                         <span className="rail-title">
-                          {i + 1}. {shotTitle(s)}
+                          {i + 1}. {shotTitle(s, true)}
                         </span>
                         <span className="rail-duration">
                           <span>
@@ -1495,13 +1505,25 @@ export function Storyboard({
                         >
                           <track kind="captions" />
                         </video>
+                      ) : thumbnailId ? (
+                        <img
+                          alt={referenceName(thumbnailId) || "Shot reference"}
+                          src={`${assets.endpoint}/${thumbnailId}`}
+                        />
                       ) : (
-                        thumbnailId && (
-                          <img
-                            alt={referenceName(thumbnailId) || "Shot reference"}
-                            src={`${assets.endpoint}/${thumbnailId}`}
-                          />
-                        )
+                        <svg
+                          role="img"
+                          aria-label="No thumbnail"
+                          viewBox="0 0 64 40"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                        >
+                          <title>No thumbnail</title>
+                          <rect x="20" y="11" width="24" height="18" rx="2" />
+                          <circle cx="27" cy="17" r="2" />
+                          <path d="M20 26l7-5 4 3 6-7 7 8" />
+                        </svg>
                       )}
                     </button>
                   </li>

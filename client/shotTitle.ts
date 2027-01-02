@@ -8,8 +8,11 @@ function excerpt(text: string, length: number) {
     : `${chars.slice(0, length).join("").trimEnd()}…`;
 }
 
-export function shotTitle(shot: Shot) {
-  const scene = excerpt(shot.scene ?? "", 32);
-  const description = excerpt(shot.action.trim() || shot.prompt, 64);
-  return [scene, description].filter(Boolean).join(" · ") || "Untitled shot";
+export function shotTitle(shot: Shot, full = false) {
+  const scene = shot.scene?.trim() ?? "";
+  const description = shot.action.trim() || shot.prompt.trim();
+  const parts = full
+    ? [scene, description]
+    : [excerpt(scene, 32), excerpt(description, 64)];
+  return parts.filter(Boolean).join(" · ") || "Untitled shot";
 }
