@@ -1,3 +1,4 @@
+import "./storyboard-preview.css";
 import { PaneControls } from "./PaneControls.tsx";
 import { updateOrder } from "../shared/blocking.ts";
 import { resolveRuntime } from "../shared/timing.ts";
@@ -241,6 +242,7 @@ export function Storyboard({
   const [failedReference, setFailedReference] = useState("");
   const [previewReference, setPreviewReference] = useState("");
   function showReference(id: string) {
+    player.current?.pause();
     setFailedReference("");
     setPreviewReference(id);
     setPreview("reference");
@@ -926,6 +928,7 @@ export function Storyboard({
   const picture = pictures[pictureIndex]?.imageId ?? "";
   const referenceName = referenceLabels(board, assets.images);
   const pictureName = referenceName(picture);
+  const showingPicture = !!picture && (!readyTake || preview === "reference");
   const fieldIssue =
     !checked && invalidExport === "fps"
       ? { field: `export-${invalidExport}`, message: exportSettingsMessage }
@@ -1424,20 +1427,23 @@ export function Storyboard({
                 shot ? `Preview of shot ${index + 1}` : "Start a storyboard"
               }
             >
-              {readyTake && (preview === "shot" || !picture) ? (
+              {readyTake && (
                 <>
-                  {unavailable.has(readyTake.id) && (
+                  {!showingPicture && unavailable.has(readyTake.id) && (
                     <div className="preview-message">
                       <strong>Media unavailable</strong>
-                      <p>
-                        Could not play this take. Select the shot again to
-                        retry.
-                      </p>
+                      <p>Could not play this take.</p>
+                      <button
+                        type="button"
+                        onClick={() => player.current?.load()}
+                      >
+                        Retry take
+                      </button>
                     </div>
                   )}
                   <video
                     ref={player}
-                    hidden={unavailable.has(readyTake.id)}
+                    hidden={showingPicture || unavailable.has(readyTake.id)}
                     onError={() => mediaState(readyTake.id, true)}
                     onLoadedMetadata={() => mediaState(readyTake.id, false)}
                     aria-label="Selected shot preview"
@@ -1449,10 +1455,19 @@ export function Storyboard({
                     <track kind="captions" />
                   </video>
                 </>
-              ) : picture ? (
+              )}
+              {showingPicture ? (
                 <figure key={picture}>
                   {failedReference === picture ? (
-                    <p role="status">Reference unavailable</p>
+                    <div className="reference-error">
+                      <p role="status">Reference unavailable</p>
+                      <button
+                        type="button"
+                        onClick={() => setFailedReference("")}
+                      >
+                        Retry reference
+                      </button>
+                    </div>
                   ) : (
                     <img
                       onError={() => setFailedReference(picture)}
@@ -1462,12 +1477,47 @@ export function Storyboard({
                   )}
                   <figcaption>{pictureName}</figcaption>
                 </figure>
-              ) : shot ? (
-                <div className="preview-message">
-                  <strong>
-                    {take ? `Take ${take.status}` : "No take yet"}
-                  </strong>
-                  {!take && <p>Your shot will appear here after rendering.</p>}
+              ) : shot && !readyTake ? (
+                <div className="planned-preview" key={shot.id}>
+                  <div className="planned-heading">
+                    <strong>Planned action</strong>
+                    <span>{take ? `Take ${take.status}` : "No take yet"}</span>
+                  </div>
+                  <div className="planned-description">
+                    <p>
+                      {shot.action.trim() ||
+                        (resolved.profile === h3Profile.id
+                          ? shot.manualPrompt?.text
+                          : undefined
+                        )?.trim() ||
+                        shot.prompt.trim() ||
+                        "Describe the action in the render prompt."}
+                    </p>
+                  </div>
+                  {(issue || checked?.target.shotId === shot.id) && (
+                    <div className="planned-warning">
+                      {issue?.field === "prompt"
+                        ? "Missing render prompt"
+                        : (issue?.message ?? checked?.message)}
+                    </div>
+                  )}
+                  <footer>
+                    {[-1, 1].map((offset) => {
+                      const adjacent = board.shots[index + offset];
+                      return (
+                        <div key={offset}>
+                          <strong>{offset < 0 ? "Previous" : "Next"}</strong>
+                          <span>
+                            {adjacent
+                              ? `${index + offset + 1}. ${shotTitle(adjacent)}`
+                              : offset < 0
+                                ? "Start of film"
+                                : "End of film"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </footer>
                 </div>
               ) : null}
               {!shot && (

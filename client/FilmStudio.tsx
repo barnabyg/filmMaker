@@ -44,7 +44,7 @@ import { FilmJob, describeJob } from "./FilmJob.tsx";
 import { Rendering } from "./Rendering.tsx";
 import { CutEditor, type ReorderCut } from "./CutEditor.tsx";
 import { api } from "./api.ts";
-import { AudioReview } from "./AudioReview.tsx";
+import { AudioReview, CutWaveform } from "./AudioReview.tsx";
 import { useCutChecks } from "./useCutChecks.ts";
 import { matchesPictureTimeline } from "../shared/visual-review.ts";
 import { ReviewTabs, type ReviewTab } from "./ReviewTabs.tsx";
@@ -962,7 +962,9 @@ export function FilmStudio({
                 <track kind="captions" />
               </video>
             )}
-          />
+          >
+            <CutWaveform cut={current} active={tab === "Audio"} />
+          </ShotTimeline>
         )}
       </div>
       {bar &&

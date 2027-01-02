@@ -46,6 +46,7 @@ import {
 } from "./takes.ts";
 import { editFilm } from "./cut-editor.ts";
 import { promoteDraft } from "./promotion.ts";
+import { waveform } from "./audio-evaluation.ts";
 import { filmPath, previewPath } from "./assemble.ts";
 import {
   films,
@@ -720,7 +721,7 @@ async function projectRoute(
       return;
     }
   }
-  const exportMedia = /^\/api\/films\/(\d+)\/(media|preview)$/.exec(
+  const exportMedia = /^\/api\/films\/(\d+)\/(media|preview|waveform)$/.exec(
     url.pathname,
   );
   if (exportMedia && req.method === "GET") {
@@ -734,6 +735,8 @@ async function projectRoute(
       json(res, { error: "Film is not ready" }, 404);
       return;
     }
+    if (exportMedia[2] === "waveform")
+      return json(res, await waveform(cut, filmPath(cut)));
     await serveMedia(req, res, filmPath(cut));
     return;
   }
