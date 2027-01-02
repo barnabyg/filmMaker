@@ -4,12 +4,81 @@ header .settings-link {
   letter-spacing: normal;
 }
 .configuration {
-  max-width: 52rem;
+  max-width: 135rem;
   margin: auto;
   overflow-wrap: anywhere;
 }
+.configuration h1 {
+  margin: 0 0 1rem;
+}
+.configuration-services {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 1.5rem;
+}
+.configuration-services section {
+  min-width: 0;
+}
+.configuration .renderer-connection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.renderer-connection button {
+  flex-shrink: 0;
+}
+.configuration [role="status"] {
+  font-weight: 600;
+}
+.configuration :focus-visible {
+  outline: 2px solid #ffda99;
+  outline-offset: 2px;
+}
+.configuration h3 {
+  margin: 1rem 0 0;
+}
+.configuration p {
+  margin: 0.5rem 0;
+}
+@media (min-width: 80.01rem) and (min-height: 50rem) {
+  #root:has(.configuration) {
+    display: grid;
+    height: 100dvh;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  main:has(> .configuration) {
+    margin-block: 1rem;
+  }
+  .configuration {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    height: 100%;
+  }
+  .configuration-services section {
+    overflow: auto;
+    padding: 4px;
+    scroll-padding: 6px;
+  }
+  .configuration-services section:last-child {
+    display: flex;
+    flex-direction: column;
+  }
+  .configuration-services ul {
+    overflow: auto;
+    min-height: 5rem;
+    margin: 0.25rem 4px 4px;
+  }
+}
+@media (max-width: 80rem) {
+  .configuration-services {
+    grid-template-columns: 1fr;
+  }
+}
 .configuration form {
   max-width: none;
+  gap: 0.75rem;
   padding: 1.25rem;
   background: #202729;
   border: 1px solid #3b4447;

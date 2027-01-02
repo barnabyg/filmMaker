@@ -167,6 +167,21 @@ async function queued(onResponse: () => void): Promise<QueueEntry[]> {
   };
   return [...queue.queue_running, ...queue.queue_pending];
 }
+export async function generatorConnected() {
+  try {
+    const response = await request(
+      "/system_stats",
+      () => {},
+      { redirect: "error" },
+      5000,
+    );
+    return Array.isArray((await response.json()).devices);
+  } catch {
+    // A backend error may include credentials or private installation details.
+    return false;
+  }
+}
+
 let referenceReleasePending = false;
 /** Total device usage, including other applications. Optional and sampled. */
 export async function usedVram() {

@@ -17,6 +17,7 @@ import {
 } from "./studio-library.ts";
 import { nativePresets, nativeSize } from "../shared/native.ts";
 import { awaitingDecision } from "../shared/film.ts";
+import { generatorConnected } from "./generator.ts";
 import { connectOnSave } from "./connect-comfyui.ts";
 import { configuration, saveConfiguration } from "./configuration.ts";
 import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
@@ -233,11 +234,16 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   }
   if (
     url.pathname === "/api/configuration" ||
+    url.pathname === "/api/configuration/connection" ||
     url.pathname === "/api/configuration/kobold" ||
     url.pathname === "/api/configuration/planner"
   ) {
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? ""))
       return json(res, { error: "Local access required" }, 403);
+    if (url.pathname.endsWith("/connection")) {
+      if (req.method !== "GET") return json(res, { error: "Use GET" }, 405);
+      return json(res, { connected: await generatorConnected() });
+    }
     if (url.pathname.endsWith("/kobold")) {
       if (req.method === "GET") return json(res, await koboldConfiguration());
       if (req.method === "POST")
