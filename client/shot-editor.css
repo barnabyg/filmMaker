@@ -194,3 +194,65 @@
   grid-column: 2;
   font-size: 0.8rem;
 }
+.production-pane.production-inspector:has(.shot-inspector) {
+  padding: 10px 12px;
+  scroll-padding: 0;
+}
+.shot-inspector {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  height: 100%;
+  overflow-wrap: anywhere;
+}
+.shot-inspector .shot-heading {
+  margin-bottom: 6px;
+}
+.shot-inspector .active-shot-title {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.shot-inspector .shot-duration label {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+}
+.shot-inspector .shot-duration input {
+  width: 5rem;
+}
+.shot-inspector .inspector-links {
+  position: static;
+  gap: 2px;
+  margin: 0;
+  flex-wrap: wrap;
+}
+.project-studio .shot-inspector .inspector-links button {
+  flex: auto;
+  padding: 5px 4px;
+  font-size: 0.875rem;
+}
+.shot-scroll {
+  overflow: auto;
+  padding: 8px 5px;
+  scroll-padding: 5px;
+  scrollbar-width: thin;
+}
+.shot-scroll > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.shot-scroll .board-actions {
+  gap: 6px;
+}
+.shot-inspector .shot-scroll .board-actions button {
+  font-size: 0.875rem;
+  padding: 6px;
+}
+
+.shot-scroll > div > div:empty {
+  display: none;
+}

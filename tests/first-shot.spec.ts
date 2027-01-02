@@ -203,6 +203,20 @@ test("card editing has a keyboard round trip", async ({ project: page }) => {
   await page.keyboard.press("Enter");
   await expect(prompt).toBeFocused();
   await expect(prompt).toBeInViewport({ ratio: 1 });
+  const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
+  for (const name of ["Advanced", "Continuity", "References", "Shot"]) {
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
+  }
+  await page.keyboard.press("Shift+Tab");
+  await expect(duration).toBeFocused();
+  await duration.fill("2");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Shot", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(prompt).toBeFocused();
   await prompt.fill("Station clock strikes");
   await page.keyboard.press("Tab");
   await expect(
@@ -212,10 +226,7 @@ test("card editing has a keyboard round trip", async ({ project: page }) => {
   await expect(
     page.getByRole("button", { name: "Use manual prompt" }),
   ).toBeFocused();
-  await page.keyboard.press("Tab");
-  const duration = page.getByLabel("Cut duration (seconds)", { exact: true });
-  await expect(duration).toBeFocused();
-  await duration.fill("2");
+
   const back = page.getByRole("button", { name: "Back to shot 1" });
   const actions = [
     back,

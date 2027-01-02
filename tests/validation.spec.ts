@@ -309,6 +309,9 @@ test("a failed LoRA check opens its inherited setting inside advanced inputs", a
   await expect(loraError).toBeVisible();
   await loraError.press("Enter");
   await expect(page.getByLabel("Installed LoRA file")).toBeFocused();
+  await expect(page.getByLabel("Installed LoRA file")).toBeInViewport({
+    ratio: 0.999,
+  });
   await expect(
     page.getByLabel("Installed LoRA file"),
   ).toHaveAccessibleDescription(/missing.safetensors/);

@@ -438,6 +438,38 @@ export function Storyboard({
   const castSection = useRef<HTMLDivElement>(null);
   const referenceSection = useRef<HTMLDivElement>(null);
   const continuitySection = useRef<HTMLFieldSetElement>(null);
+  const advancedSection = useRef<HTMLDetailsElement>(null);
+  const intentRef = useRef<HTMLTextAreaElement>(null);
+  function openAdvanced(intent = false) {
+    const section = advancedSection.current;
+    if (!section) return;
+    section.open = true;
+    if (shot?.locked) section.querySelector("summary")?.focus();
+    else if (intent) intentRef.current?.focus();
+    else jumpTo(section.querySelector(".shot-fields"));
+  }
+  const shotScroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const pane = shotScroll.current;
+    if (!pane || !editing || !shot?.id) return;
+    const revealFocused = () => {
+      const control = document.activeElement;
+      if (
+        control instanceof HTMLElement &&
+        pane.contains(control) &&
+        !control.closest("dialog")
+      )
+        control.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    pane.addEventListener("focusin", revealFocused);
+    const observer = new ResizeObserver(revealFocused);
+    observer.observe(pane);
+    if (pane.firstElementChild) observer.observe(pane.firstElementChild);
+    return () => {
+      observer.disconnect();
+      pane.removeEventListener("focusin", revealFocused);
+    };
+  }, [editing, shot?.id]);
   function jumpTo(section: HTMLElement | null) {
     const first = section?.querySelector<HTMLElement>(
       "button:enabled, input:enabled, select:enabled, textarea:enabled, summary",
@@ -906,6 +938,18 @@ export function Storyboard({
         : issue;
   const separateInspector =
     !shot || (shot.locked && scope.startsWith("scene:"));
+  const sharedInspector = separateInspector && (
+    <InputInspector
+      sharedOnly
+      scope={scope}
+      setScope={setScope}
+      board={board}
+      edit={edit}
+      shot={blankShot()}
+      update={updateShot}
+      images={filmImages.images}
+    />
+  );
   const briefDisabled = !!busy || !saved || !!draft;
   const disabled = briefDisabled || !assets.ready;
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
@@ -1584,25 +1628,18 @@ export function Storyboard({
                 <>
                   <h2>Shot inspector</h2>
                   {references}
+                  {sharedInspector}
                 </>
               )}
-              {separateInspector && (
-                <InputInspector
-                  sharedOnly
-                  scope={scope}
-                  setScope={setScope}
-                  board={board}
-                  edit={edit}
-                  shot={blankShot()}
-                  update={updateShot}
-                  images={filmImages.images}
-                />
-              )}
+
               {shot && (
-                <div>
+                <div className="shot-inspector">
                   <div className="shot-heading">
-                    <h2 className="active-shot-title">
-                      Shot {index + 1} · {shotTitle(shot)}
+                    <h2
+                      className="active-shot-title"
+                      title={shotTitle(shot, true)}
+                    >
+                      Shot {index + 1} · {shotTitle(shot, true)}
                     </h2>
                     <button
                       type="button"
@@ -1640,46 +1677,7 @@ export function Storyboard({
                       </div>
                     </dialog>
                   </div>
-                  <div className="inspector-links">
-                    <button type="button" onClick={focusEditor}>
-                      Shot
-                    </button>
-                    {!!board.cast?.length && (
-                      <button
-                        type="button"
-                        onClick={() => jumpTo(castSection.current)}
-                      >
-                        Shot cast
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => jumpTo(referenceSection.current)}
-                    >
-                      References
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => jumpTo(continuitySection.current)}
-                    >
-                      Continuity
-                    </button>
-                  </div>
-                  <fieldset className="shot-fields" disabled={shot.locked}>
-                    <PromptEditor
-                      ref={promptRef}
-                      number={index + 1}
-                      shot={shot}
-                      inputs={resolved}
-                      update={(changes) =>
-                        updateShot({
-                          ...changes,
-                          ...(shot.state && {
-                            state: { ...shot.state, preserve: true },
-                          }),
-                        })
-                      }
-                    />
+                  <fieldset disabled={shot.locked}>
                     <div className="shot-duration">
                       <CheckField
                         field="duration"
@@ -1730,146 +1728,213 @@ export function Storyboard({
                       )}
                     </div>
                   </fieldset>
-                  <div className="board-actions">
-                    <button
-                      type="button"
-                      ref={backRef}
-                      onClick={() => activeCardRef.current?.focus()}
-                    >
-                      Back to shot {index + 1}
+                  <nav aria-label="Shot sections" className="inspector-links">
+                    <button type="button" onClick={focusEditor}>
+                      Shot
                     </button>
-                    {moveControls(index)}
-                    <button
-                      type="button"
-                      id="board-unlock"
-                      onClick={() => updateShot(lockShot(shot, !shot.locked))}
-                    >
-                      {shot.locked ? "Unlock shot" : "Lock shot"}
-                    </button>
-                  </div>
-                  <div ref={castSection}>
-                    <ShotSetting
-                      shot={shot}
-                      settings={board.filmSettings}
-                      update={updateShot}
-                    />
                     {!!board.cast?.length && (
-                      <ShotCast
-                        members={board.cast}
-                        shot={shot}
-                        update={updateShot}
-                        referenceName={referenceName}
-                        brief={board.brief}
-                        updateBrief={(brief) => edit({ ...board, brief })}
-                      />
-                    )}
-                  </div>
-                  <div ref={referenceSection}>{references}</div>
-                  {resolved.profile === h3Profile.id &&
-                    !resolved.references.length &&
-                    !shot.cast?.length &&
-                    !shot.locked &&
-                    !shot.continuation && (
                       <button
                         type="button"
-                        onClick={() => updateShot({ profile: textProfile.id })}
+                        onClick={() => jumpTo(castSection.current)}
                       >
-                        Use Wan text without images for this shot
+                        Shot cast
                       </button>
                     )}
-                  {resolved?.derivedPortrait &&
-                    resolved.references.length >= 2 && (
-                      <button
-                        type="button"
-                        disabled={shot.locked}
-                        onClick={() =>
-                          updateShot({
-                            cast: shot.cast?.slice().reverse(),
-                            portraitFirst: !shot.portraitFirst,
-                            settingIndex: resolved.references.some(
-                              (r) => r.role === "Setting",
-                            )
-                              ? resolved.references
-                                  .slice()
-                                  .reverse()
-                                  .findIndex((r) => r.role === "Setting")
-                              : undefined,
-                            prompt: swapPictureLabels(
-                              shot.prompt,
-                              resolved.references.length,
-                            ),
-                          })
-                        }
-                      >
-                        Reverse input order
-                      </button>
-                    )}
-                  <fieldset
-                    ref={continuitySection}
-                    className="shot-fields"
-                    disabled={shot.locked}
-                  >
-                    {(shot.state ||
-                      shot.blocking ||
-                      shot.blockingIssue ||
-                      shot.newScene) && (
-                      <ContinuityEditor
-                        key={shot.id}
-                        changeOrder={(changes) =>
-                          edit({
-                            ...board,
-                            shots: updateOrder(board.shots, index, changes),
-                          })
-                        }
-                        cast={board.cast}
-                        shots={board.shots}
-                        index={index}
-                        update={updateShot}
-                      />
-                    )}
-                    <details className="advanced-inputs">
-                      <summary>Advanced shot inputs</summary>
-                      <div className="shot-fields">
-                        {!separateInspector && (
-                          <InputInspector
-                            scope={scope}
-                            setScope={setScope}
-                            board={board}
-                            edit={edit}
-                            shot={shot}
-                            update={updateShot}
-                            images={filmImages.images}
-                          />
-                        )}
-                        {resolved?.profile === openingProfile.id && (
-                          <OpeningTransition
-                            key={shot.id}
-                            projectId={projectId}
-                            shot={shot}
-                            earlier={board.shots.slice(0, index)}
-                            update={updateShot}
-                            onError={setError}
-                          />
-                        )}
-                        {Object.entries(shotFields)
-                          .filter(([key]) => key !== "prompt")
-                          .map(([key, label]) => (
-                            <label key={key}>
-                              {label}
-                              <textarea
-                                aria-label={label}
-                                rows={2}
-                                maxLength={12000}
-                                value={shot[key as keyof typeof shotFields]}
-                                onChange={(e) =>
-                                  updateShot({ [key]: e.target.value })
-                                }
-                              />
-                            </label>
-                          ))}
+                    <button
+                      type="button"
+                      onClick={() => jumpTo(referenceSection.current)}
+                    >
+                      References
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (document.getElementById("board-continuity"))
+                          jumpTo(continuitySection.current);
+                        else openAdvanced(true);
+                      }}
+                    >
+                      Continuity
+                    </button>
+                    <button type="button" onClick={() => openAdvanced()}>
+                      Advanced
+                    </button>
+                  </nav>
+                  <div className="shot-scroll" ref={shotScroll}>
+                    <div>
+                      {sharedInspector}
+                      <fieldset className="shot-fields" disabled={shot.locked}>
+                        <PromptEditor
+                          ref={promptRef}
+                          number={index + 1}
+                          shot={shot}
+                          inputs={resolved}
+                          update={(changes) =>
+                            updateShot({
+                              ...changes,
+                              ...(shot.state && {
+                                state: { ...shot.state, preserve: true },
+                              }),
+                            })
+                          }
+                        />
+                      </fieldset>
+                      <div className="board-actions">
+                        <button
+                          type="button"
+                          ref={backRef}
+                          onClick={() => activeCardRef.current?.focus()}
+                        >
+                          Back to shot {index + 1}
+                        </button>
+                        {moveControls(index)}
+                        <button
+                          type="button"
+                          id="board-unlock"
+                          onClick={() =>
+                            updateShot(lockShot(shot, !shot.locked))
+                          }
+                        >
+                          {shot.locked ? "Unlock shot" : "Lock shot"}
+                        </button>
                       </div>
-                    </details>
-                  </fieldset>
+                      <div>
+                        <ShotSetting
+                          shot={shot}
+                          settings={board.filmSettings}
+                          update={updateShot}
+                        />
+                      </div>
+                      <div ref={castSection}>
+                        {!!board.cast?.length && (
+                          <ShotCast
+                            members={board.cast}
+                            shot={shot}
+                            update={updateShot}
+                            referenceName={referenceName}
+                            brief={board.brief}
+                            updateBrief={(brief) => edit({ ...board, brief })}
+                          />
+                        )}
+                      </div>
+                      <div ref={referenceSection}>{references}</div>
+                      {resolved.profile === h3Profile.id &&
+                        !resolved.references.length &&
+                        !shot.cast?.length &&
+                        !shot.locked &&
+                        !shot.continuation && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateShot({ profile: textProfile.id })
+                            }
+                          >
+                            Use Wan text without images for this shot
+                          </button>
+                        )}
+                      {resolved?.derivedPortrait &&
+                        resolved.references.length >= 2 && (
+                          <button
+                            type="button"
+                            disabled={shot.locked}
+                            onClick={() =>
+                              updateShot({
+                                cast: shot.cast?.slice().reverse(),
+                                portraitFirst: !shot.portraitFirst,
+                                settingIndex: resolved.references.some(
+                                  (r) => r.role === "Setting",
+                                )
+                                  ? resolved.references
+                                      .slice()
+                                      .reverse()
+                                      .findIndex((r) => r.role === "Setting")
+                                  : undefined,
+                                prompt: swapPictureLabels(
+                                  shot.prompt,
+                                  resolved.references.length,
+                                ),
+                              })
+                            }
+                          >
+                            Reverse input order
+                          </button>
+                        )}
+                      <fieldset
+                        ref={continuitySection}
+                        className="shot-fields"
+                        disabled={shot.locked}
+                      >
+                        {(shot.state ||
+                          shot.blocking ||
+                          shot.blockingIssue ||
+                          shot.newScene) && (
+                          <ContinuityEditor
+                            key={shot.id}
+                            changeOrder={(changes) =>
+                              edit({
+                                ...board,
+                                shots: updateOrder(board.shots, index, changes),
+                              })
+                            }
+                            cast={board.cast}
+                            shots={board.shots}
+                            index={index}
+                            update={updateShot}
+                          />
+                        )}
+                        <details
+                          ref={advancedSection}
+                          className="advanced-inputs"
+                        >
+                          <summary>Advanced shot inputs</summary>
+                          <div className="shot-fields">
+                            {!separateInspector && (
+                              <InputInspector
+                                scope={scope}
+                                setScope={setScope}
+                                board={board}
+                                edit={edit}
+                                shot={shot}
+                                update={updateShot}
+                                images={filmImages.images}
+                              />
+                            )}
+                            {resolved?.profile === openingProfile.id && (
+                              <OpeningTransition
+                                key={shot.id}
+                                projectId={projectId}
+                                shot={shot}
+                                earlier={board.shots.slice(0, index)}
+                                update={updateShot}
+                                onError={setError}
+                              />
+                            )}
+                            {Object.entries(shotFields)
+                              .filter(([key]) => key !== "prompt")
+                              .map(([key, label]) => (
+                                <label key={key}>
+                                  {label}
+                                  <textarea
+                                    ref={
+                                      key === "continuity"
+                                        ? intentRef
+                                        : undefined
+                                    }
+                                    aria-label={label}
+                                    rows={2}
+                                    maxLength={12000}
+                                    value={shot[key as keyof typeof shotFields]}
+                                    onChange={(e) =>
+                                      updateShot({ [key]: e.target.value })
+                                    }
+                                  />
+                                </label>
+                              ))}
+                          </div>
+                        </details>
+                      </fieldset>
+                    </div>
+                  </div>
                 </div>
               )}
             </aside>
