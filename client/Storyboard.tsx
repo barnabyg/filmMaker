@@ -2076,6 +2076,7 @@ export function Storyboard({
             fps={output.fps}
             selected={index}
             player={player}
+            previewTakeId={readyTake?.id}
             sourceTime={take && sourceTimes?.get(take.id)}
             select={(i, seconds) => {
               flushSync(() => {

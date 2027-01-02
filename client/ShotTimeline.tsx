@@ -19,6 +19,7 @@ export function ShotTimeline({
   thumbnail,
   children,
   player,
+  previewTakeId,
   sourceTime = 0,
   marked,
 }: {
@@ -26,6 +27,7 @@ export function ShotTimeline({
   spans: ReturnType<typeof cutTimeline>;
   fps: number;
   player: RefObject<HTMLVideoElement | null>;
+  previewTakeId?: string;
   sourceTime?: number;
   marked?: string[];
   selected?: number;
@@ -58,6 +60,7 @@ export function ShotTimeline({
         );
   const origin = selected === undefined ? "" : id;
   useLayoutEffect(() => {
+    if (origin && !previewTakeId) return;
     const video = player.current;
     if (!video) return;
     function update() {
@@ -76,7 +79,7 @@ export function ShotTimeline({
       video.removeEventListener("timeupdate", update);
       video.removeEventListener("seeked", update);
     };
-  }, [player, origin, fps, sourceTime, total]);
+  }, [player, previewTakeId, origin, fps, sourceTime, total]);
   const fraction = frame / total;
   const anchor = useRef<number | null>(null);
   function changeZoom(scale: number) {

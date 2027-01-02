@@ -50,13 +50,13 @@ test("planned timeline keeps the active frame in view without taking focus from 
 test("cut playhead seeks to trimmed shot boundaries, retaining selected takes", async ({
   page,
 }, info) => {
-  test.setTimeout(240000);
+  test.setTimeout(300000);
   const generator = await startGenerator(
     info.outputPath("backend"),
     false,
     true,
   );
-  generator.release();
+  generator.faults.holdHistory = 1;
   const studio = await startStudio(info.outputPath("library"), generator.url);
   try {
     const button = (name: string) =>
@@ -72,7 +72,19 @@ test("cut playhead seeks to trimmed shot boundaries, retaining selected takes", 
       await page.getByLabel("Render prompt", { exact: true }).fill(text);
     }
     await button("Save storyboard").click();
+    await button("Go to 1. Silent red light").press("Enter");
     await generateFilm(page);
+    await button("Storyboard").click();
+    const planned = page.getByRole("region", { name: "Planned timeline" });
+    const cursor = planned.getByRole("slider", { name: "Playhead" });
+    await expect(cursor).toHaveValue("0");
+    generator.release();
+    const preview = page.getByLabel("Selected shot preview");
+    await expect(preview).toBeVisible({ timeout: 60000 });
+    await preview.evaluate((video: HTMLVideoElement) => {
+      video.currentTime = 0.5;
+    });
+    await expect(cursor).toHaveValue("8");
     await button("Review & export").click();
     const player = page.getByLabel("Film player");
     await expect(player).toBeVisible({ timeout: 60000 });
@@ -105,6 +117,7 @@ test("cut playhead seeks to trimmed shot boundaries, retaining selected takes", 
       "true",
     );
   } finally {
+    generator.release();
     await studio.stop();
     await generator.stop();
   }
