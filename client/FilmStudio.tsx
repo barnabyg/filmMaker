@@ -672,6 +672,8 @@ export function FilmStudio({
         createFormat &&
         createPortal(settings, createFormat)}
       <Rendering
+        imageEndpoint={imageEndpoint}
+        referenceName={referenceName}
         renderFinal={
           latest &&
           latest.id === current?.id &&

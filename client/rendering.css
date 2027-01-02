@@ -88,16 +88,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.render-queue > .render-line:where(:first-child) strong {
-  color: #98e3cb;
-  font-size: 1.45rem;
-  line-height: 1.2;
-}
+
 .render-queue li button[data-state="rendering"] {
   background: #203747;
   outline: 1px solid #47779a;
 }
-.render-activity .render-line {
+.render-watch .render-line > span {
   color: #9dd4ff;
 }
 .render-activity {
@@ -125,9 +121,51 @@
   text-align: center;
   overflow-wrap: anywhere;
 }
-.render-screen > div {
-  padding: 12px;
+.render-screen:has(.render-submission) {
+  grid-template-rows: minmax(0, 1fr);
 }
+.render-submission {
+  display: grid;
+  height: 100%;
+  width: 100%;
+  grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px 24px;
+  padding: 24px;
+  text-align: left;
+}
+.render-submission h3 {
+  margin: 0;
+  color: #98e3cb;
+  font-size: 1rem;
+}
+.render-submission > p,
+.render-references {
+  align-self: stretch;
+  overflow: auto;
+  white-space: pre-wrap;
+  line-height: 1.55;
+  color: #e1edee;
+  user-select: text;
+  padding-right: 8px;
+}
+.render-references figure {
+  margin: 0 0 12px;
+}
+.render-references img {
+  display: block;
+  width: 100%;
+  height: clamp(96px, 14vh, 200px);
+  object-fit: contain;
+  background: #192127;
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+.render-references figcaption {
+  font-size: 0.9rem;
+}
+
 .render-screen p {
   margin: 0 0 12px;
 }
@@ -137,7 +175,7 @@
   object-fit: contain;
 }
 .render-queue {
-  grid-template-rows: auto auto auto minmax(10rem, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 10px;
 }
 .render-queue ol {
@@ -197,18 +235,6 @@
   height: 7px;
   border-radius: 50%;
   background: currentColor;
-}
-.segments {
-  display: flex;
-  gap: 3px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: #354046;
-}
-.segments i {
-  flex: 1;
-  height: 8px;
-  background: var(--signal, #536167);
 }
 .render-monitor [data-state="rendering"] {
   --signal: #83caff;

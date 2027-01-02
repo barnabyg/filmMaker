@@ -1,3 +1,4 @@
+import { effectiveInputs, takePrompt } from "../shared/production.ts";
 import { shotTitle } from "./shotTitle.ts";
 import { DeliveryResult } from "./DeliveryResult.tsx";
 import { type Ref, useImperativeHandle, useRef } from "react";
@@ -213,7 +214,10 @@ export function FilmJob({
         {progress.length > 0 && (
           <>
             <p>
-              {completed} of {progress.length} shots completed
+              {completed} of {progress.length} shots completed ·{" "}
+              <strong>
+                {Math.floor((100 * completed) / progress.length)}%
+              </strong>
             </p>
             <progress
               aria-label="Shots completed"
@@ -439,7 +443,12 @@ export function FilmJob({
               {take.error && ` · ${take.error}`}
               <details>
                 <summary>Prompt for shot {index + 1}</summary>
-                <p>{cut.board.shots[index].prompt}</p>
+                <p>
+                  {takePrompt(
+                    cut.board.shots[index],
+                    effectiveInputs(cut.board, cut.board.shots[index]),
+                  )}
+                </p>
               </details>
             </li>
           ))}

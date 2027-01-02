@@ -64,7 +64,13 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
       const bounds = [];
       for (const { width, height } of desktopViewports) {
         await page.setViewportSize({ width, height });
-        await page.evaluate(() => window.scrollTo(0, 0));
+        // The queue resizer restores its display-specific width after resize.
+        await expect
+          .poll(async () => {
+            const frame = await preview.boundingBox();
+            return frame ? frame.width / width : 0;
+          })
+          .toBeCloseTo(0.58, 1);
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth),
         ).toBe(width);
@@ -104,7 +110,9 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     await expect(submitted).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(button("Job details")).toBeFocused();
-    await expect(monitor.getByText("33%")).toBeVisible({ timeout: 30000 });
+    await expect(
+      page.getByRole("region", { name: "Film job" }).getByText("33%"),
+    ).toBeVisible({ timeout: 30000 });
     await expect(monitor.getByText(/Estimated remaining/)).toBeVisible();
     await expect(monitor.getByText("Queued")).toBeVisible();
     const video = monitor.getByLabel("Rendered shot 1");
@@ -120,7 +128,7 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     await expect(monitor.getByText(/No generator response/)).toBeVisible();
     await page.clock.setFixedTime(Date.now());
     await monitor
-      .getByRole("button", { name: /1\. subject_definitions:/ })
+      .getByRole("button", { name: /^1\. subject_definitions:/ })
       .click();
     await video.evaluate((element: HTMLVideoElement) => element.play());
     await expect
@@ -131,7 +139,7 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     await button("Storyboard").click();
     await expect(
       page
-        .getByRole("button", { name: /1\. subject_definitions:/ })
+        .getByRole("button", { name: /^1\. subject_definitions:/ })
         .locator("video"),
     ).toBeVisible();
     await page
@@ -163,10 +171,14 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     await expect(monitor.getByText(/Estimated remaining/)).toBeHidden();
     generator.release();
     await expect(button("Resume film")).toBeVisible({ timeout: 30000 });
-    await expect(monitor.getByText("66%")).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Film job" }).getByText("66%"),
+    ).toBeVisible();
     await expect(video).toBeVisible();
     await button("Resume film").click();
-    await expect(monitor.getByText("100%")).toBeVisible({ timeout: 30000 });
+    await expect(
+      page.getByRole("region", { name: "Film job" }).getByText("100%"),
+    ).toBeVisible({ timeout: 30000 });
     await expect(button("Review cut")).toBeVisible({ timeout: 30000 });
     await expect(video).toBeVisible();
     await button("Show full cut").click();

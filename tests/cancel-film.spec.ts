@@ -83,6 +83,12 @@ test("cancelling a replacement survives restart, finishes only the active shot a
     await expect(button(page, "Render final now")).toBeEnabled();
     await button(page, "Review & export").click();
     await expect(player).toHaveAttribute("src", original);
+    await player.evaluate((video: HTMLVideoElement) => video.play());
+    await expect
+      .poll(() =>
+        player.evaluate((video: HTMLVideoElement) => video.currentTime),
+      )
+      .toBeGreaterThan(0);
     expect(generator.submissions).toHaveLength(2);
   } finally {
     generator.release();

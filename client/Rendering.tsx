@@ -1,3 +1,5 @@
+import { effectiveInputs, takePrompt } from "../shared/production.ts";
+import { openingProfile } from "../shared/opening.ts";
 import { PaneControls } from "./PaneControls.tsx";
 import { shotTitle } from "./shotTitle.ts";
 import { cutPreview } from "./cutPreview.ts";
@@ -46,13 +48,17 @@ function estimate(progress: ShotProgress[], start: number, now: number) {
 
 export function Rendering({
   film: { latest: cut, progress },
-  job: { active, completed, phase },
+  job: { active, phase },
   navigate,
+  imageEndpoint,
+  referenceName,
   renderFinal,
   visible,
   monitoring,
   viewPrompt,
 }: {
+  imageEndpoint: string;
+  referenceName: (id: string) => string | undefined;
   film: FilmState;
   job: JobSummary;
   renderFinal: ReactNode;
@@ -87,6 +93,9 @@ export function Rendering({
         ? i
         : latest;
     }, -1);
+  const shot = cut.board.shots[active];
+  const inputs =
+    current && preview < 0 ? effectiveInputs(cut.board, shot) : undefined;
   const wholeFilm = cut.status === "ready" && selected === undefined;
   const remaining =
     phase === "rendering" && cut.startedAt
@@ -97,17 +106,14 @@ export function Rendering({
     now - (current.lastBackendUpdate ?? current.renderStartedAt ?? now);
   const quiet =
     current && now - (current.advancedAt ?? current.renderStartedAt ?? now);
-  const renderingTitle = current
-    ? `Rendering shot ${active + 1} · ${shotTitle(cut.board.shots[active])}`
-    : "Preparing shots";
   const heading = {
     idle: "",
     preparing: cut.firstCut?.stage,
     cancelling: "Cancelling film",
-    pausing: renderingTitle,
+    pausing: "Preparing shots",
     paused: "Paused",
     cancelled: "Film cancelled",
-    rendering: renderingTitle,
+    rendering: "Preparing shots",
     assembling: "Assembling film",
     ready: pendingPromotion(cut)
       ? "Checking final workflow"
@@ -134,9 +140,14 @@ export function Rendering({
       <div className="production-pane render-watch">
         <div className="render-line">
           <h2>
-            {cut.pass === "draft" && "Draft · "}
-            {heading}
+            {current ? (current.operation ?? "Waiting for generator") : heading}
           </h2>
+          {current?.step && (
+            <span>
+              Step {current.step.value} of {current.step.max} ·{" "}
+              {Math.round((100 * current.step.value) / current.step.max)}%
+            </span>
+          )}
           {!monitoring && (
             <button
               type="button"
@@ -159,15 +170,6 @@ export function Rendering({
         </div>
         {current && (
           <div className="render-activity">
-            <div className="render-line">
-              <strong>{current.operation ?? "Waiting for generator"}</strong>
-              {current.step && (
-                <span>
-                  Step {current.step.value} of {current.step.max} ·{" "}
-                  {Math.round((100 * current.step.value) / current.step.max)}%
-                </span>
-              )}
-            </div>
             {current.step && (
               <progress
                 aria-label="Current operation"
@@ -176,8 +178,9 @@ export function Rendering({
               />
             )}
             <small>
+              Last backend update ·{" "}
               {current.lastBackendUpdate
-                ? `Generator response ${Math.max(0, Math.floor(age / 1000))} s ago`
+                ? `${Math.max(0, Math.floor(age / 1000))} s ago`
                 : "Awaiting first response"}
             </small>
             {age >= 60000 ? (
@@ -219,19 +222,58 @@ export function Rendering({
             >
               <track kind="captions" />
             </video>
-          ) : current ? (
-            <div>
-              <p>
-                Shot {active + 1} · {shotTitle(cut.board.shots[active])}
-              </p>
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                aria-label={`View prompt for shot ${active + 1}`}
-                onClick={() => viewPrompt(active)}
-              >
-                View prompt
-              </button>
+          ) : inputs ? (
+            <div className="render-submission">
+              <div className="render-line">
+                <h3>Active prompt</h3>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-label={`View prompt for shot ${active + 1}`}
+                  onClick={() => viewPrompt(active)}
+                >
+                  View prompt
+                </button>
+              </div>
+              <h3>References</h3>
+              <p>{takePrompt(shot, inputs)}</p>
+              <div className="render-references">
+                {inputs.references.map(({ role, imageId }, index) => {
+                  const label = `${role} · ${referenceName(imageId) || "Reference unavailable"}`;
+                  return (
+                    <figure key={role + imageId}>
+                      <img src={`${imageEndpoint}/${imageId}`} alt={label} />
+                      <figcaption>
+                        {role === "Opening image"
+                          ? ""
+                          : `Picture ${index + 1} · `}
+                        {label}
+                      </figcaption>
+                    </figure>
+                  );
+                })}
+                {shot.continuation ? (
+                  <p>
+                    Opening frame from shot{" "}
+                    {cut.board.shots.findIndex(
+                      (s) => s.id === shot.continuation?.shotId,
+                    ) + 1}
+                  </p>
+                ) : (
+                  !inputs.references.length && (
+                    <p>
+                      {inputs.profile === openingProfile.id
+                        ? "Generated opening image"
+                        : "No reference images"}
+                    </p>
+                  )
+                )}
+                {current.voices?.map((v) => (
+                  <p key={v.memberId}>
+                    Voice {v.voice} · {v.name} · {v.asset.name}
+                  </p>
+                ))}
+              </div>
             </div>
           ) : (
             <span>No completed shots yet</span>
@@ -261,17 +303,6 @@ export function Rendering({
       <div className="production-pane render-queue">
         <div className="render-line">
           <h2>Shot queue</h2>
-          <strong>{Math.floor((100 * completed) / progress.length)}%</strong>
-        </div>
-        <div className="segments" aria-hidden="true">
-          {progress.map((p, i) => (
-            <i key={cut.takeIds[i]} data-state={p.status} />
-          ))}
-        </div>
-        <div className="render-line">
-          <span>
-            {completed} / {progress.length} shots complete
-          </span>
           <small>
             {remaining
               ? `Estimated remaining · ${remaining}`
