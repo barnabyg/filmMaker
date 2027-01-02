@@ -156,9 +156,9 @@ test("missing H3 input leads to the image picker or a text-only shot", async ({
   await page
     .getByRole("button", { name: /Use Wan text without images/ })
     .click();
-  await expect(page.getByLabel("Workflow check")).toContainText(
-    "Workflow ready",
-  );
+  await expect(
+    page.getByLabel("Workflow check", { exact: true }),
+  ).toContainText("Workflow ready");
 });
 
 test("start a storyboard and type into each new shot", async ({
@@ -387,9 +387,9 @@ for (const viewport of desktopViewports) {
         page.getByLabel("Render prompt", { exact: true }),
       ).toHaveValue("Train pulls in");
       // The H3 reference warning changes the height of the generation bar.
-      await expect(page.getByLabel("Workflow check")).toContainText(
-        /character image or a setting image/i,
-      );
+      await expect(
+        page.getByLabel("Workflow check", { exact: true }),
+      ).toContainText(/character image or a setting image/i);
       const positions = await Promise.all(
         [preview, board, status].map((item) => item.boundingBox()),
       );

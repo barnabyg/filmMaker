@@ -33,9 +33,9 @@ test("Generate can submit a saved revision without a planner", async ({
       await expect(generate).toHaveCount(0);
     }
     await button("Save & continue to render").press("Enter");
-    await expect(page.getByLabel("Film summary")).toContainText(
-      "Saved revision 1",
-    );
+    await expect(
+      page.getByLabel("Film summary", { exact: true }),
+    ).toContainText("Saved revision 1");
     await expect(generate).toBeEnabled();
     await page.reload();
     await button("Storyboard").click();
@@ -44,16 +44,16 @@ test("Generate can submit a saved revision without a planner", async ({
     );
     await button("Continue to render").press("Enter");
     await expect(button("Render")).toHaveAttribute("aria-current", "step");
-    await expect(page.getByLabel("Film summary")).toContainText(
-      "Saved revision 1",
-    );
+    await expect(
+      page.getByLabel("Film summary", { exact: true }),
+    ).toContainText("Saved revision 1");
     await expect(generate).toBeEnabled();
     await expect(controls.getByLabel("Storyboard status")).toBeHidden();
     const status = page.getByRole("status", { name: "Studio status" });
     await expect(status).toContainText("Idle");
-    await expect(page.getByLabel("Workflow check")).toContainText(
-      "Workflow ready",
-    );
+    await expect(
+      page.getByLabel("Workflow check", { exact: true }),
+    ).toContainText("Workflow ready");
     const setup = page.getByRole("region", { name: "Film generation" });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),

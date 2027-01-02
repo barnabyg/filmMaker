@@ -184,7 +184,7 @@ test("a low-resolution pin blocks promotion and a replacement full-size pin keep
   );
   expect(submissions).toHaveLength(3);
   await save([first]);
-  await expect(page.getByLabel("Film summary")).toContainText(
+  await expect(page.getByLabel("Film summary", { exact: true })).toContainText(
     "Generate 1 opening still.",
   );
   await button("Render final now").click();

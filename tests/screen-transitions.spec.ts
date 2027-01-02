@@ -219,7 +219,7 @@ for (const kind of [
       return;
     }
     if (selection) {
-      const status = page.getByLabel("Workflow check");
+      const status = page.getByLabel("Workflow check", { exact: true });
       await page
         .getByRole("button", { name: /^3\. Conversation continues/ })
         .click();
@@ -245,7 +245,9 @@ for (const kind of [
     }
     if (kind === "ambiguous" || kind === "unexplained") {
       await page.reload();
-      await expect(page.getByLabel("Workflow check")).toContainText(
+      await expect(
+        page.getByLabel("Workflow check", { exact: true }),
+      ).toContainText(
         kind === "unexplained"
           ? /shot 2.*screen order/i
           : /shot 2.*camera reversal/i,
@@ -256,17 +258,17 @@ for (const kind of [
       await page.getByText("Continuity facts", { exact: true }).click();
       await page.getByLabel("Reason for camera reversal").fill(reason);
       await button("Reverse camera for one shot").click();
-      await expect(page.getByLabel("Workflow check")).toContainText(
-        "Workflow ready",
-      );
+      await expect(
+        page.getByLabel("Workflow check", { exact: true }),
+      ).toContainText("Workflow ready");
       await button("Save storyboard").click();
       await expect(page.getByLabel("Storyboard status")).toContainText(
         "Saved revision 3",
       );
       await page.reload();
-      await expect(page.getByLabel("Workflow check")).toContainText(
-        "Workflow ready",
-      );
+      await expect(
+        page.getByLabel("Workflow check", { exact: true }),
+      ).toContainText("Workflow ready");
       return;
     }
     await page
@@ -286,7 +288,7 @@ for (const kind of [
         "Saved revision 4",
       );
       await page.reload();
-      const status = page.getByLabel("Workflow check");
+      const status = page.getByLabel("Workflow check", { exact: true });
       await expect(status).toContainText(
         /shot 2.*shot 1.*Alice left.*Bob right.*Bob left.*Alice right/i,
       );

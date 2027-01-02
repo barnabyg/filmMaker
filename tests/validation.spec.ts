@@ -70,7 +70,7 @@ test("Generate preserves the selected draft shot until an explicit save and subm
     /Storage unavailable.*retry/i,
   );
   await expect(button("Render final now")).toBeDisabled();
-  await expect(page.getByLabel("Film summary")).toContainText(
+  await expect(page.getByLabel("Film summary", { exact: true })).toContainText(
     "Saved revision 1",
   );
   await button("Go to storyboard").press("Enter");
@@ -78,7 +78,7 @@ test("Generate preserves the selected draft shot until an explicit save and subm
   await expect(prompt).toHaveValue("New ending");
   await button("Render").press("Enter");
   await save.press("Enter");
-  await expect(page.getByLabel("Film summary")).toContainText(
+  await expect(page.getByLabel("Film summary", { exact: true })).toContainText(
     "Saved revision 2",
   );
   expect(project.submissions).toHaveLength(0);
@@ -115,7 +115,7 @@ test("invalid edits return to the failing field before saving for render", async
   await expect(duration).toBeFocused();
   await duration.fill("1");
   await button("Save & continue to render").press("Enter");
-  const summary = page.getByLabel("Film summary");
+  const summary = page.getByLabel("Film summary", { exact: true });
   await expect(summary).toContainText("25 fps");
   await expect(summary).toContainText("Saved revision 2");
   await expect(button("Render final now")).toBeEnabled();
@@ -132,7 +132,7 @@ test("film summary rounds the cut to export frames and withholds duration at inv
   await page.getByRole("button", { name: "Render", exact: true }).click();
 
   const rate = page.getByLabel("Film frame rate");
-  const summary = page.getByLabel("Film summary");
+  const summary = page.getByLabel("Film summary", { exact: true });
   await rate.fill("10");
   await expect(summary).toContainText("1 shot · 0.1 s");
   await rate.clear();
@@ -242,9 +242,9 @@ test("a viewpoint needs a camera position in this shot even when the previous sh
     name: /Shot 2.*camera position/i,
   });
   await expect(correction).toBeVisible();
-  await expect(page.getByLabel("Workflow check")).toContainText(
-    "“From Maya’s perspective”",
-  );
+  await expect(
+    page.getByLabel("Workflow check", { exact: true }),
+  ).toContainText("“From Maya’s perspective”");
   await correction.click();
   await expect(prompt).toHaveValue(ambiguous);
   await prompt.fill(
@@ -393,10 +393,12 @@ test("Generate keeps the frame rate while correcting a missing H3 reference and 
     .getByLabel("Setting input")
     .selectOption({ label: "signal-box.jpg" });
   await button("Save & continue to render").click();
-  await expect(page.getByLabel("Film summary")).toContainText(
+  await expect(page.getByLabel("Film summary", { exact: true })).toContainText(
     "Saved revision 2",
   );
-  await expect(page.getByLabel("Film summary")).toContainText("25 fps");
+  await expect(page.getByLabel("Film summary", { exact: true })).toContainText(
+    "25 fps",
+  );
   await expect(generate).toBeEnabled();
   expect(project.submissions).toHaveLength(0);
   const requests: string[] = [];

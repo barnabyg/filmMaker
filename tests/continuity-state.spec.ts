@@ -294,7 +294,9 @@ test("reordering the handover keeps the last playable cut when ownership conflic
   await expect(status).toContainText("Saved revision 2");
   const conflict =
     /shot 2.*red box.*owner.*courier.*watchmaker.*shot 1.*reason/i;
-  await expect(page.getByLabel("Workflow check")).toContainText(conflict);
+  await expect(
+    page.getByLabel("Workflow check", { exact: true }),
+  ).toContainText(conflict);
   const { latest } = await (await page.request.get(endpoint)).json();
   expect(latest.id).toBe(current.id);
   const edit = await page.request.post(endpoint, {
@@ -332,7 +334,7 @@ test("reverse angle on one shot", async ({ page, plan }) => {
   await page.getByText("Continuity facts", { exact: true }).click();
   const opening = page.getByLabel("Starts as");
   await opening.fill("left");
-  const status = page.getByLabel("Workflow check");
+  const status = page.getByLabel("Workflow check", { exact: true });
   await expect(status).toContainText(
     /shot 2.*screen direction.*left.*right.*shot 1/i,
   );

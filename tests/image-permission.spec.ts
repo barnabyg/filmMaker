@@ -131,9 +131,9 @@ test("an opt-out survives saving and stops a combined Wan opening graph", async 
   await studio.restart();
   await button("Storyboard").click();
   await button("Check storyboard").click();
-  await expect(page.getByLabel("Workflow check")).toContainText(
-    /opening image.*generation is off/i,
-  );
+  await expect(
+    page.getByLabel("Workflow check", { exact: true }),
+  ).toContainText(/opening image.*generation is off/i);
   expect(studio.generator.submissions).toHaveLength(0);
 });
 

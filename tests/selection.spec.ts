@@ -48,9 +48,9 @@ test("a short text-only plan uses the displayed total and keeps Wan after reopen
   await page.reload();
   await button("Storyboard").click();
   await expect(page.getByText("Total cut length · 2 s")).toBeVisible();
-  await expect(page.getByLabel("Workflow check")).toContainText(
-    "Workflow ready",
-  );
+  await expect(
+    page.getByLabel("Workflow check", { exact: true }),
+  ).toContainText("Workflow ready");
   expect(studio.generator.submissions).toHaveLength(0);
 });
 

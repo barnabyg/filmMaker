@@ -601,7 +601,9 @@ test("matching draft and final sizes need one pass even after retrying a failed 
       "Saved revision 2",
     );
     await button("Render").click();
-    await expect(page.getByLabel("Film summary")).toContainText("Same size");
+    await expect(
+      page.getByLabel("Film summary", { exact: true }),
+    ).toContainText("Same size");
     await button("Render draft").click();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
       "Draft · Needs attention",
@@ -681,7 +683,7 @@ test("aligned custom H3 targets keep their own aspect ratio and a chosen 16 fps"
     await page.getByLabel("Width (px)").fill("1151");
     await page.getByLabel("Height (px)").fill("866");
     await page.getByLabel("Film frame rate").fill("16");
-    const summary = page.getByLabel("Film summary");
+    const summary = page.getByLabel("Film summary", { exact: true });
     await expect(summary).toContainText("Final 1152 × 864 · 16 fps · 4:3");
     await expect(summary).toContainText("Draft 512 × 384 · 4:3");
     await expect(button("Render draft")).toBeDisabled();
@@ -739,7 +741,7 @@ test("Draft only keeps the H3 target while rendering an audible landscape cut", 
   let studio = await startStudio(library, generator.url);
   try {
     await savedFilm(page, studio.url);
-    const summary = page.getByLabel("Film summary");
+    const summary = page.getByLabel("Film summary", { exact: true });
     await expect(summary).toContainText("2 shots · 8 s");
     await expect(summary).toContainText("Draft 512 × 288 · 16:9");
     await expect(summary).toContainText("Final 1024 × 576 · 24 fps · 16:9");
@@ -826,9 +828,9 @@ test("a legacy mixed film stays playable through a portrait draft and trim", asy
     );
     await savedFilm(page, studio.url, true);
     await expect(button("Render draft")).toBeDisabled();
-    await expect(page.getByLabel("Film summary")).toContainText(
-      "Choose and save a film aspect ratio",
-    );
+    await expect(
+      page.getByLabel("Film summary", { exact: true }),
+    ).toContainText("Choose and save a film aspect ratio");
     await button("Render final now").click();
     await button("Review cut").click({ timeout: 60000 });
     const film = page.getByLabel("Film player");
@@ -843,7 +845,7 @@ test("a legacy mixed film stays playable through a portrait draft and trim", asy
       "Saved revision 2",
     );
     await button("Render").click();
-    const summary = page.getByLabel("Film summary");
+    const summary = page.getByLabel("Film summary", { exact: true });
     await expect(summary).toContainText("Draft 288 × 512 · 9:16");
     await expect(summary).toContainText("Final 576 × 1024 · 16 fps · 9:16");
     await button("Render draft").click();

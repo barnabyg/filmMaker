@@ -186,7 +186,7 @@ test("approve a Cast draft and replace one portrait after recovery", async ({
   await button("Render").click();
 
   await page.getByLabel("Film frame rate").fill("24");
-  await expect(page.getByLabel("Film summary")).toContainText(
+  await expect(page.getByLabel("Film summary", { exact: true })).toContainText(
     /Final 1024 × 576.*Draft 512 × 288.*No new stills/s,
   );
   expect(generator.submissions).toHaveLength(0);
