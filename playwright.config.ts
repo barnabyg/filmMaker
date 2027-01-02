@@ -1,8 +1,8 @@
-import { desktop } from "./tests/desktop.ts";
+import { desktop, desktopSetups } from "./tests/desktop.ts";
 import { defineConfig } from "@playwright/test";
 
 // Group expensive files by summed test seconds from Actions runs 52823336649
-// and 52824300005. The last runner takes all remaining and new tests.
+// and 52824300005. The sixth runner takes all remaining and new tests.
 const groups = [
   [
     "visual-review",
@@ -44,11 +44,19 @@ const groups = [
   ],
 ].map((names) => names.map((name) => `**/${name}.spec.ts`));
 
+const layoutFiles = "**/desktop-*.spec.ts";
+const channel = process.env.PLAYWRIGHT_CHANNEL;
+const engines = ["chromium", "firefox"] as const;
+const lastWorkflowGroup = groups.length + 1;
+const shard = Number(process.env.VERIFY_SHARD || 0);
+
 function verificationGroup(index: number) {
-  if (Number(process.env.VERIFY_TOTAL) !== groups.length + 1)
+  if (Number(process.env.VERIFY_TOTAL) !== lastWorkflowGroup + engines.length)
     throw new Error("Verify matrix and test groups disagree");
-  if (index === groups.length + 1)
-    return { testIgnore: groups.flat(), workers: 3 };
+  if (index > lastWorkflowGroup && index <= lastWorkflowGroup + engines.length)
+    return { workers: 3 };
+  if (index === lastWorkflowGroup)
+    return { testIgnore: [...groups.flat(), layoutFiles], workers: 3 };
   const testMatch = groups[index - 1];
   if (!testMatch) throw new Error("Invalid verification group");
   // The concurrent video encodes in pirate slow down with a third worker.
@@ -58,10 +66,25 @@ function verificationGroup(index: number) {
   };
 }
 
-const shard = process.env.VERIFY_SHARD;
+const layoutProjects = engines.flatMap((browserName, index) => {
+  if (shard && shard !== lastWorkflowGroup + index + 1) return [];
+  return desktopSetups.flatMap(({ screen, windowed, deviceScaleFactor }) =>
+    [windowed, screen].map((viewport) => ({
+      name: `${browserName}-${viewport.width}x${viewport.height}`,
+      testMatch: layoutFiles,
+      use: {
+        browserName,
+        screen,
+        viewport,
+        deviceScaleFactor,
+        channel: browserName === "chromium" ? channel : undefined,
+      },
+    })),
+  );
+});
 
 export default defineConfig({
-  ...(shard && verificationGroup(Number(shard))),
+  ...(shard ? verificationGroup(shard) : {}),
   reporter: shard ? "list" : undefined,
   testDir: "./tests",
   timeout: 120000,
@@ -69,8 +92,16 @@ export default defineConfig({
   maxFailures: process.env.CI ? 1 : 0,
   use: { viewport: desktop },
   projects: [
-    { name: "chromium", use: { channel: process.env.PLAYWRIGHT_CHANNEL } },
-    ...(!shard || Number(shard) === groups.length + 1
+    ...(shard <= lastWorkflowGroup
+      ? [
+          {
+            name: "chromium",
+            ...(!shard && { testIgnore: layoutFiles }),
+            use: { channel },
+          },
+        ]
+      : []),
+    ...(!shard || shard === lastWorkflowGroup
       ? [
           {
             name: "firefox",
@@ -80,5 +111,6 @@ export default defineConfig({
           },
         ]
       : []),
+    ...layoutProjects,
   ],
 });
