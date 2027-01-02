@@ -32,3 +32,42 @@
 .audio-review li p {
   margin-block: 6px 10px;
 }
+
+.cut-waveform {
+  display: flex;
+  height: 54px;
+  align-items: center;
+  background: #10202a;
+  color: #bdd0d9;
+}
+.cut-waveform > div {
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  white-space: nowrap;
+  height: 100%;
+  flex: none;
+}
+.cut-waveform svg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  flex: none;
+  height: 100%;
+  fill: #82dfc0;
+  background: linear-gradient(
+    transparent calc(50% - 1px),
+    #578698 50%,
+    transparent calc(50% + 1px)
+  );
+  box-shadow: inset 1px 0 #77919c;
+}
+.cut-waveform span {
+  position: sticky;
+  left: 10px;
+  display: inline-block;
+  margin: 3px 8px;
+  padding: 0 4px;
+  font-size: 0.85rem;
+  background: #10202ac9;
+}

@@ -30,6 +30,7 @@ export async function h3Clip(
   size: string,
   color: string,
   silent = false,
+  toneSeconds = 10.125,
 ) {
   execFileSync(
     "ffmpeg",
@@ -45,7 +46,8 @@ export async function h3Clip(
       "-f",
       "lavfi",
       "-i",
-      `sine=frequency=${silent ? 0 : 440}:duration=10.125`,
+      `sine=frequency=${silent ? 0 : 440}:duration=${toneSeconds}` +
+        (toneSeconds < 10.125 ? ",apad=whole_dur=10.125" : ""),
       "-preset",
       "ultrafast",
       "-c:v",

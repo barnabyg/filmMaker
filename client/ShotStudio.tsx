@@ -1,3 +1,5 @@
+import { PaneControls } from "./PaneControls.tsx";
+import "./test-render.css";
 import type { CastMember } from "../shared/storyboard.ts";
 import { voiceLabel } from "../shared/voice-reference.ts";
 import { NativeControls } from "./NativeControls.tsx";
@@ -70,6 +72,14 @@ export function ShotStudio({
     assigned = pictures
       .filter((p) => p.imageId)
       .map(({ role, imageId, memberId }) => ({ role, imageId, memberId })),
+    previews = h3
+      ? assigned.map(({ role, imageId }, index) => ({
+          imageId,
+          label: `${role} ${pictureLabel(index)}`,
+        }))
+      : opening && openingId
+        ? [{ imageId: openingId, label: "Opening image" }]
+        : [],
     issue = h3 ? pictureIssue(assigned, prompt) : "",
     settings = {
       ...(h3
@@ -82,6 +92,7 @@ export function ShotStudio({
   return (
     <>
       <div className="workspace">
+        <PaneControls workspace="test" />
         <section className="monitor" aria-label="Take monitor">
           <h2>Take monitor</h2>
           {take?.status === "ready" ? (
@@ -103,6 +114,22 @@ export function ShotStudio({
             </>
           ) : (
             <div className="screen">
+              {previews.length > 0 && (
+                <div className="test-inputs">
+                  {previews.map(({ imageId, label }) => (
+                    <figure key={label}>
+                      <img src={`${assets.endpoint}/${imageId}`} alt={label} />
+                      <figcaption>
+                        {label} ·{" "}
+                        {
+                          assets.images.find((image) => image.id === imageId)
+                            ?.name
+                        }
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
+              )}
               <span>
                 {take?.status === "review"
                   ? "Submission needs review"
@@ -124,80 +151,82 @@ export function ShotStudio({
           )}
           {take && (
             <>
-              <h3>Submitted take</h3>
-              <p>{take.prompt}</p>
-              <dl>
-                <dt>Workflow version</dt>
-                <dd>{take.profile}</dd>
-                {take.voices?.map((v, i) => (
-                  <Fragment key={v.memberId}>
-                    <dt>Voice reference</dt>
-                    <dd>{voiceLabel(v, i)}</dd>
-                  </Fragment>
-                ))}
-                {take.cast?.map((person) => (
-                  <Fragment key={person.memberId}>
-                    <dt>Cast</dt>
-                    <dd>
-                      {person.name} ·{" "}
-                      {person.picture !== undefined
-                        ? `Character · ${take.references?.[person.picture]?.image.name}`
-                        : take.continuation
-                          ? "Continuation"
-                          : take.openingImage
-                            ? `Opening image · ${take.openingImage.name}`
-                            : "Text only"}
-                    </dd>
-                  </Fragment>
-                ))}
-                {take.continuation && (
-                  <>
-                    <dt>Continuation</dt>
-                    <dd>
-                      Source frame {take.continuation.frame} of take{" "}
-                      {take.continuation.takeId}
-                    </dd>
-                  </>
-                )}
-                {take.openingImage && (
-                  <>
-                    <dt>Opening image</dt>
-                    <dd>{take.openingImage.name}</dd>
-                    <dt>Image version (SHA-256)</dt>
-                    <dd className="lora-files">{take.openingImage.sha256}</dd>
-                    <dt>Applied LoRAs</dt>
-                    <dd className="lora-files">
-                      {take.loras
-                        ?.map(
-                          (lora) =>
-                            lora.file +
-                            " · " +
-                            lora.stage +
-                            " · " +
-                            lora.strength,
-                        )
-                        .join(" / ") || "None"}
-                    </dd>
-                  </>
-                )}
-                {take.references?.map(({ role, image }, i) => (
-                  <Fragment key={image.id}>
-                    <dt>
-                      {pictureLabel(i)} · {role}
-                    </dt>
-                    <dd className="lora-files">
-                      {image.name} · {image.sha256.slice(0, 12)}
-                    </dd>
-                  </Fragment>
-                ))}
-                <dt>Seed</dt>
-                <dd>{take.seed}</dd>
-                <dt>Settings</dt>
-                <dd>
-                  {take.settings.width} × {take.settings.height} ·{" "}
-                  {take.settings.frames} frames · {take.settings.fps} fps
-                </dd>
-              </dl>
+              <section aria-label="Submitted take">
+                <h3>Submitted take</h3>
+                <p>{take.prompt}</p>
+                <dl>
+                  <dt>Workflow version</dt>
+                  <dd>{take.profile}</dd>
+                  {take.voices?.map((v, i) => (
+                    <Fragment key={v.memberId}>
+                      <dt>Voice reference</dt>
+                      <dd>{voiceLabel(v, i)}</dd>
+                    </Fragment>
+                  ))}
+                  {take.cast?.map((person) => (
+                    <Fragment key={person.memberId}>
+                      <dt>Cast</dt>
+                      <dd>
+                        {person.name} ·{" "}
+                        {person.picture !== undefined
+                          ? `Character · ${take.references?.[person.picture]?.image.name}`
+                          : take.continuation
+                            ? "Continuation"
+                            : take.openingImage
+                              ? `Opening image · ${take.openingImage.name}`
+                              : "Text only"}
+                      </dd>
+                    </Fragment>
+                  ))}
+                  {take.continuation && (
+                    <>
+                      <dt>Continuation</dt>
+                      <dd>
+                        Source frame {take.continuation.frame} of take{" "}
+                        {take.continuation.takeId}
+                      </dd>
+                    </>
+                  )}
+                  {take.openingImage && (
+                    <>
+                      <dt>Opening image</dt>
+                      <dd>{take.openingImage.name}</dd>
+                      <dt>Image version (SHA-256)</dt>
+                      <dd className="lora-files">{take.openingImage.sha256}</dd>
+                      <dt>Applied LoRAs</dt>
+                      <dd className="lora-files">
+                        {take.loras
+                          ?.map(
+                            (lora) =>
+                              lora.file +
+                              " · " +
+                              lora.stage +
+                              " · " +
+                              lora.strength,
+                          )
+                          .join(" / ") || "None"}
+                      </dd>
+                    </>
+                  )}
+                  {take.references?.map(({ role, image }, i) => (
+                    <Fragment key={image.id}>
+                      <dt>
+                        {pictureLabel(i)} · {role}
+                      </dt>
+                      <dd className="lora-files">
+                        {image.name} · {image.sha256.slice(0, 12)}
+                      </dd>
+                    </Fragment>
+                  ))}
+                  <dt>Seed</dt>
+                  <dd>{take.seed}</dd>
+                  <dt>Settings</dt>
+                  <dd>
+                    {take.settings.width} × {take.settings.height} ·{" "}
+                    {take.settings.frames} frames · {take.settings.fps} fps
+                  </dd>
+                </dl>
+              </section>
               {take.status === "review" && (
                 <button
                   type="button"
@@ -263,113 +292,125 @@ export function ShotStudio({
               }
             }}
           >
-            <label>
-              Workflow
-              <select
-                aria-label="Workflow"
-                value={workflowId}
-                onChange={(e) => setWorkflowId(e.target.value)}
-              >
-                <option value={textProfile.id}>{textProfile.name}</option>
-                <option value={h3Profile.id}>{h3Profile.name}</option>
-                <option value={openingProfile.id}>{openingProfile.name}</option>
-              </select>
-            </label>
-            <label>
-              {opening ? "Motion prompt" : "Shot prompt"}
-              <textarea
-                rows={4}
-                required
-                maxLength={12000}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-              />
-            </label>
-            <NativeControls
-              profile={workflowId}
-              value={preset}
-              onChange={(p) => setPreset(p ?? "default")}
-            />
-            {h3 && (
-              <H3Controls
-                cast={cast}
-                assets={assets}
-                pictures={pictures}
-                onError={setError}
-                onSelect={(label, id) =>
-                  setPictures((current) =>
-                    current.map((p) =>
-                      p.label === label
-                        ? p.role === "Character"
-                          ? { ...p, memberId: id }
-                          : { ...p, imageId: id }
-                        : p,
-                    ),
-                  )
-                }
-                onSwap={() => {
-                  setPictures((current) => [...current].reverse());
-                  setPrompt((current) =>
-                    swapPictureLabels(current, assigned.length),
-                  );
-                }}
-              />
-            )}
-            {opening && (
-              <OpeningControls
-                assets={assets}
-                onUploading={setUploadingOpening}
-                selected={openingId}
-                onSelect={setOpeningId}
-                strength={strength}
-                onStrength={setStrength}
-                onError={setError}
-              />
-            )}
-            <label>
-              Seed
-              <input
-                type="number"
-                min="0"
-                step="1"
-                max={Number.MAX_SAFE_INTEGER}
-                required
-                value={seed}
-                onChange={(e) => setSeed(e.target.value)}
-              />
-            </label>
-            <div className="readout">
-              {settings.width} × {settings.height} · {settings.frames} frames at{" "}
-              {settings.fps} fps
-            </div>
-            {h3 && (
+            <div className="test-prompt">
               <label>
-                Generated length
+                Workflow
                 <select
-                  aria-label="Generated length"
-                  value={h3Length}
-                  onChange={(e) => setH3Length(Number(e.target.value))}
+                  aria-label="Workflow"
+                  value={workflowId}
+                  onChange={(e) => setWorkflowId(e.target.value)}
                 >
-                  {h3Profile.cutLengths.map((seconds) => (
-                    <option key={seconds} value={seconds}>
-                      {seconds} s cut · {h3SettingsForDuration(seconds).frames}{" "}
-                      source frames
-                    </option>
-                  ))}
+                  <option value={textProfile.id}>{textProfile.name}</option>
+                  <option value={h3Profile.id}>{h3Profile.name}</option>
+                  <option value={openingProfile.id}>
+                    {openingProfile.name}
+                  </option>
                 </select>
               </label>
-            )}
-            {issue && <p role="status">{issue}</p>}
-            <button
-              type="submit"
-              disabled={
-                submitting || Boolean(issue) || (opening && uploadingOpening)
-              }
-            >
-              Render test take
-            </button>
+              <label>
+                {opening ? "Motion prompt" : "Shot prompt"}
+                <textarea
+                  rows={4}
+                  required
+                  maxLength={12000}
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                />
+              </label>
+            </div>
+            <section className="test-options" aria-label="Advanced settings">
+              <h3>Advanced settings</h3>
+              <NativeControls
+                profile={workflowId}
+                value={preset}
+                onChange={(p) => setPreset(p ?? "default")}
+              />
+              {h3 && (
+                <H3Controls
+                  cast={cast}
+                  assets={assets}
+                  pictures={pictures}
+                  onError={setError}
+                  onSelect={(label, id) =>
+                    setPictures((current) =>
+                      current.map((p) =>
+                        p.label === label
+                          ? p.role === "Character"
+                            ? { ...p, memberId: id }
+                            : { ...p, imageId: id }
+                          : p,
+                      ),
+                    )
+                  }
+                  onSwap={() => {
+                    setPictures((current) => [...current].reverse());
+                    setPrompt((current) =>
+                      swapPictureLabels(current, assigned.length),
+                    );
+                  }}
+                />
+              )}
+              {opening && (
+                <OpeningControls
+                  assets={assets}
+                  onUploading={setUploadingOpening}
+                  selected={openingId}
+                  onSelect={setOpeningId}
+                  strength={strength}
+                  onStrength={setStrength}
+                  onError={setError}
+                />
+              )}
+              <label>
+                Seed
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  max={Number.MAX_SAFE_INTEGER}
+                  required
+                  value={seed}
+                  onChange={(e) => setSeed(e.target.value)}
+                />
+              </label>
+              {h3 && (
+                <label>
+                  Generated length
+                  <select
+                    aria-label="Generated length"
+                    value={h3Length}
+                    onChange={(e) => setH3Length(Number(e.target.value))}
+                  >
+                    {h3Profile.cutLengths.map((seconds) => (
+                      <option key={seconds} value={seconds}>
+                        {seconds} s cut ·{" "}
+                        {h3SettingsForDuration(seconds).frames} source frames
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </section>
+            <div className="test-action">
+              <div>
+                <div className="readout">
+                  {settings.width} × {settings.height} · {settings.frames}{" "}
+                  frames at {settings.fps} fps
+                </div>
+                {error && <p role="alert">{error}</p>}
+                {issue && <p role="status">{issue}</p>}
+              </div>
+              <button
+                className="primary"
+                type="submit"
+                disabled={
+                  submitting || Boolean(issue) || (opening && uploadingOpening)
+                }
+              >
+                Render test take
+              </button>
+            </div>
           </form>
-          {error && <p role="alert">{error}</p>}
         </section>
       </div>
       {takes.length > 0 && (

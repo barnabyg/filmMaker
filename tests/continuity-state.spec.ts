@@ -91,7 +91,6 @@ const test = base.extend<{ plan: Plan }>({
         .click();
       await page.getByLabel("Project workflow").selectOption("wan-text@1");
       await page.getByRole("button", { name: "Plan from a brief" }).click();
-      await page.getByText("Planning options", { exact: true }).click();
       await use(plan);
     } finally {
       await studio.stop();
@@ -132,7 +131,7 @@ test("a hat can come off during a shot with only an opening costume", async ({
     "Saved revision 1",
   );
   await page.reload();
-  await page.getByRole("button", { name: /2\. Maya removes/ }).click();
+  await page.getByRole("button", { name: /^2\. Maya removes/ }).click();
   await page.getByText("Continuity facts", { exact: true }).click();
   await expect(page.getByLabel("Ends as")).toHaveAttribute("placeholder", "");
   await renderPlan(page);
@@ -175,7 +174,7 @@ test("cyclist enters across groups", async ({ page, plan }) => {
     "Saved revision 1",
   );
   await page.reload();
-  await page.getByRole("button", { name: /4\. Cyclist looks back/ }).click();
+  await page.getByRole("button", { name: /^4\. Cyclist looks back/ }).click();
   await page.getByText("Continuity facts", { exact: true }).click();
   const location = page.getByRole("group", { name: /Cyclist.*location/i });
   await expect(location.getByLabel("Starts as")).toHaveAttribute(
@@ -289,12 +288,15 @@ test("reordering the handover keeps the last playable cut when ownership conflic
   const url = new URL(page.url());
   const endpoint = `${url.origin}/api/projects/${url.searchParams.get("project")}/films`;
   const { current } = await (await page.request.get(endpoint)).json();
+  await page.getByRole("tab", { name: "Retakes" }).click();
   await button("Move down").click();
   await button("Save storyboard").click();
   await expect(status).toContainText("Saved revision 2");
   const conflict =
     /shot 2.*red box.*owner.*courier.*watchmaker.*shot 1.*reason/i;
-  await expect(page.getByLabel("Workflow check")).toContainText(conflict);
+  await expect(
+    page.getByLabel("Workflow check", { exact: true }),
+  ).toContainText(conflict);
   const { latest } = await (await page.request.get(endpoint)).json();
   expect(latest.id).toBe(current.id);
   const edit = await page.request.post(endpoint, {
@@ -327,12 +329,12 @@ test("reverse angle on one shot", async ({ page, plan }) => {
   const prompt = page.getByLabel("Render prompt", { exact: true });
   const first = await prompt.inputValue();
   await button("Lock shot").click();
-  await page.getByRole("button", { name: /2\. Cyclist pedals/ }).click();
+  await page.getByRole("button", { name: /^2\. Cyclist pedals/ }).click();
   await prompt.fill(`Low lens. ${await prompt.inputValue()}`);
   await page.getByText("Continuity facts", { exact: true }).click();
   const opening = page.getByLabel("Starts as");
   await opening.fill("left");
-  const status = page.getByLabel("Workflow check");
+  const status = page.getByLabel("Workflow check", { exact: true });
   await expect(status).toContainText(
     /shot 2.*screen direction.*left.*right.*shot 1/i,
   );
@@ -351,24 +353,23 @@ test("reverse angle on one shot", async ({ page, plan }) => {
   await expect(status).toContainText(/shot 3.*prompt.*stale/i);
   await expect(prompt).toHaveValue(first);
   await expect(prompt).toBeDisabled();
-  await page.getByRole("button", { name: /2\. Cyclist pedals/ }).click();
+  await page.getByRole("button", { name: /^2\. Cyclist pedals/ }).click();
   await expect(page.getByLabel("Reason for discontinuity")).toHaveValue(
     "Reverse angle",
   );
   await expect(prompt).toHaveValue(/^Low lens.*left/s);
-  await page.getByRole("button", { name: /3\. Cyclist brakes/ }).click();
+  await page.getByRole("button", { name: /^3\. Cyclist brakes/ }).click();
   await page.getByText("Continuity facts", { exact: true }).click();
   await update.click();
   await expect(prompt).toHaveValue(/left/);
   await expect(status).toContainText("Workflow ready");
   await button("Create").click();
-  await page.getByText("Planning options", { exact: true }).click();
   await button("Plan timed beats").click();
   await button("Use this plan").click();
-  await page.getByRole("button", { name: /1\. Cyclist approaches/ }).click();
+  await page.getByRole("button", { name: /^1\. Cyclist approaches/ }).click();
   await expect(prompt).toHaveValue(first);
   await expect(prompt).toBeDisabled();
-  await page.getByRole("button", { name: /2\. Cyclist pedals/ }).click();
+  await page.getByRole("button", { name: /^2\. Cyclist pedals/ }).click();
   await expect(prompt).toHaveValue(/^Low lens.*left/s);
   await expect(prompt).toBeEditable();
   expect(plan.submissions).toHaveLength(0);

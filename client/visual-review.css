@@ -32,3 +32,39 @@
   display: block;
   margin-bottom: 6px;
 }
+.visual-review ul {
+  padding-left: 1.1rem;
+}
+.project-studio fieldset.picture-markers {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  position: relative;
+  height: 32px;
+  background: #14202a;
+}
+.project-studio .picture-markers button {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  padding: 0;
+  width: 26px;
+  height: 27px;
+  background: #203b35;
+  color: #a3ead1;
+  border-radius: 5px;
+  font-weight: bold;
+}
+.project-studio .picture-markers button[data-verdict="fail"] {
+  background: #713326;
+  color: #fff;
+}
+.project-studio .picture-markers button[data-verdict="inconclusive"] {
+  background: #60451b;
+  color: #ffda99;
+}
+.project-studio .picture-markers button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -2px;
+  z-index: 1;
+}

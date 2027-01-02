@@ -278,7 +278,6 @@ test("select studio cast and places without losing a draft", async ({
     await expect(
       page.getByText("Inspector Grey", { exact: true }),
     ).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 844 });
     await button("Choose characters").click();
     await expect(dialog.getByRole("button", { name: /Guard/ })).toBeEnabled();
     await button("Cancel").click();

@@ -133,6 +133,7 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
       "The five-pair H3 study could not establish",
     );
     expect(generator.submissions).toHaveLength(2);
+    await page.getByRole("tab", { name: "Retakes" }).click();
     await page.getByLabel("Retake shot 1").check();
     await page.getByLabel("Retake seed").selectOption("fresh");
     await button("Render 1 marked shot").click();
@@ -152,11 +153,13 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
         timeout: 60000,
       });
     }
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Source offset (frames)").fill("24");
     await apply("Apply source offset");
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Trim end (frames)").fill("12");
     await apply("Apply trims");
-    await page.getByText("Adjust sound", { exact: true }).click();
+    await page.getByRole("tab", { name: "Audio" }).click();
     await page.getByLabel("Gain (dB)").fill("-3");
     await apply("Apply sound");
     await expect(page.getByLabel("Take comparison player")).toHaveAttribute(
@@ -242,7 +245,7 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
       expect(pixels.length).toBe(180 * 3);
       expect(pixels[channel]).toBeGreaterThan(200);
     }
-    await page.getByText("Adjust sound", { exact: true }).click();
+    await page.getByRole("tab", { name: "Audio" }).click();
     await expect(page.getByLabel("Gain (dB)")).toHaveValue("-3");
     expect(generator.submissions).toHaveLength(5);
     const [first, second, retake, a, b] = generator.submissions;
@@ -275,13 +278,21 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
     );
     await button("Review cut").click();
     await expect(page.getByLabel("Draft player")).toBeVisible();
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     const player = page.getByLabel("Take comparison player");
     await expect(player).toHaveAttribute("src", /#t=1,4.5$/);
     await expect
       .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoWidth))
       .toBe(1024);
     await player.evaluate((v: HTMLVideoElement) => {
-      v.currentTime = 2.75;
+      // Switch before the asynchronous seeked event can update the cut.
+      window.addEventListener(
+        "click",
+        () => {
+          v.currentTime = 2.75;
+        },
+        { capture: true, once: true },
+      );
     });
     await button("Show approved draft").click();
     await expect(player).toHaveAttribute("src", new RegExp(chosen));
@@ -321,6 +332,7 @@ test("approval rejects an obsolete edit or saved revision before submitting any 
     const current = async (): Promise<Cut> =>
       (await (await page.request.get(endpoint)).json()).current;
     const draft = await current();
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Trim start (frames)").fill("8");
     await button("Apply trims").click();
     await expect
@@ -424,6 +436,7 @@ test("failed final submission keeps both cuts and retries just that approved sho
     expect(generator.submissions[6]["129"]).toEqual(
       generator.submissions[3]["129"],
     );
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Review shot").selectOption({ index: 1 });
     await expect(button("Show approved draft")).toBeVisible();
     const current = async (): Promise<Cut> =>
@@ -457,6 +470,7 @@ test("failed final submission keeps both cuts and retries just that approved sho
       prompt: "<Picture 1> walks in.",
     });
     await button("Review & export").click();
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await expect(button("Show approved draft")).toBeVisible();
   } finally {
     await studio.stop();
@@ -481,6 +495,7 @@ test("draft corrections ignore a reference rename and send changed picture bytes
       (await (await page.request.get(`${endpoint}/films`)).json()).current;
     await button("Render draft").click();
     await button("Review cut").click({ timeout: 60000 });
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Source offset (frames)").fill("8");
     await button("Apply source offset").click();
     await expect
@@ -591,7 +606,9 @@ test("matching draft and final sizes need one pass even after retrying a failed 
       "Saved revision 2",
     );
     await button("Render").click();
-    await expect(page.getByLabel("Film summary")).toContainText("Same size");
+    await expect(
+      page.getByLabel("Film summary", { exact: true }),
+    ).toContainText("Same size");
     await button("Render draft").click();
     await expect(page.getByLabel("Film job", { exact: true })).toContainText(
       "Draft · Needs attention",
@@ -667,12 +684,11 @@ test("aligned custom H3 targets keep their own aspect ratio and a chosen 16 fps"
     generator.outputOverrides.set(1, clip);
     generator.outputOverrides.set(2, clip);
     await savedFilm(page, studio.url);
-    await page.getByText("Film format", { exact: true }).click();
     await page.getByLabel("Generation quality").selectOption("custom");
     await page.getByLabel("Width (px)").fill("1151");
     await page.getByLabel("Height (px)").fill("866");
     await page.getByLabel("Film frame rate").fill("16");
-    const summary = page.getByLabel("Film summary");
+    const summary = page.getByLabel("Film summary", { exact: true });
     await expect(summary).toContainText("Final 1152 × 864 · 16 fps · 4:3");
     await expect(summary).toContainText("Draft 512 × 384 · 4:3");
     await expect(button("Render draft")).toBeDisabled();
@@ -698,7 +714,7 @@ test("aligned custom H3 targets keep their own aspect ratio and a chosen 16 fps"
     await page.reload();
     await button("Render").click();
     await expect(summary).toContainText("Final 1152 × 864 · 16 fps · 4:3");
-    await page.getByText("Film format", { exact: true }).click();
+
     await page.getByLabel("Width (px)").fill("288");
     await page.getByLabel("Height (px)").fill("384");
     await expect(summary).toContainText("Draft 288 × 384 · 3:4");
@@ -730,7 +746,7 @@ test("Draft only keeps the H3 target while rendering an audible landscape cut", 
   let studio = await startStudio(library, generator.url);
   try {
     await savedFilm(page, studio.url);
-    const summary = page.getByLabel("Film summary");
+    const summary = page.getByLabel("Film summary", { exact: true });
     await expect(summary).toContainText("2 shots · 8 s");
     await expect(summary).toContainText("Draft 512 × 288 · 16:9");
     await expect(summary).toContainText("Final 1024 × 576 · 24 fps · 16:9");
@@ -817,9 +833,9 @@ test("a legacy mixed film stays playable through a portrait draft and trim", asy
     );
     await savedFilm(page, studio.url, true);
     await expect(button("Render draft")).toBeDisabled();
-    await expect(page.getByLabel("Film summary")).toContainText(
-      "Choose and save a film aspect ratio",
-    );
+    await expect(
+      page.getByLabel("Film summary", { exact: true }),
+    ).toContainText("Choose and save a film aspect ratio");
     await button("Render final now").click();
     await button("Review cut").click({ timeout: 60000 });
     const film = page.getByLabel("Film player");
@@ -834,13 +850,14 @@ test("a legacy mixed film stays playable through a portrait draft and trim", asy
       "Saved revision 2",
     );
     await button("Render").click();
-    const summary = page.getByLabel("Film summary");
+    const summary = page.getByLabel("Film summary", { exact: true });
     await expect(summary).toContainText("Draft 288 × 512 · 9:16");
     await expect(summary).toContainText("Final 576 × 1024 · 16 fps · 9:16");
     await button("Render draft").click();
     await button("Review & export").click();
     const draft = page.getByLabel("Draft player");
     await expect(draft).toBeVisible({ timeout: 60000 });
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await expect(
       page.getByLabel("Review take").getByRole("option"),
     ).toHaveCount(1);

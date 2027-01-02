@@ -92,14 +92,15 @@ for (const first of ["default", "fact"])
           ? "Alice on the right talks with Bob. A new scene follows."
           : "Alice and Bob talk face to face. Later they meet again with Bob on the left.",
       );
-    await page.getByText("Planning options", { exact: true }).click();
     await button("Plan timed beats").click();
     await button("Use this plan").click();
     await expect(page.getByLabel("Storyboard status")).toContainText(
       "Saved revision 2",
     );
     await page.reload();
-    await page.getByRole("button", { name: /2\. Medium conversation/ }).click();
+    await page
+      .getByRole("button", { name: /^2\. Medium conversation/ })
+      .click();
     await page.getByText("Continuity facts", { exact: true }).click();
     await expect(
       page.getByText(

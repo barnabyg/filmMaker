@@ -8,6 +8,8 @@ export interface Project {
   name: string;
 }
 export interface ProjectSummary extends Project {
+  imageId?: string;
+  takeId?: string;
   resume: "setup" | "storyboard" | "render" | "review";
   status: string;
 }

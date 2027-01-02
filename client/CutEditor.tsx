@@ -1,14 +1,27 @@
+import { cutPreview } from "./cutPreview.ts";
+import { playbackFrame } from "./playbackFrame.ts";
+import { visualChecks, type VisualReview } from "../shared/visual-review.ts";
+import { RetakeFrame } from "./RetakeFrame.tsx";
+import { createPortal } from "react-dom";
+import "./comparison.css";
 import type { ReviewTab } from "./ReviewTabs.tsx";
 import { hasSpeech, type AudioReport } from "../shared/audio.ts";
 import { shotTitle } from "./shotTitle.ts";
 import { TakeComparison } from "./TakeComparison.tsx";
-import { type ReactNode, useState } from "react";
+import {
+  Fragment,
+  type RefObject,
+  type ReactNode,
+  useRef,
+  useState,
+} from "react";
 import { cutTimeline, type Cut, type FilmState } from "../shared/film.ts";
 
 export type ReorderCut = (id: string, board: Cut["board"]) => ReactNode;
 export function CutEditor({
   tab,
   audio,
+  picture,
   reorderCut,
   impacts,
   reviewing,
@@ -19,10 +32,12 @@ export function CutEditor({
   candidates,
   busy,
   submit,
-  playhead,
+  filmPlayer,
+  trimPanel,
 }: {
-  tab?: ReviewTab;
+  tab: ReviewTab;
   audio?: AudioReport;
+  picture?: VisualReview;
   reorderCut: ReorderCut;
   impacts: ReactNode;
   reviewing: boolean;
@@ -30,7 +45,8 @@ export function CutEditor({
   locked: Set<string>;
   marked: string[];
   mark: (id: string, checked: boolean) => void;
-  playhead: () => number;
+  trimPanel: HTMLDivElement | null;
+  filmPlayer: RefObject<HTMLVideoElement | null>;
   candidates: FilmState["candidates"];
   busy: boolean;
   submit: (data: Record<string, unknown>) => Promise<void>;
@@ -60,54 +76,78 @@ export function CutEditor({
     (f) =>
       f.located && (f.located.start < from - 1e-6 || f.located.end > to + 1e-6),
   );
-  const [seek, setSeek] = useState({ time: 0, serial: 0 });
+  const [reset, resetPreview] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const preview = cutPreview(cut);
   function selectPlayhead() {
-    const frame = Math.floor(playhead() * cut.settings.fps);
+    const frame = playbackFrame(filmPlayer.current?.currentTime ?? 0, fps);
     const found = timeline.findIndex((t) => frame < t.endFrame);
     const at = found < 0 ? timeline.length - 1 : found;
     const id = cut.board.shots[at].id;
     if (!locked.has(id)) mark(id, true);
+    // Updating the review position can wrap the reorder controls and resize the list.
+    requestAnimationFrame(() =>
+      list.current?.children[at]?.scrollIntoView({ block: "nearest" }),
+    );
     review(id);
-    setSeek({
-      time:
-        (timeline[at].sourceStart +
-          Math.min(frame, timeline[at].endFrame - 1) -
-          timeline[at].startFrame) /
-        cut.settings.fps,
-      serial: seek.serial + 1,
-    });
+    resetPreview((n) => n + 1);
   }
   return (
     <section
-      hidden={!!tab && tab !== "Retakes" && tab !== "Compare & trim"}
+      hidden={tab !== "Retakes" && tab !== "Compare & trim"}
       className="cut-editor"
       aria-label="Cut editor"
     >
-      {(!tab || tab === "Retakes") && impacts}
+      {tab === "Retakes" && impacts}
       <div
-        hidden={!!impacts || (!!tab && tab !== "Retakes")}
+        hidden={!!impacts || tab !== "Retakes"}
         className="production-pane cut-tools retakes"
       >
         <h3>Retake shots from this cut</h3>
-        <button type="button" onClick={selectPlayhead}>
+        <button type="button" disabled={busy} onClick={selectPlayhead}>
           Select shot at playhead
         </button>
-        <fieldset disabled={busy}>
-          <div className="retake-list">
-            {cut.board.shots.map((shot, i) => (
+        <div ref={list} tabIndex={-1} className="retake-list">
+          {cut.board.shots.map((shot, i) => {
+            const assessment = picture?.assessments?.[i];
+            const issue =
+              assessment &&
+              visualChecks([assessment]).find((c) => c.verdict === "fail");
+            const problem = audio?.findings.find(
+              (f) => f.shot === i + 1 && f.kind === "problem",
+            );
+            return (
               <label className="retake-shot" key={shot.id}>
                 <input
                   type="checkbox"
                   aria-label={`Retake shot ${i + 1}`}
-                  disabled={locked.has(shot.id)}
+                  disabled={busy || locked.has(shot.id)}
+                  onFocus={(e) =>
+                    e.currentTarget
+                      .closest("label")
+                      ?.scrollIntoView({ block: "nearest" })
+                  }
+                  aria-describedby={`retake-info-${shot.id}`}
                   checked={marked.includes(shot.id)}
                   onChange={(e) => mark(shot.id, e.target.checked)}
                 />
-                {i + 1}. {shotTitle(shot)}
-                {locked.has(shot.id) && " · Locked"}
+                {tab === "Retakes" && (
+                  <RetakeFrame
+                    shot={i + 1}
+                    src={preview(cut.takeIds[i], true)}
+                  />
+                )}
+                <span id={`retake-info-${shot.id}`}>
+                  {i + 1}. {shotTitle(shot)}
+                  {locked.has(shot.id) && " · Locked"}
+                  {issue && <small>Picture · {issue.observation}</small>}
+                  {problem && <small>Audio · {problem.observed}</small>}
+                </span>
               </label>
-            ))}
-          </div>
+            );
+          })}
+        </div>
+        <fieldset disabled={busy}>
           <div className="retake-options">
             <label>
               Retake seed
@@ -141,17 +181,22 @@ export function CutEditor({
         {reorderCut(shotId, cut.board)}
       </div>
       <div
-        hidden={!!tab && tab !== "Compare & trim"}
+        hidden={tab !== "Compare & trim"}
         className="production-pane cut-tools comparison"
       >
-        <h3>Compare takes</h3>
         <label>
           Review shot
           <select
             value={shotId}
             onChange={(e) => {
               review(e.target.value);
-              setSeek({ time: 0, serial: seek.serial + 1 });
+              const film = filmPlayer.current;
+              if (film) {
+                film.pause();
+                film.currentTime =
+                  timeline[e.target.selectedIndex].startFrame / fps;
+              }
+              setTrim(undefined);
             }}
           >
             {cut.board.shots.map((s, i) => (
@@ -166,80 +211,105 @@ export function CutEditor({
           <div className="prompt-text">{cut.board.shots[index].prompt}</div>
         </details>
         <TakeComparison
-          key={shotId + seek.serial}
+          key={shotId + reset}
           cut={cut}
           index={index}
           candidates={candidates}
           busy={busy}
           reviewing={reviewing}
-          initialTime={seek.time}
+          proposed={proposed}
+          filmPlayer={filmPlayer}
           applyOffset={(offset) => submit({ action: "offset", shotId, offset })}
           accept={(id) => submit({ action: "select", shotId, takeId: id })}
         />
-        <form
-          key={shotId}
-          onChange={(event) => {
-            const data = new FormData(event.currentTarget);
-            setTrim({
-              id: shotId,
-              head: Number(data.get("head")),
-              tail: Number(data.get("tail")),
-            });
-          }}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void submit({
-              action: "trim",
-              shotId,
-              head: Number(form.get("head")),
-              tail: Number(form.get("tail")),
-            });
-          }}
-        >
-          <fieldset disabled={busy}>
-            <legend>
-              Trim shot {index + 1} at {cut.settings.fps} fps
-            </legend>
-            <div className="trim-fields">
-              <label>
-                Trim start (frames)
-                <input
-                  type="number"
-                  min="0"
-                  max={span.frames - 1}
-                  defaultValue={proposed.head}
-                  name="head"
-                  required
-                />
-              </label>
-              <label>
-                Trim end (frames)
-                <input
-                  type="number"
-                  min="0"
-                  max={span.frames - 1}
-                  defaultValue={proposed.tail}
-                  name="tail"
-                  required
-                />
-              </label>
-            </div>
-            {hasSpeech(cut.board, cut.board.shots[index]) && (
-              <p role="status">
-                {clipped?.located
-                  ? `This trim may cut speech detected at ${clipped.located.start.toFixed(2)}–${clipped.located.end.toFixed(2)} s in the current film. Listen before applying.`
-                  : !audio
-                    ? "Speech can fall outside the planned times. Run Check audio before trimming."
-                    : !lines.length ||
-                        lines.some((f) => !f.located || f.words !== "pass")
-                      ? "Speech timing is uncertain. Listen to both ends before trimming."
-                      : "The trim keeps the detected speech intervals. Verify by ear."}
-              </p>
-            )}
-            <button type="submit">Apply trims</button>
-          </fieldset>
-        </form>
+        {trimPanel &&
+          createPortal(
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = new FormData(event.currentTarget);
+                void submit({
+                  action: "trim",
+                  shotId,
+                  head: Number(form.get("head")),
+                  tail: Number(form.get("tail")),
+                });
+              }}
+            >
+              <fieldset disabled={busy}>
+                <legend>
+                  Trim shot {index + 1} at {cut.settings.fps} fps
+                </legend>
+                <div className="trim-fields">
+                  {(["head", "tail"] as const).map((edge) => {
+                    const start = edge === "head";
+                    const value = proposed[edge];
+                    const max =
+                      span.frames -
+                      1 -
+                      (proposed[start ? "tail" : "head"] || 0);
+                    function change(input: HTMLInputElement) {
+                      setTrim({
+                        id: shotId,
+                        head: proposed.head,
+                        tail: proposed.tail,
+                        [edge]: input.valueAsNumber,
+                      });
+                    }
+                    return (
+                      <Fragment key={edge}>
+                        <label>
+                          {start ? "Trim start (frames)" : "Trim end (frames)"}
+                          <input
+                            type="number"
+                            min="0"
+                            max={max}
+                            name={edge}
+                            required
+                            value={Number.isNaN(value) ? "" : value}
+                            onChange={(e) => change(e.target)}
+                          />
+                        </label>
+                        <input
+                          type="range"
+                          aria-label={
+                            start ? "Start trim handle" : "End trim handle"
+                          }
+                          min="0"
+                          max={max}
+                          value={value || 0}
+                          onChange={(e) => change(e.target)}
+                        />
+                      </Fragment>
+                    );
+                  })}
+                </div>
+                {hasSpeech(cut.board, cut.board.shots[index]) && (
+                  <p role="status">
+                    {clipped?.located
+                      ? `This trim may cut speech detected at ${clipped.located.start.toFixed(2)}–${clipped.located.end.toFixed(2)} s in the current film. Listen before applying.`
+                      : !audio
+                        ? "Speech can fall outside the planned times. Run Check audio before trimming."
+                        : !lines.length ||
+                            lines.some((f) => !f.located || f.words !== "pass")
+                          ? "Speech timing is uncertain. Listen to both ends before trimming."
+                          : "The trim keeps the detected speech intervals. Verify by ear."}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrim(undefined);
+                    resetPreview((n) => n + 1);
+                  }}
+                >
+                  Cancel preview
+                </button>
+                <button type="submit">Apply trims</button>
+              </fieldset>
+            </form>,
+            trimPanel,
+          )}
       </div>
     </section>
   );

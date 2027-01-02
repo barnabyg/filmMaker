@@ -38,6 +38,7 @@ export interface VisualReview {
   issue?: string;
 }
 export interface VisualCheck {
+  unavailable?: boolean;
   verdict: Verdict;
   status: "consistent" | "issue" | "uncertain";
   frame: number;

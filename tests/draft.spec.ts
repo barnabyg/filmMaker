@@ -1,3 +1,4 @@
+import { desktop } from "./desktop.ts";
 import { expect, test as base, type Page } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
@@ -52,7 +53,6 @@ test("expand a long scenario and keep edits on Escape and Close", async ({
   await scenario.press("Escape");
   await expect(expand).toBeFocused();
   await expect(scenario).toHaveValue(`${draft}Rain.`);
-  await page.setViewportSize({ width: 390, height: 844 });
   await expand.click();
   await expect(scenario).toBeInViewport({ ratio: 1 });
   await scenario.pressSequentially(" Dawn.");
@@ -66,7 +66,6 @@ test("expand a long scenario and keep edits on Escape and Close", async ({
 test("restoring a draft recovers shot order, prompts, brief and inherited settings before an explicit save", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1366, height: 768 });
   await createProject(page, "Station");
   for (const prompt of ["Platform", "Ticket office"]) {
     await page.getByRole("button", { name: "Add shot", exact: true }).click();
@@ -168,25 +167,25 @@ test("a rejected save stays recoverable in its project until explicitly discarde
   page,
 }) => {
   await createProject(page, "Late train");
-  const indicator = page.getByRole("status", { name: "Storyboard save state" });
-  await expect(indicator).toHaveText("New storyboard");
+  const indicator = page.getByRole("group", { name: "Storyboard save state" });
+  await expect(indicator).toHaveText("Saved revision 0");
   await page.getByRole("button", { name: "Add shot", exact: true }).click();
   const prompt = page.getByLabel("Render prompt", { exact: true });
   await prompt.fill("Engine departs");
   const quickSave = indicator.getByRole("button", {
-    name: "Unsaved changes · Save",
+    name: "Save changes",
   });
   await expect(indicator).toBeInViewport({ ratio: 1 });
   await quickSave.click();
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",
   );
-  await expect(indicator).toHaveText("Saved");
+  await expect(indicator).toHaveText("Saved revision 1");
   await expect(indicator.getByRole("button")).toHaveCount(0);
   await prompt.fill("Empty platform");
   await expect(quickSave).toBeEnabled();
   await prompt.fill("Engine departs");
-  await expect(indicator).toHaveText("Saved");
+  await expect(indicator).toHaveText("Saved revision 1");
   await prompt.fill("Empty platform");
   await page.getByLabel("Cut duration (seconds)", { exact: true }).fill("99");
   await page
@@ -280,7 +279,7 @@ test("restoring an older draft keeps the newer storyboard until an informed save
   await createProject(page, "Western approach");
   await page.getByRole("button", { name: "Add first shot" }).click();
   await savePrompt(page, "Signal at red", 1);
-  const other = await browser.newPage();
+  const other = await browser.newPage({ viewport: desktop });
   try {
     await page.getByLabel("Render prompt", { exact: true }).fill("Train waits");
     await other.goto(page.url());
@@ -341,7 +340,7 @@ test("a new save while choosing or editing asks again before the stale draft can
   await savePrompt(page, "Gate open", 1);
   const prompt = page.getByLabel("Render prompt", { exact: true });
   await prompt.fill("Gate lowered");
-  const other = await browser.newPage();
+  const other = await browser.newPage({ viewport: desktop });
   try {
     await other.goto(page.url());
     await savePrompt(other, "Train passes", 2);

@@ -1,3 +1,4 @@
+import { desktop } from "./desktop.ts";
 import { longPrompt } from "./long-prompt.ts";
 import { checkJobLayout } from "./job-layout.ts";
 import { expect, test, type Browser, type TestInfo } from "@playwright/test";
@@ -18,7 +19,7 @@ async function exportWhileAway(
   );
   const library = info.outputPath("library");
   let studio = await startStudio(library, generator.url);
-  const context = await browser.newContext();
+  const context = await browser.newContext({ viewport: desktop });
   try {
     const page = await context.newPage();
     await page.goto(studio.url);
@@ -147,7 +148,7 @@ async function exportWhileAway(
       await expect
         .poll(() => generator.submissions.length, { timeout: 30000 })
         .toBe(2);
-    const reopened = await browser.newPage();
+    const reopened = await browser.newPage({ viewport: desktop });
     try {
       await reopened.goto(projectUrl);
       if (pause) {
@@ -171,7 +172,7 @@ async function exportWhileAway(
           /Blue bell rings.*Queued/,
         );
         // A second caller can submit and finish a film while the first stays paused.
-        const other = await browser.newPage();
+        const other = await browser.newPage({ viewport: desktop });
         try {
           await other.goto(studio.url);
           await other.getByLabel("Project name").fill("Separate project");
@@ -229,6 +230,7 @@ async function exportWhileAway(
         reopened.getByRole("button", { name: "Render", exact: true }),
       ).toHaveAccessibleDescription("");
       if (pause) {
+        await reopened.getByRole("tab", { name: "Compare & trim" }).click();
         const cut = reopened.getByRole("region", { name: "Cut editor" });
         const review = cut.getByLabel("Review shot");
         await reopened
@@ -414,7 +416,7 @@ test("a failed replacement leaves the last verified film playable", async ({
     await expect
       .poll(() => player.evaluate((e: HTMLVideoElement) => e.videoWidth))
       .toBe(288);
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByText("Prompt for shot 1", { exact: true }).press("Enter");
     const submitted = page.getByText(longPrompt, { exact: true });
     await expect(submitted).toBeVisible();

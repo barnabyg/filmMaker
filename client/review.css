@@ -4,18 +4,12 @@
   margin-inline-start: 8px;
   font-weight: 400;
 }
-@media (min-width: 960px) and (min-height: 640px) {
-  [data-stage="Storyboard"] .project-settings {
-    padding-block: 12px;
-  }
-  [data-stage="Storyboard"] .production-tools {
-    display: grid;
-    grid-template-rows: minmax(0, 1fr) fit-content(40%);
-  }
-  [data-stage="Storyboard"] .production-tools > fieldset {
-    min-height: 0;
-    grid-template-rows: minmax(0, 1fr);
-  }
+[data-stage="Storyboard"] .project-settings {
+  padding-block: 12px;
+}
+[data-stage="Storyboard"] .production-tools {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) fit-content(40%);
 }
 
 [data-stage="Review & export"] .project-settings {
@@ -104,7 +98,6 @@
 .retake-list {
   overflow: auto;
   scroll-padding: 8px;
-  max-height: 45vh;
 }
 .trim-fields,
 .retake-options {
@@ -125,49 +118,44 @@
   grid-column: 1 / -1;
   color: #bed0d9;
 }
-@media (min-width: 960px) and (min-height: 640px) {
-  [data-stage="Review & export"] .production-tools > fieldset,
-  [data-stage="Review & export"] [aria-label="Film export"],
-  .review-grid,
-  .cut-editor {
-    height: 100%;
-  }
-  [data-stage="Review & export"] .production-tools > fieldset,
-  .review-grid,
-  .cut-editor {
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .review-grid {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr);
-  }
-  .current-cut video {
-    max-height: max(8rem, 100dvh - 34rem);
-    object-fit: contain;
-  }
-  .cut-editor {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .comparison {
-    gap: 8px;
-    grid-template-rows: auto auto auto auto minmax(8rem, 1fr);
-  }
-  .comparison > label {
-    grid-template-columns: 6rem minmax(0, 1fr);
-    align-items: center;
-  }
-  .comparison video {
-    min-height: 0;
-    height: 100%;
-  }
-  .retakes {
-    grid-template-rows: auto auto minmax(9rem, 1fr);
-  }
-  .cut-editor .retakes fieldset {
-    grid-template-rows: minmax(4rem, 1fr) auto auto;
-  }
-  .retake-list {
-    max-height: none;
-  }
+[data-stage="Review & export"] .production-tools > fieldset,
+[data-stage="Review & export"] [aria-label="Film export"],
+.review-grid,
+.cut-editor {
+  height: 100%;
+}
+[data-stage="Review & export"] .production-tools > fieldset,
+.review-grid,
+.cut-editor {
+  grid-template-rows: minmax(0, 1fr);
+}
+.review-grid {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr);
+}
+.current-cut video {
+  max-height: max(8rem, 100dvh - 34rem);
+  object-fit: contain;
+}
+.cut-editor {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.comparison {
+  gap: 8px;
+  grid-template-rows: auto auto auto auto minmax(8rem, 1fr);
+}
+.comparison > label {
+  grid-template-columns: 6rem minmax(0, 1fr);
+  align-items: center;
+}
+.comparison video {
+  min-height: 0;
+  height: 100%;
+}
+.retakes {
+  grid-template-rows: auto auto minmax(9rem, 1fr);
+}
+.cut-editor .retakes fieldset {
+  grid-template-rows: minmax(4rem, 1fr) auto auto;
 }
 
 .impact-link {
@@ -209,4 +197,68 @@
 }
 .cut-order small {
   color: #bed0d9;
+}
+[data-stage="Storyboard"] .production-tools > fieldset {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.review-grid[data-tabbed] {
+  grid-template-rows: minmax(0, 1fr) auto;
+  row-gap: 10px;
+}
+.review-grid[data-tabbed][data-tool="Compare & trim"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+[data-tabbed] .current-cut {
+  padding: 10px;
+}
+[data-tabbed] .cut-monitor {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+}
+.current-cut .cut-monitor > video {
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto;
+}
+.cut-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+.cut-details > :not(.download-film) {
+  grid-column: 1;
+}
+.cut-details > .download-film {
+  grid-area: 1 / 2 / 3;
+}
+.cut-details > :is(video, section) {
+  grid-column: 1 / -1;
+}
+.cut-export > section + section,
+.cut-export > details {
+  padding-top: 8px;
+  border-top: 1px solid #40525e;
+}
+.cut-details :is(h2, p),
+.cut-monitor > p,
+.cut-export :is(h3, p),
+[data-tabbed] .review-panel .cut-export details {
+  margin: 0;
+}
+.cut-export:not([hidden]),
+.cut-export > section:not(.cut-details) {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.cut-export > * {
+  width: 100%;
 }

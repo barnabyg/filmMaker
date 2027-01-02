@@ -214,7 +214,6 @@ test("Cast reuses portraits, renames a person and keeps each project's roster se
 }, info) => {
   const studio = await startStudio(info.outputPath("library"));
   try {
-    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(studio.url);
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
@@ -489,7 +488,6 @@ test("keyboard users can distinguish same-name portraits and change the default"
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     const key = (value: string) => page.keyboard.press(value);
-    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Twins");
     await button("Create project").click();

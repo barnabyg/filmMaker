@@ -84,6 +84,70 @@ function pitch(pcm: Int16Array, from: number, to: number) {
   return Math.round(estimates[Math.floor(estimates.length / 2)] / 10) * 10;
 }
 
+async function decodeTrack(file: string, duration: number, timeout = 180000) {
+  if (!(duration > 0 && duration <= 600)) throw Error();
+  const { stdout } = await run(
+    "ffmpeg",
+    [
+      "-nostdin",
+      "-v",
+      "error",
+      "-xerror",
+      "-i",
+      file,
+      "-map",
+      "0:a:0",
+      "-ar",
+      String(rate),
+      "-ac",
+      String(channels),
+      "-f",
+      "s16le",
+      "pipe:1",
+    ],
+    {
+      encoding: "buffer",
+      maxBuffer: 40 * 1024 * 1024,
+      timeout,
+      windowsHide: true,
+    },
+  );
+  const pcm = new Int16Array(
+    stdout.buffer,
+    stdout.byteOffset,
+    stdout.length / 2,
+  );
+  if (pcm.length < Math.round(duration * rate) * channels) throw Error();
+
+  return pcm;
+}
+
+// Keep a common time base, and partition each shot separately so peaks
+// cannot bleed across a cut. Bound the response even on ten-minute films.
+export async function waveform(cut: Cut, file: string) {
+  const spans = cutTimeline(cut);
+  const fps = cut.settings.fps;
+  const total = spans.at(-1)?.endFrame ?? 0;
+  const pcm = await decodeTrack(file, total / fps);
+  const sample = (frame: number) => Math.round((frame * rate) / fps) * channels;
+  return spans.map(({ startFrame, endFrame }) => {
+    const start = sample(startFrame),
+      length = sample(endFrame) - start;
+    const bins = Math.ceil(
+      (endFrame - startFrame) * Math.min(240 / fps, 16000 / total),
+    );
+    const peaks: number[] = [];
+    let i = start;
+    for (let bin = 1; bin <= bins; bin++) {
+      const stop = start + Math.round((length * bin) / bins);
+      let peak = 0;
+      for (; i < stop; i++) peak = Math.max(peak, Math.abs(pcm[i]));
+      peaks.push(peak);
+    }
+    return peaks;
+  });
+}
+
 export async function assessAudio(
   cut: Cut,
   file: string,
@@ -117,35 +181,7 @@ export async function assessAudio(
   const duration = (timeline.at(-1)?.endFrame ?? 0) / fps;
   let pcm: Int16Array;
   try {
-    if (!(duration > 0 && duration <= 600)) throw Error();
-    const { stdout } = await run(
-      "ffmpeg",
-      [
-        "-nostdin",
-        "-v",
-        "error",
-        "-xerror",
-        "-i",
-        file,
-        "-map",
-        "0:a:0",
-        "-ar",
-        String(rate),
-        "-ac",
-        String(channels),
-        "-f",
-        "s16le",
-        "pipe:1",
-      ],
-      {
-        encoding: "buffer",
-        maxBuffer: 40 * 1024 * 1024,
-        timeout: options?.decodeTimeout ?? 180000,
-        windowsHide: true,
-      },
-    );
-    pcm = new Int16Array(stdout.buffer, stdout.byteOffset, stdout.length / 2);
-    if (pcm.length < Math.round(duration * rate) * channels) throw Error();
+    pcm = await decodeTrack(file, duration, options?.decodeTimeout);
   } catch {
     evidence.push({
       check: "track",

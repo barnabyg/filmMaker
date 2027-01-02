@@ -75,7 +75,7 @@ test("Direct final keeps the advertised size when the planner selects H3", async
 }) => {
   await page.getByLabel("Project workflow").selectOption("");
   await prepare(page, studio);
-  await page.getByText("Film format", { exact: true }).click();
+
   await page.getByLabel("Film frame rate").fill("24");
   await submitFirstCut(page, { direct: true });
   await page
@@ -204,6 +204,7 @@ test("a wrong action stays timecoded and never requests a retake", async ({
     result.getByText(/0.00 s · fail · Rider leaves the station/),
   ).toBeVisible();
   studio.picture = () => ({});
+  await page.getByRole("tab", { name: "Picture" }).click();
   await page.getByRole("button", { name: "Inspect picture" }).click();
   await expect(
     page.getByLabel("Visual review").getByRole("status"),

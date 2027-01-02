@@ -149,7 +149,6 @@ test("repair a missing first location before creating the planned references", a
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits down.");
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(
@@ -210,7 +209,6 @@ test("a new film keeps one portrait across gestures and cuts until a costume cha
   await page
     .getByLabel("Scenario")
     .fill("A cyclist sits down, removes a coat and waves.");
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(
@@ -263,7 +261,6 @@ test("review Katya by identity when her H3 picture number changes across cuts", 
     .fill(
       "Sven and Katya sit down in the dungeon, look up and stand up together.",
     );
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
@@ -280,7 +277,6 @@ async function planStation(page: Page) {
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits on a bench.");
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(page.getByRole("button", { name: "Use this plan" })).toBeVisible(
@@ -357,7 +353,6 @@ test("stop an impossible H3 assignment before spending time generating images", 
   studio.reply = (req) => plan(req, outline);
   await page.getByRole("button", { name: "Plan from a brief" }).click();
   await page.getByLabel("Scenario").fill("The cyclist meets the porter.");
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(
@@ -379,7 +374,6 @@ test("reject a prompt that quietly assigns a different picture", async ({
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits down.");
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
   await expect(
@@ -431,7 +425,6 @@ test("a Wan opening still starts a continuous move across prompt groups", async 
   await page
     .getByLabel("Scenario")
     .fill("Follow a cyclist through the station in one unbroken move.");
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
   await expect(button("Use this plan")).toBeVisible();
@@ -439,7 +432,7 @@ test("a Wan opening still starts a continuous move across prompt groups", async 
   await expect(
     page.getByText("Opening image · Station entrance", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: /4\. Platform · opens it/ }).click();
+  await page.getByRole("button", { name: /^4\. Platform · opens it/ }).click();
   await page.getByText("Advanced shot inputs", { exact: true }).click();
   await expect(
     page.getByRole("combobox", { name: "Transition", exact: true }),
@@ -453,7 +446,7 @@ test("a Wan opening still starts a continuous move across prompt groups", async 
     page.getByRole("combobox", { name: "Source frame", exact: true }),
   ).toHaveValue("cut-end");
   expect(studio.generator.submissions).toHaveLength(1);
-  await page.getByRole("button", { name: /1\. Platform · enters/ }).click();
+  await page.getByRole("button", { name: /^1\. Platform · enters/ }).click();
   await button("Manage images").click();
   await expect(page.getByLabel("Reference category")).toHaveValue(
     "Opening image",
@@ -495,7 +488,6 @@ test("guided planning rechecks an ambiguous reference on retry after restart", a
   );
   const guided = async () => {
     await button("Create").click();
-    await page.getByText("Planning options", { exact: true }).click();
     await page.getByLabel("Create missing references with Wan").check();
     await button("Plan timed beats").click();
   };
@@ -538,7 +530,6 @@ test("save the first assigned image even when the second fails", async ({
     "Saved revision 1",
   );
   await button("Create").click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
   await expect(
@@ -554,7 +545,6 @@ test("save the first assigned image even when the second fails", async ({
   // A fresh outline might describe the pictures differently after restart.
   studio.reply = (req) => (req.stage === "outline" ? {} : plan(req));
   await button("Create").click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
   await expect(button("Use this plan")).toBeVisible();
@@ -577,7 +567,7 @@ test("save the first assigned image even when the second fails", async ({
     page.getByText("Setting · Station", { exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: /2\. Platform · sits on the bench/ })
+    .getByRole("button", { name: /^2\. Platform · sits on the bench/ })
     .click();
   await expect(
     page.getByText("Character · Cyclist", { exact: true }),
@@ -633,7 +623,6 @@ test("use the matching portrait among unrelated images and bind places in pictur
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station then waits at the harbour.");
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   for (let pass = 0; pass < 2; pass++) {
     if (pass) await button("Create").click();
@@ -662,7 +651,7 @@ test("use the matching portrait among unrelated images and bind places in pictur
     );
     await button("Use this plan").click();
     await page
-      .getByRole("button", { name: /2\. Pier · waits at the harbour/ })
+      .getByRole("button", { name: /^2\. Pier · waits at the harbour/ })
       .click();
     const prompt = page.getByLabel("Render prompt", { exact: true });
     await expect(prompt).toHaveValue(
@@ -794,7 +783,6 @@ test("guided planning maps two Cast portraits by name before generating only the
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station with a porter and sits down.");
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
   await expect(button("Use this plan")).toBeVisible();

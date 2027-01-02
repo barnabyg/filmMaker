@@ -116,7 +116,6 @@ function deliveryPlan(studio: Studio, insert = false) {
 async function propose(page: Page, scenario = courier) {
   await page.getByRole("button", { name: "Plan from a brief" }).click();
   await page.getByLabel("Scenario").fill(scenario);
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
 }
@@ -265,6 +264,7 @@ test("the selected box, owner and opening state survive a selective repair and f
   await studio.restart();
   await button("Review & export").click();
   await expect(page.getByLabel("Draft player")).toBeVisible({ timeout: 15000 });
+  await page.getByRole("tab", { name: "Repairs" }).click();
   await button("Check and repair").click();
   await expect(page.getByLabel("Cut repairs")).toContainText(
     "Transfer repaired.",
@@ -536,7 +536,6 @@ test("a locked first appearance anchors the comparison when replanning the revea
           observation: "A round tin replaces the rectangular box.",
         };
   await button("Create").click({ timeout: 15000 });
-  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Create missing references with Wan")
     .check({ timeout: 15000 });

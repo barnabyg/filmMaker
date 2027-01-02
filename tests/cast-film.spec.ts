@@ -128,7 +128,7 @@ async function prepare(page: Page, studio: Studio, withVoice = true) {
   }
   await button("Close Cast").click();
   await button("Plan from a brief").click();
-  await page.getByText("Film format", { exact: true }).click();
+
   await page.getByLabel("Generation quality").selectOption("wide-large");
   await page.getByLabel("Film frame rate").fill("24");
   await page.getByLabel("Scenario").fill(scenario);
@@ -139,7 +139,6 @@ test("replanning dialogue uses the edited Cast cue for a recorded speaker", asyn
 }) => {
   const button = buttons(page);
   await prepare(page, studio);
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
   await button("Use this plan").click();
@@ -165,7 +164,6 @@ test("approve a Cast draft and replace one portrait after recovery", async ({
   test.setTimeout(300000);
   const button = buttons(page);
   await prepare(page, studio);
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
   const changes = page.getByLabel("Shot changes");
@@ -186,9 +184,9 @@ test("approve a Cast draft and replace one portrait after recovery", async ({
   const { generator } = studio;
   await supply(studio, "draft", 1);
   await button("Render").click();
-  await page.getByText("Film format", { exact: true }).click();
+
   await page.getByLabel("Film frame rate").fill("24");
-  await expect(page.getByLabel("Film summary")).toContainText(
+  await expect(page.getByLabel("Film summary", { exact: true })).toContainText(
     /Final 1024 × 576.*Draft 512 × 288.*No new stills/s,
   );
   expect(generator.submissions).toHaveLength(0);
@@ -210,6 +208,7 @@ test("approve a Cast draft and replace one portrait after recovery", async ({
   const shot = page.getByLabel("Review shot");
   const take = page.getByLabel("Review take");
   const selections = async () => {
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     const ids = [];
     for (let index = 0; index < 4; index++) {
       await shot.selectOption({ index });
@@ -274,6 +273,7 @@ test("approve a Cast draft and replace one portrait after recovery", async ({
     );
   }
   generator.faults.audioSlots = 0;
+  await page.getByRole("tab", { name: "Export" }).click();
   await button("Render final").click();
   await expect(page.getByText(/Shot 2: .*Bob.*ComfyUI.*remove/i)).toBeVisible();
   expect(generator.submissions).toHaveLength(6);
@@ -312,6 +312,7 @@ test("approve a Cast draft and replace one portrait after recovery", async ({
       ?.equals(await readFile(test.info().outputPath("sample.wav"))),
   ).toBe(true);
   await checkInputs(studio, 7, "alice-right.png");
+  await page.getByRole("tab", { name: "Compare & trim" }).click();
   await shot.selectOption({ index: 1 });
   await expect(page.getByLabel("Cut editor")).toContainText(
     "Bob · S2 · <Audio 1> · sample.wav",
@@ -396,6 +397,7 @@ test("a saved H3 take without voice metadata still plays and can be reused", asy
   await button("Review cut").click({ timeout: 60000 });
   await studio.restart();
   await button("Review & export").click();
+  await page.getByRole("tab", { name: "Compare & trim" }).click();
   await page.getByLabel("Review shot").selectOption({ index: 1 });
   await expect(page.getByLabel("Cut editor")).not.toContainText("<Audio");
   await checkFilm(page, "final");
@@ -478,10 +480,12 @@ test("direct Cast final retains a replacement on retry after removing the voice"
     /Saved revision/,
   );
   await button("Review & export").click();
+  await page.getByRole("tab", { name: "Compare & trim" }).click();
   const review = page.getByLabel("Review shot");
   await review.selectOption({ index: 1 });
   const take = page.getByLabel("Review take");
   const old = await take.inputValue();
+  await page.getByRole("tab", { name: "Retakes" }).click();
   await page.getByLabel("Retake shot 2").check();
   const generator = studio.generator;
   generator.outputOverrides.set(5, Buffer.from("invalid footage"));

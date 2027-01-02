@@ -144,6 +144,7 @@ export function orderReview(cut: Cut, shots: VisualFrame[][]) {
       const reversal = outgoing[0] !== plan.order[0];
       const match = previous.verdict === incoming.verdict;
       assessments[i].orderJoin = {
+        unavailable: previous.unavailable || incoming.unavailable,
         previousFrame: previous.frame,
         frame: incoming.frame,
         expected: reversal
@@ -198,7 +199,8 @@ function finding(
     verdict: "inconclusive",
     observation,
   });
-  if (!response) return unknown("Evaluation unavailable.");
+  if (!response)
+    return { ...unknown("Evaluation unavailable."), unavailable: true };
   const answer = response[field];
   if (!answer || evidenceProblem(answer))
     return unknown(

@@ -27,14 +27,10 @@
 .film-pair {
   display: grid;
   gap: 12px;
-  grid-template-columns: minmax(0, 1fr);
   margin-top: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-@media (min-width: 800px) {
-  .film-pair {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
+
 .film-pair > * {
   min-width: 0;
   display: flex;
@@ -132,6 +128,9 @@
 .film-library .studio-gallery li {
   min-width: 0;
 }
+.brief-main .film-pair button {
+  padding: 6px 9px;
+}
 .film-library .studio-gallery button + button {
   color: #a1efd5;
   margin-top: 4px;
@@ -149,106 +148,26 @@
   border-color: #528f80;
 }
 
-.brief-main,
-.planning-side {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
 .brief-main .board-actions {
   align-items: center;
 }
 .brief-main .film-selections .board-actions h2 {
   margin-right: auto;
 }
-.quick-images {
-  display: none;
+.brief-main .film-pair .board-actions {
+  gap: 5px;
 }
-@media (max-width: 959px) {
-  .film-selections .quick-images {
-    display: block;
-  }
-  .planning-images > .board-actions > button {
-    display: none;
-  }
+.brief-main .film-pair h3 {
+  font-size: 1rem;
 }
-@media (min-width: 960px) and (min-height: 640px) {
-  .planning-stage .production-pane.brief {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    gap: 14px;
-    align-content: start;
-  }
-  .planning-side,
-  .brief-main {
-    align-self: stretch;
-    min-height: 0;
-    padding: 4px;
-  }
-  .brief-main {
-    display: contents;
-  }
-  .brief-main > :not(.plan-controls) {
-    grid-column: 1 / -1;
-  }
-  .planning-stage .brief .brief-main > .shot-fields {
-    grid-template-columns: 2fr 1fr;
-  }
-
-  @media (width < 1500px) or (height < 820px) {
-    .brief:has(
-      .planning-strip,
-      .planning-options[open],
-      .reference-creator [aria-expanded="true"],
-      .reference-creator img
-    ).production-pane {
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr);
-      align-content: stretch;
-    }
-    .brief:has(
-        .planning-strip,
-        .planning-options[open],
-        .reference-creator [aria-expanded="true"],
-        .reference-creator img
-      )
-      .brief-main {
-      display: flex;
-      overflow: auto;
-    }
-    .brief:has(
-        .planning-options[open],
-        .reference-creator [aria-expanded="true"],
-        .reference-creator img
-      )
-      .film-pair {
-      height: 8rem;
-      grid-template-rows: minmax(0, 1fr);
-    }
-  }
-
-  .brief-main .film-pair .board-actions {
-    gap: 5px;
-  }
-  .brief-main .film-pair button {
-    padding: 6px 9px;
-  }
-  .brief-main .film-pair h3 {
-    font-size: 1rem;
-  }
-  .brief-main .film-pair > * {
-    overflow: auto;
-    gap: 4px;
-    padding: 8px;
-  }
-  .brief-main .film-pair p {
-    font-size: 0.875rem;
-  }
-  .brief .planning-side > * {
-    flex: none;
-  }
+.film-settings article p {
+  white-space: pre-wrap;
+}
+.brief-main .film-pair p {
+  font-size: 0.875rem;
+}
+.brief .planning-side > * {
+  flex: none;
 }
 
 .film-pair .film-settings article {
@@ -274,9 +193,6 @@
 }
 .film-settings article select {
   width: 100%;
-}
-.film-settings article p {
-  white-space: pre-wrap;
 }
 .film-pair .film-settings .board-actions {
   margin-bottom: 4px;

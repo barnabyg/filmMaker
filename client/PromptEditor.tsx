@@ -1,4 +1,4 @@
-import { type Ref, useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { CheckField } from "./CheckField.tsx";
 import { h3Profile } from "../shared/h3.ts";
@@ -22,7 +22,7 @@ export function PromptEditor({
   inputs,
   update,
 }: {
-  ref: Ref<HTMLTextAreaElement>;
+  ref: RefObject<HTMLTextAreaElement | null>;
   number: number;
   shot: Shot;
   inputs: ReturnType<typeof effectiveInputs>;
@@ -30,6 +30,21 @@ export function PromptEditor({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [expanded, setExpanded] = useState(false);
+  function moveEditor(open: boolean) {
+    const field = ref.current;
+    flushSync(() => setExpanded(open));
+    if (open) dialog.current?.showModal();
+    if (field)
+      ref.current?.setSelectionRange(
+        field.selectionStart,
+        field.selectionEnd,
+        field.selectionDirection,
+      );
+  }
+  function closeEditor() {
+    dialog.current?.close();
+    moveEditor(false);
+  }
   const h3 = inputs.profile === h3Profile.id;
   const manual = h3 ? shot.manualPrompt : undefined;
   const prompt = h3 ? takePrompt(shot, inputs) : shot.prompt;
@@ -156,10 +171,7 @@ export function PromptEditor({
         type="button"
         aria-haspopup="dialog"
         aria-label={`Expand editor for shot ${number}`}
-        onClick={() => {
-          flushSync(() => setExpanded(true));
-          dialog.current?.showModal();
-        }}
+        onClick={() => moveEditor(true)}
       >
         Expand editor
       </button>
@@ -169,16 +181,20 @@ export function PromptEditor({
         className="prompt-dialog"
         ref={dialog}
         aria-label={`Shot ${number} prompt editor`}
+        onCancel={(event) => {
+          event.preventDefault();
+          closeEditor();
+        }}
         onClose={(event) => {
           // A queued close event can arrive after the editor has reopened.
-          if (!event.currentTarget.open) setExpanded(false);
+          if (expanded && !event.currentTarget.open) moveEditor(false);
         }}
       >
         {expanded && field}
         {expanded && controls}
         <div className="prompt-actions">
           {expanded && count}
-          <button type="button" onClick={() => dialog.current?.close()}>
+          <button type="button" onClick={closeEditor}>
             Close editor
           </button>
         </div>

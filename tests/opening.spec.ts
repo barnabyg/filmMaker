@@ -170,7 +170,6 @@ test("a shot can override a project opening and compare the saved reference with
   const generator = await startGenerator(info.outputPath("backend"));
   const studio = await startStudio(info.outputPath("library"), generator.url);
   try {
-    await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Dusk");
     const button = (name: string) =>

@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import type { Cut } from "../shared/film.ts";
+import { cutTimeline, type Cut } from "../shared/film.ts";
 import { checkContinuity } from "../shared/continuity.ts";
 import { verdictLabels as labels } from "../shared/review-score.ts";
 import {
@@ -77,6 +77,83 @@ function reportLink(
   );
 }
 
+function seekFrame(
+  player: RefObject<HTMLVideoElement | null>,
+  frame: number,
+  fps: number,
+) {
+  const video = player.current;
+  if (video) {
+    video.pause();
+    video.currentTime = frame / fps;
+  }
+}
+
+function hasTime(check: VisualCheck, total: number) {
+  return (
+    !check.unavailable &&
+    Number.isInteger(check.frame) &&
+    check.frame >= 0 &&
+    check.frame < total
+  );
+}
+
+export function PictureMarkers({
+  cut,
+  player,
+  report,
+}: {
+  cut: Cut;
+  player: RefObject<HTMLVideoElement | null>;
+  report: Report;
+}) {
+  const total = cutTimeline(cut).at(-1)?.endFrame;
+  if (!total) return null;
+  const fps = cut.settings.fps;
+  const byFrame = new Map<number, VisualCheck[]>();
+  for (const check of visualChecks(report.assessments)) {
+    if (!hasTime(check, total)) continue;
+    const list = byFrame.get(check.frame) ?? [];
+    list.push(check);
+    byFrame.set(check.frame, list);
+  }
+  if (!byFrame.size) return null;
+  return (
+    <fieldset aria-label="Picture markers" className="picture-markers">
+      {[...byFrame]
+        .sort(([a], [b]) => a - b)
+        .map(([frame, checks]) => {
+          const verdict = checks.some((c) => c.verdict === "fail")
+            ? "fail"
+            : checks.some((c) => c.verdict === "inconclusive")
+              ? "inconclusive"
+              : "pass";
+          const text =
+            labels[verdict] +
+            " · " +
+            timecode(frame, fps) +
+            " · " +
+            checks.map((c) => c.observation).join(" · ");
+          return (
+            <button
+              key={frame}
+              type="button"
+              style={{
+                left: `clamp(13px, ${(100 * frame) / total}%, calc(100% - 13px))`,
+              }}
+              data-verdict={verdict}
+              aria-label={text}
+              title={text}
+              onClick={() => seekFrame(player, frame, fps)}
+            >
+              {verdict === "fail" ? "!" : verdict === "pass" ? "✓" : "?"}
+            </button>
+          );
+        })}
+    </fieldset>
+  );
+}
+
 export function VisualReview({
   blocked,
   cut,
@@ -92,12 +169,15 @@ export function VisualReview({
   const { report, pending: busy } = picture;
   const plans = report ? expectations(cut) : [];
   function seek(frame: number) {
-    const video = player.current;
-    if (video) {
-      video.pause();
-      video.currentTime = frame / cut.settings.fps;
-      video.scrollIntoView({ block: "nearest" });
-    }
+    seekFrame(player, frame, cut.settings.fps);
+  }
+  const total = cutTimeline(cut).at(-1)?.endFrame ?? 0;
+  function citation(check: VisualCheck) {
+    return check.unavailable
+      ? "Unavailable"
+      : hasTime(check, total)
+        ? evidence(check.frame)
+        : "Untimed";
   }
   function evidence(frame: number) {
     return (
@@ -111,33 +191,52 @@ export function VisualReview({
     return (
       <fieldset>
         <legend>{label}</legend>
-        {items.map((item, index) => (
-          <p key={`${item.frame}-${item.expected}`} data-finding={item.status}>
-            {items[index - 1]?.expected !== item.expected && (
-              <>Expected {item.expected} · </>
-            )}
-            {item.previousFrame !== undefined && evidence(item.previousFrame)}{" "}
-            {evidence(item.frame)} <b>{labels[item.verdict]}</b> ·{" "}
-            {item.observed && <>Observed {item.observed} · </>}
-            {item.observation}
-          </p>
-        ))}
+        <ul>
+          {items.map((item, index) => (
+            <li
+              key={`${item.frame}-${item.expected}`}
+              data-finding={item.status}
+            >
+              {items[index - 1]?.expected !== item.expected && (
+                <>Expected {item.expected} · </>
+              )}
+              {!item.unavailable &&
+                item.previousFrame !== undefined &&
+                evidence(item.previousFrame)}{" "}
+              {citation(item)} <b>{labels[item.verdict]}</b> ·{" "}
+              {item.observed && <>Observed {item.observed} · </>}
+              {item.observation}
+            </li>
+          ))}
+        </ul>
       </fieldset>
     );
   }
   function observed(check: VisualCheck | undefined) {
     if (!check) return;
     return (
-      <p data-finding={check.status}>
-        <b>
-          {labels[check.verdict]} · {timecode(check.frame, cut.settings.fps)}
-        </b>{" "}
-        · {check.observation}
-      </p>
+      <ul>
+        <li data-finding={check.status}>
+          <b>
+            {labels[check.verdict]} · {citation(check)}
+          </b>{" "}
+          · {check.observation}
+        </li>
+      </ul>
     );
   }
   return (
     <section className="visual-review" aria-label="Visual review">
+      <p>
+        <b>Inspect picture</b> compares sampled frames and joins with the saved
+        plan.
+        <b>Score picture and sound</b> runs the same inspection and scans the
+        soundtrack for audio issues.
+      </p>
+      <p>
+        Advisory only. Technical checks, selected takes, approval and retry
+        limits stay unchanged.
+      </p>
       <button
         type="button"
         disabled={busy || audio.pending || !!blocked}
@@ -153,7 +252,9 @@ export function VisualReview({
       </button>
       {blocked && <p>{blocked}</p>}
       {picture.error && (
-        <p role="alert">Picture · Inconclusive · {picture.error}</p>
+        <p role="alert">
+          Picture · Inconclusive · Inspection unavailable · {picture.error}
+        </p>
       )}
       {report && audio.report && (
         <p>
@@ -176,7 +277,8 @@ export function VisualReview({
           {report.shots.length > 0 && (
             <p>
               Choose a frame to seek in the cut. Times show minutes, seconds and
-              frames.
+              frames. Timeline markers show fail (!), inconclusive (?) or pass
+              (✓).
             </p>
           )}
           {report.shots.map((frames, i) => {
@@ -192,7 +294,9 @@ export function VisualReview({
                     </strong>
                     <p>{intent || "Compare the closing and opening states."}</p>
                     {report.motion?.[i].unchangedJoin && (
-                      <p>Almost no brightness change across this cut.</p>
+                      <p>
+                        Untimed · Almost no brightness change across this cut.
+                      </p>
                     )}
                     {observed(assessment?.join)}
                     {assessment?.orderJoin &&
@@ -205,8 +309,8 @@ export function VisualReview({
                 <p>Expected · {expected}</p>
                 {report.motion?.[i].still && (
                   <p>
-                    Almost no brightness change during this shot. Small
-                    movements may be missed.
+                    Untimed · Almost no brightness change during this shot.
+                    Small movements may be missed.
                   </p>
                 )}
                 {observed(assessment?.shot)}

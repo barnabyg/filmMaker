@@ -161,7 +161,6 @@ for (const kind of [
           ? "Alice talks to Bob. They change places and resume talking."
           : `Alice talks to Bob. Reverse the camera angle ${kind === "reverse-shot" ? "for one shot" : "for the rest of the scene"} to show both reactions from the doorway.`,
       );
-    await page.getByText("Planning options", { exact: true }).click();
     await button("Plan timed beats").click();
     await button("Use this plan").click();
     await expect(page.getByLabel("Storyboard status")).toContainText(
@@ -169,7 +168,7 @@ for (const kind of [
     );
     if (kind === "single") {
       await page.reload();
-      await page.getByRole("button", { name: /2\. The pair pause/ }).click();
+      await page.getByRole("button", { name: /^2\. The pair pause/ }).click();
       expect(
         await page.getByLabel("Render prompt", { exact: true }).inputValue(),
       ).toMatch(/Alice screen side is right/i);
@@ -188,7 +187,7 @@ for (const kind of [
       return;
     }
     if (kind === "single boundary") {
-      await page.getByRole("button", { name: /2\. The pair pause/ }).click();
+      await page.getByRole("button", { name: /^2\. The pair pause/ }).click();
       await page.getByText("Continuity facts", { exact: true }).click();
       const scene = page.getByLabel("Start a new scene");
       await expect(scene).toBeChecked();
@@ -209,7 +208,6 @@ for (const kind of [
     if (kind === "replan") {
       outline[1].screenTransition = { kind: "exchange", reason };
       await button("Create").click();
-      await page.getByText("Planning options", { exact: true }).click();
       await button("Plan timed beats").click();
       await button("Use this plan").click();
       await expect(page.getByLabel("Storyboard status")).toContainText(
@@ -221,9 +219,9 @@ for (const kind of [
       return;
     }
     if (selection) {
-      const status = page.getByLabel("Workflow check");
+      const status = page.getByLabel("Workflow check", { exact: true });
       await page
-        .getByRole("button", { name: /3\. Conversation continues/ })
+        .getByRole("button", { name: /^3\. Conversation continues/ })
         .click();
       await page.getByText("Continuity facts", { exact: true }).click();
       await page.getByLabel("Start a new scene").check();
@@ -247,32 +245,34 @@ for (const kind of [
     }
     if (kind === "ambiguous" || kind === "unexplained") {
       await page.reload();
-      await expect(page.getByLabel("Workflow check")).toContainText(
+      await expect(
+        page.getByLabel("Workflow check", { exact: true }),
+      ).toContainText(
         kind === "unexplained"
           ? /shot 2.*screen order/i
           : /shot 2.*camera reversal/i,
       );
       const saved = await (await page.request.get(`${api}/storyboard`)).json();
       expect(saved.shots[2].blocking.start).toEqual(["person0", "person1"]);
-      await page.getByRole("button", { name: /2\. The pair pause/ }).click();
+      await page.getByRole("button", { name: /^2\. The pair pause/ }).click();
       await page.getByText("Continuity facts", { exact: true }).click();
       await page.getByLabel("Reason for camera reversal").fill(reason);
       await button("Reverse camera for one shot").click();
-      await expect(page.getByLabel("Workflow check")).toContainText(
-        "Workflow ready",
-      );
+      await expect(
+        page.getByLabel("Workflow check", { exact: true }),
+      ).toContainText("Workflow ready");
       await button("Save storyboard").click();
       await expect(page.getByLabel("Storyboard status")).toContainText(
         "Saved revision 3",
       );
       await page.reload();
-      await expect(page.getByLabel("Workflow check")).toContainText(
-        "Workflow ready",
-      );
+      await expect(
+        page.getByLabel("Workflow check", { exact: true }),
+      ).toContainText("Workflow ready");
       return;
     }
     await page
-      .getByRole("button", { name: /3\. Conversation continues/ })
+      .getByRole("button", { name: /^3\. Conversation continues/ })
       .click();
     await button("Lock shot").click();
     await button("Save storyboard").click();
@@ -281,14 +281,14 @@ for (const kind of [
     );
     await page.reload();
     if (kind === "reorder") {
-      await page.getByRole("button", { name: /2\. They change/ }).click();
+      await page.getByRole("button", { name: /^2\. They change/ }).click();
       await button("Move down").click();
       await button("Save storyboard").click();
       await expect(page.getByLabel("Storyboard status")).toContainText(
         "Saved revision 4",
       );
       await page.reload();
-      const status = page.getByLabel("Workflow check");
+      const status = page.getByLabel("Workflow check", { exact: true });
       await expect(status).toContainText(
         /shot 2.*shot 1.*Alice left.*Bob right.*Bob left.*Alice right/i,
       );
@@ -321,12 +321,11 @@ for (const kind of [
       studio.reply = (r) =>
         plan(r, [outline[0], outline[2], outline[1], outline[3]]);
       await button("Create").click();
-      await page.getByText("Planning options", { exact: true }).click();
       await button("Plan timed beats").click();
       await button("Use this plan").click();
       await expect(status).toContainText("Workflow ready");
       await page
-        .getByRole("button", { name: /2\. Conversation continues/ })
+        .getByRole("button", { name: /^2\. Conversation continues/ })
         .click();
       await expect(prompt).toBeDisabled();
       expect(studio.generator.submissions).toHaveLength(0);

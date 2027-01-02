@@ -1,0 +1,46 @@
+.repair-pane,
+.repair-plan {
+  height: 100%;
+}
+.repair-plan {
+  display: grid;
+  grid-template-rows: auto auto minmax(5rem, 1fr) auto auto auto;
+  gap: 12px;
+}
+.repair-plan :is(h3, p, ol) {
+  margin: 0;
+}
+.repair-plan ol {
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+  background: #10181e;
+  border-radius: 8px;
+}
+.repair-plan li {
+  padding: 10px 12px;
+  border-bottom: 1px solid #33404a;
+}
+.repair-plan li div {
+  color: #bbc9d0;
+}
+.repair-plan small {
+  display: block;
+  color: #ffda99;
+}
+.repair-plan [role="status"] {
+  color: #98e3cb;
+}
+.repair-actions,
+.repair-actions label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.repair-actions {
+  justify-content: space-between;
+}
+.repair-actions input {
+  width: 6rem;
+}

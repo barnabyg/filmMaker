@@ -14,7 +14,6 @@ test("retry links repeated people and places to film candidates", async ({
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits down.");
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
   await expect(
@@ -68,7 +67,6 @@ test("retry links repeated people and places to film candidates", async ({
   await expect(page.getByRole("dialog")).toContainText("1 portrait");
   await button("Close Cast").click();
   await page.getByLabel("Scenario").fill("The cyclist leaves the station.");
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await button("Plan timed beats").click();
   await button("Use this plan").click();

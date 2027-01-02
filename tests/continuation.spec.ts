@@ -123,7 +123,7 @@ test("a Wan continuation consumes the last visible source frame and exports it a
       .getByRole("combobox", { name: "Source frame", exact: true })
       .selectOption("exact");
     await page.getByLabel("Source frame number (from 0)").fill("2");
-    await page.getByRole("button", { name: /1\. Cyclist stops/ }).click();
+    await page.getByRole("button", { name: /^1\. Cyclist stops/ }).click();
     await prompt.fill("Blue bell rings");
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })

@@ -1,4 +1,5 @@
-import { longDescription, promptViewports } from "./long-prompt.ts";
+import { desktopViewports } from "./desktop.ts";
+import { longDescription } from "./long-prompt.ts";
 import { cyclistPrompt } from "./h3-draft.ts";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -183,7 +184,6 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
           "”, then enters the waiting room.",
       );
     await page.getByLabel("Target runtime").fill("20");
-    await page.getByText("Planning options", { exact: true }).click();
     await page.getByLabel("Visual style").fill("Night photography");
     expect(calls).toBe(0);
     const plan = page.getByRole("button", {
@@ -212,10 +212,9 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     const apply = review.getByRole("button", { name: "Use this plan" });
     const discard = review.getByRole("button", { name: "Discard proposal" });
     await expect(changes).toBeFocused();
-    for (const { width, height } of promptViewports) {
+    for (const { width, height } of desktopViewports) {
       await page.setViewportSize({ width, height });
       await test.step(String(width), async () => {
-        if (width < 960) await review.scrollIntoViewIfNeeded();
         await changes.press("Home");
         // A heading can enter view before Chromium finishes its keyboard scroll.
         await expect(changes).toHaveJSProperty("scrollTop", 0);
@@ -262,21 +261,12 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
           name: "Collapse all prompts",
         });
         await expect(expand).toBeVisible();
-        // The prompt controls can be visible while the next row is below the fold.
-        if (width === 390)
-          await expand.evaluate((button) =>
-            button.scrollIntoView({ block: "end" }),
-          );
         await expand.press("Enter");
         await expect(
           changes.getByRole("button", { expanded: true }),
         ).toHaveCount(30);
         await expect(text).toBeVisible();
         await expect(apply).toBeInViewport({ ratio: 1 });
-        if (width === 390)
-          await collapse.evaluate((button) =>
-            button.scrollIntoView({ block: "end" }),
-          );
         await collapse.press("Space");
         await expect(
           changes.getByRole("button", { expanded: false }),
@@ -300,13 +290,11 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth),
         ).toBe(width);
-        if (width >= 1366)
-          expect(
-            await page.evaluate(() => document.documentElement.scrollHeight),
-          ).toBe(height);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollHeight),
+        ).toBe(height);
       });
     }
-    await page.setViewportSize({ width: 1366, height: 768 });
     await page.keyboard.press("Tab");
     const addition = changes.getByText(/Proposed cast addition/);
     await expect(addition).toBeFocused();
@@ -378,7 +366,7 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     await expect(review).not.toContainText("Replace locked action");
     await expect(review).toContainText("Coast to the door");
     await expect(review).not.toContainText("Shot 2: Duration");
-    for (const { width, height } of promptViewports) {
+    for (const { width, height } of desktopViewports) {
       await page.setViewportSize({ width, height });
       const cards = changes.getByRole("listitem");
       await expect(cards.first()).toContainText("Locked");
@@ -396,15 +384,14 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       await expect(previous).toContainText("A slow pan follows <Subject 1>");
       await expect(proposed).toContainText(longDescription);
       const before = await bounds(previous);
-      expect((await bounds(proposed)).y).toBeGreaterThanOrEqual(
-        before.y + before.height,
-      );
+      const after = await bounds(proposed);
+      expect(after.x).toBeGreaterThanOrEqual(before.x + before.width - 1);
+      expect(Math.abs(after.y - before.y)).toBeLessThan(1);
       expect(
         await changes.evaluate((el) => el.scrollWidth <= el.clientWidth),
       ).toBe(true);
       await toggle.press("Space");
     }
-    await page.setViewportSize({ width: 1366, height: 768 });
     await page.getByRole("button", { name: "Discard proposal" }).click();
     response = "reduced";
     await plan.click();
@@ -432,17 +419,17 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
     ).toContainText("Propose changes failed");
     await page.getByRole("button", { name: "Storyboard", exact: true }).click();
     await page
-      .getByRole("button", { name: /2\. Brake beside the station/ })
+      .getByRole("button", { name: /^2\. Brake beside the station/ })
       .click();
     await expect(
       page.getByLabel("Render prompt", { exact: true }),
     ).toBeEditable();
     await page.reload();
     await expect(
-      page.getByRole("button", { name: /1\. Pedal past the gate.*locked/ }),
+      page.getByRole("button", { name: /^1\. Pedal past the gate.*locked/ }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: /2\. Brake beside the station/ }),
+      page.getByRole("button", { name: /^2\. Brake beside the station/ }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.getByLabel("Scenario")).toHaveValue(new RegExp(line));

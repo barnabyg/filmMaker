@@ -1,0 +1,76 @@
+/* Reserve the bottom of the options column without resizing the scenario. */
+.planning-stage .brief:has(.reference-creator.expanded) {
+  --reference-height: min(36vh, 100% - 3.75rem);
+}
+.planning-stage .brief:has(.reference-creator.expanded) .planning-options {
+  grid-row-end: -1;
+  align-self: start;
+  height: calc(100% - var(--reference-height) - 10px);
+}
+.planning-stage .reference-creator.expanded {
+  grid-area: 3 / 3 / -1;
+  align-self: end;
+  height: var(--reference-height);
+  max-height: none;
+  padding: 10px 14px;
+  gap: 6px;
+}
+.reference-creator .draft-controls,
+.reference-creator .reference-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.reference-creator .draft-controls p,
+.reference-creator [role="alert"] {
+  max-height: 3em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  flex: none;
+  max-width: 45%;
+}
+.reference-creator [role="alert"] {
+  max-width: 100%;
+}
+.reference-creator .reference-actions label {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.reference-creator .reference-actions button {
+  flex: none;
+}
+.planning-stage .brief .reference-creator .shot-fields {
+  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+.reference-creator .shot-fields label {
+  grid-template-rows: auto 1fr;
+  gap: 4px;
+}
+.reference-creator .shot-fields textarea {
+  min-height: 4rem;
+  height: 100%;
+  resize: none;
+}
+.reference-creator .shot-fields img {
+  max-height: 19vh;
+}
+@media (max-height: 1100px) {
+  .planning-stage .brief:has(.reference-creator.expanded) .brief-format {
+    max-height: 6rem;
+  }
+  .planning-stage
+    .brief:has(.reference-creator.expanded)
+    .planning-options
+    .shot-fields {
+    grid-template-columns: 3fr 2fr;
+  }
+  .planning-stage
+    .brief:has(.reference-creator.expanded)
+    .planning-options
+    textarea {
+    min-height: 3rem;
+    height: 4rem;
+  }
+}

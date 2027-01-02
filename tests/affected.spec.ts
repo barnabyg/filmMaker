@@ -264,6 +264,7 @@ test("a cyclist source replacement can keep or rebuild the dismount while the in
       });
       previous = await film.getAttribute("src");
     }
+    await page.getByRole("tab", { name: "Retakes" }).click();
     await page.getByLabel("Retake shot 1", { exact: true }).check();
     generator.outputOverrides.set(4, generator.media);
     await page.getByRole("button", { name: "Render 1 marked shot" }).click();
@@ -271,6 +272,7 @@ test("a cyclist source replacement can keep or rebuild the dismount while the in
       timeout: 60000,
     });
     async function use(index: number) {
+      await page.getByRole("tab", { name: "Compare & trim" }).click();
       await page.getByLabel("Review take").selectOption({ index });
       await page.getByRole("button", { name: "Use this take" }).click();
     }
@@ -313,6 +315,7 @@ test("a cyclist source replacement can keep or rebuild the dismount while the in
       .toBeGreaterThan(0.1);
     const complete = await media(previous ?? "");
     generator.outputOverrides.set(6, Buffer.from("invalid footage"));
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Trim end (frames)").fill("1");
     await page.getByRole("button", { name: "Apply trims" }).click();
     await expect(effects).toContainText("frame 6");
@@ -413,6 +416,7 @@ test("trims follow the displayed source frame through a chain while exact frames
       name: "Affected continuations",
     });
     async function trim(head: number, tail: number) {
+      await page.getByRole("tab", { name: "Compare & trim" }).click();
       await page.getByLabel("Trim start (frames)").fill(String(head));
       await page.getByLabel("Trim end (frames)").fill(String(tail));
       await page.getByRole("button", { name: "Apply trims" }).click();
@@ -449,6 +453,7 @@ test("trims follow the displayed source frame through a chain while exact frames
     expect(
       completed.find((t) => t.id === revised.takeIds[3])?.continuation,
     ).toMatchObject({ takeId: revised.takeIds[1], frame: 7 });
+    await page.getByRole("tab", { name: "Retakes" }).click();
     await page.getByLabel("Retake shot 1", { exact: true }).check();
     await page.getByLabel("After batch succeeds").selectOption("automatic");
     await page.getByRole("button", { name: "Render 1 marked shot" }).click();
@@ -473,6 +478,7 @@ test("trims follow the displayed source frame through a chain while exact frames
       { timeout: 60000 },
     );
     const moved = await current();
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Review shot").selectOption("source");
     await trim(1, 0);
     await expect(effects).toContainText("Stand at the platform");
@@ -538,9 +544,11 @@ test("sliding a trimmed source changes only the continuations following its disp
       });
       previous = await film.getAttribute("src");
     };
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Trim start (frames)").fill("1");
     await button("Apply trims").click();
     await nextCut();
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     const offset = page.getByLabel("Source offset (frames)");
     await offset.fill("4");
     await button("Apply source offset").click();
@@ -552,6 +560,7 @@ test("sliding a trimmed source changes only the continuations following its disp
     await button("Keep existing continuations").click();
     await nextCut();
     expect(generator.submissions).toHaveLength(4);
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await expect(page.getByLabel("Trim start (frames)")).toHaveValue("1");
     await offset.fill("6");
     await button("Apply source offset").click();

@@ -196,7 +196,6 @@ test("protect locked shots and cancel or replace a prop in the H3 Setting input"
   await page
     .getByLabel("Scenario")
     .fill("A cyclist enters the station and sits on the bench.");
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await click("Plan timed beats");
   await click("Use this plan");

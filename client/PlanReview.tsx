@@ -1,5 +1,6 @@
+import { PaneControls } from "./PaneControls.tsx";
+import "./plan-comparison.css";
 import { PlanningStatus } from "./StudioStatus.tsx";
-import { wideWorkspace } from "./Stages.tsx";
 import { castIssue } from "../shared/cast.ts";
 import { ShotCast, ShotSetting } from "./ShotCast.tsx";
 import { cue, scenarioLines, scenarioLimit } from "../shared/dialogue.ts";
@@ -152,7 +153,7 @@ export function FilmBrief({
 }) {
   const planButton = useRef<HTMLButtonElement | null>(null);
   const [guided, setGuided] = useState(false);
-  const [optionsOpen, setOptionsOpen] = useState(wideWorkspace);
+  const [optionsOpen, setOptionsOpen] = useState(true);
   const target = resolveRuntime(brief);
   const planLabel = existing ? "Propose changes" : "Plan shots";
   const operation = guided ? "Plan timed beats" : planLabel;
@@ -174,6 +175,7 @@ export function FilmBrief({
   }, [error, reviewing]);
   const form = (
     <section className="production-pane brief">
+      <PaneControls workspace="create" />
       <div className="brief-main">
         <div className="board-actions">
           <h2>Film brief</h2>
@@ -189,6 +191,8 @@ export function FilmBrief({
             value={brief.scenario}
             change={(scenario) => change({ ...brief, scenario })}
           />
+        </div>
+        <div className="brief-format">
           <div className="brief-runtime">
             <CheckField field="runtime" label="Target runtime (seconds)">
               <input
@@ -210,8 +214,8 @@ export function FilmBrief({
               Guided target · {target.seconds} s · {target.explanation}
             </p>
           </div>
+          <div ref={createFormat} />
         </div>
-        <div className="brief-format" ref={createFormat} />
         {settings}
         <div className="plan-controls">
           {stale && (
@@ -226,63 +230,67 @@ export function FilmBrief({
               Choose either method to propose an editable storyboard from your
               scenario. Review it before saving. No video will render.
             </legend>
-            <button
-              type="button"
-              className={reviewing ? undefined : "primary"}
-              aria-describedby="shots-description"
-              disabled={planDisabled}
-              onClick={(e) => {
-                planButton.current = e.currentTarget;
-                setGuided(false);
-                plan(false);
-              }}
-            >
-              {planning && !guided ? "Planning shots…" : planLabel}
-            </button>
-            <small id="shots-description">
-              {planning && request ? (
-                <PlanningStatus request={request} />
-              ) : (
-                <>
-                  Propose shots directly for any positive runtime up to 3,600
-                  seconds. No new images.
-                  {planFromText && " Uses Wan text only · 16 fps default."}
-                </>
-              )}
-            </small>
-            <button
-              type="button"
-              aria-describedby="beats-description"
-              disabled={planDisabled || !!target.blocker}
-              onClick={(e) => {
-                planButton.current = e.currentTarget;
-                setGuided(true);
-                plan(true);
-              }}
-            >
-              {planning && guided
-                ? "Planning timed beats…"
-                : "Plan timed beats"}
-            </button>
-            <small id="beats-description">
-              {target.blocker ? (
-                <>
-                  {target.blocker}{" "}
-                  {target.seconds > 0 && target.seconds <= 3600 && (
-                    <>
-                      Use <strong>{planLabel}</strong> instead.
-                    </>
-                  )}
-                </>
-              ) : (
-                <>
-                  Fit actions to a target of 20–60 seconds.{" "}
-                  {generateImages
-                    ? "Can generate missing stills with Wan."
-                    : "Enable automatic image generation to create missing stills."}
-                </>
-              )}
-            </small>
+            <div>
+              <button
+                type="button"
+                className={reviewing ? undefined : "primary"}
+                aria-describedby="shots-description"
+                disabled={planDisabled}
+                onClick={(e) => {
+                  planButton.current = e.currentTarget;
+                  setGuided(false);
+                  plan(false);
+                }}
+              >
+                {planning && !guided ? "Planning shots…" : planLabel}
+              </button>
+              <small id="shots-description">
+                {planning && request ? (
+                  <PlanningStatus request={request} />
+                ) : (
+                  <>
+                    Propose shots directly for any positive runtime up to 3,600
+                    seconds. No new images.
+                    {planFromText && " Uses Wan text only · 16 fps default."}
+                  </>
+                )}
+              </small>
+            </div>
+            <div>
+              <button
+                type="button"
+                aria-describedby="beats-description"
+                disabled={planDisabled || !!target.blocker}
+                onClick={(e) => {
+                  planButton.current = e.currentTarget;
+                  setGuided(true);
+                  plan(true);
+                }}
+              >
+                {planning && guided
+                  ? "Planning timed beats…"
+                  : "Plan timed beats"}
+              </button>
+              <small id="beats-description">
+                {target.blocker ? (
+                  <>
+                    {target.blocker}{" "}
+                    {target.seconds > 0 && target.seconds <= 3600 && (
+                      <>
+                        Use <strong>{planLabel}</strong> instead.
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    Fit actions to a target of 20–60 seconds.{" "}
+                    {generateImages
+                      ? "Can generate missing stills with Wan."
+                      : "Enable automatic image generation to create missing stills."}
+                  </>
+                )}
+              </small>
+            </div>
           </fieldset>
         </div>
       </div>
@@ -298,7 +306,7 @@ export function FilmBrief({
               Visual style
               <textarea
                 value={brief.style}
-                rows={2}
+                rows={4}
                 maxLength={12000}
                 onChange={(e) => change({ ...brief, style: e.target.value })}
               />
@@ -371,6 +379,44 @@ function PromptValue({ label, text }: { label: string; text: string }) {
   );
 }
 
+function ShotSummary({
+  s,
+  i,
+  board,
+  current = false,
+  children,
+}: {
+  s: ReviewShot;
+  i: number;
+  board: Storyboard;
+  current?: boolean;
+  children?: React.ReactNode;
+}) {
+  const side = current ? "Current" : "Proposed";
+  return (
+    <section aria-label={`${side} shot ${i + 1}`}>
+      <small>{side}</small>
+      <strong>
+        Shot {i + 1} · {shotTitle(s)}
+      </strong>
+      <p>
+        {Number(shotSeconds(board, s).toFixed(3))} s{s.locked && " · Locked"}
+        {children}
+      </p>
+      {s.state?.preserve && <p>Protected hand edit</p>}
+      {board.brief.performances
+        ?.filter((line) => line.shotId === s.id)
+        .map((line, index) => (
+          <p key={JSON.stringify([index, line.text])}>
+            Shot {i + 1} · {"start" in line && `${line.start}–${line.end} s · `}
+            {line.speaker} (S{line.voice}) {line.offScreen && "off-screen"} ·{" "}
+            {line.language} · “{line.text}”
+          </p>
+        ))}
+    </section>
+  );
+}
+
 export function PlanReview({
   shots,
   members,
@@ -425,6 +471,11 @@ export function PlanReview({
   function showPrompts(ids: string[]) {
     setExpanded(ids);
     panel.current?.scrollIntoView({ block: "nearest" });
+  }
+  function togglePrompt(id: string) {
+    setExpanded((ids) =>
+      ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id],
+    );
   }
   const proposed = { ...board, shots, cast: members, brief };
   const problem = castIssue(members);
@@ -546,7 +597,10 @@ export function PlanReview({
         <small>“Use this plan” saves the storyboard immediately.</small>
       </h3>
       <p>
-        {shots.length} shots ·{" "}
+        {Number(
+          board.shots.reduce((n, s) => n + shotSeconds(board, s), 0).toFixed(3),
+        )}{" "}
+        s current · {shots.length} shots ·{" "}
         {Number(
           shots.reduce((n, s) => n + shotSeconds(board, s), 0).toFixed(3),
         )}{" "}
@@ -574,7 +628,12 @@ export function PlanReview({
       <div className="board-actions">
         {promptIds.length > 0 && (
           <>
-            <button type="button" onClick={() => showPrompts(promptIds)}>
+            <button
+              type="button"
+              onClick={() =>
+                showPrompts([...promptIds, ...removed.map((s) => s.id)])
+              }
+            >
               Expand all prompts
             </button>
             <button type="button" onClick={() => showPrompts([])}>
@@ -661,6 +720,14 @@ export function PlanReview({
             )}
           </section>
         )}
+        {!board.shots.length && (
+          <p>No current shots. All shots below are new.</p>
+        )}
+        {board.filmSettings
+          ?.filter((item) => item.setting.candidate)
+          .map(({ id, setting }) => (
+            <p key={id}>Film-only Setting candidate · {setting.name}</p>
+          ))}
         {members
           .filter((m) => !board.cast?.some((old) => old.id === m.id))
           .map((m) => (
@@ -668,7 +735,10 @@ export function PlanReview({
               key={m.id}
               open={members.length > 1 || !m.portraitIds.length}
             >
-              <summary>Proposed cast addition · {m.name}</summary>
+              <summary>
+                Proposed cast addition · {m.name}{" "}
+                {m.character?.candidate && "· Film-only candidate"}
+              </summary>
               <fieldset className="shot-fields">
                 <small>
                   {[m.appearance, m.costume].filter(Boolean).join(" · ")}
@@ -746,40 +816,49 @@ export function PlanReview({
             const words = s.renderPrompt.match(/\S+/g)?.length ?? 0;
             return (
               <li key={s.id} id={`proposal-${s.id}`} tabIndex={-1}>
-                <strong>
-                  Shot {i + 1} · {shotTitle(s)}
-                </strong>
-                {brief.performances
-                  ?.filter((line) => line.shotId === s.id)
-                  .map((line, index) => (
-                    <p key={JSON.stringify([index, line.text])}>
-                      Shot {i + 1} ·{" "}
-                      {"start" in line && `${line.start}–${line.end} s · `}
-                      {line.speaker} (S{line.voice}){" "}
-                      {line.offScreen && "off-screen"} · {line.language} · “
-                      {line.text}”
-                    </p>
-                  ))}
-                <p>
-                  {Number(shotSeconds(board, s).toFixed(3))} s ·{" "}
-                  {s.locked
-                    ? "Locked"
-                    : !old
-                      ? "New shot"
-                      : changes.length || referencesChanged
-                        ? "Revised"
-                        : "Retained"}
-                  {old &&
-                    promptChanged &&
-                    (s.prompt.trim()
-                      ? " · Prompt changed"
-                      : " · Prompt cleared")}
-                  {prior && i !== prior.index
-                    ? ` · previously shot ${prior.index + 1}`
-                    : ""}
-                </p>
-                {s.state?.preserve && <p>Protected hand edit</p>}
-                <dl>
+                <div className="plan-pair">
+                  {prior ? (
+                    <ShotSummary
+                      current
+                      s={prior.shot}
+                      i={prior.index}
+                      board={board}
+                    />
+                  ) : (
+                    board.shots.length > 0 && (
+                      <small>Added · No previous shot</small>
+                    )
+                  )}
+                  <ShotSummary s={s} i={i} board={proposed}>
+                    {!s.locked &&
+                      (!old
+                        ? " · New shot"
+                        : changes.length || referencesChanged
+                          ? " · Revised"
+                          : " · Retained")}
+                    {old &&
+                      promptChanged &&
+                      (s.prompt.trim()
+                        ? " · Prompt changed"
+                        : " · Prompt cleared")}
+                    {prior && i !== prior.index
+                      ? ` · previously shot ${prior.index + 1}`
+                      : ""}
+                  </ShotSummary>
+                </div>
+                <dl className={old ? "plan-differences" : undefined}>
+                  {old && !changes.includes("dialogue") && s.dialogue && (
+                    <div>
+                      <dt>Shot dialogue · unchanged</dt>
+                      <dd>{s.dialogue}</dd>
+                    </div>
+                  )}
+                  {old && !changes.includes("visibleCast") && s.visibleCast && (
+                    <div>
+                      <dt>Visible cast · unchanged</dt>
+                      <dd>{s.visibleCast}</dd>
+                    </div>
+                  )}
                   {!changes.includes("transition") && (
                     <div>
                       <dt>Transition</dt>
@@ -800,9 +879,14 @@ export function PlanReview({
                             ? "Target duration (seconds)"
                             : fields[k]}
                         </dt>
-                        <dd>
-                          {old && <del>{fieldValue(old, k)} → </del>}
-                          {fieldValue(s, k)}
+                        <dd className={old ? "plan-values" : undefined}>
+                          {old && (
+                            <>
+                              <span>{fieldValue(old, k)}</span>
+                              <span> → </span>
+                            </>
+                          )}
+                          <span>{fieldValue(s, k)}</span>
                         </dd>
                       </div>
                     ))}
@@ -841,21 +925,15 @@ export function PlanReview({
                 <button
                   type="button"
                   aria-expanded={open}
-                  onClick={() =>
-                    setExpanded(
-                      open
-                        ? expanded.filter((id) => id !== s.id)
-                        : [...expanded, s.id],
-                    )
-                  }
+                  onClick={() => togglePrompt(s.id)}
                 >
                   <span aria-hidden="true">{open ? "▾" : "▸"} </span>Shot{" "}
                   {i + 1} render prompt · {words}{" "}
                   {words === 1 ? "word" : "words"}
                 </button>
                 {open && (
-                  <>
-                    {old && promptChanged && (
+                  <div className="plan-pair">
+                    {old && (
                       <PromptValue
                         label="Previous prompt"
                         text={old.renderPrompt}
@@ -865,7 +943,7 @@ export function PlanReview({
                       label="Proposed prompt"
                       text={s.renderPrompt}
                     />
-                  </>
+                  </div>
                 )}
                 {!s.locked && (
                   <>
@@ -936,12 +1014,31 @@ export function PlanReview({
             );
           })}
         </ol>
-        {removed.map((s) => (
-          <p key={s.id}>
-            Remove shot {board.shots.findIndex((shot) => shot.id === s.id) + 1}{" "}
-            · {shotTitle(s)}
-          </p>
-        ))}
+        {removed.map((s) => {
+          const index = board.shots.findIndex((shot) => shot.id === s.id);
+          return (
+            <div key={s.id} className="plan-pair plan-removed">
+              <div>
+                <ShotSummary current s={s} i={index} board={board} />
+                {s.dialogue && <p>{s.dialogue}</p>}
+                {s.visibleCast && <p>{s.visibleCast}</p>}
+                <button
+                  type="button"
+                  aria-expanded={expanded.includes(s.id)}
+                  onClick={() => togglePrompt(s.id)}
+                >
+                  Removed shot {index + 1} render prompt
+                </button>
+                {expanded.includes(s.id) && (
+                  <PromptValue label="Removed prompt" text={s.renderPrompt} />
+                )}
+              </div>
+              <strong>
+                Remove shot {index + 1} · {shotTitle(s)}
+              </strong>
+            </div>
+          );
+        })}
         {dialogueNotes(shots, brief, board).map((note) => (
           <p key={note} role="alert">
             {note}

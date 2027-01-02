@@ -1,3 +1,5 @@
+import "./storyboard-preview.css";
+import { PaneControls } from "./PaneControls.tsx";
 import { updateOrder } from "../shared/blocking.ts";
 import { resolveRuntime } from "../shared/timing.ts";
 import { shotTitle } from "./shotTitle.ts";
@@ -7,6 +9,7 @@ import type { Navigation } from "./Stages.tsx";
 import { CheckField, FieldIssue } from "./CheckField.tsx";
 import { FilmStudio } from "./FilmStudio.tsx";
 import {
+  cutTimeline,
   shotSeconds,
   minimumCutDuration,
   exportSettingsMessage,
@@ -70,6 +73,7 @@ import "./storyboard.css";
 import "./production.css";
 import "./readiness.css";
 import "./shot-editor.css";
+import "./shot-rail.css";
 import { PlanningImages } from "./PlanningImages.tsx";
 import { FilmBrief, PlanReview, dialogueNotes } from "./PlanReview.tsx";
 import { useStoryboardChecks } from "./useStoryboardChecks.ts";
@@ -219,6 +223,7 @@ export function Storyboard({
         )
         ?.focus();
   }
+  const galleryScroll = useRef(0);
   const [assetId, setAsset] = useState("");
   const imports = useLibraryImport(assets, ({ id }) => {
     setAsset(id);
@@ -235,8 +240,10 @@ export function Storyboard({
       );
   });
   const [failedReference, setFailedReference] = useState("");
+  const [retryUrls, setRetryUrls] = useState<Record<string, string>>({});
   const [previewReference, setPreviewReference] = useState("");
   function showReference(id: string) {
+    player.current?.pause();
     setFailedReference("");
     setPreviewReference(id);
     setPreview("reference");
@@ -435,6 +442,38 @@ export function Storyboard({
   const castSection = useRef<HTMLDivElement>(null);
   const referenceSection = useRef<HTMLDivElement>(null);
   const continuitySection = useRef<HTMLFieldSetElement>(null);
+  const advancedSection = useRef<HTMLDetailsElement>(null);
+  const intentRef = useRef<HTMLTextAreaElement>(null);
+  function openAdvanced(intent = false) {
+    const section = advancedSection.current;
+    if (!section) return;
+    section.open = true;
+    if (shot?.locked) section.querySelector("summary")?.focus();
+    else if (intent) intentRef.current?.focus();
+    else jumpTo(section.querySelector(".shot-fields"));
+  }
+  const shotScroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const pane = shotScroll.current;
+    if (!pane || !editing || !shot?.id) return;
+    const revealFocused = () => {
+      const control = document.activeElement;
+      if (
+        control instanceof HTMLElement &&
+        pane.contains(control) &&
+        !control.closest("dialog")
+      )
+        control.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    pane.addEventListener("focusin", revealFocused);
+    const observer = new ResizeObserver(revealFocused);
+    observer.observe(pane);
+    if (pane.firstElementChild) observer.observe(pane.firstElementChild);
+    return () => {
+      observer.disconnect();
+      pane.removeEventListener("focusin", revealFocused);
+    };
+  }, [editing, shot?.id]);
   function jumpTo(section: HTMLElement | null) {
     const first = section?.querySelector<HTMLElement>(
       "button:enabled, input:enabled, select:enabled, textarea:enabled, summary",
@@ -448,20 +487,29 @@ export function Storyboard({
     section?.scrollIntoView({ block: "start" });
   }
   useLayoutEffect(() => {
-    if (!editing) return;
+    if (!editing || !shot?.id) return;
     const rail = railRef.current;
     const card = rail?.children[index];
-    if (!rail || !card) return;
-    const frame = rail.getBoundingClientRect();
-    const item = card.getBoundingClientRect();
-    if (item.left < frame.left + 4)
-      rail.scrollLeft += item.left - frame.left - 4;
-    else if (item.right > frame.right - 4)
-      rail.scrollLeft += item.right - frame.right + 4;
-    if (item.top < frame.top) rail.scrollTop += item.top - frame.top;
-    else if (item.bottom > frame.bottom)
-      rail.scrollTop += item.bottom - frame.bottom;
-  }, [index, editing]);
+    if (!rail || !(card instanceof HTMLElement)) return;
+    function reveal(list: HTMLElement, active: HTMLElement) {
+      // Leave keyboard and batch navigation alone while browsing other shots.
+      if (
+        list.contains(document.activeElement) &&
+        !active.contains(document.activeElement)
+      )
+        return;
+      const frame = list.getBoundingClientRect();
+      const item = active.getBoundingClientRect();
+      if (item.top < frame.top + 4) list.scrollTop += item.top - frame.top - 4;
+      else if (item.bottom > frame.bottom - 4)
+        list.scrollTop += item.bottom - frame.bottom + 4;
+    }
+    const observer = new ResizeObserver(() => reveal(rail, card));
+    observer.observe(rail);
+    observer.observe(card);
+    reveal(rail, card);
+    return () => observer.disconnect();
+  }, [index, editing, shot?.id]);
   const backRef = useRef<HTMLButtonElement>(null);
   function focusEditor() {
     const target = promptRef.current?.matches(":enabled")
@@ -858,6 +906,17 @@ export function Storyboard({
   }, [takes, cut]);
   const take = shot && shotTakes.get(shot.id);
   const readyTake = take?.status === "ready" ? take : undefined;
+  const sourceTimes = useMemo(
+    () =>
+      cut &&
+      new Map(
+        cutTimeline(cut).map((s, i) => [
+          cut.takeIds[i],
+          s.sourceStart / cut.settings.fps,
+        ]),
+      ),
+    [cut],
+  );
   const previewUrl = useMemo(() => cutPreview(cut), [cut]);
   const pictures = resolved?.references ?? [];
   const pictureIndex =
@@ -868,8 +927,10 @@ export function Storyboard({
         )
       : 0;
   const picture = pictures[pictureIndex]?.imageId ?? "";
+  const pictureUrl = `${assets.endpoint}/${picture}`;
   const referenceName = referenceLabels(board, assets.images);
   const pictureName = referenceName(picture);
+  const showingPicture = !!picture && (!readyTake || preview === "reference");
   const fieldIssue =
     !checked && invalidExport === "fps"
       ? { field: `export-${invalidExport}`, message: exportSettingsMessage }
@@ -883,6 +944,18 @@ export function Storyboard({
         : issue;
   const separateInspector =
     !shot || (shot.locked && scope.startsWith("scene:"));
+  const sharedInspector = separateInspector && (
+    <InputInspector
+      sharedOnly
+      scope={scope}
+      setScope={setScope}
+      board={board}
+      edit={edit}
+      shot={blankShot()}
+      update={updateShot}
+      images={filmImages.images}
+    />
+  );
   const briefDisabled = !!busy || !saved || !!draft;
   const disabled = briefDisabled || !assets.ready;
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
@@ -985,7 +1058,6 @@ export function Storyboard({
       edit={edit}
       projectId={projectId}
       imageCount={planningImages(board, filmImages.images).length}
-      chooseImages={!editing ? openLibrary : undefined}
       galleryRevision={galleryRevision}
       setStudio={setStudio}
       openCast={openCast}
@@ -999,6 +1071,22 @@ export function Storyboard({
         <button type="button" onClick={reviewProposal}>
           Unsaved proposal · Review
         </button>
+      );
+    if (stage !== "Generate")
+      return (
+        <>
+          <span role="status" aria-label="Storyboard status">
+            {status}
+          </span>
+          {(dirty || saveError) && (
+            <>
+              <span> · Revision {board.revision}</span>
+              <button type="button" disabled={disabled} onClick={() => save()}>
+                {saveError ? "Save failed · Retry" : "Save changes"}
+              </button>
+            </>
+          )}
+        </>
       );
     if (dirty || saveError)
       return (
@@ -1014,14 +1102,13 @@ export function Storyboard({
         saved &&
         stage !== "Standalone test render" &&
         createPortal(
-          <span
+          <fieldset
             className="save-indicator"
-            role="status"
             aria-label="Storyboard save state"
             data-pending={!!(draft || dirty || proposal || saveError)}
           >
             {saveLabel()}
-          </span>,
+          </fieldset>,
           statusBar,
         )}
       {navigation.studioSlot &&
@@ -1030,9 +1117,11 @@ export function Storyboard({
             <button
               type="button"
               key={kind}
+              aria-label={kind}
+              aria-description={kind === "Settings" ? "Film places" : undefined}
               onClick={() => setStudio({ kind, picking: false })}
             >
-              {kind}
+              {kind === "Settings" ? "Settings · Places" : kind}
             </button>
           )),
           navigation.studioSlot,
@@ -1124,6 +1213,7 @@ export function Storyboard({
       )}
       {libraryOpen && (
         <FilmImages
+          galleryScroll={galleryScroll}
           pickerRole={pickerRole}
           closeButton={closeButton}
           close={closeLibrary}
@@ -1341,20 +1431,23 @@ export function Storyboard({
                 shot ? `Preview of shot ${index + 1}` : "Start a storyboard"
               }
             >
-              {readyTake && (preview === "shot" || !picture) ? (
+              {readyTake && (
                 <>
-                  {unavailable.has(readyTake.id) && (
+                  {!showingPicture && unavailable.has(readyTake.id) && (
                     <div className="preview-message">
                       <strong>Media unavailable</strong>
-                      <p>
-                        Could not play this take. Select the shot again to
-                        retry.
-                      </p>
+                      <p>Could not play this take.</p>
+                      <button
+                        type="button"
+                        onClick={() => player.current?.load()}
+                      >
+                        Retry take
+                      </button>
                     </div>
                   )}
                   <video
                     ref={player}
-                    hidden={unavailable.has(readyTake.id)}
+                    hidden={showingPicture || unavailable.has(readyTake.id)}
                     onError={() => mediaState(readyTake.id, true)}
                     onLoadedMetadata={() => mediaState(readyTake.id, false)}
                     aria-label="Selected shot preview"
@@ -1366,25 +1459,75 @@ export function Storyboard({
                     <track kind="captions" />
                   </video>
                 </>
-              ) : picture ? (
+              )}
+              {showingPicture ? (
                 <figure key={picture}>
                   {failedReference === picture ? (
-                    <p role="status">Reference unavailable</p>
+                    <div className="reference-error">
+                      <p role="status">Reference unavailable</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRetryUrls({
+                            ...retryUrls,
+                            [pictureUrl]: `${pictureUrl}?retry=${Date.now()}`,
+                          });
+                          setFailedReference("");
+                        }}
+                      >
+                        Retry reference
+                      </button>
+                    </div>
                   ) : (
                     <img
                       onError={() => setFailedReference(picture)}
-                      src={`${assets.endpoint}/${picture}`}
+                      src={retryUrls[pictureUrl] ?? pictureUrl}
                       alt={pictureName || "Reference preview"}
                     />
                   )}
                   <figcaption>{pictureName}</figcaption>
                 </figure>
-              ) : shot ? (
-                <div className="preview-message">
-                  <strong>
-                    {take ? `Take ${take.status}` : "No take yet"}
-                  </strong>
-                  {!take && <p>Your shot will appear here after rendering.</p>}
+              ) : shot && !readyTake ? (
+                <div className="planned-preview" key={shot.id}>
+                  <div className="planned-heading">
+                    <strong>Planned action</strong>
+                    <span>{take ? `Take ${take.status}` : "No take yet"}</span>
+                  </div>
+                  <div className="planned-description">
+                    <p>
+                      {shot.action.trim() ||
+                        (resolved.profile === h3Profile.id
+                          ? shot.manualPrompt?.text
+                          : undefined
+                        )?.trim() ||
+                        shot.prompt.trim() ||
+                        "Describe the action in the render prompt."}
+                    </p>
+                  </div>
+                  {(issue || checked?.target.shotId === shot.id) && (
+                    <div className="planned-warning">
+                      {issue?.field === "prompt"
+                        ? "Missing render prompt"
+                        : (issue?.message ?? checked?.message)}
+                    </div>
+                  )}
+                  <footer>
+                    {[-1, 1].map((offset) => {
+                      const adjacent = board.shots[index + offset];
+                      return (
+                        <div key={offset}>
+                          <strong>{offset < 0 ? "Previous" : "Next"}</strong>
+                          <span>
+                            {adjacent
+                              ? `${index + offset + 1}. ${shotTitle(adjacent)}`
+                              : offset < 0
+                                ? "Start of film"
+                                : "End of film"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </footer>
                 </div>
               ) : null}
               {!shot && (
@@ -1403,15 +1546,6 @@ export function Storyboard({
                 </div>
               )}
             </section>
-            {editing && shot && !invalidExport && (
-              <ShotTimeline
-                board={board}
-                spans={timeline}
-                fps={output.fps}
-                selected={index}
-                select={(i) => openShot(board.shots[i].id)}
-              />
-            )}
           </div>
           <section className="production-pane shot-rail">
             <div className="rail-heading">
@@ -1451,7 +1585,7 @@ export function Storyboard({
                     >
                       <span className="rail-copy">
                         <span className="rail-title">
-                          {i + 1}. {shotTitle(s)}
+                          {i + 1}. {shotTitle(s, true)}
                         </span>
                         <span className="rail-duration">
                           <span>
@@ -1479,13 +1613,25 @@ export function Storyboard({
                         >
                           <track kind="captions" />
                         </video>
+                      ) : thumbnailId ? (
+                        <img
+                          alt={referenceName(thumbnailId) || "Shot reference"}
+                          src={`${assets.endpoint}/${thumbnailId}`}
+                        />
                       ) : (
-                        thumbnailId && (
-                          <img
-                            alt={referenceName(thumbnailId) || "Shot reference"}
-                            src={`${assets.endpoint}/${thumbnailId}`}
-                          />
-                        )
+                        <svg
+                          role="img"
+                          aria-label="No thumbnail"
+                          viewBox="0 0 64 40"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                        >
+                          <title>No thumbnail</title>
+                          <rect x="20" y="11" width="24" height="18" rx="2" />
+                          <circle cx="27" cy="17" r="2" />
+                          <path d="M20 26l7-5 4 3 6-7 7 8" />
+                        </svg>
                       )}
                     </button>
                   </li>
@@ -1543,25 +1689,18 @@ export function Storyboard({
                 <>
                   <h2>Shot inspector</h2>
                   {references}
+                  {sharedInspector}
                 </>
               )}
-              {separateInspector && (
-                <InputInspector
-                  sharedOnly
-                  scope={scope}
-                  setScope={setScope}
-                  board={board}
-                  edit={edit}
-                  shot={blankShot()}
-                  update={updateShot}
-                  images={filmImages.images}
-                />
-              )}
+
               {shot && (
-                <div>
+                <div className="shot-inspector">
                   <div className="shot-heading">
-                    <h2 className="active-shot-title">
-                      Shot {index + 1} · {shotTitle(shot)}
+                    <h2
+                      className="active-shot-title"
+                      title={shotTitle(shot, true)}
+                    >
+                      Shot {index + 1} · {shotTitle(shot, true)}
                     </h2>
                     <button
                       type="button"
@@ -1599,46 +1738,7 @@ export function Storyboard({
                       </div>
                     </dialog>
                   </div>
-                  <div className="inspector-links">
-                    <button type="button" onClick={focusEditor}>
-                      Shot
-                    </button>
-                    {!!board.cast?.length && (
-                      <button
-                        type="button"
-                        onClick={() => jumpTo(castSection.current)}
-                      >
-                        Cast
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => jumpTo(referenceSection.current)}
-                    >
-                      References
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => jumpTo(continuitySection.current)}
-                    >
-                      Continuity
-                    </button>
-                  </div>
-                  <fieldset className="shot-fields" disabled={shot.locked}>
-                    <PromptEditor
-                      ref={promptRef}
-                      number={index + 1}
-                      shot={shot}
-                      inputs={resolved}
-                      update={(changes) =>
-                        updateShot({
-                          ...changes,
-                          ...(shot.state && {
-                            state: { ...shot.state, preserve: true },
-                          }),
-                        })
-                      }
-                    />
+                  <fieldset disabled={shot.locked}>
                     <div className="shot-duration">
                       <CheckField
                         field="duration"
@@ -1689,146 +1789,213 @@ export function Storyboard({
                       )}
                     </div>
                   </fieldset>
-                  <div className="board-actions">
-                    <button
-                      type="button"
-                      ref={backRef}
-                      onClick={() => activeCardRef.current?.focus()}
-                    >
-                      Back to shot {index + 1}
+                  <nav aria-label="Shot sections" className="inspector-links">
+                    <button type="button" onClick={focusEditor}>
+                      Shot
                     </button>
-                    {moveControls(index)}
-                    <button
-                      type="button"
-                      id="board-unlock"
-                      onClick={() => updateShot(lockShot(shot, !shot.locked))}
-                    >
-                      {shot.locked ? "Unlock shot" : "Lock shot"}
-                    </button>
-                  </div>
-                  <div ref={castSection}>
-                    <ShotSetting
-                      shot={shot}
-                      settings={board.filmSettings}
-                      update={updateShot}
-                    />
                     {!!board.cast?.length && (
-                      <ShotCast
-                        members={board.cast}
-                        shot={shot}
-                        update={updateShot}
-                        referenceName={referenceName}
-                        brief={board.brief}
-                        updateBrief={(brief) => edit({ ...board, brief })}
-                      />
-                    )}
-                  </div>
-                  <div ref={referenceSection}>{references}</div>
-                  {resolved.profile === h3Profile.id &&
-                    !resolved.references.length &&
-                    !shot.cast?.length &&
-                    !shot.locked &&
-                    !shot.continuation && (
                       <button
                         type="button"
-                        onClick={() => updateShot({ profile: textProfile.id })}
+                        onClick={() => jumpTo(castSection.current)}
                       >
-                        Use Wan text without images for this shot
+                        Shot cast
                       </button>
                     )}
-                  {resolved?.derivedPortrait &&
-                    resolved.references.length >= 2 && (
-                      <button
-                        type="button"
-                        disabled={shot.locked}
-                        onClick={() =>
-                          updateShot({
-                            cast: shot.cast?.slice().reverse(),
-                            portraitFirst: !shot.portraitFirst,
-                            settingIndex: resolved.references.some(
-                              (r) => r.role === "Setting",
-                            )
-                              ? resolved.references
-                                  .slice()
-                                  .reverse()
-                                  .findIndex((r) => r.role === "Setting")
-                              : undefined,
-                            prompt: swapPictureLabels(
-                              shot.prompt,
-                              resolved.references.length,
-                            ),
-                          })
-                        }
-                      >
-                        Reverse input order
-                      </button>
-                    )}
-                  <fieldset
-                    ref={continuitySection}
-                    className="shot-fields"
-                    disabled={shot.locked}
-                  >
-                    {(shot.state ||
-                      shot.blocking ||
-                      shot.blockingIssue ||
-                      shot.newScene) && (
-                      <ContinuityEditor
-                        key={shot.id}
-                        changeOrder={(changes) =>
-                          edit({
-                            ...board,
-                            shots: updateOrder(board.shots, index, changes),
-                          })
-                        }
-                        cast={board.cast}
-                        shots={board.shots}
-                        index={index}
-                        update={updateShot}
-                      />
-                    )}
-                    <details className="advanced-inputs">
-                      <summary>Advanced shot inputs</summary>
-                      <div className="shot-fields">
-                        {!separateInspector && (
-                          <InputInspector
-                            scope={scope}
-                            setScope={setScope}
-                            board={board}
-                            edit={edit}
-                            shot={shot}
-                            update={updateShot}
-                            images={filmImages.images}
-                          />
-                        )}
-                        {resolved?.profile === openingProfile.id && (
-                          <OpeningTransition
-                            key={shot.id}
-                            projectId={projectId}
-                            shot={shot}
-                            earlier={board.shots.slice(0, index)}
-                            update={updateShot}
-                            onError={setError}
-                          />
-                        )}
-                        {Object.entries(shotFields)
-                          .filter(([key]) => key !== "prompt")
-                          .map(([key, label]) => (
-                            <label key={key}>
-                              {label}
-                              <textarea
-                                aria-label={label}
-                                rows={2}
-                                maxLength={12000}
-                                value={shot[key as keyof typeof shotFields]}
-                                onChange={(e) =>
-                                  updateShot({ [key]: e.target.value })
-                                }
-                              />
-                            </label>
-                          ))}
+                    <button
+                      type="button"
+                      onClick={() => jumpTo(referenceSection.current)}
+                    >
+                      References
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (document.getElementById("board-continuity"))
+                          jumpTo(continuitySection.current);
+                        else openAdvanced(true);
+                      }}
+                    >
+                      Continuity
+                    </button>
+                    <button type="button" onClick={() => openAdvanced()}>
+                      Advanced
+                    </button>
+                  </nav>
+                  <div className="shot-scroll" ref={shotScroll}>
+                    <div>
+                      {sharedInspector}
+                      <fieldset className="shot-fields" disabled={shot.locked}>
+                        <PromptEditor
+                          ref={promptRef}
+                          number={index + 1}
+                          shot={shot}
+                          inputs={resolved}
+                          update={(changes) =>
+                            updateShot({
+                              ...changes,
+                              ...(shot.state && {
+                                state: { ...shot.state, preserve: true },
+                              }),
+                            })
+                          }
+                        />
+                      </fieldset>
+                      <div className="board-actions">
+                        <button
+                          type="button"
+                          ref={backRef}
+                          onClick={() => activeCardRef.current?.focus()}
+                        >
+                          Back to shot {index + 1}
+                        </button>
+                        {moveControls(index)}
+                        <button
+                          type="button"
+                          id="board-unlock"
+                          onClick={() =>
+                            updateShot(lockShot(shot, !shot.locked))
+                          }
+                        >
+                          {shot.locked ? "Unlock shot" : "Lock shot"}
+                        </button>
                       </div>
-                    </details>
-                  </fieldset>
+                      <div>
+                        <ShotSetting
+                          shot={shot}
+                          settings={board.filmSettings}
+                          update={updateShot}
+                        />
+                      </div>
+                      <div ref={castSection}>
+                        {!!board.cast?.length && (
+                          <ShotCast
+                            members={board.cast}
+                            shot={shot}
+                            update={updateShot}
+                            referenceName={referenceName}
+                            brief={board.brief}
+                            updateBrief={(brief) => edit({ ...board, brief })}
+                          />
+                        )}
+                      </div>
+                      <div ref={referenceSection}>{references}</div>
+                      {resolved.profile === h3Profile.id &&
+                        !resolved.references.length &&
+                        !shot.cast?.length &&
+                        !shot.locked &&
+                        !shot.continuation && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateShot({ profile: textProfile.id })
+                            }
+                          >
+                            Use Wan text without images for this shot
+                          </button>
+                        )}
+                      {resolved?.derivedPortrait &&
+                        resolved.references.length >= 2 && (
+                          <button
+                            type="button"
+                            disabled={shot.locked}
+                            onClick={() =>
+                              updateShot({
+                                cast: shot.cast?.slice().reverse(),
+                                portraitFirst: !shot.portraitFirst,
+                                settingIndex: resolved.references.some(
+                                  (r) => r.role === "Setting",
+                                )
+                                  ? resolved.references
+                                      .slice()
+                                      .reverse()
+                                      .findIndex((r) => r.role === "Setting")
+                                  : undefined,
+                                prompt: swapPictureLabels(
+                                  shot.prompt,
+                                  resolved.references.length,
+                                ),
+                              })
+                            }
+                          >
+                            Reverse input order
+                          </button>
+                        )}
+                      <fieldset
+                        ref={continuitySection}
+                        className="shot-fields"
+                        disabled={shot.locked}
+                      >
+                        {(shot.state ||
+                          shot.blocking ||
+                          shot.blockingIssue ||
+                          shot.newScene) && (
+                          <ContinuityEditor
+                            key={shot.id}
+                            changeOrder={(changes) =>
+                              edit({
+                                ...board,
+                                shots: updateOrder(board.shots, index, changes),
+                              })
+                            }
+                            cast={board.cast}
+                            shots={board.shots}
+                            index={index}
+                            update={updateShot}
+                          />
+                        )}
+                        <details
+                          ref={advancedSection}
+                          className="advanced-inputs"
+                        >
+                          <summary>Advanced shot inputs</summary>
+                          <div className="shot-fields">
+                            {!separateInspector && (
+                              <InputInspector
+                                scope={scope}
+                                setScope={setScope}
+                                board={board}
+                                edit={edit}
+                                shot={shot}
+                                update={updateShot}
+                                images={filmImages.images}
+                              />
+                            )}
+                            {resolved?.profile === openingProfile.id && (
+                              <OpeningTransition
+                                key={shot.id}
+                                projectId={projectId}
+                                shot={shot}
+                                earlier={board.shots.slice(0, index)}
+                                update={updateShot}
+                                onError={setError}
+                              />
+                            )}
+                            {Object.entries(shotFields)
+                              .filter(([key]) => key !== "prompt")
+                              .map(([key, label]) => (
+                                <label key={key}>
+                                  {label}
+                                  <textarea
+                                    ref={
+                                      key === "continuity"
+                                        ? intentRef
+                                        : undefined
+                                    }
+                                    aria-label={label}
+                                    rows={2}
+                                    maxLength={12000}
+                                    value={shot[key as keyof typeof shotFields]}
+                                    onChange={(e) =>
+                                      updateShot({ [key]: e.target.value })
+                                    }
+                                  />
+                                </label>
+                              ))}
+                          </div>
+                        </details>
+                      </fieldset>
+                    </div>
+                  </div>
                 </div>
               )}
             </aside>
@@ -1864,6 +2031,8 @@ export function Storyboard({
                 navigation={navigation}
                 returnToStoryboard={returnToStoryboard}
                 checkSummary={checkSummary}
+                fixTarget={showDetails ? correction.target : undefined}
+                correct={correct}
                 onOutput={onOutput}
                 marked={marked}
                 mark={mark}
@@ -1899,10 +2068,51 @@ export function Storyboard({
             </section>
           </fieldset>
         </div>
+        {editing && !proposal && <PaneControls workspace="storyboard" />}
+        {editing && !proposal && shot && !invalidExport && (
+          <ShotTimeline
+            board={board}
+            spans={timeline}
+            fps={output.fps}
+            selected={index}
+            player={player}
+            previewTakeId={readyTake?.id}
+            sourceTime={take && sourceTimes?.get(take.id)}
+            select={(i, seconds) => {
+              flushSync(() => {
+                select(board.shots[i].id);
+                setPreview("shot");
+              });
+              const take = shotTakes.get(board.shots[i].id);
+              if (player.current && take)
+                player.current.currentTime =
+                  (sourceTimes?.get(take.id) ?? 0) + seconds;
+            }}
+            thumbnail={(i) => {
+              const shot = board.shots[i];
+              const take = shotTakes.get(shot.id);
+              if (take?.status === "ready" && !unavailable.has(take.id))
+                return (
+                  <video
+                    muted
+                    preload="metadata"
+                    src={previewUrl(take.id, true)}
+                  >
+                    <track kind="captions" />
+                  </video>
+                );
+              const image = effectiveInputs(board, shot).references[0]?.imageId;
+              return (
+                image && <img alt="" src={`${assets.endpoint}/${image}`} />
+              );
+            }}
+          />
+        )}
         {children(assets, board.cast, board.defaults?.profile)}
       </div>
       <section className="board-save" aria-label="Storyboard controls">
-        {stage !== "Generate" && (
+        {(stage === "Standalone test render" ||
+          (stage !== "Generate" && (draft || proposal))) && (
           <div className="revision-state">
             <span>Storyboard</span>
             <p role="status" aria-label="Storyboard status">

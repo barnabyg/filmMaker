@@ -104,11 +104,14 @@ test("a missing evaluator leaves timecoded evidence from the selected draft avai
     const { button, endpoint } = await draft(page, studio.url);
     const player = page.getByLabel("Draft player");
     const original = await player.getAttribute("src");
+    await page.getByRole("tab", { name: "Picture" }).click();
     await button("Score picture and sound").click({ timeout: 30000 });
     await expect(page.getByText(/Picture · Inconclusive/)).toBeVisible();
+    await page.getByRole("tab", { name: "Audio" }).click();
     await expect(
       page.getByRole("link", { name: "Download audio report" }),
     ).toBeVisible();
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Source offset (frames)").fill("32");
     await button("Apply source offset").click();
     await expect(player).not.toHaveAttribute("src", original ?? "", {
@@ -121,6 +124,7 @@ test("a missing evaluator leaves timecoded evidence from the selected draft avai
     const current = async () =>
       (await (await page.request.get(`${endpoint}/films`)).json()).current;
     const cut = await current();
+    await page.getByRole("tab", { name: "Picture" }).click();
     await button("Inspect picture").click();
     const review = page.getByRole("region", { name: "Visual review" });
     await expect(review).toContainText(/Needs attention.*local vision model/i, {
@@ -438,6 +442,7 @@ async function conversationReview(
     vision.settings.outcome = "pass";
     const review = page.getByRole("region", { name: "Visual review" });
     const inspect = async (verdict: RegExp) => {
+      await page.getByRole("tab", { name: "Picture" }).click();
       await click("Inspect picture");
       await expect(review.getByRole("status")).toContainText(verdict, {
         timeout: 30000,
@@ -637,6 +642,7 @@ test("screen order compares both stable shots with the plan and each other", asy
       await expect
         .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
         .toBeCloseTo(2.5, 3);
+      await page.getByRole("tab", { name: "Compare & trim" }).click();
       await page.getByLabel("Trim end (frames)").fill("72");
       await click("Apply trims");
       await expect(player).not.toHaveAttribute(
@@ -707,6 +713,7 @@ test("visual findings cite real evidence and distinguish a permitted jump from a
     const film = async () =>
       (await (await page.request.get(`${endpoint}/films`)).json()).current;
     const original = await film();
+    await page.getByRole("tab", { name: "Picture" }).click();
     await button("Inspect picture").click();
     const review = page.getByRole("region", { name: "Visual review" });
     await expect(review).toContainText(
@@ -811,6 +818,7 @@ test("unsafe or unavailable evaluation sends no frames and invalid evidence cann
     const { button } = await draft(page, studio.url);
     const review = page.getByRole("region", { name: "Visual review" });
     const inspect = async (reason: RegExp) => {
+      await page.getByRole("tab", { name: "Picture" }).click();
       await button("Inspect picture").click();
       await expect(review.getByRole("status")).toContainText(reason, {
         timeout: 30000,
@@ -876,6 +884,7 @@ test("a visible second lamp blocks a passing general assessment and cites the ob
     generator.faults.unavailableQueue = true;
     generator.faults.freeVram = 12 * 1024 ** 3;
     evaluator.settings.outcome = "pass";
+    await page.getByRole("tab", { name: "Picture" }).click();
     await button("Inspect picture").click();
     const review = page.getByRole("region", { name: "Visual review" });
     await expect(review.getByRole("status")).toContainText(/Fail.*1 failed/, {
@@ -943,6 +952,7 @@ for (const mode of [
       );
       if (alternate) {
         generator.outputOverrides.set(2, clock);
+        await page.getByRole("tab", { name: "Retakes" }).click();
         await page.getByLabel("Retake shot 1").check();
         await page.getByLabel("Retake seed").selectOption("fresh");
         await button("Render 1 marked shot").click();
@@ -957,8 +967,14 @@ for (const mode of [
           await page.request.get(`${studio.url}/api/projects/${id}/films`)
         ).json();
       const original = (await state()).current;
+      await page.getByRole("tab", { name: "Repairs" }).click();
       await page.getByLabel("Extra video render limit").fill("0");
       await button("Check and repair").click();
+      await expect(page.getByLabel("Cut repairs")).toContainText(
+        /Needs attention|Verified interval repair/,
+        { timeout: 90000 },
+      );
+      await page.getByRole("tab", { name: "Repairs" }).click();
       const panel = page.getByRole("region", { name: "Cut repairs" });
       await expect(panel.getByRole("status")).toContainText(
         mode === "bad join"
@@ -1002,6 +1018,7 @@ for (const mode of [
       studio = await launch();
       await page.goto(`${studio.url}?project=${id}`);
       await button("Review & export").click();
+      await page.getByRole("tab", { name: "Repairs" }).click();
       await panel.getByText("Interval evidence").click();
       await expect(panel).toContainText("Planned 0.5–4.5 s");
       await expect(panel).toContainText("Observed");

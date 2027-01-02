@@ -119,7 +119,6 @@ for (const left of ["Alice", "Bob"])
       .fill(
         `Conversation with ${left} on the left. Wide, then medium. On Alice, Bob asks off-screen “Ready?” On Bob, Alice answers off-screen “Yes.” Insert of a clock. Alice glances away. Back to wide.`,
       );
-    await page.getByText("Planning options", { exact: true }).click();
     await page.getByLabel("Target runtime").fill("35");
     await button("Plan timed beats").click();
     await button("Use this plan").click();
@@ -128,7 +127,7 @@ for (const left of ["Alice", "Bob"])
     );
     await page.reload();
     await page
-      .getByRole("button", { name: /2\. Medium both look at each other/ })
+      .getByRole("button", { name: /^2\. Medium both look at each other/ })
       .click();
     await button("Reverse input order").click();
     await button("Save storyboard").click();

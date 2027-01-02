@@ -3,8 +3,10 @@ import { verdictLabels } from "../shared/review-score.ts";
 
 export function DeliveryResult({
   cut,
+  retained = false,
 }: {
   cut: Pick<Cut, "delivery" | "status" | "media">;
+  retained?: boolean;
 }) {
   const delivery = cut.delivery;
   if (!delivery)
@@ -32,7 +34,7 @@ export function DeliveryResult({
     ...new Set([references, picture, sound].flatMap((a) => a?.notes ?? [])),
   ];
   return (
-    <section aria-label="Delivery result">
+    <section aria-label={retained ? "Retained cut checks" : "Delivery result"}>
       {failed && (
         <p>
           Failed · No verified export for this job. Picture and sound review

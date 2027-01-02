@@ -233,6 +233,7 @@ async function retake(
   expect(state.latest).toEqual(first.cut);
   return withBrowser(async (page) => {
     await reviewPage(page, url, first.cut.projectId);
+    await page.getByRole("tab", { name: "Retakes" }).click();
     await page.getByLabel(`Retake shot ${position}`, { exact: true }).check();
     await page.getByLabel("Retake seed").selectOption("fresh");
     await page.getByLabel("After batch succeeds").selectOption("automatic");

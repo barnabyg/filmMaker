@@ -1,15 +1,30 @@
+import "./repairs.css";
+import { shotTitle } from "./shotTitle.ts";
+import { visualChecks, type VisualReview } from "../shared/visual-review.ts";
+import type { AudioReport } from "../shared/audio.ts";
 import { useState } from "react";
 import {
+  availableFrames,
+  cutTimeline,
+  type FilmState,
   remainingRenders,
   remainingRetakes,
   type Cut,
 } from "../shared/film.ts";
 export function CutRepairs({
+  current,
+  candidates,
+  picture,
+  audio,
   latest,
   undo,
   disabled,
   start,
 }: {
+  current?: Cut;
+  candidates?: FilmState["candidates"];
+  picture?: VisualReview;
+  audio?: AudioReport;
   latest?: Cut;
   undo: () => void;
   disabled: boolean;
@@ -17,9 +32,18 @@ export function CutRepairs({
 }) {
   const [limit, setLimit] = useState("6");
   const run = latest?.repair;
+  const valid =
+    !!limit && Number.isSafeInteger(Number(limit)) && Number(limit) >= 0;
+  const spans = current && cutTimeline(current);
   return (
-    <section aria-label="Cut repairs">
-      <h3>Cut repairs</h3>
+    <section
+      className={run ? "repair-report" : "repair-plan"}
+      aria-label="Cut repairs"
+    >
+      <h3>
+        Cut repairs
+        {!run && current && ` · ${current.pass ?? "final"} cut ${current.id}`}
+      </h3>
       {run ? (
         <>
           <p role="status">
@@ -87,8 +111,8 @@ export function CutRepairs({
                 {d.renders.length === 1 ? "render" : "renders"}
                 {d.renders.map((n) => (
                   <div key={n}>
-                    Shot {n} · {remainingRetakes(run, d.pass, n)} {d.pass}{" "}
-                    retakes left
+                    Reserved · Shot {n} · {remainingRetakes(run, d.pass, n)}{" "}
+                    {d.pass} retakes left
                   </div>
                 ))}
               </li>
@@ -96,35 +120,103 @@ export function CutRepairs({
           </ol>
         </>
       ) : (
-        <>
-          <label>
-            Extra video render limit
-            <input
-              type="number"
-              value={limit}
-              min={0}
-              step={1}
-              onChange={(e) => setLimit(e.target.value)}
-            />
-          </label>
-          <p>
-            Try existing footage first. Only qualified checks can schedule
-            retakes. Each shot gets up to two draft retakes and one final
-            retake. Continuations count toward the limit.
-          </p>
-          <button
-            type="button"
-            disabled={
-              disabled ||
-              !limit ||
-              !Number.isSafeInteger(Number(limit)) ||
-              Number(limit) < 0
-            }
-            onClick={() => start(Number(limit))}
-          >
-            Check and repair
-          </button>
-        </>
+        current &&
+        spans && (
+          <>
+            <p>
+              Affected shots unknown until checks run. Try existing footage
+              first. Other takes must match the original inputs and timing.
+            </p>
+            <ol aria-label="Shots to check">
+              {current.board.shots.map((shot, i) => {
+                const takes = candidates?.[shot.id] ?? [];
+                const selected = takes.find((t) => t.id === current.takeIds[i]);
+                const assessment = picture?.assessments?.[i];
+                const issue =
+                  assessment &&
+                  visualChecks([assessment]).find((c) => c.verdict === "fail");
+                const problem = audio?.findings.find(
+                  (f) => f.shot === i + 1 && f.kind === "problem",
+                );
+                const source = current.board.shots.findIndex(
+                  (s) => s.id === shot.continuation?.shotId,
+                );
+                return (
+                  <li key={shot.id}>
+                    <strong>
+                      Shot {i + 1} · {shotTitle(shot)}
+                    </strong>
+                    <div>
+                      {selected ? (
+                        <>
+                          {takes.length} {takes.length === 1 ? "take" : "takes"}{" "}
+                          ·{" "}
+                          {Math.max(
+                            0,
+                            availableFrames(
+                              selected.media,
+                              current.settings.fps,
+                            ) - spans[i].sourceEnd,
+                          )}{" "}
+                          spare frames after cut
+                        </>
+                      ) : (
+                        "Footage unknown"
+                      )}
+                      {shot.locked && " · Locked"}
+                      {source >= 0 && ` · Continues shot ${source + 1}`}
+                      {shot.continuation?.takeId && " · Pinned"}
+                    </div>
+                    {issue && (
+                      <small>Picture advisory · {issue.observation}</small>
+                    )}
+                    {problem && (
+                      <small>Audio advisory · {problem.observed}</small>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+            <p>
+              Advisories cannot trigger renders. Only qualified checks can
+              request retakes. Continuations count toward the limit.
+            </p>
+            <div role="status">
+              {!valid ? (
+                "Enter a nonnegative whole number."
+              ) : Number(limit) === 0 ? (
+                "Reuse only · No extra renders"
+              ) : (
+                <>
+                  Extra renders unknown · Up to {Number(limit)} total ·{" "}
+                  {current.pass === "draft"
+                    ? "2 draft retakes"
+                    : "1 final retake"}{" "}
+                  per shot
+                </>
+              )}
+            </div>
+            <div className="repair-actions">
+              <label>
+                Extra video render limit
+                <input
+                  type="number"
+                  value={limit}
+                  min={0}
+                  step={1}
+                  onChange={(e) => setLimit(e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                disabled={disabled || !valid}
+                onClick={() => start(Number(limit))}
+              >
+                Check and repair
+              </button>
+            </div>
+          </>
+        )
       )}
     </section>
   );

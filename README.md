@@ -4,18 +4,35 @@ filmMaker saves projects and renders takes through a local ComfyUI instance. A t
 
 For a short film from one scenario, see [how to choose a camera view for Wan and H3](docs/camera-directions.md). The [design decision](docs/adr/0002-use-demonstrated-capabilities.md) explains which outcomes filmMaker can verify and where the models can vary. The instructions below describe the current studio.
 
-To permanently remove a project, return to **Projects**, select **Delete** beside its name and confirm. This removes the storyboard, imported copies, takes and exports from the studio library and clears drafts in this browser. Original files outside the library and ComfyUI files are untouched. Finish saves and renders first, including paused films. Copy any exports you want to keep before deleting.
+To permanently remove a project, return to **Projects**, open the film’s **Menu**, select **Delete project** and confirm. This removes the storyboard, imported copies, takes and exports from the studio library and clears drafts in this browser. Original files outside the library and ComfyUI files are untouched. Finish saves and renders first, including paused films. Copy any exports you want to keep before deleting.
 
 For the complete 20-second mixed-model example, follow [The signal box](examples/cyclist/README.md). The example includes the three reference images, a Windows launcher, and the selective retake and restore procedure.
 
 ### Wide studio layout
 
-With at least 1500 × 820 pixels available inside the browser, the studio puts the main actions above the workspace. On a 1920 × 1080 monitor, maximise the browser and use 100% browser zoom to make the most of the space. Smaller windows use the compact layout.
+filmMaker requires a **desktop display of 1920 × 1080 pixels or higher**. Lower resolutions and mobile devices are unsupported. Maximise the browser and use 100% browser zoom. The display requirement is independent of the resolution you choose for generated images and films.
 
-- **Create** shows the cast and settings beside the scenario and planning images. Film format and planning options start expanded when opening a project in a wide window.
+The studio targets these Windows setups in Firefox and Chromium at 100% browser zoom. Viewport sizes are in CSS pixels.
+
+| Display     | Windows scaling | Maximised browser target | Full screen |
+| ----------- | --------------- | ------------------------ | ----------- |
+| 1920 × 1080 | 100%            | 1920 × 900               | 1920 × 1080 |
+| 3840 × 2160 | 150%            | 2560 × 1260              | 2560 × 1440 |
+
+The maximised targets allow 180 CSS pixels for browser controls and the Windows taskbar. Actual space varies with toolbars and browser settings. A 900-pixel workspace on a Full HD display is supported.
+
+- **Create** shows the cast and settings beside the scenario and planning images. Film format and planning options start expanded when opening a project.
 - **Storyboard** keeps the shot list on the left and the inspector on the right. Select a shot on the timeline to edit it. Use the inspector shortcuts to reach its prompt, cast, references or continuity controls.
-- **Render** shows the shot order and reference images alongside the output settings and workflow check. Draft and final render buttons sit above the previous run’s monitor in desktop windows. During a job, pause and recovery actions appear above the monitor.
-- **Review & export** keeps the player and download beside a tabbed panel when the browser has at least 1360 × 640 pixels available. **Export** contains draft approval, delivery checks, film format and earlier cuts. Use **Retakes** to mark shots, then **Compare & trim** to compare takes and adjust timing. **Picture**, **Audio** and **Repairs** each have their own tab. Use the arrow keys to switch tabs or the timeline to seek the player.
+- **Render** shows the shot order and reference images alongside the output settings and workflow check. Draft and final render buttons sit above the previous run’s monitor. During a job, pause and recovery actions appear above the monitor.
+- **Review & export** keeps the player and download beside a tabbed panel. **Export** contains draft approval, delivery checks, film format and earlier cuts. Use **Retakes** to mark shots, then **Compare & trim** to compare takes and adjust timing. **Picture**, **Audio** and **Repairs** each have their own tab. Use the arrow keys to switch tabs or the timeline to seek the player.
+
+#### Desktop walkthroughs
+
+- **Studio** · [Stage navigation and save status](docs/desktop-218.md) · [Resize and reset panes](docs/desktop-219.md) · [Projects](docs/desktop-237.md) · [Characters and Settings](docs/desktop-238.md) · [Configuration](docs/desktop-239.md)
+- **Create** · [Write the brief](docs/desktop-225.md) · [Film images](docs/desktop-224.md) · [Draft missing references](docs/desktop-226.md) · [Compare plans](docs/desktop-227.md)
+- **Storyboard** · [Shot list](docs/desktop-220.md) · [Preview a shot](docs/desktop-221.md) · [Edit a shot](docs/desktop-222.md) · [Navigate the timeline](docs/desktop-223.md)
+- **Render** · [Test render](docs/desktop-228.md) · [Prepare a render](docs/desktop-229.md) · [Monitor a job](docs/desktop-230.md)
+- **Review & export** · [Export and approval](docs/desktop-231.md) · [Retakes](docs/desktop-232.md) · [Compare and trim](docs/desktop-233.md) · [Picture](docs/desktop-234.md) · [Audio](docs/desktop-235.md) · [Repairs](docs/desktop-236.md)
 
 On the configured Windows PC, double-click **run.bat** in the project folder. It starts the dedicated ComfyUI, starts filmMaker and opens the studio in your browser. Leave the launcher window open during renders. When finished, press **Enter** in that window to stop both apps. If the dedicated ComfyUI was already running, the launcher leaves it running. [Windows setup](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio)
 
@@ -196,11 +213,11 @@ New studio projects default to **Full H3 takes and 5-second Wan shots**. The tar
 
 To direct shots yourself, choose **Build storyboard manually**. Press Enter on **Add first shot** and type directly into **Render prompt**. Set the H3 target duration, then use **Add shot** to describe another shot or **Save storyboard** to keep the revision. No scenario or planner is required. Use **Create** to return to the same brief.
 
-Shot labels use a short excerpt of the action or prompt. During generation, **View prompt** opens the active shot in **Job details**. Expand any shot there to read the submitted text even after editing the storyboard. In **Review & export**, select a **Review shot** and expand **Prompt for shot** to read the prompt from the playable cut.
+Shot labels use a short excerpt of the action or prompt. During generation, **View prompt** opens the active shot in **Job details**. Expand any shot there to read the submitted text even after editing the storyboard. In **Review & export**, open **Compare & trim**, select a **Review shot** and expand **Prompt for shot** to read the prompt from the playable cut.
 
 For manual checks, see [shot labels](docs/prompt-labels.md), [the expanded editor](docs/prompt-editor.md), [proposal review](docs/prompt-brief.md) and [the rendering monitor](docs/prompt-monitor.md).
 
-At 390 × 844, the shot cards follow the preview. Use Enter on a card to focus its **Render prompt**, then Tab to **Expand editor**. Enter opens a larger field with the same draft and 12,000-character limit. Escape or **Close editor** returns to the button and keeps your changes. Tab again to **Cut duration (seconds)**. Choose **Save storyboard** to save the draft. Open **Advanced shot inputs** to edit references, workflow, scene settings or action. Close the section, then press Shift+Tab through the reference, lock and move controls to **Back to shot**. Press Enter to return to the same card. On a laptop, the inspector shows the shot title, save status and **Save storyboard** together. Edit the scenario in **Create**. Open **Film format** in **Create**, **Storyboard**, **Render** or **Review & export**. The stages share the same settings. Save a change to aspect ratio or generation quality as a storyboard revision. Frame rate applies to the next film without a save. Neither change alters a completed cut.
+Press Enter on a shot card to focus its **Render prompt**, then Tab to **Expand editor**. Enter opens a larger field with the same draft and 12,000-character limit. Escape or **Close editor** returns to the button and keeps your changes. Tab again to **Cut duration (seconds)**. Choose **Save storyboard** to save the draft. Open **Advanced shot inputs** to edit references, workflow, scene settings or action. Close the section, then press Shift+Tab through the reference, lock and move controls to **Back to shot**. Press Enter to return to the same card. The inspector shows the shot title, save status and **Save storyboard** together. Edit the scenario in **Create**. Open **Film format** in **Create**, **Storyboard**, **Render** or **Review & export**. The stages share the same settings. Save a change to aspect ratio or generation quality as a storyboard revision. Frame rate applies to the next film without a save. Neither change alters a completed cut.
 
 Add enough shots to fill the storyboard. Each new card scrolls into view beside the total cut length. Use **Move up** or **Move down** to change the order, or mark several cards to lock or unlock them together. For an unlocked shot, open **Shot options** to remove it. Escape closes the dialog without changes. **No take yet** means the shot is waiting for its first render. If you see **Media unavailable**, select that card again to retry playback.
 
@@ -282,7 +299,7 @@ The shot inspector checks edited inputs against the available generator workflow
 
 **Plan shots** uses the **Project workflow** selected in Storyboard for unlocked shots, unless their scene specifies another workflow. New projects use MiniMax H3. H3 shots use separate cuts. Plan shots keeps the continuity notes and image references but ignores any frame link proposed for an H3 shot. For an exact opening frame from an earlier shot, use Wan opening for the receiving shot. For a mix of Wan and H3 shots, select **Automatic planning** under **Project workflow**. In this mode, manually added shots default to Wan text.
 
-On desktop, **Create** shows reference prompts and generated images beside the film brief. On narrow screens these panels appear below the brief. Planning opens a **Proposed** storyboard for review before any video render.
+**Create** shows reference prompts and generated images beside the film brief. Planning opens a **Proposed** storyboard for review before any video render.
 
 **Plan shots** selects references for the visible content of each H3 shot. Give imported images descriptive names, categories and details. Generated stills retain their generation details. The planner sees this metadata, so correct any differences from the actual image. A ship at sea can use just the ocean Setting as `<Picture 1>` even when the project also has a captain portrait. If no image fits, import one or choose **Automatic planning** to allow Wan text.
 
@@ -524,17 +541,17 @@ To check assembly recovery, trim a shot in a completed film, select **Apply trim
 
 ## Verification
 
-From the repository root, check that `node --version` reports 24.24.0 or later. The launcher's runtime fallback does not apply to these commands. Install dependencies and Playwright Chromium, then run the canonical checks. FFmpeg and FFprobe must be on PATH. On Windows, the launcher tests also use PowerShell 7 and Python 3 (`pwsh.exe` and `python` on PATH) to run a temporary generator on an isolated port.
+From the repository root, check that `node --version` reports 24.24.0 or later. The launcher's runtime fallback does not apply to these commands. Install dependencies and the Playwright builds of Chromium and Firefox, then run the canonical checks. FFmpeg and FFprobe must be on PATH. On Windows, the launcher tests also use PowerShell 7 and Python 3 (`pwsh.exe` and `python` on PATH) to run a temporary generator on an isolated port.
 
 ```powershell
-npm.cmd ci && npx.cmd playwright install chromium && npm.cmd run verify
+npm.cmd ci && npx.cmd playwright install chromium firefox && npm.cmd run verify
 ```
 
-Verification checks formatting, Biome static and lint rules, strict TypeScript, browser workflows with an isolated SQLite library and a repeatable HTTP generator, dependency vulnerabilities and package integrity, secrets, and the production UI build. The browser tests generate real MP4 fixtures through FFmpeg. Set `PLAYWRIGHT_CHANNEL=chrome` in the environment to use an installed Google Chrome. To run a hardware qualification against the actual generator, run `npm.cmd run qualify:text`. It renders the Signal box prompt, plays the take in a browser, checks its dimensions and duration, and stores the recovered MP4 and SQLite catalogue under `qualification-results`.
+Verification checks formatting, Biome static and lint rules, strict TypeScript, browser workflows with an isolated SQLite library and a repeatable HTTP generator, dependency vulnerabilities and package integrity, secrets, and the production UI build. The browser tests generate real MP4 fixtures through FFmpeg. The **Wide studio** tests cover planning, storyboard editing and render setup in both browsers at all four [viewport sizes](#wide-studio-layout). Playwright emulates screen dimensions and device scale factors. Other tests use Chromium by default. Set `PLAYWRIGHT_CHANNEL=chrome` to use an installed Google Chrome for the Chromium project. To run a hardware qualification against the actual generator, run `npm.cmd run qualify:text`. It renders the Signal box prompt, plays the take in a browser, checks its dimensions and duration, and stores the recovered MP4 and SQLite catalogue under `qualification-results`.
 
-GitHub Actions verifies pull requests and pushes to `main`. Six Ubuntu runners split the Playwright tests. Each runs the canonical checks and logs individual test durations under **npm run verify**. A failed test stops its runner and cancels the other shards. A separate Windows runner tests the launcher with missing and invalid portable folders and checks assembly recovery while a file is locked. The **verify** check requires all six shards and the Windows job to pass. Local verification runs the entire suite and reports all failures.
+GitHub Actions verifies pull requests and pushes to `main`. Eight Ubuntu runners split the Playwright tests. Each runs the canonical checks and logs individual test durations under **npm run verify**. A failed test stops its runner and cancels the other shards. A separate Windows runner tests the launcher with missing and invalid portable folders and checks assembly recovery while a file is locked. The **verify** check requires all eight shards and the Windows job to pass. Local verification runs the entire suite and reports all failures.
 
-To rebalance the suite, sum the logged durations by file and adjust the five groups in `playwright.config.ts`. The sixth runner handles every remaining file, including new ones. Keep each file in at most one group.
+To rebalance the suite, sum the logged durations by file and adjust the five groups in `playwright.config.ts`. The sixth runner covers remaining workflow files. The seventh and eighth runners check the desktop layouts in Chromium and Firefox respectively. Add a desktop journey as a `desktop-*.spec.ts` test to run it in both engines at all four sizes. Keep each file in at most one group.
 
 ## Generate a film
 
@@ -610,10 +627,10 @@ Open [the studio](http://127.0.0.1:4173) and generate a film with three shots. O
 
 For the trimming example, open a 16 fps film of two one-second shots. Pause in the second shot and choose **Select shot at playhead**. Rendering repeats the marked shots using their submitted inputs and settings. Choose **Same seed** to reproduce the request, or **Fresh seed** for another variation. **Compare first** leaves the current cut available until you choose a take. **Use all new takes** assembles the replacement only after the whole batch succeeds.
 
-Choose a shot and switch **Review take** at a paused position to compare the same moment. **Loop join** plays the last half-second of the preceding shot and the first half-second of the selected candidate. For the first shot it loops the outgoing join. Choose **Use this take**, then select the earlier take and use it again. Each choice produces a new MP4 from the saved footage.
+Open **Compare & trim**, choose a shot and switch **Review take** at a paused position to compare the same moment. **Loop join** plays the last half-second of the preceding shot and the first half-second of the selected candidate. For the first shot it loops the outgoing join. Choose **Use this take**, then select the earlier take and use it again. Each choice produces a new MP4 from the saved footage.
 
 With a five-second shot from a ten-second take, choose the take marked **in cut** under **Review take**. At 16 fps, enter 32 in **Source offset (frames)** to preview seconds 2–7. At 24 fps, enter 48. **Loop join** previews the new timing. Choose **Apply source offset** to move picture and sound together. The offset is measured before the start trim. Existing trims and the length of the cut stay fixed. Switching candidates discards a pending offset. A saved offset stays with the shot when restoring a take or reordering shots. If the take and film rates differ, the studio caches a smaller preview beside the take for frame-accurate comparison.
 
 An independent shot needs no new render. If the last displayed frame changes, review any affected continuations and choose whether to keep or regenerate them. Exact frame choices stay fixed. Reload the project and check the selected interval in **Review & export** and the downloaded film.
 
-In the second shot, set **Trim start (frames)** to 1 and choose **Apply trims**. A 32-frame cut now contains 31 frames. Select shot 2 again under **Review shot**. Use **Move up** and **Save storyboard** to change its order. Both changes assemble automatically. The previous MP4 remains playable until the new version is ready.
+In the second shot, set **Trim start (frames)** to 1 and choose **Apply trims**. A 32-frame cut now contains 31 frames. Open **Compare & trim** and select shot 2 again under **Review shot**. Switch to **Retakes** and use **Move up** and **Save storyboard** to change its order. Both changes assemble automatically. The previous MP4 remains playable until the new version is ready.

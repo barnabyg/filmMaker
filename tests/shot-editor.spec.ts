@@ -1,5 +1,6 @@
+import { desktopSetups, desktopViewports } from "./desktop.ts";
 import { expect, test as base, type Page } from "@playwright/test";
-import { longPrompt, promptViewports } from "./long-prompt.ts";
+import { longPrompt } from "./long-prompt.ts";
 import { generateFilm, startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
 
@@ -29,84 +30,82 @@ const test = base.extend<{ editor: Page }>({
   },
 });
 
-test.describe("Wide studio", () => {
-  test.use({ viewport: { width: 1920, height: 960 } });
-  test("keeps planning, shot editing and rendering actions above the workspace", async ({
-    editor: page,
-  }) => {
-    const button = (name: string) =>
-      page.getByRole("button", { name, exact: true });
-    const topAction = async (name: string) => {
-      const control = button(name);
-      await expect(control).toBeInViewport({ ratio: 1 });
-      expect((await control.boundingBox())?.y).toBeLessThan(220);
-    };
-    await button("Create").click();
-    const scenario = page.getByRole("textbox", {
-      name: "Scenario",
-      exact: true,
-    });
-    await scenario.fill("A train arrives at the station.");
-    await button("Film images").click();
-    await page
-      .getByLabel("Import reference")
-      .setInputFiles([
-        "examples/cyclist/approach.jpg",
-        "examples/cyclist/rider.jpg",
-        "examples/cyclist/signal-box.jpg",
-      ]);
-    await expect(button("signal-box.jpg")).toBeVisible();
-    await button("Close images").click();
-    for (const height of [960, 1080]) {
-      await page.setViewportSize({ width: 1920, height });
-      for (const field of [
-        scenario,
-        page.getByLabel("Planning workflow"),
-        page.getByLabel("Film frame rate"),
-        button("Choose characters"),
-        button("Choose images"),
-        page.getByLabel(/Allow automatic image generation/),
-      ]) {
-        await expect(field).toBeInViewport({ ratio: 1 });
-      }
-      await topAction("Plan shots");
-      await topAction("Plan timed beats");
-      expect(
-        await page.evaluate(() => [
-          document.documentElement.scrollWidth,
-          document.documentElement.scrollHeight,
-        ]),
-      ).toEqual([1920, height]);
-    }
-    await page.getByText("Film format", { exact: true }).click();
-    await button("Storyboard").click();
-    const prompt = page.getByLabel("Render prompt", { exact: true });
-    for (const action of ["Train arrives", "Train departs"]) {
-      await button("Add shot").click();
-      await prompt.fill(action);
-    }
-    await button("Go to 1. Train arrives").click();
-    await expect(prompt).toHaveValue("Train arrives");
-    await button("References").click();
-    await expect(button("Manage images")).toBeFocused();
-    await button("Shot").click();
-    await expect(prompt).toBeFocused();
-    await topAction("Save storyboard");
-    await topAction("Save & continue to render");
-    await button("Save & continue to render").click();
-    await topAction("Render final now");
-    await topAction("Render draft for approval");
-    await expect(
-      page.getByRole("heading", { name: "Render order" }),
-    ).toBeInViewport();
-  });
-});
+for (const { screen, windowed, deviceScaleFactor } of desktopSetups)
+  for (const viewport of [windowed, screen])
+    test.describe(`Wide studio ${viewport.width}x${viewport.height}`, () => {
+      test.use({ screen, viewport, deviceScaleFactor });
+      test("keeps planning, shot editing and rendering actions above the workspace", async ({
+        editor: page,
+      }) => {
+        const button = (name: string) =>
+          page.getByRole("button", { name, exact: true });
+        const topAction = async (name: string) => {
+          const control = button(name);
+          // Firefox rounds fractional intersections even for fully visible buttons.
+          await expect(control).toBeInViewport({ ratio: 0.999 });
+          expect((await control.boundingBox())?.y).toBeLessThan(220);
+        };
+        await button("Create").click();
+        const scenario = page.getByRole("textbox", {
+          name: "Scenario",
+          exact: true,
+        });
+        await scenario.fill("A train arrives at the station.");
+        await button("Film images").click();
+        await page
+          .getByLabel("Import reference")
+          .setInputFiles([
+            "examples/cyclist/approach.jpg",
+            "examples/cyclist/rider.jpg",
+            "examples/cyclist/signal-box.jpg",
+          ]);
+        await expect(button("signal-box.jpg")).toBeVisible();
+        await button("Close images").click();
 
-for (const viewport of [
-  { width: 1366, height: 768 },
-  { width: 1920, height: 1080 },
-]) {
-  test(`keep the active card and preview visible while editing an overflowing rail at ${viewport.width}`, async ({
+        for (const field of [
+          scenario,
+          page.getByLabel("Planning workflow"),
+          page.getByLabel("Film frame rate"),
+          button("Choose characters"),
+          button("Choose images"),
+          page.getByLabel(/Allow automatic image generation/),
+        ]) {
+          await expect(field).toBeInViewport({ ratio: 0.999 });
+        }
+        await topAction("Plan shots");
+        await topAction("Plan timed beats");
+        expect(
+          await page.evaluate(() => [
+            document.documentElement.scrollWidth,
+            document.documentElement.scrollHeight,
+          ]),
+        ).toEqual([viewport.width, viewport.height]);
+        await page.getByText("Film format", { exact: true }).click();
+        await button("Storyboard").click();
+        const prompt = page.getByLabel("Render prompt", { exact: true });
+        for (const action of ["Train arrives", "Train departs"]) {
+          await button("Add shot").click();
+          await prompt.fill(action);
+        }
+        await button("Go to 1. Train arrives").click();
+        await expect(prompt).toHaveValue("Train arrives");
+        await button("References").click();
+        await expect(button("Manage images")).toBeFocused();
+        await button("Shot").click();
+        await expect(prompt).toBeFocused();
+        await topAction("Save storyboard");
+        await topAction("Save & continue to render");
+        await button("Save & continue to render").click();
+        await topAction("Render final now");
+        await topAction("Render draft for approval");
+        await expect(
+          page.getByRole("heading", { name: "Render order" }),
+        ).toBeInViewport();
+      });
+    });
+
+for (const viewport of desktopViewports) {
+  test(`keep the active card and preview visible while editing an overflowing rail at ${viewport.width}x${viewport.height}`, async ({
     editor: page,
   }) => {
     await page.setViewportSize(viewport);
@@ -237,20 +236,20 @@ test("a saved take that cannot play is distinct from a new shot", async ({
     timeout: 30000,
   });
   await expect(
-    page.getByRole("button", { name: /1\. The train leaves.*Unavailable/ }),
+    page.getByRole("button", { name: /^1\. The train leaves.*Unavailable/ }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Add shot", exact: true }).click();
   await expect(page.getByLabel("Preview of shot 2")).toContainText(
     "No take yet",
   );
   await page.unroute("**/api/takes/*/media");
-  await page.getByRole("button", { name: /1\. The train leaves/ }).click();
+  await page.getByRole("button", { name: /^1\. The train leaves/ }).click();
   await expect(preview.getByLabel("Selected shot preview")).toHaveJSProperty(
     "error",
     null,
   );
   await expect(
-    page.getByRole("button", { name: /1\. The train leaves.*Take ready/ }),
+    page.getByRole("button", { name: /^1\. The train leaves.*Take ready/ }),
   ).toBeVisible();
 });
 
@@ -328,8 +327,8 @@ test("expanded prompt keeps the selected shot draft until an explicit save", asy
   await expect(inline).toHaveValue(edited);
 });
 
-for (const viewport of promptViewports) {
-  test(`expanded prompt wraps without clipping at ${viewport.width}`, async ({
+for (const viewport of desktopViewports) {
+  test(`expanded prompt wraps without clipping at ${viewport.width}x${viewport.height}`, async ({
     editor: page,
   }) => {
     await page.setViewportSize(viewport);
@@ -382,7 +381,6 @@ for (const viewport of promptViewports) {
 test("expanded prompt shows the same validation and limit as the inline field", async ({
   editor: page,
 }) => {
-  await page.setViewportSize({ width: 683, height: 384 });
   await page.getByRole("button", { name: "Add first shot" }).click();
   const prompt = page.getByRole("textbox", {
     name: "Render prompt",

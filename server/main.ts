@@ -17,6 +17,7 @@ import {
 } from "./studio-library.ts";
 import { nativePresets, nativeSize } from "../shared/native.ts";
 import { awaitingDecision } from "../shared/film.ts";
+import { generatorConnected } from "./generator.ts";
 import { connectOnSave } from "./connect-comfyui.ts";
 import { configuration, saveConfiguration } from "./configuration.ts";
 import { h3Profile, h3SettingsForDuration } from "../shared/h3.ts";
@@ -46,6 +47,7 @@ import {
 } from "./takes.ts";
 import { editFilm } from "./cut-editor.ts";
 import { promoteDraft } from "./promotion.ts";
+import { waveform } from "./audio-evaluation.ts";
 import { filmPath, previewPath } from "./assemble.ts";
 import {
   films,
@@ -232,11 +234,16 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   }
   if (
     url.pathname === "/api/configuration" ||
+    url.pathname === "/api/configuration/connection" ||
     url.pathname === "/api/configuration/kobold" ||
     url.pathname === "/api/configuration/planner"
   ) {
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? ""))
       return json(res, { error: "Local access required" }, 403);
+    if (url.pathname.endsWith("/connection")) {
+      if (req.method !== "GET") return json(res, { error: "Use GET" }, 405);
+      return json(res, { connected: await generatorConnected() });
+    }
     if (url.pathname.endsWith("/kobold")) {
       if (req.method === "GET") return json(res, await koboldConfiguration());
       if (req.method === "POST")
@@ -720,7 +727,7 @@ async function projectRoute(
       return;
     }
   }
-  const exportMedia = /^\/api\/films\/(\d+)\/(media|preview)$/.exec(
+  const exportMedia = /^\/api\/films\/(\d+)\/(media|preview|waveform)$/.exec(
     url.pathname,
   );
   if (exportMedia && req.method === "GET") {
@@ -734,6 +741,8 @@ async function projectRoute(
       json(res, { error: "Film is not ready" }, 404);
       return;
     }
+    if (exportMedia[2] === "waveform")
+      return json(res, await waveform(cut, filmPath(cut)));
     await serveMedia(req, res, filmPath(cut));
     return;
   }

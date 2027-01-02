@@ -1,3 +1,4 @@
+import { desktop } from "../tests/desktop.ts";
 import { backend } from "../server/generator.ts";
 import { test, expect, chromium, type Browser } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -29,7 +30,7 @@ test("unattended mixed cyclist film, selective retake and assembly-only restore"
   try {
     browser = await launch();
     let page = await browser.newPage({
-      viewport: { width: 1920, height: 1080 },
+      viewport: desktop,
     });
     await write("planner-proposal.json", await planCyclist(page, studio.url));
     const url = page.url(),
@@ -77,7 +78,7 @@ test("unattended mixed cyclist film, selective retake and assembly-only restore"
     const initial = await awaitCut();
     const reopen = new Date().toISOString();
     browser = await launch();
-    page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    page = await browser.newPage({ viewport: desktop });
     await page.goto(url);
     await playFilm(page);
     const peaks = await audioPeaks(page);
@@ -105,6 +106,7 @@ test("unattended mixed cyclist film, selective retake and assembly-only restore"
     const hash = (bytes: Buffer) =>
       createHash("sha256").update(bytes).digest("hex");
     const originalH3 = hash(await media(independent));
+    await page.getByRole("tab", { name: "Retakes" }).click();
     await page.getByLabel("Retake shot 1", { exact: true }).check();
     await page.getByLabel("Retake seed").selectOption("fresh");
     await page.getByRole("button", { name: "Render 1 marked shot" }).click();
@@ -144,6 +146,7 @@ test("unattended mixed cyclist film, selective retake and assembly-only restore"
     expect(submitted).toHaveLength(5);
     expect(submitted.every(Boolean)).toBe(true);
     expect(new Set(submitted).size).toBe(5);
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await selectTake(page, initial.takeIds[0]);
     await effects
       .getByRole("button", { name: "Keep existing continuations" })
@@ -153,6 +156,7 @@ test("unattended mixed cyclist film, selective retake and assembly-only restore"
       "src",
       `/api/films/${back.id}/media`,
     );
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page
       .getByLabel("Review shot")
       .selectOption(initial.board.shots[1].id);

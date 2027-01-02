@@ -43,7 +43,6 @@ async function begin(page: Page, studio: Studio) {
   await page.getByLabel("Scenario").fill(scenario);
 }
 async function propose(page: Page) {
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Create missing references with Wan").check();
   await page.getByRole("button", { name: "Plan timed beats" }).click();
 }
@@ -74,6 +73,7 @@ test("trimming a reviewed draft retains its reference warning through explicit a
   const draft = page.getByLabel("Draft player");
   await expect(draft).toBeVisible({ timeout: 60000 });
   const src = await draft.getAttribute("src");
+  await page.getByRole("tab", { name: "Compare & trim" }).click();
   await page.getByLabel("Trim end (frames)").fill("1");
   await button("Apply trims").click();
   await expect(draft).not.toHaveAttribute("src", src ?? "", { timeout: 30000 });
@@ -86,7 +86,9 @@ test("trimming a reviewed draft retains its reference warning through explicit a
   await button("Review cut").click({ timeout: 60000 });
   const player = page.getByLabel("Film player");
   await expect(player).toBeVisible({ timeout: 60000 });
-  const result = player.locator("..").getByLabel("Delivery result");
+  const result = page
+    .getByRole("tabpanel", { name: "Export" })
+    .getByLabel("Delivery result");
   await expect(result).toContainText("Reference review · Fail");
   await expect(result).toContainText("Picture · Inconclusive", {
     timeout: 60000,

@@ -40,16 +40,10 @@
 }
 .generation-state [role="status"] {
   color: #98e3cb;
+  max-height: 4.5em;
+  overflow: auto;
 }
-@media (max-width: 959px) {
-  .board-save .generation-actions {
-    margin: 0;
-  }
-  .board-save .generation-state {
-    border: 0;
-    padding: 0;
-  }
-}
+
 .generation-state[data-blocked="true"] [role="status"] {
   color: #f4d9b9;
 }
@@ -59,10 +53,4 @@
   border: none;
   text-decoration: underline;
   color: #a6d7ff;
-}
-@media (min-width: 960px) and (min-height: 640px) {
-  .generation-state [role="status"] {
-    max-height: 4.5em;
-    overflow: auto;
-  }
 }

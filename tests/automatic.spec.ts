@@ -282,6 +282,7 @@ test("Automatic can stop at the checked draft before final submission and stays 
   await expect(page.getByLabel("Cut repairs")).toContainText(
     "Automatic final cancelled",
   );
+  await page.getByRole("tab", { name: "Export" }).click();
   await expect(
     page.getByRole("button", { name: "Render final", exact: true }),
   ).toBeEnabled();

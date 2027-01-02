@@ -1,3 +1,4 @@
+import { desktop } from "./desktop.ts";
 import { expect, test } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
@@ -25,7 +26,6 @@ test("Generate summarises the draft and submits the shared output for the saved 
     await expect(page.getByLabel("Storyboard status")).toHaveText(
       "Saved revision 1",
     );
-    await page.setViewportSize({ width: 360, height: 740 });
     await button("Render").press("Enter");
     const summary = page.getByRole("region", { name: "Film summary" });
     await expect(summary).toContainText("Night train");
@@ -46,7 +46,7 @@ test("Generate summarises the draft and submits the shared output for the saved 
     await expect(indicator).toBeInViewport({ ratio: 1 });
     await expect(summary).toContainText("Saved revision 1");
     await expect(summary).toContainText("2 shots · 1.75 s");
-    await page.getByText("Film format", { exact: true }).press("Enter");
+    await page.getByText("Film format", { exact: true }).focus();
     await page.keyboard.press("Tab");
     const aspect = page.getByLabel("Aspect ratio");
     await expect(aspect).toBeFocused();
@@ -60,8 +60,9 @@ test("Generate summarises the draft and submits the shared output for the saved 
     await expect(summary).toContainText("288 × 512 · 24 fps");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(360);
+    ).toBeLessThanOrEqual(desktop.width);
     await button("Review & export").click();
+    await page.getByText("Film format", { exact: true }).click();
     await expect(aspect).toHaveValue("portrait");
     await expect(rate).toHaveValue("24");
     await rate.fill("32");
@@ -81,31 +82,24 @@ test("Generate summarises the draft and submits the shared output for the saved 
     await page.reload();
     await button("Render").click();
     await expect(button("Prepare another run")).toBeVisible();
-    for (const [width, height] of [
-      [1920, 1080],
-      [1536, 760],
-      [1366, 768],
+    for (const name of [
+      "Render draft",
+      "Render draft for approval",
+      "Render final now",
+      "Preview corrections",
     ]) {
-      await page.setViewportSize({ width, height });
-      for (const name of [
-        "Render draft",
-        "Render draft for approval",
-        "Render final now",
-        "Preview corrections",
-      ]) {
-        await expect(button(name)).toBeInViewport({ ratio: 1 });
-        expect((await button(name).boundingBox())?.y).toBeLessThan(height / 3);
-      }
-      await expect(button("Prepare another run")).toBeInViewport({ ratio: 1 });
+      await expect(button(name)).toBeInViewport({ ratio: 1 });
+      expect((await button(name).boundingBox())?.y).toBeLessThan(
+        desktop.height / 3,
+      );
     }
-    await page.setViewportSize({ width: 360, height: 740 });
+    await expect(button("Prepare another run")).toBeInViewport({ ratio: 1 });
     await button("Prepare another run").press("Enter");
     await expect(
       page.getByRole("region", { name: "Film generation" }),
     ).toBeFocused();
     await expect(button("Render final now")).toBeInViewport();
     await expect(summary).toContainText("288 × 512 · 32 fps");
-    await page.getByText("Film format", { exact: true }).click();
     await rate.fill("25");
     await aspect.selectOption("square");
     await expect(summary).toContainText("384 × 384 · 25 fps");
