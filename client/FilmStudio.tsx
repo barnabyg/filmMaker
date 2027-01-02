@@ -114,6 +114,7 @@ export function FilmStudio({
 }) {
   const viewPrompt = useRef<(index: number) => void>(null);
   const player = useRef<HTMLVideoElement>(null);
+  const [trimPanel, setTrimPanel] = useState<HTMLDivElement | null>(null);
   const endpoint = `/api/projects/${projectId}/films`;
   const [film, setFilm] = useState<FilmState>({});
   const [rate, change] = useState<number>();
@@ -867,6 +868,9 @@ export function FilmStudio({
               </video>
             )}
             {tab !== "Export" && selectedDetails}
+            {tabbed && tab === "Compare & trim" && (
+              <div className="trim-panel cut-tools" ref={setTrimPanel} />
+            )}
             {latest?.status === "review" && !latest.repair && (
               <p role="status">Retakes ready to compare</p>
             )}
@@ -932,7 +936,8 @@ export function FilmStudio({
                 )}
                 reorderCut={reorderCut}
                 mark={mark}
-                playhead={() => player.current?.currentTime ?? 0}
+                filmPlayer={player}
+                trimPanel={trimPanel}
                 candidates={film.candidates}
                 busy={busy || !!unresolved || review?.data.cutId === current.id}
                 submit={(data) => submit({ ...data, cutId: current.id })}
