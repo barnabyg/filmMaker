@@ -1,3 +1,4 @@
+import { PaneControls } from "./PaneControls.tsx";
 import "./test-render.css";
 import type { CastMember } from "../shared/storyboard.ts";
 import { voiceLabel } from "../shared/voice-reference.ts";
@@ -91,6 +92,7 @@ export function ShotStudio({
   return (
     <>
       <div className="workspace">
+        <PaneControls workspace="test" />
         <section className="monitor" aria-label="Take monitor">
           <h2>Take monitor</h2>
           {take?.status === "ready" ? (

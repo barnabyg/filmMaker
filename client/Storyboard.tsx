@@ -1,3 +1,4 @@
+import { PaneControls } from "./PaneControls.tsx";
 import { updateOrder } from "../shared/blocking.ts";
 import { resolveRuntime } from "../shared/timing.ts";
 import { shotTitle } from "./shotTitle.ts";
@@ -2005,6 +2006,7 @@ export function Storyboard({
             </section>
           </fieldset>
         </div>
+        {editing && !proposal && <PaneControls workspace="storyboard" />}
         {editing && !proposal && shot && !invalidExport && (
           <ShotTimeline
             board={board}

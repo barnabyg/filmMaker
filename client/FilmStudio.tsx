@@ -1,3 +1,4 @@
+import { PaneControls } from "./PaneControls.tsx";
 import { cutPreview } from "./cutPreview.ts";
 import { FilmFormat } from "./FilmFormat.tsx";
 import { ShotTimeline } from "./ShotTimeline.tsx";
@@ -691,6 +692,7 @@ export function FilmStudio({
           aria-label="Film generation"
           className="production-pane render-empty"
         >
+          <PaneControls workspace="render" />
           <h2>{starting ? "Starting film" : "Render film"}</h2>
           {pinRenderActions && bar
             ? createPortal(renderActions, bar)
@@ -886,6 +888,9 @@ export function FilmStudio({
             </>
           )}
         </section>
+        {tabbed && tab !== "Compare & trim" && (
+          <PaneControls workspace="review" />
+        )}
         <div hidden={!tabbed} className="review-details">
           {tabbed && <ReviewTabs active={tab} select={selectTab} />}
           <div

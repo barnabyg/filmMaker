@@ -1,3 +1,4 @@
+import { PaneControls } from "./PaneControls.tsx";
 import { shotTitle } from "./shotTitle.ts";
 import { cutPreview } from "./cutPreview.ts";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -129,6 +130,7 @@ export function Rendering({
       className="render-monitor"
       aria-label="Rendering monitor"
     >
+      <PaneControls workspace="queue" />
       <div className="production-pane render-watch">
         <div className="render-line">
           <h2>

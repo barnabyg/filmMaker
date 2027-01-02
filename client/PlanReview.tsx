@@ -1,3 +1,4 @@
+import { PaneControls } from "./PaneControls.tsx";
 import "./plan-comparison.css";
 import { PlanningStatus } from "./StudioStatus.tsx";
 import { castIssue } from "../shared/cast.ts";
@@ -174,6 +175,7 @@ export function FilmBrief({
   }, [error, reviewing]);
   const form = (
     <section className="production-pane brief">
+      <PaneControls workspace="create" />
       <div className="brief-main">
         <div className="board-actions">
           <h2>Film brief</h2>
