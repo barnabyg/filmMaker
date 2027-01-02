@@ -554,7 +554,7 @@ export function FilmStudio({
               <track kind="captions" />
             </video>
           )}
-          {cut !== current && <DeliveryResult cut={cut} />}
+          {cut !== current && <DeliveryResult cut={cut} retained />}
           <p className="readout">
             MP4 · Cut {cut.id} · storyboard revision {cut.board.revision} ·{" "}
             {cut.settings.width} × {cut.settings.height} · {cut.settings.fps}{" "}
