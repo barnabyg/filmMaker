@@ -1,0 +1,40 @@
+.plan-pair,
+.plan-values {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+.plan-pair small,
+.plan-pair strong {
+  display: block;
+}
+.plan-pair small {
+  color: #bfd0da;
+}
+.plan-pair > :nth-child(2) small {
+  color: #98e3cb;
+}
+.shot-changes {
+  overflow-wrap: anywhere;
+}
+.shot-changes dl.plan-differences {
+  grid-template-columns: minmax(0, 1fr);
+}
+.plan-values {
+  grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr);
+  gap: 0;
+}
+.plan-values > :first-child {
+  color: #bfd0da;
+}
+.plan-values > :nth-child(2) {
+  text-align: center;
+}
+.plan-removed {
+  padding: 12px;
+  margin-block: 8px;
+  border: 1px solid #996c43;
+  border-radius: 6px;
+  color: #ffda99;
+}

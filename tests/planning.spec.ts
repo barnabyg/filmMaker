@@ -384,9 +384,9 @@ test("review the cyclist proposal, keep a locked shot and catch an invalid repla
       await expect(previous).toContainText("A slow pan follows <Subject 1>");
       await expect(proposed).toContainText(longDescription);
       const before = await bounds(previous);
-      expect((await bounds(proposed)).y).toBeGreaterThanOrEqual(
-        before.y + before.height,
-      );
+      const after = await bounds(proposed);
+      expect(after.x).toBeGreaterThanOrEqual(before.x + before.width - 1);
+      expect(Math.abs(after.y - before.y)).toBeLessThan(1);
       expect(
         await changes.evaluate((el) => el.scrollWidth <= el.clientWidth),
       ).toBe(true);
