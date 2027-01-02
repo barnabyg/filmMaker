@@ -40,8 +40,12 @@ test("levels and silence at zoom", async ({ page, studio }) => {
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeCloseTo(4, 1);
+  const boundary = () => silence.evaluate((el) => el.getBoundingClientRect().x);
+  const before = await boundary();
   await track.getByRole("button", { name: "Zoom in" }).press("Enter");
-  await expect(silence).toBeInViewport({ ratio: 0.99 });
+  await expect
+    .poll(async () => Math.abs((await boundary()) - before))
+    .toBeLessThan(1);
   await aligned();
   await gain.fill("-6");
   const peak = await waveform.getAttribute("aria-label");

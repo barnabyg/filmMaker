@@ -85,6 +85,20 @@ test("cut playhead seeks to trimmed shot boundaries, retaining selected takes", 
       video.currentTime = 0.5;
     });
     await expect(cursor).toHaveValue("8");
+    const second = button("Go to 2. Blue bell rings");
+    await second.press("Enter");
+    const boundary = () =>
+      second.evaluate((el) => el.getBoundingClientRect().x);
+    const centre = await boundary();
+    await button("Zoom in").press("Enter");
+    await expect
+      .poll(async () => Math.abs((await boundary()) - centre))
+      .toBeLessThan(1);
+    await cursor.press("ArrowRight");
+    await expect(cursor).toHaveValue("17");
+    await expect
+      .poll(async () => Math.abs((await boundary()) - centre))
+      .toBeLessThan(1);
     await button("Review & export").click();
     const player = page.getByLabel("Film player");
     await expect(player).toBeVisible({ timeout: 60000 });

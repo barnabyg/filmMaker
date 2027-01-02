@@ -4,7 +4,7 @@ In Storyboard, the planned timeline uses the current shot order, durations and f
 
 Choose a thumbnail to jump to the shot start. Tab to any shot, even a narrow one, and press Enter to select it. Click or drag on the ruler to seek. With the playhead focused, use Left and Right to step one frame, Home for the beginning and End for the final frame. Frame numbers start at zero.
 
-Use Zoom in and Zoom out to inspect timing around the playhead. Fit sequence brings all shots into view. Seeking and zooming leave the takes in the cut unchanged.
+Use Zoom in and Zoom out to inspect timing around the playhead. The playhead stays in place until the timeline reaches a scroll limit. You can scroll within a shot during playback. Selecting a different shot or resizing the window brings the active shot back into view. Fit sequence brings all shots into view. Seeking and zooming leave the takes in the cut unchanged.
 
 ## Manual check
 

@@ -1,6 +1,7 @@
 import {
   type ReactNode,
   type RefObject,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -101,16 +102,14 @@ export function ShotTimeline({
   }
   const left = span.startFrame / total;
   const right = span.endFrame / total;
+  const currentFraction = useEffectEvent(() => fraction);
   useLayoutEffect(() => {
     const view = strip.current;
     if (!view) return;
     function reveal() {
       if (!view) return;
       const width = view.clientWidth * zoom;
-      if (anchor.current !== null) {
-        view.scrollLeft = fraction * width - anchor.current;
-        anchor.current = null;
-      }
+      const fraction = currentFraction();
       const full = (right - left) * width <= view.clientWidth;
       const start = (full ? left : fraction) * width;
       const end = (full ? right : fraction) * width;
@@ -118,11 +117,20 @@ export function ShotTimeline({
       else if (end > view.scrollLeft + view.clientWidth)
         view.scrollLeft = Math.ceil(end - view.clientWidth);
     }
-    reveal();
-    const observer = new ResizeObserver(reveal);
+    if (anchor.current !== null) {
+      view.scrollLeft = currentFraction() * view.scrollWidth - anchor.current;
+      anchor.current = null;
+    } else reveal();
+    // The observer's initial notification must preserve a deliberate zoom.
+    let width = view.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width === view.clientWidth) return;
+      width = view.clientWidth;
+      reveal();
+    });
     observer.observe(view);
     return () => observer.disconnect();
-  }, [left, right, fraction, zoom]);
+  }, [left, right, zoom]);
   const time = (frames: number) => `${Number((frames / fps).toFixed(3))} s`;
   // Keep ticks on whole frames. Prefer whole seconds and simple subdivisions.
   const minimum = total / (20 * zoom);
