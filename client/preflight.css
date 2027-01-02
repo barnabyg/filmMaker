@@ -95,7 +95,7 @@
 #film-generation .film-summary p {
   margin-top: 6px;
 }
-#film-generation:not(:has([aria-label="Correction preview"])) {
+#film-generation.render-empty:not(:has([aria-label="Correction preview"])) {
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 #film-generation .film-summary {
