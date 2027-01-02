@@ -1,6 +1,12 @@
 import { voiceLabel } from "../shared/voice-reference.ts";
 import { playbackFrame } from "./playbackFrame.ts";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   availableFrames,
   cutTimeline,
@@ -37,6 +43,16 @@ export function TakeComparison({
     if (!reviewing) setSide(null);
   }, [reviewing]);
   const player = useRef<HTMLVideoElement>(null);
+  // Metadata and trim changes can clamp the preview to an earlier frame.
+  // Only a seek originating in the preview controls should move the cut.
+  const syncTarget = useRef<number | null>(null);
+  const seekPreview = useCallback(
+    (video: HTMLVideoElement, seconds: number) => {
+      syncTarget.current = seconds;
+      video.currentTime = seconds;
+    },
+    [],
+  );
 
   const active = side === null ? index : Math.max(0, index - 1) + side;
   const timeline = cutTimeline(cut);
@@ -117,6 +133,10 @@ export function TakeComparison({
     const film = filmPlayer.current,
       video = player.current;
     if (!film || !video || !reviewing || side !== null) return;
+    const target = syncTarget.current;
+    if (!video.seeking) syncTarget.current = null;
+    if (target !== null && Math.abs(video.currentTime - target) < 0.0001)
+      return;
     if (!film.paused || !video.paused || film.seeking) return;
     const relative = playbackFrame(video.currentTime, fps) - sourceFrame;
     const frame = startFrame + relative;
@@ -161,7 +181,7 @@ export function TakeComparison({
       }
       const time = source / fps;
       if (Math.abs(video.currentTime - time) > (film.paused ? 0.0001 : 1 / fps))
-        video.currentTime = time;
+        seekPreview(video, time);
       if (film.paused) video.pause();
       else if (video.paused) void video.play().catch(() => {});
     };
@@ -203,6 +223,7 @@ export function TakeComparison({
       video.pause();
     };
   }, [
+    seekPreview,
     filmPlayer,
     reviewing,
     side,
@@ -254,10 +275,12 @@ export function TakeComparison({
             const relative =
               playbackFrame(filmPlayer.current?.currentTime ?? 0, fps) -
               startFrame;
-            v.currentTime =
+            seekPreview(
+              v,
               side === null && relative >= 0 && relative < endFrame - startFrame
                 ? Math.min(start + relative / fps, end - 1 / fps, v.duration)
-                : start;
+                : start,
+            );
             if (reviewing && side !== null)
               void v.play().catch(() => setSide(null));
           }}
@@ -266,12 +289,12 @@ export function TakeComparison({
           }}
           onTimeUpdate={(e) => {
             const video = e.currentTarget;
-            if (video.currentTime < start) video.currentTime = start;
+            if (video.currentTime < start) seekPreview(video, start);
             if (video.currentTime >= end) {
               if (side !== null) nextSide();
               else {
                 video.pause();
-                video.currentTime = Math.max(start, end - 1 / fps);
+                seekPreview(video, Math.max(start, end - 1 / fps));
               }
             }
           }}
@@ -295,7 +318,7 @@ export function TakeComparison({
             type="button"
             onClick={() => {
               // Changing the source cancels an outstanding seeked event.
-              seekCut();
+              if (player.current?.seeking) seekCut();
               compareDraft(!showDraft);
             }}
           >

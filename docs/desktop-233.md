@@ -2,7 +2,7 @@
 
 Open **Review & export** and choose **Compare & trim**. The left monitor plays the saved cut. Choose **Review shot** to move to its first frame, then choose **Review take** to change only the right preview.
 
-Use **Previous frame**, **Next frame** or the shared **Playhead** with the arrow keys. The preview adds the source offset and start trim to the frame within the shot. Outside the shot or the available candidate interval, it shows an unavailable message. **Loop join** plays the boundary with the neighbouring shot. Stop looping to return to the cut playhead.
+Use **Previous frame**, **Next frame** or the shared **Playhead** with the arrow keys. The preview adds the source offset and start trim to the frame within the shot. Outside the shot or the available candidate interval, it shows an unavailable message and leaves the cut playhead in place. **Loop join** plays the boundary with the neighbouring shot. Stop looping to return to the cut playhead.
 
 Adjust the trim handles or type how many frames to remove from each end. When the selected take has extra footage, **Source offset** moves the interval inside that take. **Cancel preview** restores the saved take, offset and trims.
 

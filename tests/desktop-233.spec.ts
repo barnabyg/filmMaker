@@ -95,7 +95,33 @@ test("compare unequal takes at a shared cut frame and preview edits before apply
       .poll(() => preview.evaluate((v: HTMLVideoElement) => v.currentTime))
       .toBeCloseTo(1 / 16, 3);
     await expect(head).toHaveValue("17");
+    const tail = page.getByLabel("Trim end (frames)");
+    await tail.fill("4");
+    await head.press("End");
+    await expect(head).toHaveValue("31");
     await take.selectOption({ index: 0 });
+    await expect
+      .poll(() =>
+        preview.evaluate(
+          (video: HTMLVideoElement) =>
+            video.readyState >= 2 && !video.seeking && video.duration === 4,
+        ),
+      )
+      .toBe(true);
+    await expect(
+      page.getByText("Candidate unavailable at this frame"),
+    ).toBeVisible();
+    await expect(head).toHaveValue("31");
+    await tail.fill("0");
+    await expect
+      .poll(() =>
+        preview.evaluate((video: HTMLVideoElement) => video.currentTime),
+      )
+      .toBeCloseTo(15 / 16, 3);
+    await preview.evaluate((video: HTMLVideoElement) => {
+      video.currentTime = 0.5;
+    });
+    await expect(head).toHaveValue("24");
     const apply = async (action: string) => {
       const previous = await film.getAttribute("src");
       await button(action).click();
