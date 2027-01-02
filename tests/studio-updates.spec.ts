@@ -252,8 +252,9 @@ test("update a sequel independently and keep the first film playable", async ({
     studio = await startStudio(library, generator.url);
     await page.goto(studio.url);
     page.once("dialog", (d) => d.accept());
+    await button("Project menu Departure").click();
     await button("Delete project Departure").click();
-    await expect(button("Delete project Departure")).toHaveCount(0);
+    await expect(button("Project menu Departure")).toHaveCount(0);
     await page.goto(`${studio.url}/characters`);
     await page.getByRole("button", { name: /Shaw/ }).click();
     await expect(page.getByRole("link", { name: "Arrival" })).toBeVisible();
