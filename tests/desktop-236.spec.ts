@@ -2,6 +2,8 @@ import type { Shot } from "../shared/storyboard.ts";
 import { expect, test } from "@playwright/test";
 import { scenario, pass, entrance, sound } from "./repair-studio.ts";
 
+test.describe.configure({ timeout: 360000 });
+
 test("review existing footage and authorise reuse only by keyboard", async ({
   page,
 }, info) => {

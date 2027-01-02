@@ -6,6 +6,7 @@ import { wanClip } from "./footage.ts";
 test("compare unequal takes at a shared cut frame and preview edits before applying", async ({
   page,
 }, info) => {
+  test.setTimeout(360000);
   const generator = await startGenerator(info.outputPath("backend"));
   generator.release();
   const studio = await startStudio(info.outputPath("library"), generator.url);

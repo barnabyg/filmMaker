@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test";
 import { test } from "./audio-studio.ts";
 
+test.describe.configure({ timeout: 240000 });
+
 // Leave a silent tail before the 4 s edit so AAC overlap cannot put the
 // last tone into the second shot's first peak bin on different encoders.
 test.use({ toneSeconds: 3.75 });

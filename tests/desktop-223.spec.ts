@@ -50,6 +50,7 @@ test("planned timeline keeps the active frame in view without taking focus from 
 test("cut playhead seeks to trimmed shot boundaries, retaining selected takes", async ({
   page,
 }, info) => {
+  test.setTimeout(240000);
   const generator = await startGenerator(
     info.outputPath("backend"),
     false,

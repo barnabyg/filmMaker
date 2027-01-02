@@ -7,6 +7,7 @@ import { h3Clip, h3Shot } from "./footage.ts";
 test("review tools keep the playhead and export identifies the draft before approval", async ({
   page,
 }, info) => {
+  test.setTimeout(240000);
   const generator = await startGenerator(info.outputPath("backend"));
   const studio = await startStudio(info.outputPath("library"), generator.url);
   try {

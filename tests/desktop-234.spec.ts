@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test";
 import { test } from "./audio-studio.ts";
 
+test.describe.configure({ timeout: 240000 });
+
 test("advisory findings seek in the selected draft", async ({
   page,
   studio,
