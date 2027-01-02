@@ -49,11 +49,7 @@
   opacity: 0.5;
   cursor: default;
 }
-@media (max-width: 850px) {
-  .board-columns {
-    grid-template-columns: 1fr;
-  }
-}
+
 .plan-review {
   margin-block: 1rem;
   padding: 1rem;

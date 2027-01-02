@@ -34,6 +34,7 @@ test("a five-second shot slides with its sound inside a ten-second take without 
     const film = page.getByLabel("Film player");
     await expect(film).toBeVisible({ timeout: 60000 });
     const original = await film.getAttribute("src");
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     const offset = page.getByLabel("Source offset (frames)");
     await expect(offset).toHaveAttribute("max", "80");
     await offset.fill("32");
@@ -91,10 +92,11 @@ test("a five-second shot slides with its sound inside a ten-second take without 
     await expect(offset).toHaveValue("32");
     const selected = page.getByRole("region", { name: "Selected cut" });
     await expect(selected).toContainText("Final");
-    await expect(selected).toContainText("96 frames");
-    await expect(selected).toContainText("No technical report saved");
-    await expect(selected).toContainText("Optional review history unavailable");
-    await expect(selected).not.toContainText("Technical checks passed");
+    const report = page.getByRole("tabpanel", { name: "Export" });
+    await expect(report).toContainText("96 frames");
+    await expect(report).toContainText("No technical report saved");
+    await expect(report).toContainText("Optional review history unavailable");
+    await expect(report).not.toContainText("Technical checks passed");
     await expect(
       selected.getByRole("link", { name: "Download film" }),
     ).toHaveAttribute("href", "/api/films/2/media");
@@ -151,6 +153,7 @@ test("a five-second shot slides with its sound inside a ten-second take without 
     ).toBe(true);
     expect(generator.submissions).toHaveLength(2);
     const preview = page.getByLabel("Take comparison player");
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     const displayedFrame = () =>
       preview.evaluate((v: HTMLVideoElement) => {
         if (v.readyState < 2 || v.seeking) return;
@@ -168,7 +171,9 @@ test("a five-second shot slides with its sound inside a ten-second take without 
     await film.evaluate((v: HTMLVideoElement) => {
       v.currentTime = 0.07;
     });
+    await page.getByRole("tab", { name: "Retakes" }).click();
     await button("Select shot at playhead").click();
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await expect.poll(displayedFrame).toBe(50);
     await button("Storyboard").click();
     await page.getByRole("button", { name: /^1\. Clock ticks/ }).click();
@@ -199,6 +204,7 @@ test("a five-second shot slides with its sound inside a ten-second take without 
       3,
       await numberedTake(info.outputPath("fragment.mp4"), true),
     );
+    await page.getByRole("tab", { name: "Retakes" }).click();
     await button("Render 1 marked shot").click();
     await expect(page.getByText("Retakes ready to compare")).toBeVisible({
       timeout: 60000,
@@ -217,6 +223,7 @@ test("a five-second shot slides with its sound inside a ten-second take without 
       await expect(film).not.toHaveAttribute("src", previous ?? "", {
         timeout: 60000,
       });
+      await page.getByRole("tab", { name: "Compare & trim" }).click();
       await expect(offset).toHaveValue("32");
     };
     await switchTake();
@@ -236,11 +243,13 @@ test("a five-second shot slides with its sound inside a ten-second take without 
       .toBeLessThan(0.5);
     await button("Stop looping").click();
     const prior = await film.getAttribute("src");
+    await page.getByRole("tab", { name: "Retakes" }).click();
     await button("Move down").click();
     await button("Save storyboard").click();
     await expect(film).not.toHaveAttribute("src", prior ?? "", {
       timeout: 60000,
     });
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Review shot").selectOption({ index: 1 });
     await expect(offset).toHaveValue("32");
     await expect.poll(displayedFrame).toBe(48);

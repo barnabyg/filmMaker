@@ -114,7 +114,6 @@ export async function capturePairs(
   const studio = await startStudio(path.join(dir, "library"), backend);
   try {
     page.setDefaultTimeout(30000);
-    await page.setViewportSize({ width: 1920, height: 1080 });
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("H3 size study");
     await page.getByRole("button", { name: "Create project" }).click();

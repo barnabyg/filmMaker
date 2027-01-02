@@ -21,7 +21,7 @@ export function CutEditor({
   submit,
   playhead,
 }: {
-  tab?: ReviewTab;
+  tab: ReviewTab;
   audio?: AudioReport;
   reorderCut: ReorderCut;
   impacts: ReactNode;
@@ -79,13 +79,13 @@ export function CutEditor({
   }
   return (
     <section
-      hidden={!!tab && tab !== "Retakes" && tab !== "Compare & trim"}
+      hidden={tab !== "Retakes" && tab !== "Compare & trim"}
       className="cut-editor"
       aria-label="Cut editor"
     >
-      {(!tab || tab === "Retakes") && impacts}
+      {tab === "Retakes" && impacts}
       <div
-        hidden={!!impacts || (!!tab && tab !== "Retakes")}
+        hidden={!!impacts || tab !== "Retakes"}
         className="production-pane cut-tools retakes"
       >
         <h3>Retake shots from this cut</h3>
@@ -141,7 +141,7 @@ export function CutEditor({
         {reorderCut(shotId, cut.board)}
       </div>
       <div
-        hidden={!!tab && tab !== "Compare & trim"}
+        hidden={tab !== "Compare & trim"}
         className="production-pane cut-tools comparison"
       >
         <h3>Compare takes</h3>

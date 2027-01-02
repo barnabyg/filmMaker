@@ -19,7 +19,6 @@ test("a filmmaker can create a project and return to it", async ({
     await expect(
       page.getByRole("heading", { name: "Signal box" }),
     ).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 844 });
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     await expect(button("Create")).toHaveAttribute("aria-current", "step");
@@ -69,8 +68,7 @@ test("Create saves an unfinished brief before any shots", async ({
       .fill("Train arrives. A passenger asks “Where are we?”");
     await page.getByLabel("Target runtime").fill("20");
     await expect(page.getByText("Film format", { exact: true })).toBeVisible();
-    await expect(page.getByLabel("Visual style")).toBeHidden();
-    await page.getByText("Planning options", { exact: true }).click();
+    await expect(page.getByLabel("Visual style")).toBeVisible();
     await page.getByLabel("Visual style").fill("Noir");
     await page.getByLabel("Planning workflow").selectOption("wan-text@1");
     await expect(
@@ -87,7 +85,6 @@ test("Create saves an unfinished brief before any shots", async ({
       "Train arrives. A passenger asks “Where are we?”",
     );
     await expect(page.getByLabel("Target runtime")).toHaveValue("20");
-    await page.getByText("Planning options", { exact: true }).click();
     await expect(page.getByLabel("Visual style")).toHaveValue("Noir");
     await expect(page.getByLabel("Planning workflow")).toHaveValue(
       "wan-text@1",

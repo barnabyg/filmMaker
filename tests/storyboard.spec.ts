@@ -1,4 +1,5 @@
-import { longPrompt, promptViewports } from "./long-prompt.ts";
+import { desktopViewports } from "./desktop.ts";
+import { longPrompt } from "./long-prompt.ts";
 import { test, expect } from "@playwright/test";
 import { startStudio } from "./studio.ts";
 
@@ -33,7 +34,7 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
     await expect(title).toHaveText(
       /^Shot 1 · Courtyard.{1,40}… · Lights flicker.{1,80}…$/,
     );
-    for (const { width, height } of promptViewports) {
+    for (const { width, height } of desktopViewports) {
       await page.setViewportSize({ width, height });
       await page
         .getByRole("button", { name: /^1\. Courtyard.*… · Lights flicker.*…/ })
@@ -56,7 +57,7 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
       .getByRole("button", { name: "Lock selected shots", exact: true })
       .click();
     await expect(
-      page.getByRole("button", { name: /2\. subject_definitions:.*locked/ }),
+      page.getByRole("button", { name: /^2\. subject_definitions:.*locked/ }),
     ).toBeVisible();
     await page
       .getByRole("button", { name: "Save storyboard", exact: true })
@@ -66,7 +67,7 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
     ).toHaveText(/Saved revision 1/);
     await page.reload();
     await expect(
-      page.getByRole("button", { name: /1\. Courtyard/ }),
+      page.getByRole("button", { name: /^1\. Courtyard/ }),
     ).toBeVisible();
     await expect(page.getByLabel("Render prompt")).toBeDisabled();
     await page.getByRole("button", { name: "Unlock shot" }).click();

@@ -1,3 +1,4 @@
+import { desktop } from "./desktop.ts";
 import { expect, test as base, type Page } from "@playwright/test";
 import type { Storyboard } from "../shared/storyboard.ts";
 import { startGenerator } from "./generator.ts";
@@ -32,7 +33,6 @@ test("Generate preserves the selected draft shot until an explicit save and subm
   page,
   project,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const prompt = page.getByLabel("Render prompt", { exact: true });
@@ -109,7 +109,7 @@ test("invalid edits return to the failing field before saving for render", async
   await button("Add shot").click();
   await page.getByLabel("Render prompt").fill("Lights fade");
   await button("Render").click();
-  await page.getByText("Film format", { exact: true }).click();
+
   await page.getByLabel("Film frame rate").fill("25");
   await button("Save & continue to render").press("Enter");
   await expect(duration).toBeFocused();
@@ -130,7 +130,7 @@ test("film summary rounds the cut to export frames and withholds duration at inv
     .getByLabel("Cut duration (seconds)", { exact: true })
     .fill("0.0625");
   await page.getByRole("button", { name: "Render", exact: true }).click();
-  await page.getByText("Film format", { exact: true }).click();
+
   const rate = page.getByLabel("Film frame rate");
   const summary = page.getByLabel("Film summary");
   await rate.fill("10");
@@ -187,7 +187,7 @@ test("an old success cannot clear a newer connection failure on Render", async (
   await button("Render").click();
   const generate = button("Render final now");
   await expect(generate).toBeEnabled();
-  await page.getByText("Film format", { exact: true }).click();
+
   const rate = page.getByLabel("Film frame rate");
   let release = () => {};
   const held = new Promise<void>((resolve) => {
@@ -360,7 +360,7 @@ test("Generate keeps the frame rate while correcting a missing H3 reference and 
     "Saved revision 1",
   );
   await button("Render").click();
-  await page.getByText("Film format", { exact: true }).click();
+
   await page.getByLabel("Film frame rate").fill("25");
   const generate = button("Render final now");
   await expect(generate).toBeDisabled();
@@ -489,7 +489,7 @@ test("a stale generation opens the newly saved revision before the next render",
   await page.getByRole("button", { name: "Render", exact: true }).click();
   const generate = page.getByRole("button", { name: "Render final now" });
   await expect(generate).toBeEnabled();
-  const other = await browser.newPage();
+  const other = await browser.newPage({ viewport: desktop });
   try {
     await other.goto(page.url());
     await other.getByLabel("Render prompt").fill("Clouds part");

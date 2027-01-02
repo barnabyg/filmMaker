@@ -2,74 +2,60 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { startStudio } from "./studio.ts";
 
-for (const viewport of [
-  { width: 1366, height: 768 },
-  { width: 390, height: 844 },
-]) {
-  test(`Film images returns to the same task at ${viewport.width}`, async ({
-    page,
-  }, info) => {
-    const studio = await startStudio(info.outputPath("project"));
-    try {
-      await page.setViewportSize(viewport);
-      await page.goto(studio.url);
-      const button = (name: string) =>
-        page.getByRole("button", { name, exact: true });
-      await page.getByLabel("Project name").fill("Workshop");
-      await button("Create project").click();
-      const scenario = page.getByLabel("Scenario");
-      const trigger = button("Film images");
-      for (const stage of [
-        "Create",
-        "Render",
-        "Review & export",
-        "Storyboard",
-      ]) {
-        await button(stage).click();
-        if (stage === "Create")
-          await scenario.fill("Sarah enters the workshop.");
-        await expect(trigger).toBeEnabled();
-        await trigger.press("Enter");
-        const library = page.getByRole("dialog", {
-          name: "Film images",
+test(`Film images returns to the same task`, async ({ page }, info) => {
+  const studio = await startStudio(info.outputPath("project"));
+  try {
+    await page.goto(studio.url);
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await page.getByLabel("Project name").fill("Workshop");
+    await button("Create project").click();
+    const scenario = page.getByLabel("Scenario");
+    const trigger = button("Film images");
+    for (const stage of ["Create", "Render", "Review & export", "Storyboard"]) {
+      await button(stage).click();
+      if (stage === "Create") await scenario.fill("Sarah enters the workshop.");
+      await expect(trigger).toBeEnabled();
+      await trigger.press("Enter");
+      const library = page.getByRole("dialog", {
+        name: "Film images",
+      });
+      await expect(library.getByLabel("Import reference")).toBeInViewport();
+      await expect(button("Close images")).toBeFocused();
+      if (stage === "Review & export") {
+        await library.getByLabel("Import reference").drop({
+          files: [
+            "examples/cyclist/rider.jpg",
+            "examples/cyclist/approach.jpg",
+          ],
         });
-        await expect(library.getByLabel("Import reference")).toBeInViewport();
-        await expect(button("Close images")).toBeFocused();
-        if (stage === "Review & export") {
-          await library.getByLabel("Import reference").drop({
-            files: [
-              "examples/cyclist/rider.jpg",
-              "examples/cyclist/approach.jpg",
-            ],
-          });
-          await expect(button("rider.jpg")).toBeVisible();
-          await expect(button("approach.jpg")).toBeVisible();
-        }
-        await page.keyboard.press("Escape");
-        await expect(trigger).toBeFocused();
-        await expect(button(stage)).toHaveAttribute("aria-current", "step");
+        await expect(button("rider.jpg")).toBeVisible();
+        await expect(button("approach.jpg")).toBeVisible();
       }
-      await button("Add first shot").click();
-      await button("Add shot").click();
-      const prompt = page.getByLabel("Render prompt", { exact: true });
-      await prompt.fill("Sarah opens the green door.");
-      const local = button("Manage images");
-      await local.focus();
-      const before = await local.boundingBox();
-      await local.press("Enter");
-      await button("rider.jpg").click();
-      await page.getByLabel("Persistent details").fill("Yellow coat");
-      await button("Close images").click();
-      await expect(local).toBeFocused();
-      expect(await local.boundingBox()).toEqual(before);
-      await expect(prompt).toHaveValue("Sarah opens the green door.");
-      await button("Create").click();
-      await expect(scenario).toHaveValue("Sarah enters the workshop.");
-    } finally {
-      await studio.stop();
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      await expect(button(stage)).toHaveAttribute("aria-current", "step");
     }
-  });
-}
+    await button("Add first shot").click();
+    await button("Add shot").click();
+    const prompt = page.getByLabel("Render prompt", { exact: true });
+    await prompt.fill("Sarah opens the green door.");
+    const local = button("Manage images");
+    await local.focus();
+    const before = await local.boundingBox();
+    await local.press("Enter");
+    await button("rider.jpg").click();
+    await page.getByLabel("Persistent details").fill("Yellow coat");
+    await button("Close images").click();
+    await expect(local).toBeFocused();
+    expect(await local.boundingBox()).toEqual(before);
+    await expect(prompt).toHaveValue("Sarah opens the green door.");
+    await button("Create").click();
+    await expect(scenario).toHaveValue("Sarah enters the workshop.");
+  } finally {
+    await studio.stop();
+  }
+});
 
 test("retry one failed photo and reopen an images-only project", async ({
   page,

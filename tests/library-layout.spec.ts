@@ -35,19 +35,16 @@ for (const kind of ["Character", "Setting"]) {
         .getByLabel(/^Upload/)
         .setInputFiles("examples/cast/alice.png");
       await expect(media.getByRole("img")).toBeVisible();
-      for (const width of [1280, 390]) {
-        await page.setViewportSize({ width, height: 600 });
-        await name.scrollIntoViewIfNeeded();
-        await expect(save).toBeInViewport({ ratio: 1 });
-        await button(`Delete ${kind}`).scrollIntoViewIfNeeded();
-        await expect(save).toBeInViewport({ ratio: 1 });
-        await expect(button("Cancel")).toBeInViewport({ ratio: 1 });
-        expect(
-          await dialog
-            .locator(".gallery-scroll")
-            .evaluate((el) => el.scrollWidth - el.clientWidth),
-        ).toBe(0);
-      }
+      await name.scrollIntoViewIfNeeded();
+      await expect(save).toBeInViewport({ ratio: 1 });
+      await button(`Delete ${kind}`).scrollIntoViewIfNeeded();
+      await expect(save).toBeInViewport({ ratio: 1 });
+      await expect(button("Cancel")).toBeInViewport({ ratio: 1 });
+      expect(
+        await dialog
+          .locator(".gallery-scroll")
+          .evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBe(0);
       await button("Cancel").click();
       await expect(
         dialog.getByRole("heading", { name: `${kind}s`, exact: true }),

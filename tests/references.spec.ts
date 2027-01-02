@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
+import { desktopSetups } from "./desktop.ts";
 
 test("remove an accidental image from the library and planning across reloads", async ({
   page,
@@ -84,10 +85,9 @@ test("retry only the missing setting after the second still fails", async ({
       .getByLabel("Character image prompt")
       .fill("Rider with white helmet");
     await page.getByLabel("Setting image prompt").fill("An empty station");
-    await page.setViewportSize({ width: 390, height: 844 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(390);
+    ).toBe(1920);
     generator.faults.holdResponse = true;
     await button("Generate 2 images").click();
     const status = page.getByRole("status", { name: "Studio status" });
@@ -159,8 +159,8 @@ for (const imported of [false, true]) {
       },
     );
     try {
-      const width = 1280;
-      await page.setViewportSize({ width, height: 720 });
+      const { screen } = desktopSetups[0];
+      await page.setViewportSize(screen);
       await page.goto(studio.url);
       await page.getByLabel("Project name").fill("Signal box");
       const button = (name: string) =>
@@ -186,7 +186,6 @@ for (const imported of [false, true]) {
       await page
         .getByLabel("Scenario")
         .fill("A cyclist approaches a signal box.");
-      await page.getByText("Planning options", { exact: true }).click();
       await page.getByLabel("Visual style").fill("Watercolour");
       const plan = button("Plan shots");
       const position = await plan.boundingBox();
@@ -218,7 +217,7 @@ for (const imported of [false, true]) {
       expect(await plan.boundingBox()).toEqual(position);
       await expect(page.getByLabel("Scenario")).toBeInViewport({ ratio: 1 });
       await expect(prompt).toBeInViewport({ ratio: 1 });
-      expect((await prompt.boundingBox())?.x).toBeGreaterThan(width / 2);
+      expect((await prompt.boundingBox())?.x).toBeGreaterThan(screen.width / 2);
       if (!imported) {
         const setting = page.getByLabel("Setting image prompt");
         expect((await setting.boundingBox())?.y).toBe(
@@ -236,6 +235,17 @@ for (const imported of [false, true]) {
         await expect(page.getByLabel("Setting image prompt")).toHaveValue(
           "Empty signal box in watercolour",
         );
+      // In a maximised browser the reference pane may scroll independently.
+      for (const { windowed } of desktopSetups) {
+        await page.setViewportSize(windowed);
+        await button("Replace prompts with planner drafts").press("Tab");
+        await expect(prompt).toBeFocused();
+        await expect(prompt).toBeInViewport();
+        await prompt.scrollIntoViewIfNeeded();
+        await expect(prompt).toBeInViewport({ ratio: 1 });
+        await expect(plan).toBeInViewport({ ratio: 1 });
+      }
+      await page.setViewportSize(screen);
       await prompt.fill("A rider in a yellow raincoat");
       if (!imported) {
         await button("Replace prompts with planner drafts").click();
@@ -248,6 +258,8 @@ for (const imported of [false, true]) {
       const generate = button(
         imported ? "Generate 1 image" : "Generate 2 images",
       );
+      await quality.press("Tab");
+      await expect(generate).toBeFocused();
       await expect(generate).toBeInViewport({ ratio: 1 });
       if (imported) {
         generator.faults.missingNode = "SaveImage";

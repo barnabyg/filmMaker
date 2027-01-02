@@ -82,11 +82,7 @@ textarea {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-@media (max-width: 850px) {
-  .workspace {
-    grid-template-columns: 1fr;
-  }
-}
+
 .opening-preview {
   display: block;
   max-height: 180px;

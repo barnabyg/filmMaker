@@ -79,6 +79,7 @@ test("The first-cut API renders the pirate draft after the filmmaker closes the 
   expect(shots[3].prompt).toContain("sees another ship");
   for (const shot of shots)
     expect(shot).toMatchObject({ width: 512, height: 288 });
+  await reopened.getByRole("tab", { name: "Compare & trim" }).click();
   await reopened.getByLabel("Review shot").selectOption({ index: 1 });
   await reopened.getByLabel("Trim end (frames)").fill("24");
   await reopened.getByRole("button", { name: "Apply trims" }).click();
@@ -219,7 +220,7 @@ test("mixed cyclist first cut retries the failed final source and opens on its d
   await page
     .getByLabel("Scenario")
     .fill("A cyclist brakes, dismounts and sits on a bench.");
-  await page.getByText("Film format", { exact: true }).click();
+
   await page.getByLabel("Film frame rate").fill("24");
   await submitFirstCut(page, { reviewDraft: true });
   await expect(page.getByLabel("Film job", { exact: true })).toContainText(
@@ -299,7 +300,7 @@ test("The first-cut API keeps the brief, output and completed references when th
   const scenario = "A cyclist enters the station and sits on the bench.";
   await button("Create").click();
   await page.getByLabel("Scenario").fill(scenario);
-  await page.getByText("Film format", { exact: true }).click();
+
   await page.getByLabel("Aspect ratio").selectOption("portrait");
   await page.getByLabel("Film frame rate").fill("16");
   await submitFirstCut(page);

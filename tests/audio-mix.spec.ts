@@ -103,6 +103,7 @@ test("carry adjacent unused ambience into an otherwise empty shot and restore th
 }, info) => {
   const before = await audio(page, info.outputPath("d.mp4"));
   expect(before(4.2, 4.8)).toBeLessThan(10);
+  await page.getByRole("tab", { name: "Audio" }).click();
   await page.getByRole("button", { name: "Check audio" }).click();
   await expect(page.getByLabel("Audio review")).toContainText("Level jump");
   const review = page.getByLabel("Audio review");
@@ -118,6 +119,7 @@ test("carry adjacent unused ambience into an otherwise empty shot and restore th
   const after = await audio(page, info.outputPath("e.mp4"));
   expect(after(4.2, 4.8)).toBeGreaterThan(1000);
   expect(after(3.98, 4.02)).toBeGreaterThan(1000);
+  await page.getByRole("tab", { name: "Audio" }).click();
   await page.getByRole("button", { name: "Check audio" }).click();
   await expect(page.getByLabel("Audio review")).toContainText(
     "Similar edge levels",
@@ -141,6 +143,7 @@ test("level and short fades survive reload and reset without changing source aud
   studio,
 }, info) => {
   const before = await audio(page, info.outputPath("a.mp4"));
+  await page.getByRole("tab", { name: "Audio" }).click();
   await page.getByText("Adjust sound", { exact: true }).click();
   await page.getByLabel("Gain (dB)").fill("-6");
   await page.getByLabel("Short fade").selectOption("both");
@@ -152,6 +155,7 @@ test("level and short fades survive reload and reset without changing source aud
   expect(after(4.1, 4.9)).toBeLessThan(10);
   await page.reload();
   await page.getByRole("button", { name: "Review & export" }).click();
+  await page.getByRole("tab", { name: "Audio" }).click();
   await page.getByText("Adjust sound", { exact: true }).click();
   await expect(page.getByLabel("Gain (dB)")).toHaveValue("-6");
   await edit(page, "Reset sound");

@@ -1,3 +1,4 @@
+import { desktop } from "./desktop.ts";
 import { readFileSync } from "node:fs";
 import { cyclistPrompt } from "./h3-draft.ts";
 import { expect, test } from "@playwright/test";
@@ -89,7 +90,7 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
     FILMMAKER_PLANNER_API_KEY: "",
   });
   try {
-    let page = await browser.newPage();
+    let page = await browser.newPage({ viewport: desktop });
     await planCyclist(page, studio.url, "approach.jpg");
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
@@ -153,7 +154,7 @@ test("the saved 5/5/10 cyclist plan exports silent Wan shots in order and an ind
         { timeout: 90000 },
       )
       .toBe("ready");
-    page = await browser.newPage();
+    page = await browser.newPage({ viewport: desktop });
     try {
       await page.goto(url);
       await playFilm(page);

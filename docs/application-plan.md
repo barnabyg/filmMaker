@@ -34,7 +34,9 @@ Changing the bicycle in shot 1 affects the opening of shot 2. Shot 3 can keep it
 
 ## Desktop workspace
 
-Design for a wide desktop display with a large preview. A 2560 × 1440 layout is a useful design target. A single film format sets the generated frame size and MP4 resolution.
+Design and test the studio for desktop displays starting at **1920 × 1080**. Use the [Windows display targets](../README.md#wide-studio-layout) at 100% browser zoom. In Firefox and Chromium test Full HD at 100% scaling with 1920 × 900 usable pixels and 1920 × 1080 full screen. Test 4K at 150% scaling with 2560 × 1260 usable pixels and 2560 × 1440 full screen. Keep stage actions visible and scroll long lists inside their panes. Do not design layouts or require tests for lower display resolutions or mobile devices.
+
+A single film format sets the generated frame size and MP4 resolution.
 
 | Area   | Everyday use                                                                                                                                                |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |

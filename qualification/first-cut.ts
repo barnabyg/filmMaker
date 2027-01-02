@@ -1,3 +1,4 @@
+import { desktop } from "../tests/desktop.ts";
 import { chromium, expect, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -13,7 +14,7 @@ export async function withBrowser<T>(run: (page: Page) => Promise<T>) {
     channel: process.env.PLAYWRIGHT_CHANNEL,
   });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ viewport: desktop });
     page.setDefaultTimeout(60000);
     return await run(page);
   } finally {

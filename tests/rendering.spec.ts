@@ -1,4 +1,5 @@
-import { longPrompt, promptViewports } from "./long-prompt.ts";
+import { desktop, desktopViewports } from "./desktop.ts";
+import { longPrompt } from "./long-prompt.ts";
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { footage } from "./footage.ts";
 import { startStudio } from "./studio.ts";
@@ -11,7 +12,7 @@ test("follow the submitted queue and play a finished shot while the next renders
   test.setTimeout(360000);
   const results = await Promise.allSettled(
     (["short", "long"] as const).map(async (run) => {
-      const page = await browser.newPage();
+      const page = await browser.newPage({ viewport: desktop });
       try {
         return await renderQueue(page, info, run);
       } finally {
@@ -35,7 +36,6 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     generator.url,
   );
   try {
-    await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto(studio.url);
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
@@ -62,7 +62,7 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     const preview = monitor.getByRole("region", { name: "Shot preview" });
     async function measure() {
       const bounds = [];
-      for (const { width, height } of promptViewports) {
+      for (const { width, height } of desktopViewports) {
         await page.setViewportSize({ width, height });
         await page.evaluate(() => window.scrollTo(0, 0));
         expect(
@@ -87,7 +87,7 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
       .first()
       .getByText(first, { exact: true });
     await expect(submitted).toBeVisible();
-    for (const { width, height } of promptViewports) {
+    for (const { width, height } of desktopViewports) {
       await page.setViewportSize({ width, height });
       for (const area of [dialog, submitted]) {
         expect(
@@ -149,17 +149,15 @@ async function renderQueue(page: Page, info: TestInfo, run: "short" | "long") {
     await expect(
       monitor.getByText("3. Departure", { exact: true }),
     ).toBeVisible();
-    for (const { width, height } of promptViewports) {
+    for (const { width, height } of desktopViewports) {
       await page.setViewportSize({ width, height });
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(width);
-      if (width > 960) {
-        expect(
-          await page.evaluate(() => document.documentElement.scrollHeight),
-        ).toBe(height);
-        await expect(video).toBeInViewport({ ratio: 1 });
-      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight),
+      ).toBe(height);
+      await expect(video).toBeInViewport({ ratio: 1 });
     }
     await button("Pause after active shot").click();
     await expect(monitor.getByText(/Estimated remaining/)).toBeHidden();

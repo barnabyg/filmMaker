@@ -1,5 +1,4 @@
 import { PlanningStatus } from "./StudioStatus.tsx";
-import { wideWorkspace } from "./Stages.tsx";
 import { castIssue } from "../shared/cast.ts";
 import { ShotCast, ShotSetting } from "./ShotCast.tsx";
 import { cue, scenarioLines, scenarioLimit } from "../shared/dialogue.ts";
@@ -152,7 +151,7 @@ export function FilmBrief({
 }) {
   const planButton = useRef<HTMLButtonElement | null>(null);
   const [guided, setGuided] = useState(false);
-  const [optionsOpen, setOptionsOpen] = useState(wideWorkspace);
+  const [optionsOpen, setOptionsOpen] = useState(true);
   const target = resolveRuntime(brief);
   const planLabel = existing ? "Propose changes" : "Plan shots";
   const operation = guided ? "Plan timed beats" : planLabel;

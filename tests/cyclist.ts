@@ -35,7 +35,6 @@ export async function planCyclist(
     await page.getByLabel("Persistent details").fill(details);
   }
   await page.getByRole("button", { name: "Close images" }).click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Planning workflow").selectOption("");
   await page.getByLabel("Scenario").fill(scenario);
   await page.getByLabel("Target runtime").fill("20");

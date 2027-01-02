@@ -107,7 +107,6 @@ const test = base.extend<{ brief: Fixture }>({
         .click();
       await page.getByLabel("Project workflow").selectOption("wan-text@1");
       await page.getByRole("button", { name: "Plan from a brief" }).click();
-      await page.getByText("Planning options", { exact: true }).click();
       await use(fixture);
     } finally {
       await studio.stop();
@@ -136,7 +135,6 @@ test("resolve guided runtime from an edit, a clear scenario duration or the defa
   await expect(
     page.getByText(/Guided target.*20 s.*overrides.*40 s/i),
   ).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
   await runtime.fill("30");
   const choices = page.getByRole("group", { name: /Choose either method/ });
   const shots = choices.getByRole("button", { name: "Plan shots" });
@@ -322,13 +320,13 @@ test("repair a short 20 s plan and the missing extension without rewriting the r
   await saveProposal(page);
   await expect(page.getByText("Total cut length · 20 s")).toBeVisible();
   await page
-    .getByRole("button", { name: /3\. extends a brass telescope/ })
+    .getByRole("button", { name: /^3\. extends a brass telescope/ })
     .click();
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
     /extends a brass telescope/,
   );
   await expect(
-    page.getByRole("button", { name: /4\. sees a second vessel/ }),
+    page.getByRole("button", { name: /^4\. sees a second vessel/ }),
   ).toBeVisible();
   expect(
     requests
@@ -375,8 +373,6 @@ test("fit a 40 s film across H3 groups and repair an action present only in the 
   await button("Close images").click();
   await button("Render").click();
   const rate = page.getByLabel("Film frame rate");
-  if (!(await rate.isVisible()))
-    await page.getByText("Film format", { exact: true }).click();
   await rate.fill("24");
   await button("Create").click();
   const actions = [
@@ -447,7 +443,9 @@ test("fit a 40 s film across H3 groups and repair an action present only in the 
   ).toContainText("target 40 s");
   await saveProposal(page);
   await expect(page.getByText("Total cut length · 40 s")).toBeVisible();
-  await page.getByRole("button", { name: /2\. enters the signal box/ }).click();
+  await page
+    .getByRole("button", { name: /^2\. enters the signal box/ })
+    .click();
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
     /\[Shot 1\] .*?\bwide\b.*?<Subject 1> enters the signal box.*outside.*inside\.[\r\n]+rider\.png, <Subject 1> in <Picture 1>\.[\r\n]+overall_soundscape:/is,
   );
@@ -530,7 +528,6 @@ test("retry only a truncated group in a one-minute film and stop on impossible l
     .getByRole("button", { name: "Lock selected shots", exact: true })
     .click();
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Target runtime").fill("90");
   await expect(plan).toHaveAccessibleDescription(/Use Propose changes instead/);
   await page.getByLabel("Target runtime").fill("20");
@@ -597,10 +594,9 @@ test("a locked action conflict blocks a replan before any unlocked repairs", asy
   );
   await plan.click();
   await saveProposal(page);
-  await page.getByRole("button", { name: /2\. extends a telescope/ }).click();
+  await page.getByRole("button", { name: /^2\. extends a telescope/ }).click();
   await page.getByRole("button", { name: "Lock shot", exact: true }).click();
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await page.getByText("Planning options", { exact: true }).click();
   edited = true;
   await scenario.fill(
     "The captain spots a flag, lowers a telescope and sees a ship.",
@@ -620,7 +616,7 @@ test("a locked action conflict blocks a replan before any unlocked repairs", asy
   ).toEqual([[1], [3, 4]]);
   await page.getByRole("button", { name: "Storyboard", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: /2\. extends a telescope.*locked/ }),
+    page.getByRole("button", { name: /^2\. extends a telescope.*locked/ }),
   ).toBeVisible();
   expect(submissions).toEqual([]);
 });

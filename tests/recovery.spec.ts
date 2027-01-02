@@ -113,6 +113,7 @@ test("retry of a failed Same seed retake keeps its generated opening and seed", 
       timeout: 30000,
     });
     await click("Review cut");
+    await page.getByRole("tab", { name: "Retakes" }).click();
     await page.getByLabel("Retake shot 1", { exact: true }).check();
     await page.getByLabel("Retake seed").selectOption("same");
     generator.outputOverrides.set(2, Buffer.from("broken"));
@@ -542,6 +543,7 @@ test("interrupting assembly keeps the complete film playable and publishes the t
           }
         });
       });
+      await page.getByRole("tab", { name: "Compare & trim" }).click();
       await page.getByLabel("Trim start (frames)").fill("4");
       await page.getByRole("button", { name: "Apply trims" }).click();
       await expect(

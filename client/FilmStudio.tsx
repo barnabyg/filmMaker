@@ -17,7 +17,7 @@ import { planningProfiles, type Storyboard } from "../shared/storyboard.ts";
 import type { FilmPreset, H3Resolution } from "../shared/native.ts";
 import "./review.css";
 import { createPortal } from "react-dom";
-import { type Navigation, wideWorkspace } from "./Stages.tsx";
+import type { Navigation } from "./Stages.tsx";
 import { CheckField } from "./CheckField.tsx";
 import {
   type ReactNode,
@@ -46,17 +46,6 @@ import { AudioReview } from "./AudioReview.tsx";
 import { useCutChecks } from "./useCutChecks.ts";
 import { matchesPictureTimeline } from "../shared/visual-review.ts";
 import { ReviewTabs, type ReviewTab } from "./ReviewTabs.tsx";
-
-function useViewport(query: string) {
-  const [media] = useState(() => window.matchMedia(query));
-  const [matches, setMatches] = useState(media.matches);
-  useEffect(() => {
-    const resize = () => setMatches(media.matches);
-    media.addEventListener("change", resize);
-    return () => media.removeEventListener("change", resize);
-  }, [media]);
-  return matches;
-}
 
 function aspect(size: ExportSettings) {
   const { x, y } = aspectRatio(size);
@@ -123,10 +112,6 @@ export function FilmStudio({
 }) {
   const viewPrompt = useRef<(index: number) => void>(null);
   const player = useRef<HTMLVideoElement>(null);
-  const desktop = useViewport("(min-width: 960px) and (min-height: 640px)");
-  const reviewWorkspace = useViewport(
-    "(min-width: 1360px) and (min-height: 640px)",
-  );
   const endpoint = `/api/projects/${projectId}/films`;
   const [film, setFilm] = useState<FilmState>({});
   const [rate, change] = useState<number>();
@@ -318,12 +303,9 @@ export function FilmStudio({
   const primary = stage === "Brief" ? undefined : "primary";
   const reviewing = stage === "Review & export";
   const editFormat = useState(false);
-  const [wide] = useState(wideWorkspace);
   const setupFormat = useState(true);
   const [formatOpen, setFormatOpen] =
-    wide && (stage === "Brief" || stage === "Generate")
-      ? setupFormat
-      : editFormat;
+    stage === "Brief" || stage === "Generate" ? setupFormat : editFormat;
   const outputLabel = width
     ? `${width} × ${height} · ${fps || "—"} fps`
     : "Check resolution";
@@ -409,7 +391,7 @@ export function FilmStudio({
   );
   // A previous job puts a full-height monitor ahead of the setup form.
   // Keep its next-run actions in the persistent bar while that monitor exists.
-  const pinRenderActions = desktop && !!film.progress?.length;
+  const pinRenderActions = !!film.progress?.length;
   const renderActions = (
     <div className="generation-actions">
       <button type="button" onClick={returnToStoryboard}>
@@ -463,7 +445,7 @@ export function FilmStudio({
     </div>
   );
   const panel = useRef<HTMLDivElement>(null);
-  const tabbed = reviewWorkspace && reviewing && !!current;
+  const tabbed = reviewing && !!current;
   const initialTab: ReviewTab = impacts
     ? "Retakes"
     : awaitingDecision(latest)
@@ -842,9 +824,7 @@ export function FilmStudio({
                         }}
                       />
                     )}
-                    {(!tabbed || cut !== current) && (
-                      <DeliveryResult cut={cut} />
-                    )}
+                    {cut !== current && <DeliveryResult cut={cut} />}
                     <p className="readout">
                       Cut {cut.id} · storyboard revision {cut.board.revision} ·{" "}
                       {cut.settings.width} × {cut.settings.height} ·{" "}
@@ -881,13 +861,6 @@ export function FilmStudio({
                   </section>
                 ),
             )}
-            {!tabbed && (
-              <>
-                {history}
-                {picture}
-                {approval}
-              </>
-            )}
             {latest?.status === "review" && !latest.repair && (
               <p role="status">Retakes ready to compare</p>
             )}
@@ -906,18 +879,17 @@ export function FilmStudio({
             <>
               {repairs}
               {decision}
-              {audio}
             </>
           )}
         </div>
-        <div hidden={!reviewing || !current} className="review-details">
+        <div hidden={!tabbed} className="review-details">
           {tabbed && <ReviewTabs active={tab} select={selectTab} />}
           <div
             ref={panel}
             className="review-panel"
-            role={tabbed ? "tabpanel" : undefined}
+            role="tabpanel"
             id="review-panel"
-            {...(tabbed && { "aria-label": tab })}
+            aria-label={tab}
           >
             {tabbed && (
               <>
@@ -935,11 +907,11 @@ export function FilmStudio({
             )}
             {current && (
               <CutEditor
-                tab={tabbed ? tab : undefined}
+                tab={tab}
                 key={current.id}
                 audio={checks.audio.report}
                 impacts={impacts}
-                reviewing={reviewing && (!tabbed || tab === "Compare & trim")}
+                reviewing={reviewing && tab === "Compare & trim"}
                 cut={current}
                 locked={locked}
                 marked={marked.filter(

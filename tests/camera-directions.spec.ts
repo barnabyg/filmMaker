@@ -73,7 +73,7 @@ test("H3 retains the planned two-shot and angle change through restart and an ap
   );
   expect(detail).toMatch(/<Subject 1> takes the parcel.*<Subject 2>/);
   await page
-    .getByRole("button", { name: /2\. Workshop · sets the parcel/ })
+    .getByRole("button", { name: /^2\. Workshop · sets the parcel/ })
     .click();
   const close = await prompt.inputValue();
   expect(close).toMatch(/high-angle close-up.*hands/i);

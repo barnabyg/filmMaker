@@ -92,11 +92,7 @@ header {
   text-decoration: underline;
   font-size: inherit;
 }
-@media (max-width: 800px) {
-  .studio-status .planner-status {
-    display: none;
-  }
-}
+
 .planner-status {
   display: flex;
   align-items: center;

@@ -1,3 +1,4 @@
+import { desktopViewports } from "./desktop.ts";
 import { expect, test as base, type Page } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
@@ -72,6 +73,7 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
   await expect(page.getByLabel("Target runtime")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByText("Film format", { exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("radio", {
@@ -102,7 +104,6 @@ test("opening the brief focuses Scenario and waits for an explicit plan request"
   await expect(
     page.getByText("Planning options", { exact: true }),
   ).toBeFocused();
-  await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Visual style")).toBeFocused();
   await page.keyboard.press("Tab");
@@ -160,64 +161,42 @@ test("missing H3 input leads to the image picker or a text-only shot", async ({
   );
 });
 
-for (const viewport of [
-  { width: 1366, height: 768 },
-  { width: 390, height: 844 },
-]) {
-  test.describe(`${viewport.width} × ${viewport.height}`, () => {
-    test.use({ viewport });
-    test("start a storyboard and type into each new shot", async ({
-      project: page,
-    }) => {
-      const first = page.getByRole("button", { name: "Add first shot" });
-      await expect(first).toBeInViewport({ ratio: 1 });
-      await expect(
-        page.getByRole("button", { name: "Plan from a brief" }),
-      ).toBeInViewport({ ratio: 1 });
-      await first.focus();
-      await page.keyboard.press("Enter");
-      const prompt = page.getByRole("textbox", {
-        name: "Render prompt",
-        exact: true,
-      });
-      await expect(prompt).toBeFocused();
-      await expect(prompt).toBeInViewport({ ratio: 1 });
-      await page.keyboard.type("Train at dusk");
-      await expect(
-        page.getByRole("button", { name: /^1\. Train at dusk/, pressed: true }),
-      ).toBeVisible();
-      await expect(page.getByRole("button", { name: /^2\./ })).toHaveCount(0);
-      await page.getByRole("button", { name: "Add shot", exact: true }).click();
-      await expect(prompt).toBeFocused();
-      await expect(prompt).toBeInViewport({ ratio: 1 });
-      await page.keyboard.type("Train at dawn");
-      await expect(
-        page.getByRole("button", { name: /^2\. Train at dawn/, pressed: true }),
-      ).toBeVisible();
-    });
-  });
-}
-
-test("on a phone, the storyboard follows the preview and card editing has a keyboard round trip", async ({
+test("start a storyboard and type into each new shot", async ({
   project: page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  const first = page.getByRole("button", { name: "Add first shot" });
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "Plan from a brief" }),
+  ).toBeInViewport({ ratio: 1 });
+  await first.focus();
+  await page.keyboard.press("Enter");
+  const prompt = page.getByRole("textbox", {
+    name: "Render prompt",
+    exact: true,
+  });
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type("Train at dusk");
+  await expect(
+    page.getByRole("button", { name: /^1\. Train at dusk/, pressed: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /^2\./ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add shot", exact: true }).click();
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type("Train at dawn");
+  await expect(
+    page.getByRole("button", { name: /^2\. Train at dawn/, pressed: true }),
+  ).toBeVisible();
+});
+
+test("card editing has a keyboard round trip", async ({ project: page }) => {
   await page.getByRole("button", { name: "Add first shot" }).click();
   const prompt = page.getByLabel("Render prompt", { exact: true });
   await prompt.fill("Station clock");
   await page.getByRole("button", { name: "Add shot", exact: true }).click();
   await prompt.fill("Departing train");
-
-  const preview = page.getByRole("heading", { name: "Preview", exact: true });
-  const rail = page.getByRole("heading", { name: "Storyboard", exact: true });
-  const inspector = page.getByLabel("Render prompt", { exact: true });
-  const [previewTop, railTop, inspectorTop] = await Promise.all(
-    [preview, rail, inspector].map((heading) =>
-      heading.evaluate((element) => element.getBoundingClientRect().top),
-    ),
-  );
-  expect(previewTop).toBeLessThan(railTop);
-  expect(railTop).toBeLessThan(inspectorTop);
 
   const card = page.getByRole("button", { name: /^1\. Station clock/ });
   await card.focus();
@@ -279,10 +258,9 @@ test("on a phone, the storyboard follows the preview and card editing has a keyb
   await expect(renamed).toContainText("2 s");
 });
 
-test("on a laptop the prompt, duration and save action stay together while settings retain their values", async ({
+test("the prompt, duration and save action stay together while settings retain their values", async ({
   project: page,
 }) => {
-  await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByRole("button", { name: "Add first shot" }).click();
   await page
     .getByLabel("Render prompt", { exact: true })
@@ -327,11 +305,8 @@ test("on a laptop the prompt, duration and save action stay together while setti
   await expect(rate).toBeInViewport({ ratio: 1 });
 });
 
-for (const viewport of [
-  { width: 1366, height: 768 },
-  { width: 1920, height: 1080 },
-]) {
-  test.describe(`Desktop ${viewport.width}`, () => {
+for (const viewport of desktopViewports) {
+  test.describe(`Desktop ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
     test("edit and save without losing the preview or storyboard", async ({
       project: page,
@@ -361,14 +336,8 @@ for (const viewport of [
         ).toEqual(viewport);
       }
       await expectWorkspace();
-      if (viewport.width === 1920) {
-        for (const item of [status, save])
-          expect((await item.boundingBox())?.y).toBeLessThan(150);
-      } else {
-        expect((await status.boundingBox())?.y).toBeGreaterThan(
-          viewport.height - 80,
-        );
-      }
+      for (const item of [status, save])
+        expect((await item.boundingBox())?.y).toBeLessThan(150);
       await page.getByRole("button", { name: "Add first shot" }).press("Enter");
       await expect(
         page.getByLabel("Render prompt", { exact: true }),
@@ -435,40 +404,6 @@ for (const viewport of [
       await save.click();
       await expect(status).toHaveText("Saved revision 1");
       await expectWorkspace();
-    });
-  });
-}
-for (const viewport of [
-  { width: 390, height: 844 },
-  { width: 683, height: 384 },
-]) {
-  test.describe(`Reflow at ${viewport.width}`, () => {
-    test.use({ viewport });
-    test("advanced inputs and project tools fit the narrow window", async ({
-      project: page,
-    }) => {
-      await page.getByRole("button", { name: "Add first shot" }).click();
-      await page
-        .getByLabel("Render prompt", { exact: true })
-        .fill("Train leaving");
-      await page.getByText("Advanced shot inputs", { exact: true }).click();
-      await page.getByLabel("Continuity intent").press("Tab");
-      await expect(page.getByLabel("Shot dialogue")).toBeInViewport({
-        ratio: 1,
-      });
-      await page.getByText("Test render", { exact: true }).click();
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-      ).toBe(viewport.width);
-      await page
-        .getByRole("button", { name: "Storyboard", exact: true })
-        .click();
-      await page
-        .getByRole("button", { name: "Save storyboard", exact: true })
-        .click();
-      await expect(page.getByLabel("Storyboard status")).toHaveText(
-        "Saved revision 1",
-      );
     });
   });
 }

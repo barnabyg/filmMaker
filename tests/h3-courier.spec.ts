@@ -85,7 +85,6 @@ for (const scenario of [
     await page
       .getByLabel("Scenario")
       .fill(outline.map((b) => b.action).join(". "));
-    await page.getByText("Planning options", { exact: true }).click();
     await page.getByLabel("Create missing references with Wan").check();
     await button("Plan timed beats").click();
     await expect(button("Use this plan")).toBeVisible({ timeout: 30000 });

@@ -95,7 +95,6 @@ test("Wan promotion retains the generated still and explicit frame, and follows 
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await save([first, next("cut-end"), next(7)]);
-  await page.getByText("Film format", { exact: true }).click();
   await page.getByLabel("Film frame rate").fill("24");
   await button("Render draft for approval").click();
   await button("Review cut").click({ timeout: 60000 });
@@ -104,6 +103,7 @@ test("Wan promotion retains the generated still and explicit frame, and follows 
     ["Trim end (frames)", "6", "Apply trims"],
   ]) {
     const before = await current();
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel(field).fill(value);
     await button(action).click();
     await button("Regenerate affected continuations").click();
@@ -256,6 +256,7 @@ test("keeping an old continuation after a trim needs a new decision before appro
   await button("Render draft for approval").click();
   await button("Review cut").click({ timeout: 60000 });
   const before = await current();
+  await page.getByRole("tab", { name: "Compare & trim" }).click();
   await page.getByLabel("Trim end (frames)").fill("8");
   await button("Apply trims").click();
   await button("Keep existing continuations").click();

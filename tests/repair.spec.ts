@@ -76,6 +76,14 @@ async function scenario(
   const current = async (): Promise<Cut> =>
     (await (await page.request.get(`${endpoint}/films`)).json()).current;
   const repairs = page.getByRole("region", { name: "Cut repairs" });
+  async function expectSuccessfulRepair() {
+    // A new cut opens Export. Reopen the report once the repair finishes.
+    await expect(page.getByLabel("Cut repairs")).toContainText(pass.reason, {
+      timeout: 60000,
+    });
+    await page.getByRole("tab", { name: "Repairs" }).click();
+    await expect(repairs).toContainText(pass.reason);
+  }
   const restart = async () => {
     await studio.stop();
     studio = await launch();
@@ -88,6 +96,7 @@ async function scenario(
     current,
     button,
     repairs,
+    expectSuccessfulRepair,
     get endpoint() {
       return endpoint;
     },
@@ -134,13 +143,20 @@ test("protect an intentional offset against unattended repairs", async ({
   );
   try {
     await run.open();
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Source offset (frames)").fill("4");
+    const player = page.getByLabel("Draft player");
+    const original = await player.getAttribute("src");
     await run.button("Apply source offset").click();
+    await expect(player).not.toHaveAttribute("src", original ?? "", {
+      timeout: 60000,
+    });
     await expect
       .poll(async () => (await run.current()).sourceOffsets?.rider, {
         timeout: 60000,
       })
       .toBe(4);
+    await page.getByRole("tab", { name: "Repairs" }).click();
     await run.button("Check and repair").click();
     await expect(run.repairs).toContainText("Needs attention", {
       timeout: 30000,
@@ -167,6 +183,7 @@ test("an unsuccessful interval is never tried twice when no renders remain", asy
   try {
     await run.open();
     const old = await run.current();
+    await page.getByRole("tab", { name: "Repairs" }).click();
     await page.getByLabel("Extra video render limit").fill("0");
     await run.button("Check and repair").click();
     await expect(run.repairs).toContainText(/budget exhausted/i, {
@@ -186,6 +203,7 @@ test("select an available take with no inference, then explicitly restore the or
   try {
     await run.open();
     const old = await run.current();
+    await page.getByRole("tab", { name: "Retakes" }).click();
     await page.getByLabel("Retake shot 1").check();
     await run.button("Render 1 marked shot").click();
     await expect(page.getByText("Retakes ready to compare")).toBeVisible({
@@ -202,9 +220,11 @@ test("select an available take with no inference, then explicitly restore the or
       pass,
     );
     await run.restart();
+    await page.getByRole("tab", { name: "Repairs" }).click();
     await run.button("Check and repair").click();
-    await expect(run.repairs).toContainText(pass.reason, { timeout: 60000 });
+    await run.expectSuccessfulRepair();
     expect((await run.current()).takeIds).toEqual([alternate]);
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Review take").selectOption(old.takeIds[0]);
     await run.button("Use this take").click();
     await expect
@@ -223,6 +243,7 @@ for (const mode of ["draft", "final"] as const)
     try {
       await run.open(mode === "final");
       const old = await run.current();
+      await page.getByRole("tab", { name: "Repairs" }).click();
       await run.button("Check and repair").click();
       await expect(run.repairs).toContainText("Needs attention", {
         timeout: 60000,
@@ -266,8 +287,9 @@ test("a better interval preserves the source and only charges the affected conti
   try {
     await run.open();
     const old = await run.current();
+    await page.getByRole("tab", { name: "Repairs" }).click();
     await run.button("Check and repair").click();
-    await expect(run.repairs).toContainText(pass.reason, { timeout: 60000 });
+    await run.expectSuccessfulRepair();
     expect(
       run.generator.submissions.slice(2).map((job) => job["5"].inputs.text),
     ).toEqual(["She dismounts"]);
@@ -290,8 +312,9 @@ test("repair follows and charges the entire continuation chain while keeping an 
   try {
     await run.open();
     const old = await run.current();
+    await page.getByRole("tab", { name: "Repairs" }).click();
     await run.button("Check and repair").click();
-    await expect(run.repairs).toContainText(pass.reason, { timeout: 60000 });
+    await run.expectSuccessfulRepair();
     expect(
       run.generator.submissions.slice(4).map((job) => job["5"].inputs.text),
     ).toEqual([entrance.prompt, "She dismounts", "Lights a lamp"]);
@@ -322,6 +345,7 @@ test("a locked downstream shot blocks every render in a repair", async ({
   );
   try {
     await run.open();
+    await page.getByRole("tab", { name: "Repairs" }).click();
     await run.button("Check and repair").click();
     await expect(run.repairs).toContainText("Needs attention", {
       timeout: 30000,
@@ -340,6 +364,7 @@ test("sound repair reserves its last render before restart and keeps the prior c
     await run.open();
     const old = await run.current();
     run.generator.faults.holdSecond = true;
+    await page.getByRole("tab", { name: "Repairs" }).click();
     await page.getByLabel("Extra video render limit").fill("1");
     await run.button("Check and repair").click();
     await expect
@@ -393,8 +418,9 @@ test("repair an omitted action in a new draft revision and use a fresh seed only
   try {
     await run.open();
     const old = await run.current();
+    await page.getByRole("tab", { name: "Repairs" }).click();
     await run.button("Check and repair").click();
-    await expect(run.repairs).toContainText(pass.reason, { timeout: 30000 });
+    await run.expectSuccessfulRepair();
     const fixed = await run.current();
     expect(fixed.pass).toBe("draft");
     expect(fixed.board.revision).toBe(old.board.revision + 1);
@@ -448,12 +474,10 @@ test("recover a late entrance in existing footage and check the new sound and jo
     );
     await run.open();
     const original = await run.current();
+    await page.getByRole("tab", { name: "Repairs" }).click();
     await page.getByLabel("Extra video render limit").fill("0");
     await run.button("Check and repair").click();
-    await expect(run.repairs).toContainText(
-      "Picture, dialogue and joins agree.",
-      { timeout: 15000 },
-    );
+    await run.expectSuccessfulRepair();
     await expect(run.repairs).toContainText(/Entrance happens late.*0 renders/);
     expect((await run.current()).takeIds).toEqual(original.takeIds);
     const download = page.waitForEvent("download");
@@ -478,6 +502,7 @@ test("unqualified reviews keep the original cut and ignore client verdicts", asy
   try {
     await run.open();
     const original = await run.current();
+    await page.getByRole("tab", { name: "Repairs" }).click();
     await run.button("Check and repair").click();
     await expect(run.repairs).toContainText(/Needs attention.*unqualified/i, {
       timeout: 30000,

@@ -1,3 +1,4 @@
+import { desktopViewports } from "./desktop.ts";
 import { expect, test } from "@playwright/test";
 import { generateFilm, startStudio } from "./studio.ts";
 import { startGenerator } from "./generator.ts";
@@ -72,7 +73,6 @@ test("a character's shot inherits the project opening image and scene workflow, 
   const generator = await startGenerator(info.outputPath("backend"));
   const studio = await startStudio(info.outputPath("library"), generator.url);
   try {
-    await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto(studio.url);
     await page.getByLabel("Project name").fill("Last train");
     await page.getByLabel("Full H3 takes").uncheck();
@@ -304,12 +304,7 @@ test("a long reference library keeps the last keyboard selection, preview and ge
       });
       await expect(name).toHaveValue(filename);
     }
-    for (const viewport of [
-      { width: 1366, height: 768 },
-      { width: 1920, height: 1080 },
-      { width: 390, height: 844 },
-      { width: 683, height: 384 },
-    ]) {
+    for (const viewport of desktopViewports) {
       await page.setViewportSize(viewport);
       await button("Close images").focus();
       for (let i = 0; i <= 20; i++) await page.keyboard.press("Tab");
@@ -324,17 +319,17 @@ test("a long reference library keeps the last keyboard selection, preview and ge
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(viewport.width);
-      if (viewport.width >= 960) {
-        expect(
-          await page.evaluate(() => document.documentElement.scrollHeight),
-        ).toBe(viewport.height);
-        await expect(button("Close images")).toBeInViewport({ ratio: 1 });
-        await expect(
-          page.getByRole("img", { name: "Station 20.png" }),
-        ).toBeInViewport({ ratio: 1 });
-      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight),
+      ).toBe(viewport.height);
+      await expect(button("Close images")).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByRole("img", { name: "Station 20.png" }),
+      ).toBeInViewport({ ratio: 1 });
       await page.screenshot({
-        path: info.outputPath(`library-${viewport.width}.png`),
+        path: info.outputPath(
+          `library-${viewport.width}x${viewport.height}.png`,
+        ),
       });
     }
     await button("Close images").click();

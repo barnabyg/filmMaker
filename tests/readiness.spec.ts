@@ -1,3 +1,4 @@
+import { desktop } from "./desktop.ts";
 import { expect, test } from "@playwright/test";
 import { startGenerator } from "./generator.ts";
 import { startStudio } from "./studio.ts";
@@ -8,7 +9,6 @@ test("Generate can submit a saved revision without a planner", async ({
   const generator = await startGenerator(info.outputPath("backend"));
   const studio = await startStudio(info.outputPath("library"), generator.url);
   try {
-    await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto(studio.url);
     await page.route("**/configuration/planner", (route) =>
       route.fulfill({ status: 503, json: {} }),
@@ -55,27 +55,17 @@ test("Generate can submit a saved revision without a planner", async ({
       "Workflow ready",
     );
     const setup = page.getByRole("region", { name: "Film generation" });
-    for (const [width, height] of [
-      [1920, 1080],
-      [390, 844],
-      [683, 384],
-      [1366, 768],
-    ]) {
-      await page.setViewportSize({ width, height });
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-      ).toBeLessThanOrEqual(width);
-      if (width >= 960)
-        expect(
-          await page.evaluate(() => document.documentElement.scrollHeight),
-        ).toBeLessThanOrEqual(height);
-      else await setup.scrollIntoViewIfNeeded();
-      await expect(status).toBeInViewport({ ratio: 1 });
-      for (const name of ["Check storyboard", "Render final now"])
-        await expect(
-          setup.getByRole("button", { name, exact: true }),
-        ).toBeInViewport({ ratio: 1 });
-    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(desktop.width);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+    ).toBeLessThanOrEqual(desktop.height);
+    await expect(status).toBeInViewport({ ratio: 1 });
+    for (const name of ["Check storyboard", "Render final now"])
+      await expect(
+        setup.getByRole("button", { name, exact: true }),
+      ).toBeInViewport({ ratio: 1 });
     expect(generator.submissions).toHaveLength(0);
     generator.faults.holdResponse = true;
     await generate.click();

@@ -83,7 +83,6 @@ test("a silent Wan workflow cannot deliver the courier's quoted line", async ({
 }) => {
   await page.getByLabel("Project workflow").selectOption("wan-text@1");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill("A courier tells a watchmaker “This is yours,” then leaves.");
@@ -203,7 +202,6 @@ test("matching a duplicate speaker reconciles the timed cue before acceptance", 
   await button("Close Cast").click();
   await page.getByLabel("Project workflow").selectOption("");
   await button("Plan from a brief").click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill("A courier says “Yours,” then “Take it.”");
@@ -305,7 +303,9 @@ test("Plan shots builds H3 speech for the classroom from the exact scenario line
   await page.reload();
   for (const [i, speaker] of ["Student", "Teacher"].entries()) {
     await page
-      .getByRole("button", { name: new RegExp(actions[i + 1]) })
+      .getByRole("button", {
+        name: new RegExp(`^${i + 2}\\. .*${actions[i + 1]}`),
+      })
       .click();
     await expect(page.getByLabel("Shot dialogue")).toHaveValue(lines[i]);
     const prompt = await page
@@ -635,7 +635,7 @@ Woman walks away.`;
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
     /<Subject 1> is Woman in <Picture 1>\.\s+<Subject 2> is Professor in <Picture 2>/,
   );
-  await page.getByRole("button", { name: /2\. Professor looks away/ }).click();
+  await page.getByRole("button", { name: /^2\. Professor looks away/ }).click();
   const prompt = await page
     .getByLabel("Render prompt", { exact: true })
     .inputValue();
@@ -650,7 +650,7 @@ Woman walks away.`;
   expect(prompt).toMatch(
     /turns back towards Woman\. <Subject 1> .*<\/d> He waits\./,
   );
-  await page.getByRole("button", { name: /3\. Woman walks away/ }).click();
+  await page.getByRole("button", { name: /^3\. Woman walks away/ }).click();
   await expect(page.getByLabel("Render prompt", { exact: true })).toHaveValue(
     /Annoying!<\/d> <Subject 1> walks away/,
   );
@@ -662,7 +662,7 @@ Woman walks away.`;
   ).toBeVisible();
   await page.reload();
   await button("Storyboard").click();
-  await page.getByRole("button", { name: /1\. Woman approaches/ }).click();
+  await page.getByRole("button", { name: /^1\. Woman approaches/ }).click();
   await expect(
     page.getByText("Woman · S1 · <Audio 1> · sample.wav"),
   ).toBeVisible();
@@ -720,7 +720,6 @@ test("three scenes keep quoted dialogue in order through planning and reload", a
   await page.getByLabel("Project workflow").selectOption("");
   await button("Plan from a brief").click();
   await page.getByLabel("Scenario").fill(scenario);
-  await page.getByText("Planning options", { exact: true }).click();
   await button("Plan timed beats").click();
   const review = page.getByRole("region", { name: "Proposed changes" });
   await expect(review).toContainText(/Shot 1.*Courier.*Ready\?/);
@@ -767,7 +766,6 @@ test.describe("full takes", () => {
     };
     await page.getByLabel("Project workflow").selectOption("");
     await button("Plan from a brief").click();
-    await page.getByText("Planning options", { exact: true }).click();
     await page
       .getByLabel("Scenario")
       .fill("A courier repeats “Mine!” “Mine!” A voice replies “No.”");
@@ -823,7 +821,6 @@ test("repair a Wan assignment, retain repeats and an off-screen speaker across a
   studio.reply = propose;
   await page.getByLabel("Project workflow").selectOption("");
   await button("Plan from a brief").click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(
@@ -861,7 +858,6 @@ test("repair a Wan assignment, retain repeats and an off-screen speaker across a
     await page.reload();
     if (revision === 1) {
       await button("Create").click();
-      await page.getByText("Planning options", { exact: true }).click();
     }
   }
   const { generator } = studio;
@@ -906,6 +902,7 @@ test("repair a Wan assignment, retain repeats and an off-screen speaker across a
   );
   expect(last["136"].inputs.prompt).not.toMatch(/Footsteps|Strings|rain/);
   await playFilm(page);
+  await page.getByRole("tab", { name: "Compare & trim" }).click();
   await page.getByLabel("Review shot").selectOption({ index: 1 });
   await page.getByLabel("Source offset (frames)").fill("16");
   await button("Apply source offset").click();
@@ -929,7 +926,6 @@ test("audio review locates missing and partial lines in the cut and plays both s
     page.getByRole("button", { name, exact: true });
   await page.getByLabel("Project workflow").selectOption("");
   await button("Plan from a brief").click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(
@@ -947,6 +943,7 @@ test("audio review locates missing and partial lines in the cut and plays both s
   generator.outputOverrides.set(4, footage("red", 5, true));
   await generateFilm(page);
   await button("Review cut").click({ timeout: 60000 });
+  await page.getByRole("tab", { name: "Audio" }).click();
   await button("Check audio").click();
   const review = page.getByRole("region", { name: "Audio review" });
   await expect(review).toContainText("Needs attention");
@@ -986,8 +983,10 @@ test("audio review locates missing and partial lines in the cut and plays both s
   await expect(player).not.toHaveAttribute("src", prior ?? "", {
     timeout: 60000,
   });
+  await page.getByRole("tab", { name: "Audio" }).click();
   await button("Check audio").click();
   await expect(review).toContainText(/15.00–20.00 s.*silence confirmed/i);
+  await page.getByRole("tab", { name: "Compare & trim" }).click();
   await page.getByLabel("Review shot").selectOption({ index: 1 });
   await page.getByLabel("Source offset (frames)").fill("4");
   const muted = await player.getAttribute("src");
@@ -995,6 +994,7 @@ test("audio review locates missing and partial lines in the cut and plays both s
   await expect(player).not.toHaveAttribute("src", muted ?? "", {
     timeout: 60000,
   });
+  await page.getByRole("tab", { name: "Audio" }).click();
   await page.getByText("Adjust sound", { exact: true }).click();
   await page.getByLabel("Mix shot").selectOption("1");
   await page.getByLabel("Gain (dB)").fill("3");
@@ -1003,6 +1003,7 @@ test("audio review locates missing and partial lines in the cut and plays both s
   await expect(player).not.toHaveAttribute("src", shifted ?? "", {
     timeout: 60000,
   });
+  await page.getByRole("tab", { name: "Audio" }).click();
   await button("Check audio").click();
   await expect(review).toContainText(/6.45–7.65 s.*truncated/i);
   const download = page.waitForEvent("download");
@@ -1045,7 +1046,6 @@ test.describe("local transcription", () => {
       page.getByRole("button", { name, exact: true });
     await page.getByLabel("Project workflow").selectOption("");
     await button("Plan from a brief").click();
-    await page.getByText("Planning options", { exact: true }).click();
     await page
       .getByLabel("Scenario")
       .fill(
@@ -1086,6 +1086,7 @@ test.describe("local transcription", () => {
     studio.generator.outputOverrides.set(4, footage("blue", 5, "silent"));
     await generateFilm(page);
     await button("Review cut").click({ timeout: 60000 });
+    await page.getByRole("tab", { name: "Audio" }).click();
     await button("Check audio").click();
     const review = page.getByRole("region", { name: "Audio review" });
     await expect(review).toContainText(
@@ -1103,6 +1104,7 @@ test.describe("local transcription", () => {
     );
     const download = page.waitForEvent("download");
     await page.getByRole("link", { name: "Download audio report" }).click();
+    await page.getByRole("tab", { name: "Compare & trim" }).click();
     await page.getByLabel("Review shot").selectOption({ index: 1 });
     await page.getByLabel("Trim start (frames)").fill("12");
     await expect(
@@ -1174,7 +1176,6 @@ test("a reloaded plan rejects a prompt that drops the repeated line before rende
   studio.reply = propose;
   await page.getByLabel("Project workflow").selectOption("");
   await button("Plan from a brief").click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill("A courier repeats “Mine!” “Mine!” A voice replies “No.”");
@@ -1184,7 +1185,7 @@ test("a reloaded plan rejects a prompt that drops the repeated line before rende
     "Saved revision 1",
   );
   await page.reload();
-  await page.getByRole("button", { name: /2\. hands over/ }).click();
+  await page.getByRole("button", { name: /^2\. hands over/ }).click();
   const prompt = page.getByLabel("Render prompt", { exact: true });
   await prompt.fill((await prompt.inputValue()).replace("Mine!", "Ours!"));
   await button("Check storyboard").click();
@@ -1235,7 +1236,6 @@ test("timed H3 keeps dungeon ambience and dialogue when effects are omitted", as
   };
   await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(`Shot 1: The shot opens with an empty dungeon. Sven and Katya enter cautiously from off screen.
@@ -1275,7 +1275,6 @@ test("repair speech leaking into effects before showing a proposal", async ({
   };
   await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(
@@ -1302,14 +1301,13 @@ test("a locked performance survives replanning and blocks a conflicting line", a
   studio.reply = propose;
   await page.getByLabel("Project workflow").selectOption("");
   await button("Plan from a brief").click();
-  await page.getByText("Planning options", { exact: true }).click();
   const scenario = page.getByLabel("Scenario");
   await scenario.fill(
     "The courier says “Take it.” “Please.” The watchmaker replies “Merci.”",
   );
   await button("Plan timed beats").click();
   await button("Use this plan").click();
-  await page.getByRole("button", { name: /2\. hands over/ }).click();
+  await page.getByRole("button", { name: /^2\. hands over/ }).click();
   await button("Lock shot").click();
   await button("Create").click();
   await button("Plan timed beats").click();
@@ -1341,7 +1339,6 @@ test("single quotes keep contractions and punctuation intact", async ({
   };
   await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(
@@ -1371,7 +1368,6 @@ test("warn about unplanned silence next to a speaking shot and repair an unassig
   };
   await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(
@@ -1392,7 +1388,6 @@ test("a line that fits the generated take but exceeds every visible interval sto
   studio.reply = propose;
   await page.getByLabel("Project workflow").selectOption("");
   await page.getByRole("button", { name: "Plan from a brief" }).click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(
@@ -1429,7 +1424,6 @@ test("timed cast keeps the returning voice separate from the cutaway", async ({
   await button("Close Cast").click();
   await page.getByLabel("Project workflow").selectOption("");
   await button("Plan from a brief").click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page
     .getByLabel("Scenario")
     .fill(

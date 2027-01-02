@@ -125,7 +125,6 @@ test("changing planning workflow keeps a locked shot's inherited workflow", asyn
   await page.getByLabel("Render prompt", { exact: true }).fill("Train at dusk");
   await button("Lock shot").click();
   await button("Create").click();
-  await page.getByText("Planning options", { exact: true }).click();
   await page.getByLabel("Planning workflow").selectOption("wan-opening@1");
   await button("Save storyboard").click();
   await expect(page.getByLabel("Storyboard status")).toHaveText(
@@ -295,7 +294,7 @@ test("moving scenes shows inherited images and adapters, and preserves a lock", 
     .selectOption({ label: "signal-box.jpg" });
   await page.getByLabel("LoRA overrides").selectOption("custom");
   await expect(button("Remove LoRA")).toHaveCount(0);
-  await page.getByRole("button", { name: /2\. Guard waits/ }).click();
+  await page.getByRole("button", { name: /^2\. Guard waits/ }).click();
   await button("Lock shot").click();
   await propose([{ ...cyclist, scene: "Street" }, shot("Replace lock")]);
   const cards = page.getByLabel("Shot changes").getByRole("listitem");
@@ -316,10 +315,10 @@ test("moving scenes shows inherited images and adapters, and preserves a lock", 
   );
   await page.reload();
   await expect(
-    page.getByRole("button", { name: /1\. Street · Cyclist stops/ }),
+    page.getByRole("button", { name: /^1\. Street · Cyclist stops/ }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /2\. Guard waits.*locked/ }),
+    page.getByRole("button", { name: /^2\. Guard waits.*locked/ }),
   ).toBeVisible();
 });
 
@@ -327,7 +326,6 @@ test("continuations show a new last frame, a different source or an independent 
   page,
   propose,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
   const lead = shot("Rider arrives", "wan-text@1");
   const next = (
     action: string,
@@ -370,7 +368,7 @@ test("continuations show a new last frame, a different source or an independent 
     page.getByRole("button", { name: "Use this plan" }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: /3\. Turn/ }).click();
+  await page.getByRole("button", { name: /^3\. Turn/ }).click();
   await page.getByText("Advanced shot inputs", { exact: true }).click();
   await expect(page.getByLabel("Source frame number (from 0)")).toHaveValue(
     "3",
@@ -401,7 +399,7 @@ test("a new source prompt affects selected takes downstream and identifies a rel
   const turn = linked("Turn", 2);
   await propose([rider, brake, turn, linked("Park", 1)]);
   await button("Use this plan").click();
-  await page.getByRole("button", { name: /4\. Park/ }).click();
+  await page.getByRole("button", { name: /^4\. Park/ }).click();
   await page.getByText("Advanced shot inputs", { exact: true }).click();
   const takes = page.getByRole("combobox", {
     name: "Source take",

@@ -34,6 +34,8 @@ jobs:
         run: sudo cp ~/apt-archives/*.deb /var/cache/apt/archives/
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npx playwright install --with-deps --only-shell chromium
+      - if: matrix.index == 6
+        run: npx playwright install --with-deps firefox
       - if: matrix.index == 1 && steps.packages.outputs.cache-hit != 'true'
         run: |
           shopt -s nullglob

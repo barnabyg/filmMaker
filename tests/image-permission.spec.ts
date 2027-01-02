@@ -143,7 +143,6 @@ test("a timed prompt failure reuses the setting from its own batch on retry", as
 }) => {
   const button = await photographs(page);
   await page.getByLabel("Allow automatic image generation").check();
-  await page.getByText("Planning options", { exact: true }).click();
   const catalogs: string[][] = [];
   let fail = true;
   studio.reply = (req) => {
@@ -171,7 +170,6 @@ test("timed beats cannot generate around an excluded inherited setting", async (
   await page.getByLabel("Reference overrides").selectOption("custom");
   await page.getByLabel("Setting input").selectOption({ label: "Station" });
   await button("Create").click();
-  await page.getByText("Planning options", { exact: true }).click();
   await button("Plan timed beats").click();
   await expect(page.getByRole("alert")).toContainText(/excluded.*Setting/);
   expect(studio.generator.submissions).toHaveLength(0);
