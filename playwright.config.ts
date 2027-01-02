@@ -90,7 +90,7 @@ export default defineConfig({
   timeout: 120000,
   fullyParallel: true,
   maxFailures: process.env.CI ? 1 : 0,
-  use: { viewport: desktop },
+  use: { viewport: desktop, screenshot: "only-on-failure" },
   projects: [
     ...(shard <= lastWorkflowGroup
       ? [
