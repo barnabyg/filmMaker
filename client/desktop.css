@@ -400,27 +400,6 @@ header .film-nav .library-slot {
 }
 
 /* Review */
-.current-cut [aria-label="Selected cut"] {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-}
-.current-cut [aria-label="Selected cut"] > :not(h2, .download-film) {
-  grid-column: 1 / -1;
-  min-width: 0;
-}
-.current-cut [aria-label="Selected cut"] .download-film {
-  grid-area: 1 / 2;
-  margin-bottom: 12px;
-}
-.current-cut [aria-label="Selected cut"] > video {
-  max-height: 53vh;
-  width: 100%;
-  background: #0c1012;
-}
-.current-cut .readout {
-  margin: 6px 0;
-}
 #root header .film-nav nav [aria-current] {
   color: #98e3cb;
 }

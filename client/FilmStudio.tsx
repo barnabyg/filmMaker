@@ -477,6 +477,82 @@ export function FilmStudio({
     ))
       media.pause();
   }
+  const [selectedDetails, retainedDetails] = [current, retained].map(
+    (cut) =>
+      cut && (
+        <section
+          className="cut-details"
+          key={`details-${cut.id}`}
+          aria-label={cut === current ? "Selected cut" : "Retained cut"}
+        >
+          <h2>
+            {(busy ||
+              latest?.status === "failed" ||
+              revision > cut.board.revision ||
+              dirty) &&
+            cut === current
+              ? "Previous cut"
+              : cut.pass === "draft"
+                ? "Draft cut"
+                : cut === current
+                  ? "Current cut"
+                  : "Last finished film"}
+          </h2>
+          {cut === current && latest?.status === "failed" && (
+            <p>
+              Job {latest.id} failed. Download still uses cut {cut.id}.
+            </p>
+          )}
+          {cut === current && revision > cut.board.revision && (
+            <p>Revision {revision} is not in this download.</p>
+          )}
+          {cut === current && dirty && (
+            <p>Unsaved changes are not in this download.</p>
+          )}
+          {cut !== current && (
+            <video
+              aria-label={cut.pass === "draft" ? "Draft player" : "Film player"}
+              src={`/api/films/${cut.id}/media`}
+              controls
+              preload="metadata"
+            >
+              <track kind="captions" />
+            </video>
+          )}
+          {cut !== current && <DeliveryResult cut={cut} />}
+          <p className="readout">
+            MP4 · Cut {cut.id} · storyboard revision {cut.board.revision} ·{" "}
+            {cut.settings.width} × {cut.settings.height} · {cut.settings.fps}{" "}
+            fps · {cut.pass === "draft" ? "Draft" : "Final"}
+            {cut === current && " · Selected"}
+          </p>
+          {cut.target && (
+            <p>
+              Final target {cut.target.width} × {cut.target.height} ·{" "}
+              {cut.target.fps} fps
+            </p>
+          )}
+          <a
+            className="download-film"
+            href={`/api/films/${cut.id}/media`}
+            download={`cut-${cut.id}.mp4`}
+          >
+            {cut.pass === "draft" ? "Download draft" : "Download film"}
+          </a>
+          {(cut.correctedFrom || cut.previousFilmId) && (
+            <p>
+              <a
+                href={`/api/films/${cut.correctedFrom ?? cut.previousFilmId}/media`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Play previous cut
+              </a>
+            </p>
+          )}
+        </section>
+      ),
+  );
   const history = current && (
     <CutHistory
       key={`history-${current.id}`}
@@ -755,9 +831,13 @@ export function FilmStudio({
         hidden={stage === "Generate"}
         className={reviewing ? "review-grid" : undefined}
         data-tabbed={tabbed || undefined}
+        data-tool={tabbed ? tab : undefined}
       >
-        <div className={reviewing ? "production-pane current-cut" : undefined}>
-          <div hidden={!reviewing}>
+        <section
+          className={reviewing ? "production-pane current-cut" : undefined}
+          aria-label={tabbed ? "Cut monitor" : undefined}
+        >
+          <div hidden={!reviewing} className="cut-monitor">
             {loaded && !current && !awaitingDecision(latest) && (
               <div className="preview-message">
                 <strong>No cut yet</strong>
@@ -770,88 +850,21 @@ export function FilmStudio({
                 </button>
               </div>
             )}
-            {[current, retained].map(
-              (cut) =>
-                cut && (
-                  <section
-                    key={cut.id}
-                    aria-label={
-                      cut === current ? "Selected cut" : "Retained cut"
-                    }
-                  >
-                    <h2>
-                      {(busy ||
-                        latest?.status === "failed" ||
-                        revision > cut.board.revision ||
-                        dirty) &&
-                      cut === current
-                        ? "Previous cut"
-                        : cut.pass === "draft"
-                          ? "Draft cut"
-                          : cut === current
-                            ? "Current cut"
-                            : "Last finished film"}
-                    </h2>
-                    {cut === current && latest?.status === "failed" && (
-                      <p>
-                        Job {latest.id} failed. Download still uses cut {cut.id}
-                        .
-                      </p>
-                    )}
-                    {cut === current && revision > cut.board.revision && (
-                      <p>Revision {revision} is not in this download.</p>
-                    )}
-                    {cut === current && dirty && (
-                      <p>Unsaved changes are not in this download.</p>
-                    )}
-                    <video
-                      ref={cut === current ? player : undefined}
-                      aria-label={
-                        cut.pass === "draft" ? "Draft player" : "Film player"
-                      }
-                      src={`/api/films/${cut.id}/media`}
-                      controls
-                      preload="metadata"
-                    >
-                      <track kind="captions" />
-                    </video>
-                    {cut !== current && <DeliveryResult cut={cut} />}
-                    <p className="readout">
-                      Cut {cut.id} · storyboard revision {cut.board.revision} ·{" "}
-                      {cut.settings.width} × {cut.settings.height} ·{" "}
-                      {cut.settings.fps} fps ·{" "}
-                      {cut.pass === "draft" ? "Draft" : "Final"}
-                      {cut === current && " · Selected"}
-                    </p>
-                    {cut.target && (
-                      <p>
-                        Final target {cut.target.width} × {cut.target.height} ·{" "}
-                        {cut.target.fps} fps
-                      </p>
-                    )}
-                    <a
-                      className="download-film"
-                      href={`/api/films/${cut.id}/media`}
-                      download={`cut-${cut.id}.mp4`}
-                    >
-                      {cut.pass === "draft"
-                        ? "Download draft"
-                        : "Download film"}
-                    </a>
-                    {(cut.correctedFrom || cut.previousFilmId) && (
-                      <p>
-                        <a
-                          href={`/api/films/${cut.correctedFrom ?? cut.previousFilmId}/media`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Play previous cut
-                        </a>
-                      </p>
-                    )}
-                  </section>
-                ),
+            {current && (
+              <video
+                key={current.id}
+                ref={player}
+                aria-label={
+                  current.pass === "draft" ? "Draft player" : "Film player"
+                }
+                src={`/api/films/${current.id}/media`}
+                controls
+                preload="metadata"
+              >
+                <track kind="captions" />
+              </video>
             )}
+            {tab !== "Export" && selectedDetails}
             {latest?.status === "review" && !latest.repair && (
               <p role="status">Retakes ready to compare</p>
             )}
@@ -872,7 +885,7 @@ export function FilmStudio({
               {decision}
             </>
           )}
-        </div>
+        </section>
         <div hidden={!tabbed} className="review-details">
           {tabbed && <ReviewTabs active={tab} select={selectTab} />}
           <div
@@ -884,12 +897,14 @@ export function FilmStudio({
           >
             {tabbed && (
               <>
-                <div hidden={tab !== "Export"}>
+                <div className="cut-export" hidden={tab !== "Export"}>
+                  {tab === "Export" && selectedDetails}
+                  <DeliveryResult cut={current} />
                   {decision}
                   {approval}
-                  <DeliveryResult cut={current} />
-                  {settings}
                   {history}
+                  {settings}
+                  {retainedDetails}
                 </div>
                 <div hidden={tab !== "Picture"}>{picture}</div>
                 <div hidden={tab !== "Audio"}>{audio}</div>
