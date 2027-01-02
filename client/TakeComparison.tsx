@@ -1,4 +1,5 @@
 import { voiceLabel } from "../shared/voice-reference.ts";
+import { playbackFrame } from "./playbackFrame.ts";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import {
   availableFrames,
@@ -117,7 +118,7 @@ export function TakeComparison({
       video = player.current;
     if (!film || !video || !reviewing || side !== null) return;
     if (!film.paused || !video.paused || film.seeking) return;
-    const relative = Math.floor(video.currentTime * fps + 0.0001) - sourceFrame;
+    const relative = playbackFrame(video.currentTime, fps) - sourceFrame;
     const frame = startFrame + relative;
     if (
       relative >= 0 &&
@@ -133,10 +134,7 @@ export function TakeComparison({
     film.currentTime =
       Math.min(
         endFrame - 1,
-        Math.max(
-          startFrame,
-          Math.floor(film.currentTime * fps + 0.0001) + direction,
-        ),
+        Math.max(startFrame, playbackFrame(film.currentTime, fps) + direction),
       ) / fps;
   }
   useEffect(() => {
@@ -145,7 +143,7 @@ export function TakeComparison({
     if (!film || !video || !reviewing || side !== null) return;
     let animation = 0;
     const sync = () => {
-      const frame = Math.floor(film.currentTime * fps + 0.0001);
+      const frame = playbackFrame(film.currentTime, fps);
       const relative = frame - startFrame;
       const source = sourceFrame + relative;
       const missing =
@@ -178,11 +176,12 @@ export function TakeComparison({
       }
     };
     const pauseCut = () => {
+      const frame = playbackFrame(film.currentTime, fps);
       if (
         !film.paused &&
-        film.currentTime * fps >= startFrame &&
-        film.currentTime * fps < endFrame &&
-        video.currentTime < end &&
+        frame >= startFrame &&
+        frame < endFrame &&
+        playbackFrame(video.currentTime, fps) < Math.round(end * fps) &&
         !video.ended
       )
         film.pause();
@@ -253,9 +252,8 @@ export function TakeComparison({
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
             const relative =
-              Math.floor(
-                (filmPlayer.current?.currentTime ?? 0) * fps + 0.0001,
-              ) - startFrame;
+              playbackFrame(filmPlayer.current?.currentTime ?? 0, fps) -
+              startFrame;
             v.currentTime =
               side === null && relative >= 0 && relative < endFrame - startFrame
                 ? Math.min(start + relative / fps, end - 1 / fps, v.duration)

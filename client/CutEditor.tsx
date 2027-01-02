@@ -1,4 +1,5 @@
 import { cutPreview } from "./cutPreview.ts";
+import { playbackFrame } from "./playbackFrame.ts";
 import { visualChecks, type VisualReview } from "../shared/visual-review.ts";
 import { RetakeFrame } from "./RetakeFrame.tsx";
 import { createPortal } from "react-dom";
@@ -79,9 +80,7 @@ export function CutEditor({
   const list = useRef<HTMLDivElement>(null);
   const preview = cutPreview(cut);
   function selectPlayhead() {
-    const frame = Math.floor(
-      (filmPlayer.current?.currentTime ?? 0) * cut.settings.fps + 0.0001,
-    );
+    const frame = playbackFrame(filmPlayer.current?.currentTime ?? 0, fps);
     const found = timeline.findIndex((t) => frame < t.endFrame);
     const at = found < 0 ? timeline.length - 1 : found;
     const id = cut.board.shots[at].id;

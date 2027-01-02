@@ -9,6 +9,7 @@ import {
 import type { cutTimeline } from "../shared/film.ts";
 import type { Storyboard } from "../shared/storyboard.ts";
 import { shotTitle } from "./shotTitle.ts";
+import { playbackFrame } from "./playbackFrame.ts";
 import "./timeline.css";
 
 export function ShotTimeline({
@@ -68,7 +69,7 @@ export function ShotTimeline({
       if (!video) return;
       const offset = Math.max(
         0,
-        Math.floor((video.currentTime - sourceTime) * fps + 0.0001),
+        playbackFrame(video.currentTime - sourceTime, fps),
       );
       if (origin) setCursor({ id: origin, offset });
       else setCutFrame(Math.min(total - 1, offset));
