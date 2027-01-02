@@ -1,16 +1,26 @@
+import { cutPreview } from "./cutPreview.ts";
+import { visualChecks, type VisualReview } from "../shared/visual-review.ts";
+import { RetakeFrame } from "./RetakeFrame.tsx";
 import { createPortal } from "react-dom";
 import "./comparison.css";
 import type { ReviewTab } from "./ReviewTabs.tsx";
 import { hasSpeech, type AudioReport } from "../shared/audio.ts";
 import { shotTitle } from "./shotTitle.ts";
 import { TakeComparison } from "./TakeComparison.tsx";
-import { Fragment, type RefObject, type ReactNode, useState } from "react";
+import {
+  Fragment,
+  type RefObject,
+  type ReactNode,
+  useRef,
+  useState,
+} from "react";
 import { cutTimeline, type Cut, type FilmState } from "../shared/film.ts";
 
 export type ReorderCut = (id: string, board: Cut["board"]) => ReactNode;
 export function CutEditor({
   tab,
   audio,
+  picture,
   reorderCut,
   impacts,
   reviewing,
@@ -26,6 +36,7 @@ export function CutEditor({
 }: {
   tab: ReviewTab;
   audio?: AudioReport;
+  picture?: VisualReview;
   reorderCut: ReorderCut;
   impacts: ReactNode;
   reviewing: boolean;
@@ -65,14 +76,20 @@ export function CutEditor({
       f.located && (f.located.start < from - 1e-6 || f.located.end > to + 1e-6),
   );
   const [reset, resetPreview] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const preview = cutPreview(cut);
   function selectPlayhead() {
     const frame = Math.floor(
-      (filmPlayer.current?.currentTime ?? 0) * cut.settings.fps,
+      (filmPlayer.current?.currentTime ?? 0) * cut.settings.fps + 0.0001,
     );
     const found = timeline.findIndex((t) => frame < t.endFrame);
     const at = found < 0 ? timeline.length - 1 : found;
     const id = cut.board.shots[at].id;
     if (!locked.has(id)) mark(id, true);
+    // Updating the review position can wrap the reorder controls and resize the list.
+    requestAnimationFrame(() =>
+      list.current?.children[at]?.scrollIntoView({ block: "nearest" }),
+    );
     review(id);
     resetPreview((n) => n + 1);
   }
@@ -88,25 +105,50 @@ export function CutEditor({
         className="production-pane cut-tools retakes"
       >
         <h3>Retake shots from this cut</h3>
-        <button type="button" onClick={selectPlayhead}>
+        <button type="button" disabled={busy} onClick={selectPlayhead}>
           Select shot at playhead
         </button>
-        <fieldset disabled={busy}>
-          <div className="retake-list">
-            {cut.board.shots.map((shot, i) => (
+        <div ref={list} tabIndex={-1} className="retake-list">
+          {cut.board.shots.map((shot, i) => {
+            const assessment = picture?.assessments?.[i];
+            const issue =
+              assessment &&
+              visualChecks([assessment]).find((c) => c.verdict === "fail");
+            const problem = audio?.findings.find(
+              (f) => f.shot === i + 1 && f.kind === "problem",
+            );
+            return (
               <label className="retake-shot" key={shot.id}>
                 <input
                   type="checkbox"
                   aria-label={`Retake shot ${i + 1}`}
-                  disabled={locked.has(shot.id)}
+                  disabled={busy || locked.has(shot.id)}
+                  onFocus={(e) =>
+                    e.currentTarget
+                      .closest("label")
+                      ?.scrollIntoView({ block: "nearest" })
+                  }
+                  aria-describedby={`retake-info-${shot.id}`}
                   checked={marked.includes(shot.id)}
                   onChange={(e) => mark(shot.id, e.target.checked)}
                 />
-                {i + 1}. {shotTitle(shot)}
-                {locked.has(shot.id) && " · Locked"}
+                {tab === "Retakes" && (
+                  <RetakeFrame
+                    shot={i + 1}
+                    src={preview(cut.takeIds[i], true)}
+                  />
+                )}
+                <span id={`retake-info-${shot.id}`}>
+                  {i + 1}. {shotTitle(shot)}
+                  {locked.has(shot.id) && " · Locked"}
+                  {issue && <small>Picture · {issue.observation}</small>}
+                  {problem && <small>Audio · {problem.observed}</small>}
+                </span>
               </label>
-            ))}
-          </div>
+            );
+          })}
+        </div>
+        <fieldset disabled={busy}>
           <div className="retake-options">
             <label>
               Retake seed

@@ -925,6 +925,7 @@ export function FilmStudio({
                 tab={tab}
                 key={current.id}
                 audio={checks.audio.report}
+                picture={checks.picture.report}
                 impacts={impacts}
                 reviewing={reviewing && tab === "Compare & trim"}
                 cut={current}

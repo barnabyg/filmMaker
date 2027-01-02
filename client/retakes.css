@@ -1,0 +1,28 @@
+[data-tabbed] .cut-editor .retakes {
+  grid-template-rows: auto auto minmax(5rem, 1fr) auto auto;
+  min-height: 0;
+  gap: 8px;
+}
+[data-tabbed] .cut-editor .retakes fieldset {
+  grid-template-rows: auto auto;
+  gap: 8px;
+}
+.retakes .retake-shot {
+  display: grid;
+  grid-template-columns: auto 5rem minmax(0, 1fr);
+  align-items: center;
+}
+.retakes .retake-shot video {
+  width: 100%;
+  height: 3rem;
+  object-fit: contain;
+  background: #0b1116;
+}
+.retakes .retake-shot small {
+  display: block;
+  color: #ffda99;
+}
+.retakes .retake-shot:focus-within {
+  outline: 2px solid #98e3cb;
+  outline-offset: -2px;
+}
