@@ -240,9 +240,13 @@ for (const imported of [false, true]) {
         await page.setViewportSize(windowed);
         await button("Replace prompts with planner drafts").press("Tab");
         await expect(prompt).toBeFocused();
-        await expect(prompt).toBeInViewport();
-        await prompt.scrollIntoViewIfNeeded();
         await expect(prompt).toBeInViewport({ ratio: 1 });
+        if (!imported) {
+          await page.keyboard.press("Tab");
+          const setting = page.getByLabel("Setting image prompt");
+          await expect(setting).toBeFocused();
+          await expect(setting).toBeInViewport({ ratio: 1 });
+        }
         await expect(plan).toBeInViewport({ ratio: 1 });
       }
       await page.setViewportSize(screen);

@@ -1,5 +1,6 @@
 import { uniqueCastName } from "../shared/cast.ts";
-import { useRef, useState } from "react";
+import "./reference-creator.css";
+import { useEffect, useRef, useState } from "react";
 import {
   h3Profile,
   type ReferenceRole,
@@ -30,7 +31,15 @@ export function ReferenceCreator({
   drafting: boolean;
   setOperation: (operation: "drafting" | "references" | "idle") => void;
 }) {
-  const generateButton = useRef<HTMLButtonElement>(null);
+  const draftButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (!drafting && restoreFocus.current) {
+      restoreFocus.current = false;
+      if (document.activeElement === document.body)
+        draftButton.current?.focus();
+    }
+  }, [drafting]);
   const [open, setOpen] = useState(false);
   const [quality, setQuality] = useState<string>(defaultReferenceQuality);
   const [error, setError] = useState("");
@@ -50,6 +59,7 @@ export function ReferenceCreator({
   );
   const { scenario, style } = board.brief;
   async function draft() {
+    restoreFocus.current = true;
     setOperation("drafting");
     setError("");
     try {
@@ -57,7 +67,6 @@ export function ReferenceCreator({
         `${endpoint}/reference-prompts`,
         { scenario, style, roles: missing },
       );
-      generateButton.current?.scrollIntoView({ block: "nearest" });
       setPrompts((current) => ({ ...current, ...result }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -141,7 +150,7 @@ export function ReferenceCreator({
     return null;
   return (
     <section
-      className="production-pane reference-creator"
+      className={`production-pane reference-creator${open ? " expanded" : ""}`}
       aria-label="MiniMax H3 references"
     >
       {completed.length ? (
@@ -182,28 +191,25 @@ export function ReferenceCreator({
             </p>
           ) : (
             <>
-              {existing && (
+              <div className="draft-controls">
+                <button
+                  type="button"
+                  disabled={!scenario.trim() || drafting}
+                  ref={draftButton}
+                  onClick={draft}
+                >
+                  {drafting
+                    ? "Drafting image prompts…"
+                    : missing.some((role) => prompts[role]?.trim())
+                      ? "Replace prompts with planner drafts"
+                      : "Draft image prompts"}
+                </button>
                 <p>
-                  Using {board.library?.[existing.id]?.name || existing.name} as{" "}
-                  {existingRole}.
+                  {existing
+                    ? `Using ${board.library?.[existing.id]?.name || existing.name} as ${existingRole}.`
+                    : "Draft from the brief or write your own prompts for Wan 2.2."}
                 </p>
-              )}
-              <p>
-                Draft from the scenario and visual style with your planner, or
-                write your own prompts. Review before generating stills with Wan
-                2.2.
-              </p>
-              <button
-                type="button"
-                disabled={!scenario.trim() || drafting}
-                onClick={draft}
-              >
-                {drafting
-                  ? "Drafting image prompts…"
-                  : missing.some((role) => prompts[role]?.trim())
-                    ? "Replace prompts with planner drafts"
-                    : "Draft image prompts"}
-              </button>
+              </div>
               <div className="shot-fields">
                 {missing.map((role) => (
                   <label key={role}>
@@ -219,26 +225,27 @@ export function ReferenceCreator({
                   </label>
                 ))}
               </div>
-              <ReferenceQuality
-                quality={quality}
-                setQuality={setQuality}
-                creating={creating}
-              />
-              <button
-                type="button"
-                ref={generateButton}
-                className="primary"
-                disabled={
-                  creating || missing.some((role) => !prompts[role]?.trim())
-                }
-                onClick={create}
-              >
-                {creating
-                  ? "Creating references…"
-                  : existing
-                    ? "Generate 1 image"
-                    : "Generate 2 images"}
-              </button>
+              <div className="reference-actions">
+                <ReferenceQuality
+                  quality={quality}
+                  setQuality={setQuality}
+                  creating={creating}
+                />
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={
+                    creating || missing.some((role) => !prompts[role]?.trim())
+                  }
+                  onClick={create}
+                >
+                  {creating
+                    ? "Creating references…"
+                    : existing
+                      ? "Generate 1 image"
+                      : "Generate 2 images"}
+                </button>
+              </div>
               {creating && (
                 <p>Keep this page open until the images are saved.</p>
               )}
