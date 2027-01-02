@@ -3,7 +3,7 @@ import { cutPreview } from "./cutPreview.ts";
 import { FilmFormat } from "./FilmFormat.tsx";
 import { ShotTimeline } from "./ShotTimeline.tsx";
 import { shotTitle } from "./shotTitle.ts";
-import { VisualReview } from "./VisualReview.tsx";
+import { PictureMarkers, VisualReview } from "./VisualReview.tsx";
 import { DeliveryResult } from "./DeliveryResult.tsx";
 import { CutHistory } from "./CutHistory.tsx";
 import { CutRepairs } from "./CutRepairs.tsx";
@@ -964,6 +964,13 @@ export function FilmStudio({
               </video>
             )}
           >
+            {tab === "Picture" && checks.picture.report && (
+              <PictureMarkers
+                player={player}
+                cut={current}
+                report={checks.picture.report}
+              />
+            )}
             <CutWaveform cut={current} active={tab === "Audio"} />
           </ShotTimeline>
         )}

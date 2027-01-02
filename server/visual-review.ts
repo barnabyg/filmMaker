@@ -204,6 +204,7 @@ export async function assessVisual(
     verdict: "inconclusive",
     status: "uncertain",
     frame,
+    unavailable: true,
     observation: "No validated observation available.",
   });
   const missing = (frames: VisualFrame[], i: number) => ({
