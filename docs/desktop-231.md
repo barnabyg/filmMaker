@@ -1,6 +1,12 @@
 # Review and export
 
-Run `.\run.bat` from the repository root on a configured Windows machine. Open a film with a draft and an earlier cut. Select **Review & export**.
+From the repository root on a configured Windows machine, launch the studio.
+
+```powershell
+.\run.bat
+```
+
+Open a film with a draft and an earlier cut. Select **Review & export**.
 
 Use the timeline to seek, then focus **Export** and press the arrow keys to switch tools. The player keeps its position. Home returns to **Export**. At 1920 × 900 the player controls, timeline and draft download should fit without scrolling the player pane.
 
