@@ -14,6 +14,7 @@ import { Storyboard } from "./Storyboard.tsx";
 import { ActivityProvider, StudioStatus } from "./StudioStatus.tsx";
 import { useStages } from "./Stages.tsx";
 import "./desktop.css";
+import "./workspace.css";
 function App() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]),
     [name, setName] = useState(""),
@@ -69,6 +70,14 @@ function App() {
           filmMaker
           {inProject && <span className="projects-link"> · Projects</span>}
         </a>
+        {inProject && (
+          <div className="film-nav">
+            <h1 className="project-title" title={project.name}>
+              {project.name}
+            </h1>
+            {header}
+          </div>
+        )}
         {inProject ? (
           <div className="studio-links" ref={setStudioSlot} />
         ) : (
@@ -80,14 +89,6 @@ function App() {
         <a className="settings-link" href="/configuration">
           Configuration
         </a>
-        {inProject && (
-          <div className="film-nav">
-            <h1 className="project-title" title={project.name}>
-              {project.name}
-            </h1>
-            {header}
-          </div>
-        )}
       </header>
       <main className={inProject ? "project-studio" : undefined}>
         {location.pathname === "/configuration" ? (

@@ -1,0 +1,33 @@
+#root:has(.project-studio) {
+  grid-template-columns: minmax(0, 1fr);
+}
+header .film-nav {
+  min-width: 0;
+}
+.studio-status .save-indicator {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 0;
+  margin: 0;
+  min-height: 30px;
+  white-space: pre-wrap;
+}
+.studio-status .save-indicator button {
+  text-decoration: underline;
+  padding: 4px 8px;
+}
+.studio-status :focus-visible {
+  outline: 2px solid #ffda99;
+  outline-offset: 2px;
+}
+.project-studio :where(input, textarea, select, button, summary, a) {
+  scroll-margin-block: 6px;
+}
+#root header .film-nav nav button {
+  padding: 10px 16px;
+  border-radius: 6px;
+}
+#root header .film-nav nav [aria-current] {
+  background: #203b35;
+}

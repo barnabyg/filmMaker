@@ -75,13 +75,27 @@ export function useStages(resume: ProjectSummary["resume"] = "setup") {
     header: (
       <>
         <nav aria-label="Project stages">
-          {stages.map((name) => (
+          {stages.map((name, index) => (
             <button
               key={name}
               type="button"
               aria-label={labels[name]}
               aria-describedby={name === "Generate" ? "film-status" : undefined}
               aria-current={!testing && selected === name ? "step" : undefined}
+              onKeyDown={(event) => {
+                if (event.altKey || event.ctrlKey || event.metaKey) return;
+                const target = {
+                  ArrowRight: (index + 1) % stages.length,
+                  ArrowLeft: (index + stages.length - 1) % stages.length,
+                  Home: 0,
+                  End: stages.length - 1,
+                }[event.key];
+                if (typeof target !== "number") return;
+                event.preventDefault();
+                event.currentTarget.parentElement
+                  ?.querySelectorAll("button")
+                  [target]?.focus();
+              }}
               onClick={() => navigate(name)}
             >
               {labels[name]}

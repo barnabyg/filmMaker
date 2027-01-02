@@ -999,6 +999,22 @@ export function Storyboard({
           Unsaved proposal · Review
         </button>
       );
+    if (stage !== "Generate")
+      return (
+        <>
+          <span role="status" aria-label="Storyboard status">
+            {status}
+          </span>
+          {(dirty || saveError) && (
+            <>
+              <span> · Revision {board.revision}</span>
+              <button type="button" disabled={disabled} onClick={() => save()}>
+                {saveError ? "Save failed · Retry" : "Save changes"}
+              </button>
+            </>
+          )}
+        </>
+      );
     if (dirty || saveError)
       return (
         <button type="button" disabled={disabled} onClick={() => save()}>
@@ -1013,14 +1029,13 @@ export function Storyboard({
         saved &&
         stage !== "Standalone test render" &&
         createPortal(
-          <span
+          <fieldset
             className="save-indicator"
-            role="status"
             aria-label="Storyboard save state"
             data-pending={!!(draft || dirty || proposal || saveError)}
           >
             {saveLabel()}
-          </span>,
+          </fieldset>,
           statusBar,
         )}
       {navigation.studioSlot &&
@@ -1901,7 +1916,8 @@ export function Storyboard({
         {children(assets, board.cast, board.defaults?.profile)}
       </div>
       <section className="board-save" aria-label="Storyboard controls">
-        {stage !== "Generate" && (
+        {(stage === "Standalone test render" ||
+          (stage !== "Generate" && (draft || proposal))) && (
           <div className="revision-state">
             <span>Storyboard</span>
             <p role="status" aria-label="Storyboard status">

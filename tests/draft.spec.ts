@@ -167,25 +167,25 @@ test("a rejected save stays recoverable in its project until explicitly discarde
   page,
 }) => {
   await createProject(page, "Late train");
-  const indicator = page.getByRole("status", { name: "Storyboard save state" });
-  await expect(indicator).toHaveText("New storyboard");
+  const indicator = page.getByRole("group", { name: "Storyboard save state" });
+  await expect(indicator).toHaveText("Saved revision 0");
   await page.getByRole("button", { name: "Add shot", exact: true }).click();
   const prompt = page.getByLabel("Render prompt", { exact: true });
   await prompt.fill("Engine departs");
   const quickSave = indicator.getByRole("button", {
-    name: "Unsaved changes · Save",
+    name: "Save changes",
   });
   await expect(indicator).toBeInViewport({ ratio: 1 });
   await quickSave.click();
   await expect(page.getByLabel("Storyboard status")).toHaveText(
     "Saved revision 1",
   );
-  await expect(indicator).toHaveText("Saved");
+  await expect(indicator).toHaveText("Saved revision 1");
   await expect(indicator.getByRole("button")).toHaveCount(0);
   await prompt.fill("Empty platform");
   await expect(quickSave).toBeEnabled();
   await prompt.fill("Engine departs");
-  await expect(indicator).toHaveText("Saved");
+  await expect(indicator).toHaveText("Saved revision 1");
   await prompt.fill("Empty platform");
   await page.getByLabel("Cut duration (seconds)", { exact: true }).fill("99");
   await page
