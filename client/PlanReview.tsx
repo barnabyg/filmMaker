@@ -189,6 +189,8 @@ export function FilmBrief({
             value={brief.scenario}
             change={(scenario) => change({ ...brief, scenario })}
           />
+        </div>
+        <div className="brief-format">
           <div className="brief-runtime">
             <CheckField field="runtime" label="Target runtime (seconds)">
               <input
@@ -210,8 +212,8 @@ export function FilmBrief({
               Guided target · {target.seconds} s · {target.explanation}
             </p>
           </div>
+          <div ref={createFormat} />
         </div>
-        <div className="brief-format" ref={createFormat} />
         {settings}
         <div className="plan-controls">
           {stale && (
@@ -226,63 +228,67 @@ export function FilmBrief({
               Choose either method to propose an editable storyboard from your
               scenario. Review it before saving. No video will render.
             </legend>
-            <button
-              type="button"
-              className={reviewing ? undefined : "primary"}
-              aria-describedby="shots-description"
-              disabled={planDisabled}
-              onClick={(e) => {
-                planButton.current = e.currentTarget;
-                setGuided(false);
-                plan(false);
-              }}
-            >
-              {planning && !guided ? "Planning shots…" : planLabel}
-            </button>
-            <small id="shots-description">
-              {planning && request ? (
-                <PlanningStatus request={request} />
-              ) : (
-                <>
-                  Propose shots directly for any positive runtime up to 3,600
-                  seconds. No new images.
-                  {planFromText && " Uses Wan text only · 16 fps default."}
-                </>
-              )}
-            </small>
-            <button
-              type="button"
-              aria-describedby="beats-description"
-              disabled={planDisabled || !!target.blocker}
-              onClick={(e) => {
-                planButton.current = e.currentTarget;
-                setGuided(true);
-                plan(true);
-              }}
-            >
-              {planning && guided
-                ? "Planning timed beats…"
-                : "Plan timed beats"}
-            </button>
-            <small id="beats-description">
-              {target.blocker ? (
-                <>
-                  {target.blocker}{" "}
-                  {target.seconds > 0 && target.seconds <= 3600 && (
-                    <>
-                      Use <strong>{planLabel}</strong> instead.
-                    </>
-                  )}
-                </>
-              ) : (
-                <>
-                  Fit actions to a target of 20–60 seconds.{" "}
-                  {generateImages
-                    ? "Can generate missing stills with Wan."
-                    : "Enable automatic image generation to create missing stills."}
-                </>
-              )}
-            </small>
+            <div>
+              <button
+                type="button"
+                className={reviewing ? undefined : "primary"}
+                aria-describedby="shots-description"
+                disabled={planDisabled}
+                onClick={(e) => {
+                  planButton.current = e.currentTarget;
+                  setGuided(false);
+                  plan(false);
+                }}
+              >
+                {planning && !guided ? "Planning shots…" : planLabel}
+              </button>
+              <small id="shots-description">
+                {planning && request ? (
+                  <PlanningStatus request={request} />
+                ) : (
+                  <>
+                    Propose shots directly for any positive runtime up to 3,600
+                    seconds. No new images.
+                    {planFromText && " Uses Wan text only · 16 fps default."}
+                  </>
+                )}
+              </small>
+            </div>
+            <div>
+              <button
+                type="button"
+                aria-describedby="beats-description"
+                disabled={planDisabled || !!target.blocker}
+                onClick={(e) => {
+                  planButton.current = e.currentTarget;
+                  setGuided(true);
+                  plan(true);
+                }}
+              >
+                {planning && guided
+                  ? "Planning timed beats…"
+                  : "Plan timed beats"}
+              </button>
+              <small id="beats-description">
+                {target.blocker ? (
+                  <>
+                    {target.blocker}{" "}
+                    {target.seconds > 0 && target.seconds <= 3600 && (
+                      <>
+                        Use <strong>{planLabel}</strong> instead.
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    Fit actions to a target of 20–60 seconds.{" "}
+                    {generateImages
+                      ? "Can generate missing stills with Wan."
+                      : "Enable automatic image generation to create missing stills."}
+                  </>
+                )}
+              </small>
+            </div>
           </fieldset>
         </div>
       </div>
@@ -298,7 +304,7 @@ export function FilmBrief({
               Visual style
               <textarea
                 value={brief.style}
-                rows={2}
+                rows={4}
                 maxLength={12000}
                 onChange={(e) => change({ ...brief, style: e.target.value })}
               />

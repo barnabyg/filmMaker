@@ -64,7 +64,10 @@ export function PlanningImages({
           <div className="planning-strip">
             {assets.images.map((image) => (
               <label key={image.id}>
-                <img src={`${assets.endpoint}/${image.id}`} alt="" />
+                <img
+                  src={`${assets.endpoint}/${image.id}`}
+                  alt={names.get(image.id) ?? image.name}
+                />
                 <span>
                   <input
                     type="checkbox"
