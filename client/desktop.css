@@ -1,6 +1,5 @@
 .shot-timeline,
 .render-inputs,
-.review-links,
 .render-order,
 .inspector-links {
   display: none;
@@ -54,7 +53,9 @@
     min-height: 62px;
   }
   .production:has([data-stage="Generate"])
-    .board-save:not(:has(.film-job, [role="alert"], [role="status"])) {
+    .board-save:not(
+      :has(.film-job, .generation-actions, [role="alert"], [role="status"])
+    ) {
     display: none;
   }
   .project-studio :is(.board-save, .planning-choice, .render-empty) button {
@@ -313,7 +314,7 @@
     grid-area: 1 / 1;
     align-self: center;
   }
-  .render-empty .generation-actions {
+  .render-empty > .generation-actions {
     grid-area: 1 / 2 / 2 / 4;
     justify-content: flex-end;
   }
@@ -420,30 +421,6 @@
   }
 
   /* Review */
-  .review-links {
-    display: flex;
-    gap: 10px;
-    margin-left: auto;
-  }
-  .review-grid:has(.review-details:not([hidden])) {
-    grid-template-columns: var(--rail) minmax(0, 1fr) var(--editor);
-  }
-  .review-grid .review-details:not([hidden]),
-  .review-grid .cut-editor {
-    display: contents;
-  }
-  .review-grid:has(.review-details:not([hidden])) .current-cut {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .review-grid .cut-editor > :is(.retakes, .impacts) {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .review-grid .comparison {
-    grid-column: 3;
-    grid-row: 1;
-  }
   .current-cut [aria-label="Selected cut"] {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -458,7 +435,7 @@
     margin-bottom: 12px;
   }
   .current-cut [aria-label="Selected cut"] > video {
-    max-height: 42vh;
+    max-height: 53vh;
     width: 100%;
     background: #0c1012;
   }
@@ -474,5 +451,95 @@
   }
   #root header .film-nav nav [aria-current] {
     color: #98e3cb;
+  }
+}
+
+.review-panel {
+  display: contents;
+}
+.review-grid[data-tabbed] {
+  grid-template-columns: minmax(0, 1.45fr) minmax(37rem, 1fr);
+}
+[data-tabbed] .review-details {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  background: #192127;
+  border: 1px solid #33404a;
+  border-radius: 11px;
+}
+.review-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid #33404a;
+  flex-wrap: wrap;
+}
+.project-studio .review-tabs button {
+  flex: auto;
+  padding: 10px 8px;
+  background: transparent;
+  color: #bed0d9;
+  border-color: transparent;
+}
+.project-studio .review-tabs button:hover {
+  background: #25333b;
+}
+.project-studio .review-tabs [aria-selected="true"] {
+  color: #98e3cb;
+  background: #203b35;
+  border-color: #508e7d;
+}
+[data-tabbed] .review-panel {
+  display: block;
+  overflow: auto;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+[data-tabbed] .cut-editor {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-tabbed] .cut-editor > .production-pane {
+  background: none;
+  padding: 0;
+  border: none;
+}
+[data-tabbed] .review-panel :is(.visual-review, .audio-review) {
+  border: none;
+  padding-top: 0;
+  margin: 0;
+}
+[data-tabbed] .review-panel details {
+  margin-block: 16px;
+}
+[data-tabbed] .review-panel .comparison details {
+  margin: 0;
+}
+[data-tabbed] .comparison form fieldset {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+[data-tabbed] .comparison form p {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+}
+[data-tabbed] .comparison {
+  grid-template-rows: auto auto auto auto minmax(7rem, 1fr);
+}
+[data-tabbed] .review-panel video {
+  max-height: 38vh;
+  object-fit: contain;
+}
+@media (min-width: 960px) and (min-height: 640px) {
+  .production:has([data-stage="Generate"])
+    .board-save:has(.generation-actions) {
+    display: flex;
+    order: -1;
+    background: #1c272f;
+    border-bottom: 1px solid #33404a;
+  }
+  .board-save:has(.film-job) .generation-actions {
+    order: -2;
   }
 }

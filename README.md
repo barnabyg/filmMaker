@@ -14,8 +14,8 @@ With at least 1500 × 820 pixels available inside the browser, the studio puts t
 
 - **Create** shows the cast and settings beside the scenario and planning images. Film format and planning options start expanded when opening a project in a wide window.
 - **Storyboard** keeps the shot list on the left and the inspector on the right. Select a shot on the timeline to edit it. Use the inspector shortcuts to reach its prompt, cast, references or continuity controls.
-- **Render** shows the shot order and reference images alongside the output settings and workflow check. During a job, pause and recovery actions appear above the monitor.
-- **Review & export** keeps the selected cut between retakes and take comparison. The timeline seeks the player. Use **Select shot at playhead** to mark the shot for a retake. **Picture checks**, **Audio** and **Output settings** jump to the corresponding controls. **Player** returns to the preview and download.
+- **Render** shows the shot order and reference images alongside the output settings and workflow check. Draft and final render buttons sit above the previous run’s monitor in desktop windows. During a job, pause and recovery actions appear above the monitor.
+- **Review & export** keeps the player and download beside a tabbed panel when the browser has at least 1360 × 640 pixels available. **Export** contains draft approval, delivery checks, film format and earlier cuts. Use **Retakes** to mark shots, then **Compare & trim** to compare takes and adjust timing. **Picture**, **Audio** and **Repairs** each have their own tab. Use the arrow keys to switch tabs or the timeline to seek the player.
 
 On the configured Windows PC, double-click **run.bat** in the project folder. It starts the dedicated ComfyUI, starts filmMaker and opens the studio in your browser. Leave the launcher window open during renders. When finished, press **Enter** in that window to stop both apps. If the dedicated ComfyUI was already running, the launcher leaves it running. [Windows setup](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio)
 

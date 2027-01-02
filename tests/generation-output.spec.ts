@@ -81,6 +81,24 @@ test("Generate summarises the draft and submits the shared output for the saved 
     await page.reload();
     await button("Render").click();
     await expect(button("Prepare another run")).toBeVisible();
+    for (const [width, height] of [
+      [1920, 1080],
+      [1536, 760],
+      [1366, 768],
+    ]) {
+      await page.setViewportSize({ width, height });
+      for (const name of [
+        "Render draft",
+        "Render draft for approval",
+        "Render final now",
+        "Preview corrections",
+      ]) {
+        await expect(button(name)).toBeInViewport({ ratio: 1 });
+        expect((await button(name).boundingBox())?.y).toBeLessThan(height / 3);
+      }
+      await expect(button("Prepare another run")).toBeInViewport({ ratio: 1 });
+    }
+    await page.setViewportSize({ width: 360, height: 740 });
     await button("Prepare another run").press("Enter");
     await expect(
       page.getByRole("region", { name: "Film generation" }),

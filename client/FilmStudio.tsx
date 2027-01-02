@@ -45,6 +45,19 @@ import { api } from "./api.ts";
 import { AudioReview } from "./AudioReview.tsx";
 import { useCutChecks } from "./useCutChecks.ts";
 import { matchesPictureTimeline } from "../shared/visual-review.ts";
+import { ReviewTabs, type ReviewTab } from "./ReviewTabs.tsx";
+
+function useViewport(query: string) {
+  const [media] = useState(() => window.matchMedia(query));
+  const [matches, setMatches] = useState(media.matches);
+  useEffect(() => {
+    const resize = () => setMatches(media.matches);
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, [media]);
+  return matches;
+}
+
 function aspect(size: ExportSettings) {
   const { x, y } = aspectRatio(size);
   return `${x}:${y}`;
@@ -110,16 +123,10 @@ export function FilmStudio({
 }) {
   const viewPrompt = useRef<(index: number) => void>(null);
   const player = useRef<HTMLVideoElement>(null);
-  const cutPane = useRef<HTMLDivElement>(null);
-  function showReviewTool(selector: string) {
-    const target = cutPane.current?.querySelector<HTMLElement>(selector);
-    if (!target) return;
-    if (target instanceof HTMLDetailsElement) target.open = true;
-    target
-      .querySelector<HTMLElement>("summary, button:enabled")
-      ?.focus({ preventScroll: true });
-    target.scrollIntoView({ block: "start" });
-  }
+  const desktop = useViewport("(min-width: 960px) and (min-height: 640px)");
+  const reviewWorkspace = useViewport(
+    "(min-width: 1360px) and (min-height: 640px)",
+  );
   const endpoint = `/api/projects/${projectId}/films`;
   const [film, setFilm] = useState<FilmState>({});
   const [rate, change] = useState<number>();
@@ -400,6 +407,203 @@ export function FilmStudio({
       </div>
     </section>
   );
+  // A previous job puts a full-height monitor ahead of the setup form.
+  // Keep its next-run actions in the persistent bar while that monitor exists.
+  const pinRenderActions = desktop && !!film.progress?.length;
+  const renderActions = (
+    <div className="generation-actions">
+      <button type="button" onClick={returnToStoryboard}>
+        Go to storyboard
+      </button>
+      {check}
+      {dirty && continueButton}
+      {current && (
+        <button
+          type="button"
+          disabled={!!reason || disabled}
+          onClick={() =>
+            submit(
+              {
+                action: "preview-corrections",
+                cutId: current.id,
+                revision,
+              },
+              onGenerationFailure,
+            )
+          }
+        >
+          Preview corrections
+        </button>
+      )}
+      <button
+        type="button"
+        aria-describedby={reason ? "generation-readiness" : undefined}
+        disabled={!!reason || disabled || !draft}
+        onClick={() => generate("draft")}
+      >
+        Render draft
+      </button>
+      <button
+        type="button"
+        aria-describedby={reason ? "generation-readiness" : undefined}
+        disabled={!!reason || disabled || !draft}
+        onClick={() => generate("review-draft")}
+      >
+        Render draft for approval
+      </button>
+      <button
+        type="button"
+        aria-describedby={reason ? "generation-readiness" : undefined}
+        disabled={!!reason || disabled}
+        className={reason || jobAction ? undefined : primary}
+        onClick={() => generate()}
+      >
+        Render final now
+      </button>
+    </div>
+  );
+  const panel = useRef<HTMLDivElement>(null);
+  const tabbed = reviewWorkspace && reviewing && !!current;
+  const initialTab: ReviewTab = impacts
+    ? "Retakes"
+    : awaitingDecision(latest)
+      ? "Export"
+      : latest?.repair?.attention
+        ? "Repairs"
+        : latest?.status === "review"
+          ? "Compare & trim"
+          : "Export";
+  const [choice, choose] = useState<{
+    tab: ReviewTab;
+    cut?: number;
+    initial: ReviewTab;
+  }>();
+  const tab =
+    choice?.cut === current?.id && choice?.initial === initialTab
+      ? choice.tab
+      : initialTab;
+  function selectTab(next: ReviewTab) {
+    if (next === tab) return;
+    choose({ tab: next, cut: current?.id, initial: initialTab });
+    const tools = panel.current;
+    if (!tools) return;
+    tools.scrollTo(0, 0);
+    for (const media of tools.querySelectorAll<HTMLMediaElement>(
+      "video, audio",
+    ))
+      media.pause();
+  }
+  const history = current && (
+    <CutHistory
+      key={`history-${current.id}`}
+      endpoint={endpoint}
+      currentId={current.id}
+    />
+  );
+  const picture = current && (
+    <VisualReview
+      key={current.id}
+      cut={{ ...current, board }}
+      blocked={pictureBlock}
+      player={player}
+      checks={checks}
+    />
+  );
+  const approval = current?.pass === "draft" && current.target && (
+    <section aria-label="Draft approval">
+      <h3>
+        Approve cut {current.id} for {current.target.width} ×{" "}
+        {current.target.height}
+      </h3>
+      <p>Only takes marked “in cut” and applied edits carry over.</p>
+      <p>
+        {current.target.width === current.settings.width &&
+        current.target.height === current.settings.height
+          ? "Takes already at the final size need no new render."
+          : isH3Film(current.board)
+            ? "The five-pair H3 study could not establish whether a good draft predicts a usable final. Even with the same seed, changing resolution can alter framing, motion, timing and sound."
+            : "Wan continuations follow their final source unless pinned. Changing resolution can alter framing, motion, timing and sound."}
+      </p>
+      {latest?.status === "failed" && latest.approvedDraftId === current.id ? (
+        <button type="button" onClick={() => navigate("Generate")}>
+          Review failed final
+        </button>
+      ) : dirty || revision !== current.board.revision ? (
+        <p>Save your changes and review a draft for the latest storyboard.</p>
+      ) : (
+        renderFinal
+      )}
+    </section>
+  );
+  const repairs = reviewing && (current || latest?.repair) && (
+    <CutRepairs
+      undo={() => submit({ action: "undo-interval", cutId: current?.id })}
+      latest={latest}
+      disabled={
+        busy ||
+        dirty ||
+        !!unresolved ||
+        latest?.status === "failed" ||
+        current?.board.revision !== revision
+      }
+      start={(ceiling) =>
+        submit({ action: "repair", cutId: current?.id, ceiling })
+      }
+    />
+  );
+  const decision = reviewing && latest && awaitingDecision(latest) && (
+    <section>
+      <h3>Review the {latest.pass ?? "final"} before accepting</h3>
+      <video
+        aria-label={latest.pass ? "Draft preview" : "Final preview"}
+        controls
+        preload="metadata"
+        src={`/api/films/${latest.id}/preview`}
+      >
+        <track kind="captions" />
+      </video>
+      <p>
+        Watch the whole cut with sound. Accept only if you agree with the
+        difference.{" "}
+        {latest.pass
+          ? "You can choose Render final later."
+          : "Acceptance makes this the finished film."}
+      </p>
+      {latest.board.revision !== revision && (
+        <p>The storyboard changed. Review the latest revision.</p>
+      )}
+      <button
+        type="button"
+        disabled={
+          busy ||
+          dirty ||
+          disabled ||
+          !!unresolved ||
+          latest.board.revision !== revision
+        }
+        onClick={() =>
+          submit({
+            action: "accept-review",
+            cutId: latest.id,
+            revision,
+          })
+        }
+      >
+        Accept reviewed {latest.pass ?? "final"}
+      </button>
+    </section>
+  );
+  const audio = reviewing && current && (
+    <AudioReview
+      key={current.id}
+      assessment={checks.audio}
+      cut={current}
+      player={player}
+      candidates={film.candidates}
+      busy={busy || !!unresolved || review?.data.cutId === current.id}
+      submit={(data) => submit({ ...data, action: "mix", cutId: current.id })}
+    />
+  );
   return (
     <section aria-label="Film export">
       {stage === "Brief" &&
@@ -428,6 +632,9 @@ export function FilmStudio({
           className="production-pane render-empty"
         >
           <h2>{starting ? "Starting film" : "Render film"}</h2>
+          {pinRenderActions && bar
+            ? createPortal(renderActions, bar)
+            : renderActions}
           {reviewPrompts.length > 0 && (
             <p role="alert">
               References changed for{" "}
@@ -541,56 +748,6 @@ export function FilmStudio({
               )}
             </section>
           </div>
-          <div className="generation-actions">
-            <button type="button" onClick={returnToStoryboard}>
-              Go to storyboard
-            </button>
-            {check}
-            {dirty && continueButton}
-            {current && (
-              <button
-                type="button"
-                disabled={!!reason || disabled}
-                onClick={() =>
-                  submit(
-                    {
-                      action: "preview-corrections",
-                      cutId: current.id,
-                      revision,
-                    },
-                    onGenerationFailure,
-                  )
-                }
-              >
-                Preview corrections
-              </button>
-            )}
-            <button
-              type="button"
-              aria-describedby={reason ? "generation-readiness" : undefined}
-              disabled={!!reason || disabled || !draft}
-              onClick={() => generate("draft")}
-            >
-              Render draft
-            </button>
-            <button
-              type="button"
-              aria-describedby={reason ? "generation-readiness" : undefined}
-              disabled={!!reason || disabled || !draft}
-              onClick={() => generate("review-draft")}
-            >
-              Render draft for approval
-            </button>
-            <button
-              type="button"
-              aria-describedby={reason ? "generation-readiness" : undefined}
-              disabled={!!reason || disabled}
-              className={reason || jobAction ? undefined : primary}
-              onClick={() => generate()}
-            >
-              Render final now
-            </button>
-          </div>
           {correction &&
             current?.id === correction.cutId &&
             revision === correction.revision &&
@@ -613,11 +770,9 @@ export function FilmStudio({
       <div
         hidden={stage === "Generate"}
         className={reviewing ? "review-grid" : undefined}
+        data-tabbed={tabbed || undefined}
       >
-        <div
-          ref={cutPane}
-          className={reviewing ? "production-pane current-cut" : undefined}
-        >
+        <div className={reviewing ? "production-pane current-cut" : undefined}>
           <div hidden={!reviewing}>
             {loaded && !current && !awaitingDecision(latest) && (
               <div className="preview-message">
@@ -687,7 +842,9 @@ export function FilmStudio({
                         }}
                       />
                     )}
-                    <DeliveryResult cut={cut} />
+                    {(!tabbed || cut !== current) && (
+                      <DeliveryResult cut={cut} />
+                    )}
                     <p className="readout">
                       Cut {cut.id} · storyboard revision {cut.board.revision} ·{" "}
                       {cut.settings.width} × {cut.settings.height} ·{" "}
@@ -724,51 +881,12 @@ export function FilmStudio({
                   </section>
                 ),
             )}
-            {current && (
-              <CutHistory
-                key={`history-${current.id}`}
-                endpoint={endpoint}
-                currentId={current.id}
-              />
-            )}
-            {current && (
-              <VisualReview
-                key={current.id}
-                cut={{ ...current, board }}
-                blocked={pictureBlock}
-                player={player}
-                checks={checks}
-              />
-            )}
-            {current?.pass === "draft" && current.target && (
-              <section aria-label="Draft approval">
-                <h3>
-                  Approve cut {current.id} for {current.target.width} ×{" "}
-                  {current.target.height}
-                </h3>
-                <p>Only takes marked “in cut” and applied edits carry over.</p>
-                <p>
-                  {current.target.width === current.settings.width &&
-                  current.target.height === current.settings.height
-                    ? "Takes already at the final size need no new render."
-                    : isH3Film(current.board)
-                      ? "The five-pair H3 study could not establish whether a good draft predicts a usable final. Even with the same seed, changing resolution can alter framing, motion, timing and sound."
-                      : "Wan continuations follow their final source unless pinned. Changing resolution can alter framing, motion, timing and sound."}
-                </p>
-                {latest?.status === "failed" &&
-                latest.approvedDraftId === current.id ? (
-                  <button type="button" onClick={() => navigate("Generate")}>
-                    Review failed final
-                  </button>
-                ) : dirty || revision !== current.board.revision ? (
-                  <p>
-                    Save your changes and review a draft for the latest
-                    storyboard.
-                  </p>
-                ) : (
-                  renderFinal
-                )}
-              </section>
+            {!tabbed && (
+              <>
+                {history}
+                {picture}
+                {approval}
+              </>
             )}
             {latest?.status === "review" && !latest.repair && (
               <p role="status">Retakes ready to compare</p>
@@ -783,139 +901,66 @@ export function FilmStudio({
               Review affected continuations
             </button>
           )}
-          {stage !== "Generate" && stage !== "Brief" && settings}
-          {reviewing && (current || latest?.repair) && (
-            <CutRepairs
-              undo={() =>
-                submit({ action: "undo-interval", cutId: current?.id })
-              }
-              latest={latest}
-              disabled={
-                busy ||
-                dirty ||
-                !!unresolved ||
-                latest?.status === "failed" ||
-                current?.board.revision !== revision
-              }
-              start={(ceiling) =>
-                submit({ action: "repair", cutId: current?.id, ceiling })
-              }
-            />
-          )}
-          {reviewing && latest && awaitingDecision(latest) && (
-            <section>
-              <h3>Review the {latest.pass ?? "final"} before accepting</h3>
-              <video
-                aria-label={latest.pass ? "Draft preview" : "Final preview"}
-                controls
-                preload="metadata"
-                src={`/api/films/${latest.id}/preview`}
-              >
-                <track kind="captions" />
-              </video>
-              <p>
-                Watch the whole cut with sound. Accept only if you agree with
-                the difference.{" "}
-                {latest.pass
-                  ? "You can choose Render final later."
-                  : "Acceptance makes this the finished film."}
-              </p>
-              {latest.board.revision !== revision && (
-                <p>The storyboard changed. Review the latest revision.</p>
-              )}
-              <button
-                type="button"
-                disabled={
-                  busy ||
-                  dirty ||
-                  disabled ||
-                  !!unresolved ||
-                  latest.board.revision !== revision
-                }
-                onClick={() =>
-                  submit({
-                    action: "accept-review",
-                    cutId: latest.id,
-                    revision,
-                  })
-                }
-              >
-                Accept reviewed {latest.pass ?? "final"}
-              </button>
-            </section>
-          )}
-          {reviewing && current && (
-            <AudioReview
-              key={current.id}
-              assessment={checks.audio}
-              cut={current}
-              player={player}
-              candidates={film.candidates}
-              busy={busy || !!unresolved || review?.data.cutId === current.id}
-              submit={(data) =>
-                submit({ ...data, action: "mix", cutId: current.id })
-              }
-            />
+          {!tabbed && stage !== "Generate" && stage !== "Brief" && settings}
+          {!tabbed && (
+            <>
+              {repairs}
+              {decision}
+              {audio}
+            </>
           )}
         </div>
         <div hidden={!reviewing || !current} className="review-details">
-          {current && (
-            <CutEditor
-              key={current.id}
-              audio={checks.audio.report}
-              impacts={impacts}
-              reviewing={reviewing}
-              cut={current}
-              locked={locked}
-              marked={marked.filter(
-                (id) =>
-                  !locked.has(id) &&
-                  current.board.shots.some((s) => s.id === id),
-              )}
-              reorderCut={reorderCut}
-              mark={mark}
-              playhead={() => player.current?.currentTime ?? 0}
-              candidates={film.candidates}
-              busy={busy || !!unresolved || review?.data.cutId === current.id}
-              submit={(data) => submit({ ...data, cutId: current.id })}
-            />
-          )}
+          {tabbed && <ReviewTabs active={tab} select={selectTab} />}
+          <div
+            ref={panel}
+            className="review-panel"
+            role={tabbed ? "tabpanel" : undefined}
+            id="review-panel"
+            {...(tabbed && { "aria-label": tab })}
+          >
+            {tabbed && (
+              <>
+                <div hidden={tab !== "Export"}>
+                  {decision}
+                  {approval}
+                  <DeliveryResult cut={current} />
+                  {settings}
+                  {history}
+                </div>
+                <div hidden={tab !== "Picture"}>{picture}</div>
+                <div hidden={tab !== "Audio"}>{audio}</div>
+                <div hidden={tab !== "Repairs"}>{repairs}</div>
+              </>
+            )}
+            {current && (
+              <CutEditor
+                tab={tabbed ? tab : undefined}
+                key={current.id}
+                audio={checks.audio.report}
+                impacts={impacts}
+                reviewing={reviewing && (!tabbed || tab === "Compare & trim")}
+                cut={current}
+                locked={locked}
+                marked={marked.filter(
+                  (id) =>
+                    !locked.has(id) &&
+                    current.board.shots.some((s) => s.id === id),
+                )}
+                reorderCut={reorderCut}
+                mark={mark}
+                playhead={() => player.current?.currentTime ?? 0}
+                candidates={film.candidates}
+                busy={busy || !!unresolved || review?.data.cutId === current.id}
+                submit={(data) => submit({ ...data, cutId: current.id })}
+              />
+            )}
+          </div>
         </div>
       </div>
       {bar &&
         createPortal(
           <>
-            {reviewing && current && (
-              <div className="review-links">
-                <button
-                  type="button"
-                  onClick={() => {
-                    player.current?.focus({ preventScroll: true });
-                    cutPane.current?.scrollTo({ top: 0 });
-                  }}
-                >
-                  Player
-                </button>
-                <button
-                  type="button"
-                  onClick={() => showReviewTool(".visual-review")}
-                >
-                  Picture checks
-                </button>
-                <button
-                  type="button"
-                  onClick={() => showReviewTool(".audio-review")}
-                >
-                  Audio
-                </button>
-                <button
-                  type="button"
-                  onClick={() => showReviewTool(".export-settings")}
-                >
-                  Output settings
-                </button>
-              </div>
-            )}
             {stage === "Generate" && !starting && latest && film.progress && (
               <FilmJob
                 key={latest.id}

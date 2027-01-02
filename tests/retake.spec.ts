@@ -766,12 +766,30 @@ test("keyboard review of a long list keeps the cut and marked-shot actions in re
       { width: 683, height: 384 },
     ]) {
       await page.setViewportSize(viewport);
-      if (viewport.width === 1920) {
-        await page.getByRole("button", { name: "Audio", exact: true }).click();
+      const tab = (name: string) =>
+        page.getByRole("tab", { name, exact: true });
+      if (viewport.width >= 1360) {
+        await tab("Export").click();
+        await expect(
+          page.getByText("Film format", { exact: true }),
+        ).toBeInViewport({ ratio: 1 });
+        await tab("Picture").click();
+        await expect(
+          page.getByRole("button", { name: "Inspect picture" }),
+        ).toBeInViewport({ ratio: 1 });
+        await page.keyboard.press("ArrowRight");
+        await expect(tab("Audio")).toBeFocused();
         await expect(
           page.getByRole("button", { name: "Check audio" }),
         ).toBeInViewport({ ratio: 1 });
-        await page.getByRole("button", { name: "Player", exact: true }).click();
+        await expect(page.getByLabel("Review take")).toBeHidden();
+        await tab("Repairs").click();
+        await expect(
+          page.getByRole("button", { name: "Check and repair" }),
+        ).toBeInViewport({ ratio: 1 });
+        await tab("Retakes").click();
+      }
+      if (viewport.width === 1920) {
         await page.getByRole("button", { name: /^Go to 2\./ }).click();
         await expect
           .poll(() =>
@@ -781,7 +799,9 @@ test("keyboard review of a long list keeps the cut and marked-shot actions in re
           )
           .toBeCloseTo(1);
       }
-      await page.getByLabel("Retake shot 1", { exact: true }).focus();
+      const first = page.getByLabel("Retake shot 1", { exact: true });
+      await expect(first).toBeVisible();
+      await first.focus();
       for (let i = 1; i < 8; i++) await page.keyboard.press("Tab");
       await expect(last).toBeFocused();
       await expect(last).toBeInViewport({ ratio: 1 });
@@ -797,17 +817,42 @@ test("keyboard review of a long list keeps the cut and marked-shot actions in re
         for (const control of [
           page.getByLabel("Film player"),
           page.getByRole("link", { name: "Download film" }),
-          page.getByLabel("Review take"),
-          page.getByRole("button", { name: "Apply trims" }),
           page.getByRole("button", { name: "Render 1 marked shot" }),
-          page.getByText("Film format", { exact: true }),
         ])
           await expect(control).toBeInViewport({ ratio: 1 });
+        await tab("Compare & trim").click();
+        await page.screenshot({
+          path: info.outputPath(`compare-${viewport.width}.png`),
+        });
+        await expect(page.getByLabel("Review take")).toBeInViewport({
+          ratio: 1,
+        });
+        await expect(
+          page.getByRole("button", { name: "Apply trims" }),
+        ).toBeInViewport({ ratio: 1 });
+        await expect(last).toBeHidden();
+        await tab("Retakes").click();
+        await expect(last).toBeChecked();
+        await last.focus();
         expect(
           await page.evaluate(() => document.documentElement.scrollHeight),
         ).toBe(viewport.height);
       }
       await page.keyboard.press("Space");
+      if (viewport.width === 1920) {
+        await tab("Export").click();
+        await page.getByText("Film format", { exact: true }).click();
+        const rate = page.getByLabel("Film frame rate");
+        await rate.fill("121");
+        await tab("Audio").click();
+        await page.getByRole("button", { name: "Check storyboard" }).click();
+        await page
+          .getByRole("link", { name: /Use a whole frame rate/ })
+          .click();
+        await expect(tab("Export")).toHaveAttribute("aria-selected", "true");
+        await expect(rate).toBeFocused();
+        await rate.fill("16");
+      }
     }
   } finally {
     await studio.stop();
