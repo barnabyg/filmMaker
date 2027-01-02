@@ -1,3 +1,4 @@
+import type { ReviewTab } from "./ReviewTabs.tsx";
 import { hasSpeech, type AudioReport } from "../shared/audio.ts";
 import { shotTitle } from "./shotTitle.ts";
 import { TakeComparison } from "./TakeComparison.tsx";
@@ -6,6 +7,7 @@ import { cutTimeline, type Cut, type FilmState } from "../shared/film.ts";
 
 export type ReorderCut = (id: string, board: Cut["board"]) => ReactNode;
 export function CutEditor({
+  tab,
   audio,
   reorderCut,
   impacts,
@@ -19,6 +21,7 @@ export function CutEditor({
   submit,
   playhead,
 }: {
+  tab?: ReviewTab;
   audio?: AudioReport;
   reorderCut: ReorderCut;
   impacts: ReactNode;
@@ -75,9 +78,16 @@ export function CutEditor({
     });
   }
   return (
-    <section className="cut-editor" aria-label="Cut editor">
-      {impacts}
-      <div hidden={!!impacts} className="production-pane cut-tools retakes">
+    <section
+      hidden={!!tab && tab !== "Retakes" && tab !== "Compare & trim"}
+      className="cut-editor"
+      aria-label="Cut editor"
+    >
+      {(!tab || tab === "Retakes") && impacts}
+      <div
+        hidden={!!impacts || (!!tab && tab !== "Retakes")}
+        className="production-pane cut-tools retakes"
+      >
         <h3>Retake shots from this cut</h3>
         <button type="button" onClick={selectPlayhead}>
           Select shot at playhead
@@ -130,7 +140,10 @@ export function CutEditor({
         </fieldset>
         {reorderCut(shotId, cut.board)}
       </div>
-      <div className="production-pane cut-tools comparison">
+      <div
+        hidden={!!tab && tab !== "Compare & trim"}
+        className="production-pane cut-tools comparison"
+      >
         <h3>Compare takes</h3>
         <label>
           Review shot

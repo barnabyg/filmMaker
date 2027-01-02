@@ -774,6 +774,8 @@ export function Storyboard({
       const localOutput =
         target.field.startsWith("export-") &&
         (stage === "Review & export" || stage === "Generate");
+      if (localOutput && stage === "Review & export")
+        document.getElementById("review-export")?.click();
       if (target.field === "runtime") navigate("Brief");
       else if (!localOutput && target.field !== "check") navigate("Storyboard");
       setLibraryOpen(!!target.assetId);
