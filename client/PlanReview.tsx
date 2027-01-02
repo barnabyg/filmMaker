@@ -1,4 +1,5 @@
 import { PlanningStatus } from "./StudioStatus.tsx";
+import { wideWorkspace } from "./Stages.tsx";
 import { castIssue } from "../shared/cast.ts";
 import { ShotCast, ShotSetting } from "./ShotCast.tsx";
 import { cue, scenarioLines, scenarioLimit } from "../shared/dialogue.ts";
@@ -151,6 +152,7 @@ export function FilmBrief({
 }) {
   const planButton = useRef<HTMLButtonElement | null>(null);
   const [guided, setGuided] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(wideWorkspace);
   const target = resolveRuntime(brief);
   const planLabel = existing ? "Propose changes" : "Plan shots";
   const operation = guided ? "Plan timed beats" : planLabel;
@@ -209,7 +211,7 @@ export function FilmBrief({
             </p>
           </div>
         </div>
-        <div ref={createFormat} />
+        <div className="brief-format" ref={createFormat} />
         {settings}
         <div className="plan-controls">
           {stale && (
@@ -285,7 +287,11 @@ export function FilmBrief({
         </div>
       </div>
       <div className="planning-side">
-        <details className="planning-options">
+        <details
+          className="planning-options"
+          open={optionsOpen}
+          onToggle={(event) => setOptionsOpen(event.currentTarget.open)}
+        >
           <summary>Planning options</summary>
           <div className="shot-fields">
             <label>
@@ -315,7 +321,7 @@ export function FilmBrief({
             </label>
           </div>
         </details>
-        {images}
+        <div className="brief-images">{images}</div>
         {children}
       </div>
     </section>

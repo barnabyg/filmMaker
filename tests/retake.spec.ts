@@ -766,6 +766,21 @@ test("keyboard review of a long list keeps the cut and marked-shot actions in re
       { width: 683, height: 384 },
     ]) {
       await page.setViewportSize(viewport);
+      if (viewport.width === 1920) {
+        await page.getByRole("button", { name: "Audio", exact: true }).click();
+        await expect(
+          page.getByRole("button", { name: "Check audio" }),
+        ).toBeInViewport({ ratio: 1 });
+        await page.getByRole("button", { name: "Player", exact: true }).click();
+        await page.getByRole("button", { name: /^Go to 2\./ }).click();
+        await expect
+          .poll(() =>
+            page
+              .getByLabel("Film player")
+              .evaluate((video: HTMLVideoElement) => video.currentTime),
+          )
+          .toBeCloseTo(1);
+      }
       await page.getByLabel("Retake shot 1", { exact: true }).focus();
       for (let i = 1; i < 8; i++) await page.keyboard.press("Tab");
       await expect(last).toBeFocused();
