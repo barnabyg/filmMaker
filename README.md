@@ -4,7 +4,7 @@ filmMaker saves projects and renders takes through a local ComfyUI instance. A t
 
 For a short film from one scenario, see [how to choose a camera view for Wan and H3](docs/camera-directions.md). The [design decision](docs/adr/0002-use-demonstrated-capabilities.md) explains which outcomes filmMaker can verify and where the models can vary. The instructions below describe the current studio.
 
-To permanently remove a project, return to **Projects**, select **Delete** beside its name and confirm. This removes the storyboard, imported copies, takes and exports from the studio library and clears drafts in this browser. Original files outside the library and ComfyUI files are untouched. Finish saves and renders first, including paused films. Copy any exports you want to keep before deleting.
+To permanently remove a project, return to **Projects**, open the film’s **Menu**, select **Delete project** and confirm. This removes the storyboard, imported copies, takes and exports from the studio library and clears drafts in this browser. Original files outside the library and ComfyUI files are untouched. Finish saves and renders first, including paused films. Copy any exports you want to keep before deleting.
 
 For the complete 20-second mixed-model example, follow [The signal box](examples/cyclist/README.md). The example includes the three reference images, a Windows launcher, and the selective retake and restore procedure.
 
@@ -25,6 +25,14 @@ The maximised targets allow 180 CSS pixels for browser controls and the Windows 
 - **Storyboard** keeps the shot list on the left and the inspector on the right. Select a shot on the timeline to edit it. Use the inspector shortcuts to reach its prompt, cast, references or continuity controls.
 - **Render** shows the shot order and reference images alongside the output settings and workflow check. Draft and final render buttons sit above the previous run’s monitor. During a job, pause and recovery actions appear above the monitor.
 - **Review & export** keeps the player and download beside a tabbed panel. **Export** contains draft approval, delivery checks, film format and earlier cuts. Use **Retakes** to mark shots, then **Compare & trim** to compare takes and adjust timing. **Picture**, **Audio** and **Repairs** each have their own tab. Use the arrow keys to switch tabs or the timeline to seek the player.
+
+#### Desktop walkthroughs
+
+- **Studio** · [Stage navigation and save status](docs/desktop-218.md) · [Resize and reset panes](docs/desktop-219.md) · [Projects](docs/desktop-237.md) · [Characters and Settings](docs/desktop-238.md) · [Configuration](docs/desktop-239.md)
+- **Create** · [Write the brief](docs/desktop-225.md) · [Film images](docs/desktop-224.md) · [Draft missing references](docs/desktop-226.md) · [Compare plans](docs/desktop-227.md)
+- **Storyboard** · [Shot list](docs/desktop-220.md) · [Preview a shot](docs/desktop-221.md) · [Edit a shot](docs/desktop-222.md) · [Navigate the timeline](docs/desktop-223.md)
+- **Render** · [Test render](docs/desktop-228.md) · [Prepare a render](docs/desktop-229.md) · [Monitor a job](docs/desktop-230.md)
+- **Review & export** · [Export and approval](docs/desktop-231.md) · [Retakes](docs/desktop-232.md) · [Compare and trim](docs/desktop-233.md) · [Picture](docs/desktop-234.md) · [Audio](docs/desktop-235.md) · [Repairs](docs/desktop-236.md)
 
 On the configured Windows PC, double-click **run.bat** in the project folder. It starts the dedicated ComfyUI, starts filmMaker and opens the studio in your browser. Leave the launcher window open during renders. When finished, press **Enter** in that window to stop both apps. If the dedicated ComfyUI was already running, the launcher leaves it running. [Windows setup](docs/dedicated-comfyui.md#run-the-dedicated-generator-and-studio)
 
