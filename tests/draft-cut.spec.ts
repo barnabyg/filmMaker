@@ -160,7 +160,6 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
     await page.getByLabel("Trim end (frames)").fill("12");
     await apply("Apply trims");
     await page.getByRole("tab", { name: "Audio" }).click();
-    await page.getByText("Adjust sound", { exact: true }).click();
     await page.getByLabel("Gain (dB)").fill("-3");
     await apply("Apply sound");
     await expect(page.getByLabel("Take comparison player")).toHaveAttribute(
@@ -247,7 +246,6 @@ test("H3 promotion freezes the selected fresh retake and edit for a single appro
       expect(pixels[channel]).toBeGreaterThan(200);
     }
     await page.getByRole("tab", { name: "Audio" }).click();
-    await page.getByText("Adjust sound", { exact: true }).click();
     await expect(page.getByLabel("Gain (dB)")).toHaveValue("-3");
     expect(generator.submissions).toHaveLength(5);
     const [first, second, retake, a, b] = generator.submissions;
