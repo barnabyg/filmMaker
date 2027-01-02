@@ -7,6 +7,7 @@ import type { Navigation } from "./Stages.tsx";
 import { CheckField, FieldIssue } from "./CheckField.tsx";
 import { FilmStudio } from "./FilmStudio.tsx";
 import {
+  cutTimeline,
   shotSeconds,
   minimumCutDuration,
   exportSettingsMessage,
@@ -869,6 +870,17 @@ export function Storyboard({
   }, [takes, cut]);
   const take = shot && shotTakes.get(shot.id);
   const readyTake = take?.status === "ready" ? take : undefined;
+  const sourceTimes = useMemo(
+    () =>
+      cut &&
+      new Map(
+        cutTimeline(cut).map((s, i) => [
+          cut.takeIds[i],
+          s.sourceStart / cut.settings.fps,
+        ]),
+      ),
+    [cut],
+  );
   const previewUrl = useMemo(() => cutPreview(cut), [cut]);
   const pictures = resolved?.references ?? [];
   const pictureIndex =
@@ -1429,15 +1441,6 @@ export function Storyboard({
                 </div>
               )}
             </section>
-            {editing && shot && !invalidExport && (
-              <ShotTimeline
-                board={board}
-                spans={timeline}
-                fps={output.fps}
-                selected={index}
-                select={(i) => openShot(board.shots[i].id)}
-              />
-            )}
           </div>
           <section className="production-pane shot-rail">
             <div className="rail-heading">
@@ -1937,6 +1940,44 @@ export function Storyboard({
             </section>
           </fieldset>
         </div>
+        {editing && !proposal && shot && !invalidExport && (
+          <ShotTimeline
+            board={board}
+            spans={timeline}
+            fps={output.fps}
+            selected={index}
+            player={player}
+            sourceTime={take && sourceTimes?.get(take.id)}
+            select={(i, seconds) => {
+              flushSync(() => {
+                select(board.shots[i].id);
+                setPreview("shot");
+              });
+              const take = shotTakes.get(board.shots[i].id);
+              if (player.current && take)
+                player.current.currentTime =
+                  (sourceTimes?.get(take.id) ?? 0) + seconds;
+            }}
+            thumbnail={(i) => {
+              const shot = board.shots[i];
+              const take = shotTakes.get(shot.id);
+              if (take?.status === "ready" && !unavailable.has(take.id))
+                return (
+                  <video
+                    muted
+                    preload="metadata"
+                    src={previewUrl(take.id, true)}
+                  >
+                    <track kind="captions" />
+                  </video>
+                );
+              const image = effectiveInputs(board, shot).references[0]?.imageId;
+              return (
+                image && <img alt="" src={`${assets.endpoint}/${image}`} />
+              );
+            }}
+          />
+        )}
         {children(assets, board.cast, board.defaults?.profile)}
       </div>
       <section className="board-save" aria-label="Storyboard controls">

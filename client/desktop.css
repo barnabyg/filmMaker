@@ -78,39 +78,6 @@ header .film-nav .library-slot {
 .preview-canvas img {
   display: block;
 }
-.shot-timeline {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-  margin-top: 14px;
-  font-size: 0.9rem;
-}
-.shot-timeline > div {
-  display: flex;
-  gap: 5px;
-  overflow: auto;
-  padding: 4px;
-}
-.project-studio .shot-timeline button {
-  flex-basis: 0;
-  min-width: 7rem;
-  padding: 8px;
-  text-align: left;
-}
-.shot-timeline span {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.shot-timeline small {
-  color: #bed0d9;
-}
-.project-studio .shot-timeline [aria-current] {
-  color: #98e3cb;
-  border-color: currentColor;
-  background: #203b35;
-}
 .production-inspector {
   scroll-padding-block-start: 65px;
 }
@@ -450,9 +417,6 @@ header .film-nav .library-slot {
   max-height: 53vh;
   width: 100%;
   background: #0c1012;
-}
-.current-cut .shot-timeline {
-  margin-bottom: 10px;
 }
 .current-cut .readout {
   margin: 6px 0;

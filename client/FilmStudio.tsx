@@ -1,3 +1,4 @@
+import { cutPreview } from "./cutPreview.ts";
 import { FilmFormat } from "./FilmFormat.tsx";
 import { ShotTimeline } from "./ShotTimeline.tsx";
 import { shotTitle } from "./shotTitle.ts";
@@ -446,6 +447,7 @@ export function FilmStudio({
   );
   const panel = useRef<HTMLDivElement>(null);
   const tabbed = reviewing && !!current;
+  const thumbnailUrl = cutPreview(current);
   const initialTab: ReviewTab = impacts
     ? "Retakes"
     : awaitingDecision(latest)
@@ -813,17 +815,6 @@ export function FilmStudio({
                     >
                       <track kind="captions" />
                     </video>
-                    {cut === current && reviewing && (
-                      <ShotTimeline
-                        board={cut.board}
-                        spans={cutTimeline(cut)}
-                        fps={cut.settings.fps}
-                        select={(_, seconds) => {
-                          if (player.current)
-                            player.current.currentTime = seconds;
-                        }}
-                      />
-                    )}
                     {cut !== current && <DeliveryResult cut={cut} />}
                     <p className="readout">
                       Cut {cut.id} · storyboard revision {cut.board.revision} ·{" "}
@@ -929,6 +920,25 @@ export function FilmStudio({
             )}
           </div>
         </div>
+        {reviewing && current && (
+          <ShotTimeline
+            key={current.id}
+            board={current.board}
+            spans={cutTimeline(current)}
+            fps={current.settings.fps}
+            player={player}
+            marked={marked.filter((id) => !locked.has(id))}
+            thumbnail={(i) => (
+              <video
+                muted
+                preload="metadata"
+                src={thumbnailUrl(current.takeIds[i], true)}
+              >
+                <track kind="captions" />
+              </video>
+            )}
+          />
+        )}
       </div>
       {bar &&
         createPortal(
