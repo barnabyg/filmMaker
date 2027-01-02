@@ -65,6 +65,9 @@ test("Retry unavailable previews and compare a take at the same frame by keyboar
   await expect(button("Use as opening image")).toBeEnabled();
   await button("Use as opening image").press("Enter");
   await button("Save storyboard").press("Enter");
+  await expect(page.getByLabel("Storyboard status")).toHaveText(
+    /Saved revision/,
+  );
   const canvas = page.getByLabel("Preview of shot 1");
   const image = canvas.getByRole("img", { name: "rider.jpg" });
   await expect(canvas.getByText("Reference unavailable")).toBeVisible();
