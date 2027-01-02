@@ -281,3 +281,11 @@
 .film-pair .film-settings .board-actions {
   margin-bottom: 4px;
 }
+.film-library:has(.entry-form) > .board-actions {
+  margin-block: 0 0.5rem;
+}
+.gallery-scroll:has(.entry-form) > p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #afbdc0;
+}
