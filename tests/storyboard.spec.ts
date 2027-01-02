@@ -37,7 +37,9 @@ test("a filmmaker can save a manual storyboard and revise its order after reopen
     for (const { width, height } of desktopViewports) {
       await page.setViewportSize({ width, height });
       await page
-        .getByRole("button", { name: /^1\. Courtyard.*… · Lights flicker.*…/ })
+        .getByRole("button", {
+          name: `1. ${"Courtyard".repeat(10)} · ${"Lights flicker".repeat(30)}`,
+        })
         .click();
       await expect(page.getByLabel("Render prompt")).toHaveValue(
         "Courtyard lights",
