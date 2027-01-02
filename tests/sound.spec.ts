@@ -970,7 +970,6 @@ test("audio review locates missing and partial lines in the cut and plays both s
         ),
     )
     .toBeTruthy();
-  await page.getByText("Adjust sound", { exact: true }).click();
   await page.getByLabel("Mix shot").selectOption("1");
   await expect(page.getByLabel("Short fade")).toHaveCount(0);
   await page.getByLabel("Mix shot").selectOption("3");
@@ -995,7 +994,6 @@ test("audio review locates missing and partial lines in the cut and plays both s
     timeout: 60000,
   });
   await page.getByRole("tab", { name: "Audio" }).click();
-  await page.getByText("Adjust sound", { exact: true }).click();
   await page.getByLabel("Mix shot").selectOption("1");
   await page.getByLabel("Gain (dB)").fill("3");
   const shifted = await player.getAttribute("src");

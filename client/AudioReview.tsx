@@ -1,5 +1,6 @@
-import { type RefObject, useState } from "react";
-import type { Cut, FilmState } from "../shared/film.ts";
+import { type RefObject, useState, useEffect, useRef } from "react";
+import { api } from "./api.ts";
+import { cutTimeline, type Cut, type FilmState } from "../shared/film.ts";
 import type { CutChecks } from "./useCutChecks.ts";
 import "./audio.css";
 import {
@@ -56,70 +57,72 @@ export function AudioReview({
       <button type="button" disabled={pending} onClick={assessment.run}>
         {pending ? "Checking locally…" : "Check audio"}
       </button>
-      <details>
-        <summary>Adjust sound</summary>
-        <form
-          key={shot.id}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const form = new FormData(e.currentTarget);
-            void submit({
-              shotId: shot.id,
-              gain: Number(form.get("gain")),
-              fade: form.get("fade") ?? "none",
-              carry: form.has("carry"),
-            });
-          }}
-        >
-          <fieldset disabled={busy}>
-            <label>
-              Mix shot
-              <select
-                value={index}
-                onChange={(e) => selectShot(Number(e.target.value))}
-              >
-                {cut.board.shots.map((s, i) => (
-                  <option key={s.id} value={i}>
-                    {i + 1}. {shotTitle(s)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {intentionalSilence(shot) ? (
-              <>
+
+      <form
+        key={shot.id}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          void submit({
+            shotId: shot.id,
+            gain: Number(form.get("gain")),
+            fade: form.get("fade") ?? "none",
+            carry: form.has("carry"),
+          });
+        }}
+      >
+        <fieldset disabled={busy}>
+          <label>
+            Mix shot
+            <select
+              value={index}
+              onChange={(e) => selectShot(Number(e.target.value))}
+            >
+              {cut.board.shots.map((s, i) => (
+                <option key={s.id} value={i}>
+                  {i + 1}. {shotTitle(s)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {intentionalSilence(shot) ? (
+            <>
+              <small>
+                {edit?.mute
+                  ? "Muted for intentional silence."
+                  : "Intentional silence."}
+              </small>
+              {!speech && !edit?.mute && (
+                <button
+                  type="button"
+                  onClick={() => submit({ shotId: shot.id, mute: true })}
+                >
+                  Mute for intentional silence
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <label>
+                Gain (dB)
+                <input
+                  type="number"
+                  name="gain"
+                  min={speech ? -3 : -12}
+                  max={speech ? 3 : 6}
+                  defaultValue={edit?.gain ?? 0}
+                  required
+                />
+              </label>
+
+              {speech ? (
                 <small>
-                  {edit?.mute
-                    ? "Muted for intentional silence."
-                    : "Intentional silence."}
+                  Dialogue protected. Use up to ±3 dB and listen for
+                  intelligibility.
                 </small>
-                {!speech && !edit?.mute && (
-                  <button
-                    type="button"
-                    onClick={() => submit({ shotId: shot.id, mute: true })}
-                  >
-                    Mute for intentional silence
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <label>
-                  Gain (dB)
-                  <input
-                    type="number"
-                    name="gain"
-                    min={speech ? -3 : -12}
-                    max={speech ? 3 : 6}
-                    defaultValue={edit?.gain ?? 0}
-                    required
-                  />
-                </label>
-                {speech ? (
-                  <small>
-                    Dialogue protected. Use up to ±3 dB and listen for
-                    intelligibility.
-                  </small>
-                ) : (
+              ) : (
+                <details>
+                  <summary>Fades and ambience</summary>
                   <label>
                     Short fade
                     <select name="fade" defaultValue={edit?.fade ?? "none"}>
@@ -129,46 +132,47 @@ export function AudioReview({
                       <option value="both">Both ends</option>
                     </select>
                   </label>
-                )}
-                {source && (
-                  <>
-                    <label className="retake-shot">
-                      <input
-                        type="checkbox"
-                        name="carry"
-                        defaultChecked={!!edit?.carryFrom}
-                      />
-                      Continue ambience from shot {index}
-                    </label>
-                    <small>
-                      Listen to {(source.start / cut.settings.fps).toFixed(2)}–
-                      {(source.end / cut.settings.fps).toFixed(2)} s of the
-                      previous take for unwanted voices or effects.
-                    </small>
-                    <audio
-                      controls
-                      preload="none"
-                      aria-label="Available ambience"
-                      src={`/api/takes/${cut.takeIds[index - 1]}/media#t=${source.start / cut.settings.fps},${source.end / cut.settings.fps}`}
-                    >
-                      <track kind="captions" />
-                    </audio>
-                  </>
-                )}
-                <button type="submit">Apply sound</button>
-              </>
-            )}
-            {edit && (
-              <button
-                type="button"
-                onClick={() => submit({ shotId: shot.id, reset: true })}
-              >
-                Reset sound
-              </button>
-            )}
-          </fieldset>
-        </form>
-      </details>
+                  {source && (
+                    <>
+                      <label className="retake-shot">
+                        <input
+                          type="checkbox"
+                          name="carry"
+                          defaultChecked={!!edit?.carryFrom}
+                        />
+                        Continue ambience from shot {index}
+                      </label>
+                      <small>
+                        Listen to {(source.start / cut.settings.fps).toFixed(2)}
+                        –{(source.end / cut.settings.fps).toFixed(2)} s of the
+                        previous take for unwanted voices or effects.
+                      </small>
+                      <audio
+                        controls
+                        preload="none"
+                        aria-label="Available ambience"
+                        src={`/api/takes/${cut.takeIds[index - 1]}/media#t=${source.start / cut.settings.fps},${source.end / cut.settings.fps}`}
+                      >
+                        <track kind="captions" />
+                      </audio>
+                    </>
+                  )}
+                </details>
+              )}
+              <button type="submit">Apply sound</button>
+            </>
+          )}
+          {edit && (
+            <button
+              type="button"
+              onClick={() => submit({ shotId: shot.id, reset: true })}
+            >
+              Reset sound
+            </button>
+          )}
+        </fieldset>
+      </form>
+
       {error && <p role="alert">{error}</p>}
       {assessment.error && (
         <p role="alert">Sound · Inconclusive · {assessment.error}</p>
@@ -222,5 +226,77 @@ export function AudioReview({
         </>
       )}
     </section>
+  );
+}
+
+function envelope(peaks: number[]) {
+  const peak = Math.max(...peaks);
+  const label = peak
+    ? (peak < 32768 * 10 ** (-50 / 20) ? "Near silence · " : "") +
+      `Peak ${(20 * Math.log10(peak / 32768)).toFixed(1)} dBFS`
+    : "Silent";
+  // Square-root scaling makes quiet material visible without normalising
+  // each shot to its loudest sample.
+  const points = peaks.map(
+    (p, i) => `${i},${Math.round(Math.sqrt(p / 32768) * 100)}`,
+  );
+  return {
+    label,
+    path: `M0,0 L${points.join(" ")} L${peaks.length},0 Z`,
+    bins: peaks.length,
+  };
+}
+
+// The parent timeline is keyed by cut. Keep one request across tab changes.
+export function CutWaveform({ cut, active }: { cut: Cut; active: boolean }) {
+  const requested = useRef(false);
+  const [waves, setWaves] = useState<ReturnType<typeof envelope>[] | null>();
+  useEffect(() => {
+    if (!active || requested.current) return;
+    requested.current = true;
+    setWaves(undefined);
+    void api<number[][]>(`/api/films/${cut.id}/waveform`)
+      .then((data) => setWaves(data.map(envelope)))
+      .catch(() => {
+        requested.current = false;
+        setWaves(null);
+      });
+  }, [active, cut.id]);
+  if (!active) return null;
+  const spans = cutTimeline(cut);
+  const total = spans.at(-1)?.endFrame ?? 1;
+  return (
+    <div className="cut-waveform">
+      {waves ? (
+        waves.map(({ label, path, bins }, i) => {
+          const { startFrame, endFrame } = spans[i];
+          return (
+            <div
+              key={cut.board.shots[i].id}
+              style={{ width: `${(100 * (endFrame - startFrame)) / total}%` }}
+            >
+              <span>{label}</span>
+              <svg
+                role="img"
+                aria-label={`Shot ${i + 1} waveform · ${label}`}
+                width="100%"
+                viewBox={`0 -100 ${bins} 200`}
+                preserveAspectRatio="none"
+              >
+                <title>{label}</title>
+                <path d={path} />
+                <path transform="scale(1,-1)" d={path} />
+              </svg>
+            </div>
+          );
+        })
+      ) : (
+        <span>
+          {waves === null
+            ? "Waveform unavailable. Playback and mixing are still available. Reopen Audio to retry."
+            : "Reading audio…"}
+        </span>
+      )}
+    </div>
   );
 }
