@@ -6,17 +6,25 @@ import { h3Clip, h3Shot, wanClip } from "./footage.ts";
 
 export const test = base.extend<{
   silent: boolean;
+  toneSeconds: number;
   studio: Awaited<ReturnType<typeof startGenerator>>;
 }>({
   silent: false,
-  studio: async ({ page, silent }, use, info) => {
+  toneSeconds: 10.125,
+  studio: async ({ page, silent, toneSeconds }, use, info) => {
     const generator = await startGenerator(info.outputPath("backend"));
     generator.release();
     const app = await startStudio(info.outputPath("library"), generator.url);
     try {
       generator.outputOverrides.set(
         1,
-        await h3Clip(info.outputPath("d1.mp4"), "512x288", "blue", silent),
+        await h3Clip(
+          info.outputPath("d1.mp4"),
+          "512x288",
+          "blue",
+          silent,
+          toneSeconds,
+        ),
       );
       generator.outputOverrides.set(
         2,
