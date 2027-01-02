@@ -632,6 +632,11 @@ export function FilmStudio({
   );
   const repairs = reviewing && (current || latest?.repair) && (
     <CutRepairs
+      key={current?.id}
+      current={current}
+      candidates={film.candidates}
+      audio={checks.audio.report}
+      picture={checks.picture.report}
       undo={() => submit({ action: "undo-interval", cutId: current?.id })}
       latest={latest}
       disabled={
@@ -1016,7 +1021,9 @@ export function FilmStudio({
                 </div>
                 <div hidden={tab !== "Picture"}>{picture}</div>
                 <div hidden={tab !== "Audio"}>{audio}</div>
-                <div hidden={tab !== "Repairs"}>{repairs}</div>
+                <div className="repair-pane" hidden={tab !== "Repairs"}>
+                  {repairs}
+                </div>
               </>
             )}
             {current && (
