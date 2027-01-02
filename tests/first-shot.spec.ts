@@ -336,8 +336,10 @@ for (const viewport of desktopViewports) {
         ).toEqual(viewport);
       }
       await expectWorkspace();
-      for (const item of [status, save])
-        expect((await item.boundingBox())?.y).toBeLessThan(150);
+      expect((await save.boundingBox())?.y).toBeLessThan(150);
+      expect((await status.boundingBox())?.y).toBeGreaterThan(
+        viewport.height - 60,
+      );
       await page.getByRole("button", { name: "Add first shot" }).press("Enter");
       await expect(
         page.getByLabel("Render prompt", { exact: true }),
