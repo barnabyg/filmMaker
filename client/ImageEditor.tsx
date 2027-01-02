@@ -17,13 +17,15 @@ function source(item: StudioImage) {
 export function GalleryImage({
   images,
   name,
+  decorative = false,
 }: {
+  decorative?: boolean;
   images: StudioImages;
   name: string;
 }) {
   const item = images.items.find((i) => i.id === images.defaultId);
   return item ? (
-    <img src={source(item)} alt={item.description} />
+    <img src={source(item)} alt={decorative ? "" : item.description} />
   ) : (
     <span aria-hidden="true">{Array.from(name)[0]}</span>
   );
@@ -63,6 +65,13 @@ export function ImageEditor({
   const [description, setDescription] = useState("");
   const [error, setError] = useState("");
   const title = kind === "portrait" ? "Portrait" : "View";
+  const comparison = useRef<HTMLDivElement>(null);
+  const [previewId, setPreviewId] = useState<string>();
+  const views = kind === "view" ? images.items.filter((i) => !i.removed) : [];
+  const preview =
+    views.find((i) => i.id === previewId) ??
+    views.find((i) => i.id === images.defaultId) ??
+    views[0];
   const fields = useRef<HTMLFieldSetElement>(null);
   const hint = useId();
   const descriptionHelp =
@@ -155,6 +164,42 @@ export function ImageEditor({
     <>
       <fieldset ref={fields} className="studio-images" disabled={busy}>
         <legend>{title}s</legend>
+        {views.length > 1 && preview && (
+          <div className="view-comparison" ref={comparison}>
+            <div>
+              {images.items.map(
+                (item, index) =>
+                  !item.removed && (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={item === preview}
+                      aria-label={`Preview view ${index + 1} · ${item.description}`}
+                      onClick={() => {
+                        setPreviewId(item.id);
+                        comparison.current?.scrollIntoView({
+                          block: "nearest",
+                        });
+                      }}
+                    >
+                      <img src={source(item)} alt="" />
+                      <span>{item.description}</span>
+                    </button>
+                  ),
+              )}
+            </div>
+            <figure>
+              <img
+                src={source(preview)}
+                alt={`Selected view · ${preview.description}`}
+              />
+              <figcaption>
+                {preview.description}
+                {preview.id === images.defaultId && " · Default"}
+              </figcaption>
+            </figure>
+          </div>
+        )}
         {images.items.length > 0 && (
           <label>
             <input

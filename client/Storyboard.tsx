@@ -1115,9 +1115,11 @@ export function Storyboard({
             <button
               type="button"
               key={kind}
+              aria-label={kind}
+              aria-description={kind === "Settings" ? "Film places" : undefined}
               onClick={() => setStudio({ kind, picking: false })}
             >
-              {kind}
+              {kind === "Settings" ? "Settings · Places" : kind}
             </button>
           )),
           navigation.studioSlot,

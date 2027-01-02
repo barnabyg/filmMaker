@@ -164,7 +164,13 @@ function App() {
         ) : (
           <>
             <a href="/characters">Characters</a>
-            <a href="/settings">Settings</a>
+            <a
+              href="/settings"
+              aria-label="Settings"
+              aria-description="Film places"
+            >
+              Settings · Places
+            </a>
           </>
         )}
         <a className="settings-link" href="/configuration">
