@@ -50,11 +50,15 @@ test("Retry unavailable previews and compare a take at the same frame by keyboar
   await button("Use this plan").press("Enter");
   await expect(button("Film images")).toBeEnabled();
   await button("Film images").press("Enter");
-  await page.route("**/images/*", (route) =>
-    route.request().resourceType() === "image"
-      ? route.fulfill({ status: 404 })
-      : route.continue(),
-  );
+  let failedUrl = "";
+  await page.route("**/images/*", (route) => {
+    const request = route.request();
+    if (request.resourceType() === "image") {
+      failedUrl ||= request.url();
+      if (request.url() === failedUrl) return route.fulfill({ status: 404 });
+    }
+    return route.continue();
+  });
   await page
     .getByLabel("Import reference")
     .setInputFiles("examples/cyclist/rider.jpg");
@@ -64,9 +68,19 @@ test("Retry unavailable previews and compare a take at the same frame by keyboar
   const canvas = page.getByLabel("Preview of shot 1");
   const image = canvas.getByRole("img", { name: "rider.jpg" });
   await expect(canvas.getByText("Reference unavailable")).toBeVisible();
-  await page.unroute("**/images/*");
-  await button("Retry reference").press("Enter");
+  const original = new URL(failedUrl);
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.ok() &&
+        response.url() !== failedUrl &&
+        new URL(response.url()).pathname === original.pathname,
+      { timeout: 15000 },
+    ),
+    button("Retry reference").press("Enter"),
+  ]);
   await expect(image).toBeInViewport({ ratio: 0.999 });
+  await page.unroute("**/images/*");
   await page.route("**/api/takes/*/media", (route) =>
     route.fulfill({ status: 404 }),
   );

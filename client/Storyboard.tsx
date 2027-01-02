@@ -240,6 +240,7 @@ export function Storyboard({
       );
   });
   const [failedReference, setFailedReference] = useState("");
+  const [retryUrls, setRetryUrls] = useState<Record<string, string>>({});
   const [previewReference, setPreviewReference] = useState("");
   function showReference(id: string) {
     player.current?.pause();
@@ -926,6 +927,7 @@ export function Storyboard({
         )
       : 0;
   const picture = pictures[pictureIndex]?.imageId ?? "";
+  const pictureUrl = `${assets.endpoint}/${picture}`;
   const referenceName = referenceLabels(board, assets.images);
   const pictureName = referenceName(picture);
   const showingPicture = !!picture && (!readyTake || preview === "reference");
@@ -1465,7 +1467,13 @@ export function Storyboard({
                       <p role="status">Reference unavailable</p>
                       <button
                         type="button"
-                        onClick={() => setFailedReference("")}
+                        onClick={() => {
+                          setRetryUrls({
+                            ...retryUrls,
+                            [pictureUrl]: `${pictureUrl}?retry=${Date.now()}`,
+                          });
+                          setFailedReference("");
+                        }}
                       >
                         Retry reference
                       </button>
@@ -1473,7 +1481,7 @@ export function Storyboard({
                   ) : (
                     <img
                       onError={() => setFailedReference(picture)}
-                      src={`${assets.endpoint}/${picture}`}
+                      src={retryUrls[pictureUrl] ?? pictureUrl}
                       alt={pictureName || "Reference preview"}
                     />
                   )}

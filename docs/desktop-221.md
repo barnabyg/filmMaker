@@ -10,4 +10,4 @@ Open **Storyboard** in a new project. Choose **Add first shot** to start manuall
 
 Open a shot with a playable take and an assigned image. During playback, press Enter on **View reference**. The take pauses. If several images are assigned, use **Next** to cycle through them. Press Enter on **Play selected shot** to return to the same frame. Use the player controls to resume playback. Switching views leaves the shot and take selection unchanged.
 
-If a file fails to load, restore access to it and choose **Retry take** or **Retry reference**.
+If a file fails to load, restore access to it and choose **Retry take** or **Retry reference**. Pressing Enter on **Retry reference** requests a fresh copy even if the browser cached the error.
