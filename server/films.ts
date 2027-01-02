@@ -132,6 +132,22 @@ function requireResolved(projectId: string) {
 }
 
 export function projectSummary(project: Project): ProjectSummary {
+  const board = readStoryboard(project.id);
+  const image = db
+    .prepare(
+      "SELECT id FROM image_assets WHERE project_id=? ORDER BY rowid LIMIT 1",
+    )
+    .get(project.id);
+  const take = db
+    .prepare(
+      "SELECT id FROM takes WHERE project_id=? AND json_extract(record,'$.status')='ready' ORDER BY rowid DESC LIMIT 1",
+    )
+    .get(project.id);
+  const preview = {
+    ...project,
+    imageId: image && String(image.id),
+    takeId: take && String(take.id),
+  };
   const job = generationJob(latest(project.id));
   if (job) {
     const active = {
@@ -146,35 +162,41 @@ export function projectSummary(project: Project): ProjectSummary {
     const blocked = unresolved(project.id);
     if (active || blocked)
       return {
-        ...project,
+        ...preview,
         resume: "render",
-        status: blocked
-          ? "Needs attention"
-          : job.cancelRequested
-            ? "Cancelling"
-            : job.pauseRequested
-              ? "Paused"
-              : active,
+        status: `Render · Revision ${board.revision} · ${
+          blocked
+            ? "Needs attention"
+            : job.cancelRequested
+              ? "Cancelling"
+              : job.pauseRequested
+                ? "Paused"
+                : active
+        }`,
       };
   }
-  const board = readStoryboard(project.id);
   const current =
     job?.status === "ready" || awaitingDecision(job)
       ? job
       : job && latestPlayable(project.id)[0];
   if (current && current.board.revision >= board.revision)
     return {
-      ...project,
+      ...preview,
+      takeId: current.takeIds[0],
       resume: "review",
-      status: `${current.pass === "draft" ? "Draft" : "Final"} cut ${current.id} · Revision ${current.board.revision}${job?.status === "review" ? " · Review" : ""}`,
+      status: `Review & export · ${current.pass === "draft" ? "Draft" : "Final"} cut ${current.id} · Revision ${current.board.revision}`,
     };
   return board.shots.length
     ? {
-        ...project,
+        ...preview,
         resume: "storyboard",
         status: `Storyboard · Revision ${board.revision}`,
       }
-    : { ...project, resume: "setup", status: "Set up your film" };
+    : {
+        ...preview,
+        resume: "setup",
+        status: `Create · Revision ${board.revision}`,
+      };
 }
 
 // Recompute protections on submission too. Another tab may have started a job.

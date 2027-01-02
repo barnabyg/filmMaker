@@ -127,10 +127,12 @@ test("deletion protects running jobs and removes only the confirmed project", as
       .poll(() => generator.mediaRequests, { timeout: 30000 })
       .toBeGreaterThan(0);
     await page.goto(studio.url);
+    const menu = page.getByRole("button", { name: "Project menu Outtakes" });
     const remove = page.getByRole("button", {
       name: "Delete project Outtakes",
     });
     page.once("dialog", (dialog) => dialog.accept());
+    await menu.click();
     await remove.click();
     await expect(page.getByRole("alert")).toContainText("busy");
     generator.release();
@@ -149,14 +151,16 @@ test("deletion protects running jobs and removes only the confirmed project", as
     const draft = `filmMaker.storyboard.draft:${id}:tab`;
     await page.evaluate((key) => localStorage.setItem(key, "draft"), draft);
     page.once("dialog", (dialog) => dialog.dismiss());
+    await menu.click();
     await remove.click();
-    await expect(remove).toBeVisible();
+    await expect(menu).toBeFocused();
     page.once("dialog", async (dialog) => {
       expect(dialog.message()).toContain("Outtakes");
       await dialog.accept();
     });
+    await menu.click();
     await remove.click();
-    await expect(remove).toHaveCount(0);
+    await expect(menu).toHaveCount(0);
     expect(
       await page.evaluate((key) => localStorage.getItem(key), draft),
     ).toBeNull();
@@ -184,7 +188,7 @@ test("deletion protects running jobs and removes only the confirmed project", as
       "href",
       `?project=${kept.id}`,
     );
-    await expect(remove).toHaveCount(0);
+    await expect(menu).toHaveCount(0);
   } finally {
     generator.release();
     await studio.stop();
